@@ -278,20 +278,30 @@ export function BettingGameDialog({
             <DialogTrigger asChild disabled={disabled}>
                 {children}
             </DialogTrigger>
-            <DialogContent className="max-w-4xl w-[95vw] max-h-[92vh] overflow-y-auto p-0 bg-[#0a0f1c] border border-white/[0.1] text-slate-100 rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.85)] [&>button]:hidden">
+            <DialogContent className="max-w-4xl w-[95vw] max-h-[92vh] flex flex-col gap-0 overflow-hidden p-0 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] border border-amber-300/25 text-slate-100 rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.9)] [&>button]:hidden">
+                {/* 頂部與底部香檳金光線邊條 + 四角精雕角標 */}
+                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-40" />
+                <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-40" />
+                <span className="absolute top-2 left-2 w-3 h-3 border-t border-l border-amber-300/50 rounded-tl-[3px] pointer-events-none z-40" aria-hidden="true" />
+                <span className="absolute top-2 right-2 w-3 h-3 border-t border-r border-amber-300/50 rounded-tr-[3px] pointer-events-none z-40" aria-hidden="true" />
+                <span className="absolute bottom-2 left-2 w-3 h-3 border-b border-l border-amber-300/35 rounded-bl-[3px] pointer-events-none z-40" aria-hidden="true" />
+                <span className="absolute bottom-2 right-2 w-3 h-3 border-b border-r border-amber-300/35 rounded-br-[3px] pointer-events-none z-40" aria-hidden="true" />
+
                 <VisuallyHidden>
                     <DialogTitle>球員卡命運轉盤拼卡 - {card.name}</DialogTitle>
                 </VisuallyHidden>
 
-                {/* 精簡頂部列：標題 + 餘額 + 關閉 */}
-                <div className="sticky top-0 z-40 flex items-center justify-between gap-3 px-5 py-3.5 bg-[#0a0f1c]/95 backdrop-blur-xl border-b border-white/[0.08]">
+                {/* 1. 固定頂部列：標題 + 餘額 + 關閉（永不捲動裁切） */}
+                <div className="relative z-30 shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 bg-black/40 border-b border-amber-300/15">
                     <div className="flex items-center gap-3 min-w-0">
                         <span className="w-[3px] h-7 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" aria-hidden="true" />
                         <div className="min-w-0">
-                            <h3 className="text-base sm:text-lg font-bold tracking-wide truncate flex items-center gap-1.5">
+                            <h3 className="text-sm sm:text-lg font-black tracking-wide truncate flex items-center gap-1.5">
                                 <span className="text-white">球員卡</span>
-                                <span className="text-amber-400/70 font-normal">·</span>
-                                <span className="text-[#FDE68A]">命運轉盤拼卡</span>
+                                <span className="text-amber-300/60 font-normal">·</span>
+                                <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
+                                    命運轉盤拼卡
+                                </span>
                             </h3>
                             <p className="text-[11px] text-slate-400 tracking-wide hidden sm:block">
                                 每格 10% 中獎機率 · 抽中立即存入個人收藏庫
@@ -299,15 +309,15 @@ export function BettingGameDialog({
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
-                        <div className="hidden sm:flex items-center gap-2.5 text-xs font-mono font-semibold tabular-nums bg-black/35 border border-white/[0.08] rounded-lg px-3 py-1.5">
+                    <div className="flex items-center gap-2.5 shrink-0">
+                        <div className="hidden sm:flex items-center gap-2.5 text-xs font-mono font-bold tabular-nums bg-black/45 border border-amber-300/20 rounded-xl px-3 py-1.5">
                             <span className="flex items-center gap-1 text-cyan-300">
                                 <DiamondIcon className="w-3.5 h-3.5" />
                                 {diamondBalance.toLocaleString()}
                             </span>
                             <span className="h-3 w-px bg-white/[0.12]" />
-                            <span className="flex items-center gap-1 text-amber-300">
-                                <PPlusIcon className="w-3.5 h-3.5 text-amber-400" />
+                            <span className="flex items-center gap-1 text-[#FDE68A]">
+                                <PPlusIcon className="w-3.5 h-3.5 text-amber-300" />
                                 {pplusBalance.toLocaleString()}
                             </span>
                         </div>
@@ -316,7 +326,7 @@ export function BettingGameDialog({
                             type="button"
                             onClick={() => handleDialogClose(false)}
                             disabled={isSpinning}
-                            className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
+                            className="p-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
                             aria-label="關閉對話框"
                         >
                             <X className="w-4 h-4" />
@@ -324,12 +334,13 @@ export function BettingGameDialog({
                     </div>
                 </div>
 
-                <div className="flex flex-col lg:flex-row">
+                {/* 2. 可捲動主內容艙（左展示 × 右轉盤控制台） */}
+                <div className="flex-1 overflow-y-auto flex flex-col lg:flex-row overscroll-contain">
                     {/* 左欄：卡片展示與價格摘要 */}
-                    <div className="w-full lg:w-[38%] p-5 sm:p-6 flex flex-col items-center justify-between bg-[#070b14] border-b lg:border-b-0 lg:border-r border-white/[0.08] gap-5">
+                    <div className="w-full lg:w-[38%] p-5 sm:p-6 flex flex-col items-center justify-between bg-black/25 border-b lg:border-b-0 lg:border-r border-white/[0.08] gap-5">
                         <div className="w-full flex flex-col items-center space-y-4">
                             <div className={cn(
-                                "relative w-full max-w-[200px] sm:max-w-[230px] aspect-[2.5/3.6] rounded-xl overflow-hidden border border-white/[0.12] bg-black/50 p-1",
+                                "relative w-full max-w-[190px] sm:max-w-[224px] aspect-[2.5/3.6] rounded-xl overflow-hidden border border-amber-300/25 bg-black/55 p-1.5 shadow-[0_14px_36px_rgba(0,0,0,0.65)]",
                                 isOutOfStock && "grayscale-[0.9] opacity-60"
                             )}>
                                 <CardItem
@@ -355,17 +366,17 @@ export function BettingGameDialog({
                                     {card.name}
                                 </h2>
 
-                                <div className="grid grid-cols-2 divide-x divide-white/[0.08] py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+                                <div className="grid grid-cols-2 divide-x divide-amber-200/[0.09] py-2.5 rounded-xl bg-black/40 border border-amber-300/20">
                                     <div className="px-2 text-center">
                                         <span className="text-[11px] text-slate-400 block">卡片原值</span>
-                                        <span className="text-sm font-mono font-semibold text-slate-200 inline-flex items-center gap-1 mt-0.5 tabular-nums">
+                                        <span className="text-sm font-mono font-bold text-cyan-300 inline-flex items-center gap-1 mt-0.5 tabular-nums">
                                             <DiamondIcon className="w-3.5 h-3.5" />
                                             {card.sellPrice ? card.sellPrice.toLocaleString() : '---'}
                                         </span>
                                     </div>
                                     <div className="px-2 text-center">
                                         <span className="text-[11px] text-slate-400 block">單格挑戰</span>
-                                        <span className="text-sm font-mono font-semibold text-amber-300 inline-flex items-center gap-1 mt-0.5 tabular-nums">
+                                        <span className="text-sm font-mono font-bold text-[#FDE68A] inline-flex items-center gap-1 mt-0.5 tabular-nums">
                                             <DiamondIcon className="w-3.5 h-3.5" />
                                             {diamondUnitPrice.toLocaleString()}
                                         </span>
@@ -374,143 +385,145 @@ export function BettingGameDialog({
                             </div>
                         </div>
 
-                        <div className="pt-3 border-t border-white/[0.06] w-full flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
-                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400/80 shrink-0" />
+                        <div className="pt-3 border-t border-white/[0.06] w-full flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400/90 shrink-0" />
                             <span>Provably Fair 公平驗證 · 中獎直入收藏庫</span>
                         </div>
                     </div>
 
-                    {/* 右欄：轉盤與簡潔操作區 */}
-                    <div className="w-full lg:w-[62%] p-5 sm:p-6 space-y-4">
-                        {/* 手機版餘額列 */}
-                        <div className="flex sm:hidden items-center justify-between px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.08] text-xs font-mono tabular-nums">
-                            <span className="text-slate-400 font-sans">我的餘額</span>
+                    {/* 右欄：轉盤舞台 × 底部一體化控制台 */}
+                    <div className="w-full lg:w-[62%] flex flex-col justify-between">
+                        {/* 手機版內嵌餘額條 */}
+                        <div className="flex sm:hidden items-center justify-between px-4 py-2.5 bg-black/30 border-b border-white/[0.07] text-xs font-mono tabular-nums">
+                            <span className="text-slate-400 font-sans text-[11px]">我的餘額</span>
                             <div className="flex items-center gap-3">
-                                <span className="flex items-center gap-1 text-cyan-300 font-semibold">
+                                <span className="flex items-center gap-1 text-cyan-300 font-bold">
                                     <DiamondIcon className="w-3.5 h-3.5" />
                                     {diamondBalance.toLocaleString()}
                                 </span>
-                                <span className="flex items-center gap-1 text-amber-300 font-semibold">
-                                    <PPlusIcon className="w-3.5 h-3.5 text-amber-400" />
+                                <span className="flex items-center gap-1 text-[#FDE68A] font-bold">
+                                    <PPlusIcon className="w-3.5 h-3.5 text-amber-300" />
                                     {pplusBalance.toLocaleString()}
                                 </span>
                             </div>
                         </div>
 
-                        {/* 圓形 10 等分命運轉盤 */}
-                        <FortuneWheel
-                            idPrefix="bet-wheel"
-                            selectedNumbers={selectedNumbers}
-                            wheelRotation={wheelRotation}
-                            spinTransition={spinTransition}
-                            disabled={isSpinning || isOutOfStock}
-                            onToggleNumber={toggleNumber}
-                        />
-
-                        {/* 支付幣別 + 快捷選號 */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-                            {/* 幣別切換 */}
-                            <div className="grid grid-cols-2 bg-black/40 p-1 rounded-lg border border-white/[0.08] shrink-0">
-                                <button
-                                    type="button"
-                                    disabled={isSpinning || isOutOfStock}
-                                    onClick={() => setPaymentCurrency('diamond')}
-                                    className={cn(
-                                        'px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap',
-                                        paymentCurrency === 'diamond'
-                                            ? 'bg-white/[0.12] text-cyan-200'
-                                            : 'text-slate-400 hover:text-slate-200'
-                                    )}
-                                >
-                                    <DiamondIcon className="w-3.5 h-3.5" />
-                                    <span>{diamondUnitPrice}/格</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={isSpinning || isOutOfStock}
-                                    onClick={() => setPaymentCurrency('pplus')}
-                                    className={cn(
-                                        'px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap',
-                                        paymentCurrency === 'pplus'
-                                            ? 'bg-white/[0.12] text-amber-200'
-                                            : 'text-slate-400 hover:text-slate-200'
-                                    )}
-                                >
-                                    <PPlusIcon className="w-3.5 h-3.5 text-amber-400" />
-                                    <span>{pplusUnitPrice.toLocaleString()}/格</span>
-                                </button>
-                            </div>
-
-                            {/* 快捷按鈕 */}
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                                <button
-                                    type="button"
-                                    disabled={isSpinning || isOutOfStock}
-                                    onClick={() => handleQuickSelect('random')}
-                                    className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-slate-200 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
-                                >
-                                    <Dices className="w-3 h-3 text-rose-300" /> 隨機
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={isSpinning || isOutOfStock}
-                                    onClick={() => handleQuickSelect('odd')}
-                                    className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-slate-300 text-[11px] font-medium cursor-pointer"
-                                >
-                                    單數
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={isSpinning || isOutOfStock}
-                                    onClick={() => handleQuickSelect('even')}
-                                    className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-slate-300 text-[11px] font-medium cursor-pointer"
-                                >
-                                    雙數
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={isSpinning || isOutOfStock}
-                                    onClick={() => handleQuickSelect('high8')}
-                                    className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-amber-300 text-[11px] font-medium cursor-pointer"
-                                >
-                                    8格 (80%)
-                                </button>
-                                {selectedNumbers.length > 0 && (
-                                    <button
-                                        type="button"
-                                        disabled={isSpinning || isOutOfStock}
-                                        onClick={() => handleQuickSelect('clear')}
-                                        className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-slate-400 hover:text-white cursor-pointer"
-                                        title="清空選號"
-                                    >
-                                        <RotateCcw className="w-3.5 h-3.5" />
-                                    </button>
-                                )}
-                            </div>
+                        {/* 轉盤聚光舞台 */}
+                        <div className="flex-1 px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-center bg-[radial-gradient(ellipse_70%_55%_at_50%_45%,rgba(253,230,138,0.06),transparent_72%)]">
+                            <FortuneWheel
+                                idPrefix="bet-wheel"
+                                selectedNumbers={selectedNumbers}
+                                wheelRotation={wheelRotation}
+                                spinTransition={spinTransition}
+                                disabled={isSpinning || isOutOfStock}
+                                onToggleNumber={toggleNumber}
+                            />
                         </div>
 
-                        {/* 1~10 精簡單列號碼條 */}
-                        <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
-                            {numbers.map(num => {
-                                const isSelected = selectedNumbers.includes(num);
-                                return (
+                        {/* 底部一體化選號與啟動控制台 */}
+                        <div className="bg-black/40 border-t border-amber-300/15 p-4 sm:p-5 space-y-3">
+                            {/* 支付幣別 + 快捷選號 */}
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div className="grid grid-cols-2 bg-black/45 p-1 rounded-xl border border-white/[0.08] shrink-0">
                                     <button
-                                        key={num}
                                         type="button"
                                         disabled={isSpinning || isOutOfStock}
-                                        onClick={() => toggleNumber(num)}
+                                        onClick={() => setPaymentCurrency('diamond')}
                                         className={cn(
-                                            'h-8 rounded-lg font-mono text-xs font-semibold border transition-colors cursor-pointer',
-                                            isSelected
-                                                ? 'bg-rose-500/25 border-amber-300/70 text-white'
-                                                : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:border-white/[0.2] hover:text-white'
+                                            'px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap tabular-nums',
+                                            paymentCurrency === 'diamond'
+                                                ? 'bg-amber-400/15 border border-amber-300/40 text-cyan-200'
+                                                : 'text-slate-400 hover:text-slate-200 border border-transparent'
                                         )}
                                     >
-                                        {num}
+                                        <DiamondIcon className="w-3.5 h-3.5" />
+                                        <span>{diamondUnitPrice}/格</span>
                                     </button>
-                                );
-                            })}
-                        </div>
+                                    <button
+                                        type="button"
+                                        disabled={isSpinning || isOutOfStock}
+                                        onClick={() => setPaymentCurrency('pplus')}
+                                        className={cn(
+                                            'px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap tabular-nums',
+                                            paymentCurrency === 'pplus'
+                                                ? 'bg-amber-400/15 border border-amber-300/40 text-[#FDE68A]'
+                                                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                                        )}
+                                    >
+                                        <PPlusIcon className="w-3.5 h-3.5 text-amber-300" />
+                                        <span>{pplusUnitPrice.toLocaleString()}/格</span>
+                                    </button>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                    <button
+                                        type="button"
+                                        disabled={isSpinning || isOutOfStock}
+                                        onClick={() => handleQuickSelect('random')}
+                                        className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-amber-400/10 border border-white/[0.08] hover:border-amber-300/35 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                                    >
+                                        <Dices className="w-3 h-3 text-[#FDE68A]" /> 隨機
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={isSpinning || isOutOfStock}
+                                        onClick={() => handleQuickSelect('odd')}
+                                        className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-amber-400/10 border border-white/[0.08] hover:border-amber-300/35 text-slate-300 hover:text-white text-[11px] font-bold cursor-pointer transition-colors"
+                                    >
+                                        單數
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={isSpinning || isOutOfStock}
+                                        onClick={() => handleQuickSelect('even')}
+                                        className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-amber-400/10 border border-white/[0.08] hover:border-amber-300/35 text-slate-300 hover:text-white text-[11px] font-bold cursor-pointer transition-colors"
+                                    >
+                                        雙數
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={isSpinning || isOutOfStock}
+                                        onClick={() => handleQuickSelect('high8')}
+                                        className="px-2.5 py-1.5 rounded-lg bg-amber-400/10 hover:bg-amber-400/20 border border-amber-300/30 text-[#FDE68A] text-[11px] font-bold cursor-pointer transition-colors"
+                                    >
+                                        8格 (80%)
+                                    </button>
+                                    {selectedNumbers.length > 0 && (
+                                        <button
+                                            type="button"
+                                            disabled={isSpinning || isOutOfStock}
+                                            onClick={() => handleQuickSelect('clear')}
+                                            className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-slate-400 hover:text-white cursor-pointer"
+                                            title="清空選號"
+                                        >
+                                            <RotateCcw className="w-3.5 h-3.5" />
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* 內嵌 1~10 號碼鍵盤槽 */}
+                            <div className="p-1.5 rounded-xl bg-black/45 border border-white/[0.07] grid grid-cols-5 sm:grid-cols-10 gap-1.5">
+                                {numbers.map(num => {
+                                    const isSelected = selectedNumbers.includes(num);
+                                    return (
+                                        <button
+                                            key={num}
+                                            type="button"
+                                            disabled={isSpinning || isOutOfStock}
+                                            onClick={() => toggleNumber(num)}
+                                            className={cn(
+                                                'h-8 rounded-lg font-mono text-xs font-semibold border transition-colors cursor-pointer tabular-nums',
+                                                isSelected
+                                                    ? 'bg-amber-400/20 border-amber-300/75 text-[#FDE68A] font-black shadow-[inset_0_1px_0_rgba(253,230,138,0.25)]'
+                                                    : 'bg-white/[0.03] border-white/[0.06] text-slate-400 hover:border-amber-300/35 hover:text-white'
+                                            )}
+                                        >
+                                            {num}
+                                        </button>
+                                    );
+                                })}
+                            </div>
 
                         {/* 開獎結果提示 */}
                         {finalResult && (
@@ -583,7 +596,7 @@ export function BettingGameDialog({
                                         isOutOfStock || isInsufficientFunds
                                             ? 'bg-rose-950/40 border border-rose-500/30 text-rose-300 cursor-not-allowed'
                                             : selectedNumbers.length > 0 && !isSpinning
-                                            ? 'bg-gradient-to-r from-rose-500 to-amber-500 hover:brightness-110 text-white shadow-[0_4px_20px_rgba(244,63,94,0.3)]'
+                                            ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-[0_8px_22px_rgba(245,158,11,0.28)]'
                                             : 'bg-white/[0.04] text-slate-500 border border-white/[0.08] cursor-not-allowed'
                                     )}
                                 >
@@ -613,11 +626,11 @@ export function BettingGameDialog({
                                     </div>
                                     <div className="flex justify-between border-b border-white/[0.06] pb-2">
                                         <span className="text-slate-400">選取號碼</span>
-                                        <span className="font-mono font-semibold text-rose-300">[{selectedNumbers.join(', ')}] ({winProbability}%)</span>
+                                        <span className="font-mono font-bold text-[#FDE68A] tabular-nums">[{selectedNumbers.join(', ')}] ({winProbability}%)</span>
                                     </div>
                                     <div className="flex justify-between">
                                         <span className="text-slate-400">本次消耗</span>
-                                        <span className="font-mono font-bold text-amber-300">
+                                        <span className="font-mono font-bold text-[#FDE68A] tabular-nums">
                                             {totalPrice.toLocaleString()} {paymentCurrency === 'pplus' ? '紅利 P+ 點' : '鑽石'}
                                         </span>
                                     </div>
@@ -628,13 +641,14 @@ export function BettingGameDialog({
                                     </AlertDialogCancel>
                                     <AlertDialogAction
                                         onClick={handleSpinWheel}
-                                        className="h-9 rounded-lg bg-gradient-to-r from-rose-500 to-amber-500 hover:brightness-110 text-white font-semibold border-none"
+                                        className="h-9 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black border-none"
                                     >
                                         確認轉動
                                     </AlertDialogAction>
                                 </AlertDialogFooter>
                             </AlertDialogContent>
                         </AlertDialog>
+                        </div>
                     </div>
                 </div>
             </DialogContent>

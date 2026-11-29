@@ -454,13 +454,14 @@ export function PrizeWheelDialog({
             }}
         >
             <DialogTrigger asChild>{children}</DialogTrigger>
-            <DialogContent className="max-w-4xl w-[95vw] max-h-[92vh] overflow-y-auto p-0 bg-[#0a0f1c] border border-white/[0.1] text-slate-100 rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.85)] [&>button]:hidden">
+            <DialogContent className="max-w-4xl w-[95vw] max-h-[92vh] flex flex-col gap-0 overflow-hidden p-0 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] border border-amber-300/25 text-slate-100 rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.9)] [&>button]:hidden">
+                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-40" />
                 <VisuallyHidden>
                     <DialogTitle>{item.name} - 獎品命運轉盤與紅利兌換</DialogTitle>
                 </VisuallyHidden>
 
-                {/* 精簡頂部列：標題 + 餘額 + 關閉 */}
-                <div className="sticky top-0 z-40 flex items-center justify-between gap-3 px-5 py-3.5 bg-[#0a0f1c]/95 backdrop-blur-xl border-b border-white/[0.08]">
+                {/* 固定頂部列：標題 + 餘額 + 關閉 */}
+                <div className="relative z-30 shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 bg-black/40 border-b border-amber-300/15">
                     <div className="flex items-center gap-3 min-w-0">
                         <span className="w-[3px] h-7 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" aria-hidden="true" />
                         <div className="min-w-0">
@@ -500,7 +501,7 @@ export function PrizeWheelDialog({
                     </div>
                 </div>
 
-                <div className="flex flex-col lg:flex-row">
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col lg:flex-row">
                     {/* 左欄：獎品展示與價格摘要 */}
                     <div className="w-full lg:w-[38%] p-5 sm:p-6 flex flex-col items-center justify-between bg-[#070b14] border-b lg:border-b-0 lg:border-r border-white/[0.08] gap-5">
                         <div className="w-full flex flex-col items-center space-y-4">
@@ -654,7 +655,7 @@ export function PrizeWheelDialog({
                                             onClick={() => handleQuickSelect('random')}
                                             className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-slate-200 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
                                         >
-                                            <Dices className="w-3 h-3 text-rose-300" /> 隨機
+                                            <Dices className="w-3 h-3 text-[#FDE68A]" /> 隨機
                                         </button>
                                         <button
                                             type="button"
@@ -707,8 +708,8 @@ export function PrizeWheelDialog({
                                                 className={cn(
                                                     'h-8 rounded-lg font-mono text-xs font-semibold border transition-colors cursor-pointer',
                                                     isSelected
-                                                        ? 'bg-rose-500/25 border-amber-300/70 text-white'
-                                                        : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:border-white/[0.2] hover:text-white'
+                                                        ? 'bg-amber-400/20 border-amber-300/75 text-[#FDE68A] font-black shadow-[inset_0_1px_0_rgba(253,230,138,0.25)]'
+                                                        : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:border-amber-300/35 hover:text-white'
                                                 )}
                                             >
                                                 {num}
@@ -828,7 +829,7 @@ export function PrizeWheelDialog({
                                                 isInsufficientFunds
                                                     ? "bg-rose-950/60 border border-rose-500/40 text-rose-300 cursor-not-allowed"
                                                     : selectedNumbers.length > 0 && !isSpinning
-                                                    ? "bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:brightness-110 text-white shadow-[0_0_30px_rgba(244,63,94,0.5)] border border-amber-200/60"
+                                                    ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-[0_8px_24px_rgba(245,158,11,0.3)] border border-amber-200/70"
                                                     : "bg-slate-900 text-slate-500 border border-slate-800 cursor-not-allowed"
                                             )}
                                         >
@@ -871,7 +872,7 @@ export function PrizeWheelDialog({
                                             </AlertDialogCancel>
                                             <AlertDialogAction
                                                 onClick={handleSpinWheel}
-                                                className="h-10 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:brightness-110 text-white font-black border-none"
+                                                className="h-10 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black border-none"
                                             >
                                                 確認轉動轉盤！
                                             </AlertDialogAction>

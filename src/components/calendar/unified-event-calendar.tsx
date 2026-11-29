@@ -290,6 +290,7 @@ interface UnifiedEventCalendarProps {
     initialMode?: 'grid' | 'agenda';
     defaultRegion?: CardExhibitionRegion;
     showSpotlight?: boolean;
+    headerSlot?: React.ReactNode;
 }
 
 export function UnifiedEventCalendar({ 
@@ -297,6 +298,7 @@ export function UnifiedEventCalendar({
     initialMode = 'grid',
     defaultRegion = 'all',
     showSpotlight = true,
+    headerSlot,
 }: UnifiedEventCalendarProps) {
     const firestore = useFirestore();
     const { toast } = useToast();
@@ -521,14 +523,36 @@ export function UnifiedEventCalendar({
         }
     };
 
+    const hasSpotlight = showSpotlight && Boolean(spotlightTaiwanExhibition || spotlightInternationalExhibition);
+
     return (
-        <div className="w-full space-y-3 sm:space-y-6">
+        <div className="w-full space-y-5 sm:space-y-7">
 
             {/* ========================================================================= */}
-            {/* 頂部卡展焦點專區 (台灣巡迴焦點 × 國際大展)                                */}
+            {/* 區塊一（一體化）：卡展行事曆抬頭 × 台灣巡迴焦點 × 國際大展                 */}
             {/* ========================================================================= */}
-            {showSpotlight && (spotlightTaiwanExhibition || spotlightInternationalExhibition) && (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 sm:gap-5">
+            {(headerSlot || hasSpotlight) && (
+                <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
+                    {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
+                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
+                    <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
+                    <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
+                    <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
+                    <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
+                    <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
+                    <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
+
+                    {/* 上半部：行事曆標題列 */}
+                    {headerSlot && (
+                        <div className={cn(hasSpotlight && "border-b border-amber-300/15")}>
+                            {headerSlot}
+                        </div>
+                    )}
+
+                    {/* 下半部：台灣焦點 × 國際大展 內嵌展示艙 */}
+                    {hasSpotlight && (
+                        <div className="relative z-10 bg-black/25 p-3.5 sm:p-5">
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
                     
                     {/* 卡片 1: 台灣焦點卡展 */}
                     {spotlightTaiwanExhibition && (() => {
@@ -537,7 +561,7 @@ export function UnifiedEventCalendar({
                         return (
                             <div 
                                 onClick={() => setActiveModalEvent(spotlightTaiwanExhibition)}
-                                className="group relative cursor-pointer overflow-hidden rounded-2xl bg-gradient-to-br from-[#142038] via-[#0f172a] to-[#0b1120] border border-emerald-400/30 border-t-2 border-t-emerald-400/80 hover:border-emerald-300/60 hover:-translate-y-0.5 p-3.5 sm:p-6 transition-[border-color,transform] duration-200 flex flex-col justify-between gap-2.5 sm:gap-5 select-none shadow-[0_14px_36px_rgba(0,0,0,0.45)]"
+                                className="group relative cursor-pointer overflow-hidden rounded-xl bg-gradient-to-br from-[#131e33]/95 via-[#0e1526]/95 to-[#0a0f1c]/95 border border-emerald-400/25 border-t-2 border-t-emerald-400/75 hover:border-emerald-300/55 hover:-translate-y-0.5 p-3.5 sm:p-5 transition-[border-color,transform] duration-200 flex flex-col justify-between gap-2.5 sm:gap-4 select-none shadow-[inset_0_1px_0_rgba(52,211,153,0.12),0_10px_28px_rgba(0,0,0,0.45)]"
                             >
                                 <div className="absolute -top-12 -right-10 w-44 h-44 bg-emerald-400/12 rounded-full blur-3xl pointer-events-none" />
                                 <div className="relative z-10 space-y-2.5 sm:space-y-3.5">
@@ -613,10 +637,10 @@ export function UnifiedEventCalendar({
                             <div 
                                 onClick={() => setActiveModalEvent(spotlightInternationalExhibition)}
                                 className={cn(
-                                    "group relative cursor-pointer overflow-hidden rounded-2xl bg-gradient-to-br from-[#191f36] via-[#101729] to-[#0b1120] border border-t-2 hover:-translate-y-0.5 p-3.5 sm:p-6 transition-[border-color,transform] duration-200 flex flex-col justify-between gap-2.5 sm:gap-5 select-none shadow-[0_14px_36px_rgba(0,0,0,0.45)]",
+                                    "group relative cursor-pointer overflow-hidden rounded-xl bg-gradient-to-br from-[#161d32]/95 via-[#0e1526]/95 to-[#0a0f1c]/95 border border-t-2 hover:-translate-y-0.5 p-3.5 sm:p-5 transition-[border-color,transform] duration-200 flex flex-col justify-between gap-2.5 sm:gap-4 select-none shadow-[inset_0_1px_0_rgba(253,230,138,0.1),0_10px_28px_rgba(0,0,0,0.45)]",
                                     isUsa
-                                        ? "border-amber-300/30 border-t-amber-300/80 hover:border-amber-300/60"
-                                        : "border-cyan-300/30 border-t-cyan-300/80 hover:border-cyan-300/60"
+                                        ? "border-amber-300/25 border-t-amber-300/75 hover:border-amber-300/55"
+                                        : "border-cyan-300/25 border-t-cyan-300/75 hover:border-cyan-300/55"
                                 )}
                             >
                                 <div className={cn(
@@ -697,13 +721,27 @@ export function UnifiedEventCalendar({
                         );
                     })()}
 
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
 
             {/* ========================================================================= */}
-            {/* 核心控制列：區域篩選 × 搜尋 × 檢視模式切換                                */}
+            {/* 區塊二（一體化）：篩選控制台 × 月曆網格 / 行程時間軸                       */}
             {/* ========================================================================= */}
-            <div className="rounded-2xl bg-gradient-to-br from-[#131b30]/95 via-[#0e1526]/95 to-[#0b1020]/95 p-3.5 sm:p-4 border border-amber-300/20 shadow-[0_12px_32px_rgba(0,0,0,0.35)] space-y-3.5">
+            <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
+                {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
+                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
+                <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
+                <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
+                <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
+                <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
+                <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
+                <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
+
+                {/* 2A. 內嵌核心控制列：區域篩選 × 搜尋 × 檢視模式切換 */}
+                <div className="relative z-10 bg-black/35 border-b border-amber-300/15 p-3.5 sm:p-5 space-y-3.5">
                 <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
                     <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none flex-wrap">
                         {(['all', 'taiwan', 'asia', 'usa'] as CardExhibitionRegion[]).map((regId) => {
@@ -829,13 +867,11 @@ export function UnifiedEventCalendar({
                 </div>
             </div>
 
-            {/* ========================================================================= */}
-            {/* 檢視模式 1: 月曆矩陣 (Month Grid Matrix)                                  */}
-            {/* ========================================================================= */}
+            {/* 2B. 檢視模式 1: 月曆矩陣 (Month Grid Matrix) */}
             {viewMode === 'grid' && (
-                <div className="space-y-4">
+                <div className="relative z-10">
                     {/* 整合式月曆抬頭 + 7 日月曆矩陣 */}
-                    <div className="rounded-2xl bg-gradient-to-b from-[#131b30]/95 via-[#0e1526]/95 to-[#0b1020]/95 border border-amber-300/20 border-t-2 border-t-amber-300/60 p-3.5 sm:p-5 space-y-4 shadow-[0_14px_38px_rgba(0,0,0,0.4)]">
+                    <div className="p-3.5 sm:p-6 space-y-4">
                         {/* 月曆導覽抬頭 */}
                         <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-white/[0.08]">
                             <div>
@@ -977,8 +1013,8 @@ export function UnifiedEventCalendar({
                         </div>
                     </div>
 
-                    {/* 下方聯動：選中日期的卡展詳情面板 */}
-                    <div className="rounded-2xl bg-[#0a0f1c]/95 border border-white/[0.08] p-4 sm:p-6 space-y-4">
+                    {/* 下方聯動：選中日期的卡展詳情面板（整合於月曆底部） */}
+                    <div className="border-t border-white/[0.08] bg-black/25 p-4 sm:p-6 space-y-4">
                         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-white/[0.06] pb-3.5">
                             <div>
                                 <h3 className="text-base sm:text-lg font-bold text-white font-headline flex items-center gap-2">
@@ -1045,11 +1081,9 @@ export function UnifiedEventCalendar({
                 </div>
             )}
 
-            {/* ========================================================================= */}
-            {/* 檢視模式 2: 時間軸清單 (Agenda Timeline View)                              */}
-            {/* ========================================================================= */}
+            {/* 2B. 檢視模式 2: 時間軸清單 (Agenda Timeline View) */}
             {viewMode === 'agenda' && (
-                <div className="space-y-3">
+                <div className="relative z-10 p-3.5 sm:p-6 space-y-3">
                     {filteredEvents.length > 0 ? (
                         <div className="space-y-3">
                             {filteredEvents.map((ev) => {
@@ -1060,7 +1094,7 @@ export function UnifiedEventCalendar({
                                     <div
                                         key={ev.id}
                                         onClick={() => setActiveModalEvent(ev)}
-                                        className="group relative cursor-pointer overflow-hidden rounded-2xl bg-[#0a0f1c]/95 border border-white/[0.08] hover:border-white/[0.2] p-4 sm:p-5 transition-colors flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+                                        className="group relative cursor-pointer overflow-hidden rounded-xl bg-white/[0.03] border border-white/[0.08] hover:border-amber-300/40 hover:bg-white/[0.05] p-4 sm:p-5 transition-colors flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
                                     >
                                         <div className="flex items-start gap-3.5 sm:gap-4 min-w-0 flex-1">
                                             {/* 海報縮圖 */}
@@ -1133,13 +1167,14 @@ export function UnifiedEventCalendar({
                             })}
                         </div>
                     ) : (
-                        <div className="p-12 rounded-2xl bg-[#0a0f1c]/95 border border-white/[0.08] text-center space-y-2">
+                        <div className="p-12 rounded-xl bg-black/25 border border-white/[0.06] text-center space-y-2">
                             <h3 className="text-base font-bold text-slate-300">查無符合條件的卡展行程</h3>
                             <p className="text-xs text-slate-500">可嘗試切換至「全部區域」或清除關鍵字搜尋以檢視更多卡展。</p>
                         </div>
                     )}
                 </div>
             )}
+            </div>
 
             {/* ========================================================================= */}
             {/* 🌟 卡展展訊詳情彈窗 (Exhibition Detail Modal)                              */}

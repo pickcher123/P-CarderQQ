@@ -776,32 +776,50 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
     return (
         <>
             <Dialog open={open} onOpenChange={onOpenChange}>
-                <DialogContent className="w-[calc(100vw-20px)] sm:w-full sm:max-w-lg h-auto max-h-[88vh] flex flex-col p-0 gap-0 overflow-hidden bg-[#0a0f1c] border border-white/[0.1] border-t-2 border-t-amber-300/65 rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.85)] text-slate-100">
-                    <DialogHeader className="relative p-4 sm:p-5 pb-3.5 border-b border-white/[0.08] shrink-0 bg-gradient-to-r from-[#0d1322] via-[#0a0f1c] to-[#0d1322] pr-10 text-left overflow-hidden">
-                        <div className="absolute -top-8 left-1/4 w-56 h-20 bg-amber-400/10 blur-2xl pointer-events-none" />
+                <DialogContent className="w-[calc(100vw-20px)] sm:w-full sm:max-w-lg h-auto max-h-[88vh] flex flex-col p-0 gap-0 overflow-hidden bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] border border-amber-300/25 rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.9)] text-slate-100">
+                    {/* 頂部香檳金光線邊條與四角精雕角標 */}
+                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-30" />
+                    <div className="absolute inset-x-8 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-30" />
+                    <span className="absolute top-2 left-2 w-3 h-3 border-t border-l border-amber-300/50 rounded-tl-[3px] pointer-events-none z-30" aria-hidden="true" />
+                    <span className="absolute top-2 right-2 w-3 h-3 border-t border-r border-amber-300/50 rounded-tr-[3px] pointer-events-none z-30" aria-hidden="true" />
+                    <span className="absolute bottom-2 left-2 w-3 h-3 border-b border-l border-amber-300/35 rounded-bl-[3px] pointer-events-none z-30" aria-hidden="true" />
+                    <span className="absolute bottom-2 right-2 w-3 h-3 border-b border-r border-amber-300/35 rounded-br-[3px] pointer-events-none z-30" aria-hidden="true" />
+
+                    {/* 1. 頂部標題艙 */}
+                    <DialogHeader className="relative px-4 sm:px-5 pt-4 sm:pt-5 pb-3.5 border-b border-amber-300/15 shrink-0 pr-12 text-left overflow-hidden">
+                        <div className="absolute -top-12 -left-8 w-64 h-28 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
                         <div className="relative z-10 flex items-center gap-3">
-                            <span className="w-[3px] h-8 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" aria-hidden="true" />
-                            <div className="space-y-0.5">
-                                <DialogTitle className="text-base sm:text-lg font-bold tracking-wide flex items-center gap-1.5">
+                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/40 shadow-[inset_0_1px_0_rgba(253,230,138,0.3)] flex items-center justify-center shrink-0">
+                                <Ticket className="w-5 h-5 text-[#FDE68A]" />
+                            </div>
+                            <div className="space-y-0.5 min-w-0">
+                                <span className="text-[9.5px] font-mono font-bold tracking-[0.22em] text-amber-200/70 uppercase block">
+                                    VIP CHECK-IN & REWARDS
+                                </span>
+                                <DialogTitle className="text-base sm:text-lg font-black tracking-wide flex items-center gap-1.5">
                                     <span className="text-white">簽到 /</span>
-                                    <span className="text-[#FDE68A]">領券中心</span>
+                                    <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
+                                        領券中心
+                                    </span>
                                 </DialogTitle>
-                                <DialogDescription className="text-xs text-slate-400 leading-tight">
+                                <DialogDescription className="text-[11px] sm:text-xs text-slate-400 leading-tight">
                                     每日簽到領紅利 P+ 點，輸入兌換碼或加入社群享免費抽卡
                                 </DialogDescription>
                             </div>
                         </div>
+                    </DialogHeader>
 
-                        {/* 自適應分頁導航 */}
-                        <div className="relative z-10 grid grid-cols-3 gap-1 mt-3.5 bg-black/40 p-1 rounded-xl border border-white/[0.08]">
+                    {/* 2. 內嵌分頁導覽列 */}
+                    <div className="relative z-10 shrink-0 bg-black/40 border-b border-white/[0.07] px-4 sm:px-5 py-2.5">
+                        <div className="grid grid-cols-3 gap-1 bg-black/45 p-1 rounded-xl border border-white/[0.07]">
                             <button
                                 type="button"
                                 onClick={() => setSelectedTab('redeem')}
                                 className={cn(
-                                    "py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer border",
+                                    "py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
                                     selectedTab === 'redeem'
-                                        ? "bg-white/[0.1] text-[#FDE68A] border-amber-300/35"
-                                        : "text-slate-400 hover:text-slate-200 border-transparent"
+                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm"
+                                        : "text-slate-400 hover:text-white"
                                 )}
                             >
                                 <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
@@ -811,10 +829,10 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                 type="button"
                                 onClick={() => setSelectedTab('referral')}
                                 className={cn(
-                                    "py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer border",
+                                    "py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
                                     selectedTab === 'referral'
-                                        ? "bg-white/[0.1] text-[#FDE68A] border-amber-300/35"
-                                        : "text-slate-400 hover:text-slate-200 border-transparent"
+                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm"
+                                        : "text-slate-400 hover:text-white"
                                 )}
                             >
                                 <Share2 className="w-3.5 h-3.5 shrink-0" />
@@ -824,31 +842,34 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                 type="button"
                                 onClick={() => setSelectedTab('history')}
                                 className={cn(
-                                    "py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer border",
+                                    "py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
                                     selectedTab === 'history'
-                                        ? "bg-white/[0.1] text-[#FDE68A] border-amber-300/35"
-                                        : "text-slate-400 hover:text-slate-200 border-transparent"
+                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm"
+                                        : "text-slate-400 hover:text-white"
                                 )}
                             >
                                 <Ticket className="w-3.5 h-3.5 shrink-0" />
                                 <span className="truncate">領取紀錄</span>
                                 {allClaimedRecords.length > 0 && (
-                                    <span className="hidden xs:inline-block px-1.5 py-0.2 rounded bg-white/[0.1] text-[10px] text-slate-200 font-mono shrink-0">
+                                    <span className={cn(
+                                        "hidden xs:inline-block px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black tabular-nums shrink-0",
+                                        selectedTab === 'history' ? "bg-[#120d02]/15 text-[#120d02]" : "bg-white/[0.08] text-slate-300"
+                                    )}>
                                         {allClaimedRecords.length}
                                     </span>
                                 )}
                             </button>
                         </div>
-                    </DialogHeader>
+                    </div>
 
-                    {/* 內容獨立滾動區塊 */}
-                    <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 overscroll-contain">
+                    {/* 3. 內容獨立滾動展艙 */}
+                    <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 overscroll-contain bg-[radial-gradient(ellipse_75%_35%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]">
                         {/* 1. 兌換區 */}
                         {selectedTab === 'redeem' && (
                             <div className="space-y-4">
-                                {/* 福利卡片列表 */}
+                                {/* 一體化福利清單盒 */}
                                 {areAllRegularRewardsClaimed ? (
-                                    <div className="p-3.5 sm:p-4 rounded-xl bg-white/[0.03] border border-emerald-400/25 flex items-center justify-between gap-3">
+                                    <div className="p-3.5 sm:p-4 rounded-xl bg-black/35 border border-emerald-400/25 flex items-center justify-between gap-3">
                                         <div className="flex items-center gap-2.5 min-w-0">
                                             <div className="p-2 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 shrink-0">
                                                 <CheckCircle2 className="w-4 h-4" />
@@ -874,22 +895,22 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                         </Button>
                                     </div>
                                 ) : (
-                                    <div className="space-y-2.5">
-                                        {/* 每日簽到福利卡片 (香檳金焦點卡) */}
+                                    <div className="rounded-xl bg-black/35 border border-amber-300/20 divide-y divide-white/[0.07] overflow-hidden shadow-[inset_0_1px_0_rgba(253,230,138,0.08)]">
+                                        {/* 每日簽到福利 */}
                                         {showCheckInCard && (
-                                            <div className="relative overflow-hidden p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-[#1b1408] via-[#0e1320] to-[#0a0f1c] border border-amber-300/35 flex flex-col gap-2.5">
+                                            <div className="relative overflow-hidden p-3.5 sm:p-4 bg-gradient-to-r from-amber-400/[0.08] via-transparent to-transparent flex flex-col gap-2.5">
                                                 <div className="flex items-center justify-between gap-2.5">
                                                     <div className="space-y-1 min-w-0 flex-1">
                                                         <div className="flex items-center gap-1.5 flex-wrap">
                                                             <div className="flex items-center gap-1.5 font-bold text-xs sm:text-sm text-[#FFF8E7] whitespace-nowrap">
-                                                                <CalendarCheck className="w-4 h-4 text-amber-300" />
+                                                                <CalendarCheck className="w-4 h-4 text-[#FDE68A]" />
                                                                 <span>每日簽到福利</span>
                                                             </div>
-                                                            <Badge className="bg-amber-400/15 text-amber-200 border border-amber-300/30 text-[10px] font-mono px-1.5 py-0 h-4.5 whitespace-nowrap">
+                                                            <Badge className="bg-amber-400/15 text-[#FDE68A] border border-amber-300/35 text-[10px] font-mono tabular-nums px-1.5 py-0 h-4.5 whitespace-nowrap">
                                                                 +{rewardPoints} P+
                                                             </Badge>
                                                             {bonusMultiplier > 1 && (
-                                                                <Badge className="bg-gradient-to-r from-amber-300 to-yellow-200 text-slate-950 font-bold text-[9px] px-1.5 py-0 h-4.5 border-0">
+                                                                <Badge className="bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02] font-black text-[9px] px-1.5 py-0 h-4.5 border-0">
                                                                     {bonusMultiplier}X 加倍
                                                                 </Badge>
                                                             )}
@@ -903,7 +924,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                         <Button
                                                             size="sm"
                                                             asChild
-                                                            className="h-8 px-3.5 rounded-lg text-xs font-bold bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 hover:brightness-105 text-slate-950 shrink-0 whitespace-nowrap"
+                                                            className="h-8 px-3.5 rounded-lg text-xs font-black bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shrink-0 whitespace-nowrap"
                                                         >
                                                             <Link href="/login">
                                                                 登入簽到
@@ -914,7 +935,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                             size="sm"
                                                             disabled={isCheckingIn}
                                                             onClick={handleCheckIn}
-                                                            className="h-8 px-3.5 rounded-lg text-xs font-bold shrink-0 transition-all whitespace-nowrap flex items-center gap-1.5 bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 hover:brightness-105 text-slate-950 active:scale-95 cursor-pointer"
+                                                            className="h-8 px-3.5 rounded-lg text-xs font-black shrink-0 transition-all whitespace-nowrap flex items-center gap-1.5 bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] active:scale-95 cursor-pointer"
                                                         >
                                                             {isCheckingIn ? (
                                                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -931,7 +952,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                             <span className="w-1.5 h-1.5 rounded-full inline-block bg-amber-300" />
                                                             <span>今日尚未簽到，點擊立即領取獎勵</span>
                                                         </span>
-                                                        <span className="font-mono text-amber-200 font-semibold tabular-nums">
+                                                        <span className="font-mono text-[#FDE68A] font-semibold tabular-nums">
                                                             目前紅利：{(userProfile?.bonusPoints ?? 0).toLocaleString()} 點
                                                         </span>
                                                     </div>
@@ -939,13 +960,14 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                             </div>
                                         )}
 
-                                        {/* 新手首抽福利卡片 */}
+                                        {/* 新手首抽福利 */}
                                         {showStarterCard && (
-                                            <div className="p-3 sm:p-3.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] hover:border-amber-300/30 transition-colors flex items-center justify-between gap-2.5">
+                                            <div className="p-3.5 hover:bg-white/[0.03] transition-colors flex items-center justify-between gap-2.5">
                                                 <div className="space-y-1 min-w-0 flex-1">
                                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <span className="text-xs font-semibold text-white whitespace-nowrap">新手首抽禮</span>
-                                                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/12 text-amber-200 border border-amber-300/25 whitespace-nowrap">
+                                                        <Gift className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+                                                        <span className="text-xs font-bold text-white whitespace-nowrap">新手首抽禮</span>
+                                                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/12 text-[#FDE68A] border border-amber-300/25 whitespace-nowrap">
                                                             免費 1 次
                                                         </span>
                                                     </div>
@@ -956,23 +978,21 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                 <Button
                                                     size="sm"
                                                     onClick={handleOneClickLoginClaim}
-                                                    className="h-8 px-3 rounded-lg text-xs font-semibold shrink-0 transition-colors whitespace-nowrap bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 border border-amber-300/35 cursor-pointer active:scale-95"
+                                                    className="h-8 px-3 rounded-lg text-xs font-bold shrink-0 transition-colors whitespace-nowrap bg-amber-400/15 hover:bg-amber-400/25 text-[#FDE68A] border border-amber-300/35 cursor-pointer active:scale-95"
                                                 >
                                                     立即領取
                                                 </Button>
                                             </div>
                                         )}
 
-                                        {/* 加入社群首抽福利卡片 */}
+                                        {/* 加入社群首抽福利 */}
                                         {showCommunityCard && (
-                                            <div className="p-3 sm:p-3.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] hover:border-amber-300/30 transition-colors flex items-center justify-between gap-2.5">
+                                            <div className="p-3.5 hover:bg-white/[0.03] transition-colors flex items-center justify-between gap-2.5">
                                                 <div className="space-y-1 min-w-0 flex-1">
                                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <span className="text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap">
-                                                            <Users className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                                                            <span>官方社群禮</span>
-                                                        </span>
-                                                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/12 text-amber-200 border border-amber-300/25 whitespace-nowrap">
+                                                        <Users className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+                                                        <span className="text-xs font-bold text-white whitespace-nowrap">官方社群禮</span>
+                                                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/12 text-[#FDE68A] border border-amber-300/25 whitespace-nowrap">
                                                             免費 1 次
                                                         </span>
                                                     </div>
@@ -984,7 +1004,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                     size="sm"
                                                     disabled={isClaimingCommunity}
                                                     onClick={handleClaimCommunityReward}
-                                                    className="h-8 px-2.5 sm:px-3 rounded-lg text-xs font-semibold shrink-0 transition-colors flex items-center gap-1 whitespace-nowrap bg-white/[0.07] hover:bg-white/[0.12] text-slate-100 border border-white/[0.12] cursor-pointer active:scale-95"
+                                                    className="h-8 px-2.5 sm:px-3 rounded-lg text-xs font-bold shrink-0 transition-colors flex items-center gap-1 whitespace-nowrap bg-white/[0.06] hover:bg-white/[0.12] text-slate-100 border border-white/[0.12] cursor-pointer active:scale-95"
                                                 >
                                                     {isClaimingCommunity ? (
                                                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -992,7 +1012,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                         <>
                                                             <span className="hidden xs:inline">加入領取</span>
                                                             <span className="xs:hidden">領取</span>
-                                                            <ExternalLink className="w-3 h-3 shrink-0 text-amber-300" />
+                                                            <ExternalLink className="w-3 h-3 shrink-0 text-[#FDE68A]" />
                                                         </>
                                                     )}
                                                 </Button>
@@ -1001,16 +1021,17 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                     </div>
                                 )}
 
-                                {/* 代碼輸入 */}
-                                <div className="space-y-1.5 pt-1">
+                                {/* 代碼輸入艙 */}
+                                <div className="p-3.5 sm:p-4 rounded-xl bg-black/35 border border-white/[0.08] space-y-2.5">
                                     <div className="flex items-center justify-between">
-                                        <Label className="text-xs font-medium text-slate-300">
-                                            輸入兌換碼 / 推薦碼
+                                        <Label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                                            <KeyRound className="w-3.5 h-3.5 text-[#FDE68A]" />
+                                            <span>輸入兌換碼 / 推薦碼</span>
                                         </Label>
                                         <button
                                             type="button"
                                             onClick={() => setSelectedTab('referral')}
-                                            className="text-[11px] text-amber-300 hover:text-amber-200 flex items-center gap-0.5 cursor-pointer"
+                                            className="text-[11px] text-[#FDE68A] hover:text-amber-200 flex items-center gap-0.5 cursor-pointer font-medium"
                                         >
                                             <span>好友推薦碼專區</span>
                                             <ChevronRight className="w-3 h-3" />
@@ -1022,11 +1043,11 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                             value={inputCode}
                                             onChange={(e) => setInputCode(e.target.value)}
                                             onKeyDown={(e) => e.key === 'Enter' && handleRedeem()}
-                                            className="h-10 bg-black/40 border-white/[0.1] text-white font-mono uppercase tracking-wider text-xs sm:text-sm rounded-xl focus-visible:ring-1 focus-visible:ring-amber-300/40 focus-visible:border-amber-300/50 flex-1 min-w-0"
+                                            className="h-10 bg-black/45 border-white/[0.1] text-white font-mono uppercase tracking-wider text-xs sm:text-sm rounded-xl focus-visible:ring-1 focus-visible:ring-amber-300/40 focus-visible:border-amber-300/50 flex-1 min-w-0"
                                         />
                                         <Button
                                             onClick={() => handleRedeem()}
-                                            className="h-10 px-4 sm:px-5 rounded-xl bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 hover:brightness-105 text-slate-950 font-bold text-xs shrink-0 whitespace-nowrap active:scale-95 transition-all cursor-pointer"
+                                            className="h-10 px-4 sm:px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs shrink-0 whitespace-nowrap active:scale-95 transition-all cursor-pointer"
                                         >
                                             兌換
                                         </Button>
@@ -1431,18 +1452,19 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                         {/* 3. 領取紀錄 */}
                         {selectedTab === 'history' && (
                             <div className="space-y-3">
+                                {/* 一體化領取紀錄清單 */}
                                 {allClaimedRecords.length === 0 ? (
-                                    <div className="py-12 rounded-xl bg-white/[0.02] border border-white/[0.06] text-center text-slate-400 space-y-2">
+                                    <div className="py-12 rounded-xl bg-black/30 border border-white/[0.06] text-center text-slate-400 space-y-2">
                                         <Ticket className="w-9 h-9 mx-auto text-amber-300/40 stroke-[1.5]" />
                                         <p className="text-xs font-medium text-slate-300">尚無已領取之福利或票券</p>
                                         <p className="text-[11px] text-slate-500">完成簽到或兌換活動代碼後將在此呈現</p>
                                     </div>
                                 ) : (
-                                    <div className="space-y-2">
+                                    <div className="rounded-xl bg-black/35 border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
                                         {allClaimedRecords.map((item) => (
                                             <div
                                                 key={item.id}
-                                                className="p-3 sm:p-3.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] hover:border-amber-300/30 flex items-center justify-between gap-3 text-xs transition-colors"
+                                                className="p-3 sm:p-3.5 hover:bg-white/[0.03] flex items-center justify-between gap-3 text-xs transition-colors"
                                             >
                                                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                                     <div className={cn(

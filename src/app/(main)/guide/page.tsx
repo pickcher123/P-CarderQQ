@@ -49,10 +49,7 @@ const FAQ_TAG_THEMES: Record<string, { badge: string; border: string; glow: stri
 export default function BeginnerGuidePage() {
   const [faqSearch, setFaqSearch] = useState('');
   const [activeFaqCategory, setActiveFaqCategory] = useState<string>('all');
-  const faqCarouselRef = useRef<HTMLDivElement>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(true);
-  const [activeFaqIndex, setActiveFaqIndex] = useState(0);
+  const [openFaqKey, setOpenFaqKey] = useState<string | null>(FAQ_LIST?.[0]?.q || null);
 
   const filteredFaqs = (FAQ_LIST || []).filter(item => {
     const matchesSearch = !faqSearch.trim() || 
@@ -66,52 +63,17 @@ export default function BeginnerGuidePage() {
 
   const categories = ['all', '玩法介紹', '點數體系', '卡片處理', '出貨與運費', '資金保障', '斷線保護', '新客須知', '公平保證'];
 
-  const checkFaqScroll = () => {
-    if (!faqCarouselRef.current) return;
-    const { scrollLeft, scrollWidth, clientWidth } = faqCarouselRef.current;
-    setCanScrollLeft(scrollLeft > 10);
-    setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 10);
-
-    const cardWidth = 340;
-    const index = Math.round(scrollLeft / cardWidth);
-    setActiveFaqIndex(Math.min(Math.max(0, index), Math.max(0, filteredFaqs.length - 1)));
-  };
-
-  useEffect(() => {
-    checkFaqScroll();
-    const el = faqCarouselRef.current;
-    if (!el) return;
-    el.addEventListener('scroll', checkFaqScroll, { passive: true });
-    return () => el.removeEventListener('scroll', checkFaqScroll);
-  }, [filteredFaqs]);
-
-  const scrollFaq = (direction: 'left' | 'right') => {
-    if (!faqCarouselRef.current) return;
-    const scrollAmount = faqCarouselRef.current.clientWidth * 0.85;
-    faqCarouselRef.current.scrollBy({
-      left: direction === 'left' ? -scrollAmount : scrollAmount,
-      behavior: 'smooth'
-    });
-  };
-
-  const scrollToFaqIndex = (idx: number) => {
-    if (!faqCarouselRef.current) return;
-    const cards = faqCarouselRef.current.children;
-    if (cards[idx]) {
-      (cards[idx] as HTMLElement).scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest',
-        inline: 'center'
-      });
-    }
-  };
-
   const handleCategorySelect = (cat: string) => {
     setActiveFaqCategory(cat);
-    setActiveFaqIndex(0);
-    if (faqCarouselRef.current) {
-      faqCarouselRef.current.scrollTo({ left: 0, behavior: 'smooth' });
-    }
+    const nextList = (FAQ_LIST || []).filter(item => {
+      const matchesSearch = !faqSearch.trim() || 
+        item.q.toLowerCase().includes(faqSearch.toLowerCase()) || 
+        item.a.toLowerCase().includes(faqSearch.toLowerCase()) ||
+        item.tag.toLowerCase().includes(faqSearch.toLowerCase());
+      const matchesCategory = cat === 'all' || item.tag === cat;
+      return matchesSearch && matchesCategory;
+    });
+    setOpenFaqKey(nextList[0]?.q || null);
   };
 
   return (
@@ -132,7 +94,7 @@ export default function BeginnerGuidePage() {
           </h1>
 
           <p className="text-sm sm:text-base text-slate-400 max-w-2xl mx-auto leading-relaxed">
-            一篇掌握五色一番賞、拼卡對戰、看盤明細機率、買回轉點規則與公開公平驗證機制。
+            一篇掌握五色一番賞、拼卡對戰、即時剩餘包數機率、買回轉點規則與公開公平驗證機制。
           </p>
 
           {/* 快速捷徑列 */}
@@ -425,197 +387,164 @@ export default function BeginnerGuidePage() {
           </div>
         </section>
 
-        {/* ================= SECTION 3: 必看 FAQ 左右滑動字卡 ================= */}
-        <section id="faq-section" className="scroll-mt-20 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-4">
-            <div>
-              <h2 className="text-xl sm:text-3xl font-bold font-headline text-white tracking-tight">
-                常見問題
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                左右滑動字卡或依分類篩選快速查閱
-              </p>
-            </div>
+        {/* ================= SECTION 3: 一體化常見問題中心 ================= */}
+        <section id="faq-section" className="scroll-mt-20">
+          <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.8)] overflow-hidden">
+            {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
+            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
+            <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
+            <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
+            <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
+            <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
+            <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
+            <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
 
-            {/* 左右切換控制按鈕與當前題號 */}
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs font-code font-bold text-slate-400 px-2.5 py-1 rounded-lg bg-slate-900 border border-white/10">
-                {filteredFaqs.length > 0 ? `${Math.min(activeFaqIndex + 1, filteredFaqs.length)} / ${filteredFaqs.length}` : '0'}
-              </span>
-              <button
-                type="button"
-                onClick={() => scrollFaq('left')}
-                disabled={!canScrollLeft}
-                aria-label="前一個問題"
-                className={cn(
-                  "p-2 rounded-xl border transition-all duration-200 cursor-pointer",
-                  canScrollLeft
-                    ? "bg-slate-900 text-white border-white/20 hover:border-amber-400 hover:bg-slate-800 active:scale-95 shadow-md shadow-amber-400/10"
-                    : "bg-slate-950/60 text-slate-600 border-white/5 cursor-not-allowed opacity-50"
-                )}
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollFaq('right')}
-                disabled={!canScrollRight}
-                aria-label="下一個問題"
-                className={cn(
-                  "p-2 rounded-xl border transition-all duration-200 cursor-pointer",
-                  canScrollRight
-                    ? "bg-slate-900 text-white border-white/20 hover:border-amber-400 hover:bg-slate-800 active:scale-95 shadow-md shadow-amber-400/10"
-                    : "bg-slate-950/60 text-slate-600 border-white/5 cursor-not-allowed opacity-50"
-                )}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* 搜尋與標籤列 */}
-          <div className="flex flex-col sm:flex-row items-center gap-3">
-            <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={faqSearch}
-                onChange={(e) => {
-                  setFaqSearch(e.target.value);
-                  setActiveFaqIndex(0);
-                  if (faqCarouselRef.current) {
-                    faqCarouselRef.current.scrollTo({ left: 0, behavior: 'smooth' });
-                  }
-                }}
-                placeholder="搜尋點數、運費、寄送、退款..."
-                className="w-full h-10 pl-9 pr-4 text-xs sm:text-sm rounded-xl bg-slate-900/90 border border-white/15 text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition-colors shadow-inner"
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto w-full pb-1 sm:pb-0 scrollbar-none">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => handleCategorySelect(cat)}
-                  className={cn(
-                    "px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer",
-                    activeFaqCategory === cat
-                      ? "bg-amber-400 text-slate-950 shadow-md shadow-amber-400/20"
-                      : "bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800 border border-white/5"
-                  )}
-                >
-                  {cat === 'all' ? '全部問題' : cat}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 左右滑動卡片軌道 */}
-          {filteredFaqs.length === 0 ? (
-            <div className="p-8 text-center bg-slate-900/60 rounded-3xl border border-white/10 text-slate-400 text-sm">
-              找不到相關問題，請嘗試搜尋其他關鍵字或點選分類切換。
-            </div>
-          ) : (
-            <div className="relative">
-              {/* 橫向滑動卡片容器 */}
-              <div
-                ref={faqCarouselRef}
-                className="flex gap-4 overflow-x-auto snap-x snap-mandatory pt-2 pb-4 px-1 scrollbar-none touch-pan-x scroll-smooth"
-              >
-                {filteredFaqs.map((faq, idx) => {
-                  const theme = FAQ_TAG_THEMES[faq.tag] || {
-                    badge: 'bg-white/10 text-slate-300 border-white/10',
-                    border: 'border-white/15',
-                    glow: 'from-white/10',
-                    text: 'text-slate-300'
-                  };
-                  return (
-                    <div
-                      key={idx}
-                      className={cn(
-                        "w-[85vw] max-w-[340px] sm:w-[370px] md:w-[390px] shrink-0 snap-start",
-                        "h-[390px] sm:h-[410px] flex flex-col justify-between",
-                        "rounded-2xl sm:rounded-3xl border p-5 sm:p-6 select-none",
-                        "bg-gradient-to-b from-slate-900/95 via-[#0b111e]/95 to-slate-950/95",
-                        "transition-all duration-300 hover:scale-[1.01] shadow-[0_12px_35px_rgba(0,0,0,0.6)] relative overflow-hidden group",
-                        theme.border
-                      )}
-                    >
-                      {/* 頂部賽博發光裝飾條 */}
-                      <div className={cn("absolute top-0 inset-x-0 h-1 bg-gradient-to-r transparent", theme.glow, "to-transparent")} />
-
-                      {/* 卡片頂部標籤與編號 */}
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={cn("px-2.5 py-0.5 rounded-full text-[11px] font-bold border", theme.badge)}>
-                            {faq.tag}
-                          </span>
-                          <span className="font-mono text-xs font-black text-slate-400 bg-white/5 px-2 py-0.5 rounded-md border border-white/5">
-                            Q{idx + 1}
-                          </span>
-                        </div>
-
-                        {/* 問題標題 */}
-                        <h3 className="text-base sm:text-lg font-black text-white mt-3 leading-snug line-clamp-2 group-hover:text-amber-300 transition-colors">
-                          {faq.q}
-                        </h3>
-                      </div>
-
-                      {/* 卡片回答內容 (內置細緻滾動容器，確保長內容完整閱覽且不溢出) */}
-                      <div className="flex-1 min-h-0 my-3 p-3.5 sm:p-4 rounded-xl bg-slate-950/80 border border-white/5 text-xs sm:text-sm text-slate-300 leading-relaxed overflow-y-auto scrollbar-thin">
-                        <p className="whitespace-pre-line leading-relaxed">{faq.a}</p>
-                      </div>
-
-                      {/* 卡片底部提示欄 */}
-                      <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-slate-400">
-                        <span className="flex items-center gap-1 text-amber-400/90 font-medium">
-                          <HelpCircle className="w-3.5 h-3.5 shrink-0" />
-                          常見問題解答
-                        </span>
-                        <span className="text-slate-500 font-code text-[11px]">
-                          {idx + 1} / {filteredFaqs.length}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
+            {/* 1. 標題艙 */}
+            <div className="relative p-5 sm:p-7 border-b border-amber-300/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3 overflow-hidden">
+              <div className="absolute -top-16 -left-10 w-72 h-36 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.12)_0%,transparent_70%)] pointer-events-none" />
+              <div className="relative z-10 flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/40 shadow-[inset_0_1px_0_rgba(253,230,138,0.3)] flex items-center justify-center shrink-0">
+                  <HelpCircle className="w-5 h-5 text-[#FDE68A]" />
+                </div>
+                <div className="space-y-0.5">
+                  <span className="text-[10px] font-mono font-bold tracking-[0.22em] text-amber-200/70 uppercase block">
+                    FAQ & SUPPORT CENTER
+                  </span>
+                  <h2 className="text-xl sm:text-2xl font-black font-headline tracking-wide flex items-center gap-1.5">
+                    <span className="text-white">常見</span>
+                    <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">問題解答</span>
+                  </h2>
+                </div>
               </div>
 
-              {/* 手機版左右滑動提示與下方點點導覽 */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-2 px-1">
-                <p className="text-[11px] text-slate-500 sm:hidden">
-                  可左右滑動字卡切換
-                </p>
+              <div className="relative z-10 flex items-center gap-2 self-start sm:self-auto">
+                <span className="text-xs font-mono font-bold text-[#FDE68A] px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/35 tabular-nums">
+                  共 {filteredFaqs.length} 則解答
+                </span>
+              </div>
+            </div>
 
-                {/* 底部小圓點導覽 */}
-                <div className="flex items-center gap-1.5 overflow-x-auto max-w-full py-1">
-                  {filteredFaqs.map((_, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => scrollToFaqIndex(idx)}
-                      aria-label={`跳至第 ${idx + 1} 個問題`}
-                      className={cn(
-                        "h-2 rounded-full transition-all duration-300 cursor-pointer",
-                        activeFaqIndex === idx
-                          ? "w-6 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]"
-                          : "w-2 bg-white/20 hover:bg-white/40"
-                      )}
-                    />
-                  ))}
+            {/* 2. 內嵌搜尋與分類控制列 */}
+            <div className="relative z-10 bg-black/35 border-b border-white/[0.07] px-4 sm:px-7 py-3.5 space-y-3">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <div className="relative w-full sm:w-72 shrink-0">
+                  <Search className="w-3.5 h-3.5 text-amber-200/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={faqSearch}
+                    onChange={(e) => setFaqSearch(e.target.value)}
+                    placeholder="搜尋點數、運費、寄送、買回..."
+                    className="w-full h-9 pl-9 pr-4 text-xs rounded-xl bg-white/[0.03] border border-white/[0.09] text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-300/50 transition-colors"
+                  />
                 </div>
 
-                <div className="hidden sm:flex items-center gap-1 text-[11px] text-slate-500">
-                  <span>共 {filteredFaqs.length} 則常見問題字卡，點選箭頭或左右滑動即可閱覽</span>
+                <div className="flex items-center gap-1.5 overflow-x-auto w-full pb-0.5 sm:pb-0 scrollbar-none">
+                  {categories.map((cat) => {
+                    const isActive = activeFaqCategory === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => handleCategorySelect(cat)}
+                        className={cn(
+                          "px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shrink-0",
+                          isActive
+                            ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200 shadow-sm"
+                            : "bg-white/[0.03] text-slate-400 hover:text-white border-white/[0.08] hover:border-amber-300/35"
+                        )}
+                      >
+                        {cat === 'all' ? '全部問題' : cat}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
-          )}
+
+            {/* 3. 一體化摺疊問答清單 */}
+            <div className="relative z-10 bg-[radial-gradient(ellipse_75%_35%_at_50%_0%,rgba(253,230,138,0.03),transparent_70%)]">
+              {filteredFaqs.length === 0 ? (
+                <div className="p-12 text-center space-y-2.5">
+                  <HelpCircle className="w-9 h-9 text-amber-300/40 mx-auto" />
+                  <p className="text-sm font-bold text-slate-300">找不到相關問題</p>
+                  <p className="text-xs text-slate-500">請嘗試搜尋其他關鍵字或點選上方分類切換。</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-white/[0.07]">
+                  {filteredFaqs.map((faq, idx) => {
+                    const isOpen = openFaqKey === faq.q;
+                    const theme = FAQ_TAG_THEMES[faq.tag] || {
+                      badge: 'bg-white/[0.06] text-slate-300 border-white/[0.1]',
+                      border: 'border-white/[0.1]',
+                      glow: 'from-amber-300/20',
+                      text: 'text-slate-300'
+                    };
+
+                    return (
+                      <div
+                        key={faq.q}
+                        className={cn(
+                          "transition-colors",
+                          isOpen ? "bg-amber-400/[0.04]" : "hover:bg-white/[0.02]"
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setOpenFaqKey(isOpen ? null : faq.q)}
+                          className="w-full px-4 sm:px-7 py-4 sm:py-4.5 flex items-center justify-between gap-3 text-left cursor-pointer group"
+                          aria-expanded={isOpen}
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <span className={cn(
+                              "w-7 h-7 rounded-lg font-mono text-[11px] font-black flex items-center justify-center shrink-0 border transition-colors tabular-nums",
+                              isOpen
+                                ? "bg-amber-400/20 text-[#FDE68A] border-amber-300/45"
+                                : "bg-white/[0.04] text-slate-400 border-white/[0.08] group-hover:text-white"
+                            )}>
+                              Q{idx + 1}
+                            </span>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0", theme.badge)}>
+                                  {faq.tag}
+                                </span>
+                                <h3 className={cn(
+                                  "text-sm sm:text-base font-bold leading-snug transition-colors",
+                                  isOpen ? "text-[#FDE68A]" : "text-white group-hover:text-amber-200"
+                                )}>
+                                  {faq.q}
+                                </h3>
+                              </div>
+                            </div>
+                          </div>
+
+                          <ChevronDown
+                            className={cn(
+                              "w-4 h-4 shrink-0 transition-transform duration-200",
+                              isOpen ? "rotate-180 text-[#FDE68A]" : "text-slate-500 group-hover:text-slate-300"
+                            )}
+                          />
+                        </button>
+
+                        {isOpen && (
+                          <div className="px-4 sm:px-7 pb-5 pl-14 sm:pl-[68px] animate-in fade-in duration-200">
+                            <div className="p-3.5 sm:p-4 rounded-xl bg-black/40 border border-amber-300/15 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                              <p className="whitespace-pre-line">{faq.a}</p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
         </section>
 
         {/* ================= BOTTOM CTA BANNER ================= */}
-        <section className="p-6 sm:p-10 rounded-2xl bg-[#0a0f1c] border border-white/[0.08] border-t-2 border-t-amber-300/65 text-center space-y-4 shadow-[0_24px_64px_rgba(0,0,0,0.85)] relative overflow-hidden">
+        <section className="p-6 sm:p-10 rounded-2xl bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] border border-amber-300/25 text-center space-y-4 shadow-[0_24px_64px_rgba(0,0,0,0.85)] relative overflow-hidden">
+          <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/85 to-transparent pointer-events-none" />
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-80 h-24 bg-amber-400/10 blur-2xl pointer-events-none" />
           
           <div className="max-w-2xl mx-auto space-y-2 relative z-10">
@@ -623,7 +552,7 @@ export default function BeginnerGuidePage() {
               準備好開啟您的第一包正版球員卡了嗎？
             </h3>
             <p className="text-xs sm:text-sm text-slate-400">
-              全站卡池均具備開獎防衝撞保護，支援五色一番賞自由挑籤與看盤明細機率披露，立即展開收藏之旅！
+              全站卡池均具備開獎防衝撞保護，支援五色一番賞即時剩餘包數與機率公開，立即展開收藏之旅！
             </p>
           </div>
 

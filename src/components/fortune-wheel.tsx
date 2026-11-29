@@ -123,11 +123,11 @@ export function FortuneWheel({
             }}
           >
             <defs>
-              {/* 選中扇區：玫紅鎏金徑向漸層 */}
-              <radialGradient id={`${idPrefix}-slice-active`} cx="50%" cy="50%" r="65%">
-                <stop offset="25%" stopColor="#BE123C" />
-                <stop offset="72%" stopColor="#E11D48" />
-                <stop offset="100%" stopColor="#F59E0B" />
+              {/* 選中扇區：香檳金拉絲金屬徑向漸層 */}
+              <radialGradient id={`${idPrefix}-slice-active`} cx="50%" cy="50%" r="72%">
+                <stop offset="22%" stopColor="#92400E" />
+                <stop offset="62%" stopColor="#D97706" />
+                <stop offset="100%" stopColor="#FDE68A" />
               </radialGradient>
               {/* 未選中偶數扇區：深海曜石 */}
               <radialGradient id={`${idPrefix}-slice-odd`} cx="50%" cy="50%" r="68%">
@@ -189,9 +189,9 @@ export function FortuneWheel({
                     textAnchor="middle"
                     dominantBaseline="central"
                     transform={`rotate(${slice.rotateDeg}, ${slice.tx}, ${slice.ty})`}
-                    fill={isSelected ? '#FFFFFF' : '#94A3B8'}
+                    fill={isSelected ? '#120d02' : '#94A3B8'}
                     fontSize={isSelected ? '17.5' : '14.5'}
-                    fontWeight="700"
+                    fontWeight="800"
                     fontFamily="monospace"
                   >
                     {slice.num}

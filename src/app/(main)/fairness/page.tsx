@@ -375,7 +375,7 @@ function FairnessContent() {
                 </TabsTrigger>
                 <TabsTrigger
                   value="draw"
-                  className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-cyan-600 data-[state=active]:to-blue-600 data-[state=active]:text-white font-bold text-[11px] sm:text-xs md:text-sm py-2 px-1 sm:px-3 text-center whitespace-normal sm:whitespace-nowrap leading-tight transition-all"
+                  className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] font-bold text-[11px] sm:text-xs md:text-sm py-2 px-1 sm:px-3 text-center whitespace-normal sm:whitespace-nowrap leading-tight transition-all"
                 >
                   ③ 一番賞籤號 🏷️
                 </TabsTrigger>
@@ -533,7 +533,7 @@ function FairnessContent() {
                         {/* SR 區間: 5% ~ 20% */}
                         <div
                           style={{ width: '15%' }}
-                          className="h-full bg-gradient-to-r from-cyan-500 to-blue-600 shrink-0 relative group"
+                          className="h-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 shrink-0 relative group"
                           title="SR (5.00% ~ 20.00%)"
                         />
                         {/* R 區間: 20% ~ 50% */}

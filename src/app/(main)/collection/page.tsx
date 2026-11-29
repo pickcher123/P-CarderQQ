@@ -59,7 +59,8 @@ import type { UserProfile } from '@/types/user-profile';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
-import { PPlusIcon, CrossedCardsIcon } from '@/components/icons';
+import { PPlusIcon, CrossedCardsIcon, DiamondIcon } from '@/components/icons';
+import { RefinedPoints } from '@/components/ui/refined-points';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ClaimWonPrizeDialog, type WonPrizeClaim } from '@/components/prize-wheel-dialog';
 import { SafeImage } from '@/components/safe-image';
@@ -794,16 +795,16 @@ export default function CollectionPage() {
 
   if (!isUserLoading && !user) return (
     <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center space-y-5 animate-fade-in-up">
-      <div className="w-16 h-16 rounded-2xl bg-white/[0.04] border border-white/[0.1] flex items-center justify-center">
-        <Library className="w-7 h-7 text-cyan-300" />
+      <div className="w-16 h-16 rounded-2xl bg-amber-400/10 border border-amber-300/35 flex items-center justify-center shadow-[0_0_32px_rgba(253,230,138,0.12)]">
+        <Crown className="w-7 h-7 text-[#FDE68A]" />
       </div>
       <div className="space-y-2 max-w-sm">
-        <h2 className="text-xl sm:text-2xl font-bold font-headline text-white tracking-tight">請先登入以開啟收藏庫</h2>
+        <h2 className="text-xl sm:text-2xl font-bold font-headline text-white tracking-tight">請先登入以開啟典藏庫</h2>
         <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
           登入後即可隨時檢視您的珍稀卡牌、數位資產、申請實體出貨與快速轉點。
         </p>
       </div>
-      <Button asChild className="h-10 px-6 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-white border border-white/[0.14] font-semibold text-sm">
+      <Button asChild className="h-10 px-6 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-sm">
         <Link href="/login">前往會員登入</Link>
       </Button>
     </div>
@@ -811,8 +812,8 @@ export default function CollectionPage() {
 
   if (isUserLoading) return (
     <div className="min-h-[70vh] flex flex-col items-center justify-center gap-3 animate-fade-in-up">
-        <Loader2 className="w-10 h-10 animate-spin text-cyan-400" />
-        <p className="text-xs font-bold text-slate-400 tracking-wider">正在解鎖數位保險庫...</p>
+        <Loader2 className="w-10 h-10 animate-spin text-[#FDE68A]" />
+        <p className="text-xs font-bold text-slate-400 tracking-wider">正在解鎖專屬典藏金庫...</p>
     </div>
   );
 
@@ -825,87 +826,157 @@ export default function CollectionPage() {
   return (
     <TooltipProvider>
       <div className="min-h-screen text-white pb-36">
-        <div className="container px-3.5 sm:px-6 py-4 sm:py-6 max-w-7xl mx-auto space-y-5 sm:space-y-6">
+        <div className="container px-3.5 sm:px-6 py-4 sm:py-6 max-w-7xl mx-auto">
           
-          {/* === TOP VAULT HEADER & STATS === */}
-          <div className="relative rounded-2xl p-5 sm:p-6 border border-white/[0.08] border-t-2 border-t-amber-300/60 bg-gradient-to-r from-[#0d1322] via-[#0a0f1c] to-[#0d1322] flex flex-col lg:flex-row lg:items-center justify-between gap-5 overflow-hidden">
-            <div className="absolute -top-10 left-1/4 w-72 h-24 bg-amber-400/10 blur-3xl pointer-events-none" />
+          {/* === UNIFIED PRIVATE COLLECTOR VAULT CABINET === */}
+          <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_28px_80px_rgba(0,0,0,0.82)] overflow-hidden">
+            {/* 頂部與底部香檳金光線邊條 */}
+            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
+            <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/30 to-transparent pointer-events-none z-20" />
+            {/* 整體內嵌金框與四角精雕角標 */}
+            <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
+            <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
+            <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
+            <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
+            <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
 
-            <div className="relative z-10 flex items-center gap-3.5 text-left">
-              <span className="w-[3px] h-10 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" aria-hidden="true" />
-              <div className="space-y-1">
-                <h1 className="font-headline text-2xl sm:text-3xl font-bold tracking-wide flex items-center gap-1.5">
-                  <span className="text-white">我的卡牌</span>
-                  <span className="text-[#FDE68A]">典藏庫</span>
-                </h1>
-                <p className="text-xs sm:text-sm text-slate-400">
-                  管理您的數位卡片資產、申請實體寄送或即時轉點
-                </p>
+            {/* 1. TOP VAULT HEADER & STATS */}
+            <div className="relative p-5 sm:p-7 border-b border-amber-300/15 flex flex-col lg:flex-row lg:items-center justify-between gap-6 overflow-hidden">
+              {/* 柔和香檳金聚光燈光暈（克制不刺眼） */}
+              <div className="absolute -top-24 -left-16 w-96 h-56 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
+              <div className="absolute -bottom-24 right-8 w-80 h-48 bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.08)_0%,transparent_72%)] pointer-events-none" />
+              {/* 背景浮雕微光紋理 */}
+              <div className="absolute right-6 top-1/2 -translate-y-1/2 pointer-events-none select-none hidden xl:block opacity-[0.035]">
+                <Crown className="w-40 h-40 text-[#FDE68A]" strokeWidth={1} />
+              </div>
+
+              {/* 左側：尊榮藏家徽章與標題 */}
+              <div className="relative z-10 flex items-center gap-4 sm:gap-5 text-left">
+                <div className="relative shrink-0">
+                  <div className="absolute -inset-1 rounded-2xl bg-gradient-to-br from-amber-300/30 via-amber-500/10 to-transparent blur-md pointer-events-none" />
+                  <div className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.35),0_8px_20px_rgba(0,0,0,0.55)] flex items-center justify-center">
+                    <Crown className="w-6 h-6 sm:w-7 sm:h-7 text-[#FDE68A] drop-shadow-[0_0_10px_rgba(253,230,138,0.45)]" strokeWidth={1.75} />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-mono font-bold tracking-[0.22em] text-amber-200/75 uppercase">
+                      PRIVATE COLLECTOR VAULT
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400/15 via-amber-300/10 to-amber-500/15 border border-amber-300/40 text-[10px] font-black text-[#FDE68A] tracking-wide shadow-[inset_0_1px_0_rgba(253,230,138,0.2)]">
+                      <Sparkles className="w-2.5 h-2.5 text-amber-300" />
+                      <span>{memberLevelInfo.level}</span>
+                      {memberLevelInfo.rebateRate > 0 && (
+                        <span className="text-amber-200/80 font-mono tabular-nums pl-1 border-l border-amber-300/30">
+                          +{memberLevelInfo.rebateRate}% 回饋
+                        </span>
+                      )}
+                    </span>
+                  </div>
+
+                  <h1 className="font-headline text-2xl sm:text-[32px] font-black tracking-wide leading-tight flex items-center gap-2">
+                    <span className="text-white">我的卡牌</span>
+                    <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent drop-shadow-[0_2px_12px_rgba(253,230,138,0.2)]">
+                      典藏庫
+                    </span>
+                  </h1>
+
+                  <p className="text-xs sm:text-[13px] text-slate-400 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-amber-300/80 shrink-0" />
+                    <span>專屬數位金庫 · 管理典藏卡片資產、申請實體寄送或即時轉點</span>
+                  </p>
+                </div>
+              </div>
+
+              {/* 右側：3 欄尊貴資產銘牌儀表 */}
+              <div className="relative z-10 grid grid-cols-3 divide-x divide-amber-200/[0.09] rounded-xl bg-black/45 backdrop-blur-xl border border-amber-300/20 shadow-[inset_0_1px_0_rgba(253,230,138,0.12),0_12px_32px_rgba(0,0,0,0.5)] py-3.5 px-1.5 sm:px-3 lg:min-w-[480px] shrink-0">
+                {/* 持有藏品 */}
+                <div className="px-2 sm:px-4 text-center sm:text-left flex flex-col justify-between">
+                  <div className="text-[11px] text-slate-300 font-semibold flex items-center justify-center sm:justify-start gap-1.5">
+                    <span className="w-5 h-5 rounded-md bg-white/[0.05] border border-white/[0.1] hidden sm:inline-flex items-center justify-center shrink-0">
+                      <Layers className="w-3 h-3 text-[#FDE68A]" />
+                    </span>
+                    <span>持有藏品</span>
+                  </div>
+                  <div className="font-code text-xl sm:text-2xl font-black text-white mt-1.5 tabular-nums tracking-tight leading-none">
+                    {(isLoadingUserCards || isLoadingWonPrizes) ? '--' : portfolioStats.totalCards.toLocaleString()}
+                  </div>
+                  <div className="text-[10px] text-slate-400 mt-1.5 truncate">
+                    {portfolioStats.prizeCount > 0
+                      ? `${portfolioStats.uniqueCount}張卡 · ${portfolioStats.prizeCount}兌換`
+                      : `${portfolioStats.uniqueCount} 張卡片`}
+                  </div>
+                </div>
+
+                {/* 預估鑽石 */}
+                <div className="px-2 sm:px-4 text-center sm:text-left flex flex-col justify-between">
+                  <div className="text-[11px] text-cyan-200 font-semibold flex items-center justify-center sm:justify-start gap-1.5">
+                    <span className="w-5 h-5 rounded-md bg-cyan-400/10 border border-cyan-300/25 hidden sm:inline-flex items-center justify-center shrink-0">
+                      <DiamondIcon className="w-3 h-3" />
+                    </span>
+                    <span>預估鑽石</span>
+                  </div>
+                  <div className="mt-1.5 leading-none flex items-center justify-center sm:justify-start">
+                    {isLoadingUserCards ? (
+                      <span className="font-code text-xl sm:text-2xl font-black text-cyan-300 tabular-nums">--</span>
+                    ) : (
+                      <RefinedPoints
+                        value={portfolioStats.totalDiamonds}
+                        currency="diamond"
+                        size="xl"
+                        animate
+                        variant="luxury"
+                      />
+                    )}
+                  </div>
+                  <div className="text-[10px] text-slate-400 mt-1.5">即刻變現回估</div>
+                </div>
+
+                {/* 紅利點數 */}
+                <div className="px-2 sm:px-4 text-center sm:text-left flex flex-col justify-between">
+                  <div className="text-[11px] text-[#FDE68A] font-semibold flex items-center justify-center sm:justify-start gap-1.5">
+                    <span className="w-5 h-5 rounded-md bg-amber-400/10 border border-amber-300/30 hidden sm:inline-flex items-center justify-center shrink-0">
+                      <PPlusIcon className="w-3 h-3" />
+                    </span>
+                    <span>紅利點數</span>
+                  </div>
+                  <div className="mt-1.5 leading-none flex items-center justify-center sm:justify-start">
+                    {isLoadingUserCards ? (
+                      <span className="font-code text-xl sm:text-2xl font-black text-amber-300 tabular-nums">--</span>
+                    ) : (
+                      <RefinedPoints
+                        value={portfolioStats.totalPPoints}
+                        currency="pplus"
+                        size="xl"
+                        animate
+                        variant="luxury"
+                      />
+                    )}
+                  </div>
+                  <div className="text-[10px] mt-1.5">
+                    {isBonusActive && bonusMultiplier > 1 ? (
+                      <span className="text-[#FDE68A] font-bold">{bonusMultiplier}X 加倍收益</span>
+                    ) : (
+                      <span className="text-slate-400">紅利回饋累積</span>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* 3 欄極簡數據儀表 */}
-            <div className="relative z-10 grid grid-cols-3 divide-x divide-white/[0.08] rounded-xl bg-black/40 border border-white/[0.08] py-3 px-2 sm:px-4 lg:min-w-[460px] shrink-0">
-              <div className="px-2 sm:px-4 text-center sm:text-left">
-                <div className="text-[11px] text-slate-400 font-medium flex items-center justify-center sm:justify-start gap-1">
-                  <Layers className="w-3 h-3 text-slate-400" />
-                  <span>持有藏品</span>
-                </div>
-                <div className="font-code text-lg sm:text-2xl font-bold text-white mt-0.5 tabular-nums">
-                  {(isLoadingUserCards || isLoadingWonPrizes) ? '--' : portfolioStats.totalCards}
-                </div>
-                <div className="text-[10px] text-slate-400 mt-0.5 truncate">
-                  {portfolioStats.prizeCount > 0
-                    ? `${portfolioStats.uniqueCount}張卡 · ${portfolioStats.prizeCount}兌換`
-                    : `${portfolioStats.uniqueCount} 張卡片`}
-                </div>
-              </div>
-
-              <div className="px-2 sm:px-4 text-center sm:text-left">
-                <div className="text-[11px] text-cyan-300 font-medium flex items-center justify-center sm:justify-start gap-1">
-                  <Gem className="w-3 h-3 text-cyan-300" />
-                  <span>預估鑽石</span>
-                </div>
-                <div className="font-code text-lg sm:text-2xl font-bold text-cyan-300 mt-0.5 tabular-nums">
-                  {isLoadingUserCards ? '--' : portfolioStats.totalDiamonds.toLocaleString()}
-                </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">即刻變現回估</div>
-              </div>
-
-              <div className="px-2 sm:px-4 text-center sm:text-left">
-                <div className="text-[11px] text-amber-300 font-medium flex items-center justify-center sm:justify-start gap-1">
-                  <PPlusIcon className="w-3 h-3 text-amber-300" />
-                  <span>紅利點數</span>
-                </div>
-                <div className="font-code text-lg sm:text-2xl font-bold text-amber-300 mt-0.5 tabular-nums">
-                  {isLoadingUserCards ? '--' : portfolioStats.totalPPoints.toLocaleString()}
-                </div>
-                <div className="text-[10px] mt-0.5">
-                  {isBonusActive && bonusMultiplier > 1 ? (
-                    <span className="text-amber-300 font-medium">{bonusMultiplier}X 加倍收益</span>
-                  ) : (
-                    <span className="text-slate-400">紅利回饋累積</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-
-          {/* === INTERACTIVE FILTER & TOOLBAR === */}
-          <div className="space-y-3">
-            {/* Top Row: Search, Sort & View Mode Switcher */}
-            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-              {/* Search, Sort & Display Density Controls */}
+            {/* 2. INTEGRATED VAULT CONTROL BAR */}
+            <div className="relative z-10 bg-black/35 border-b border-white/[0.07] px-4 sm:px-7 py-3.5 space-y-2.5">
+              {/* Top Row: Search, Sort, View Mode & Select All */}
               <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full">
                 {/* Search Bar */}
-                <div className="relative flex-1 sm:w-56">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <div className="relative flex-1 min-w-[180px]">
+                  <Search className="w-3.5 h-3.5 text-amber-200/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <Input 
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="搜尋卡名、球隊、#編號..."
-                    className="h-9 pl-9 pr-7 bg-slate-900/80 border-white/10 rounded-xl text-xs text-white placeholder:text-slate-500 focus:border-cyan-400"
+                    className="h-9 pl-9 pr-7 bg-white/[0.03] border-white/[0.09] rounded-xl text-xs text-white placeholder:text-slate-500 focus:border-amber-300/50 focus-visible:ring-0"
                   />
                   {searchQuery && (
                     <button 
@@ -920,9 +991,9 @@ export default function CollectionPage() {
                 {/* Sort Dropdown */}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm" className="h-9 px-3 rounded-xl bg-white/[0.04] border-white/[0.1] hover:bg-white/[0.08] text-slate-200 text-xs font-bold gap-1.5 shrink-0 cursor-pointer">
+                    <Button variant="outline" size="sm" className="h-9 px-3 rounded-xl bg-white/[0.03] border-white/[0.09] hover:bg-white/[0.07] hover:border-amber-300/35 text-slate-200 text-xs font-bold gap-1.5 shrink-0 cursor-pointer">
                       <ArrowUpDown className="w-3.5 h-3.5 text-[#FDE68A]" />
-                      <span className="hidden sm:inline">排序：</span>
+                      <span className="hidden sm:inline text-slate-400 font-medium">排序：</span>
                       <span>
                         {sortOption === 'price_desc' ? '價值 高→低' :
                          sortOption === 'price_asc' ? '價值 低→高' :
@@ -930,24 +1001,24 @@ export default function CollectionPage() {
                       </span>
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="bg-slate-950 border border-white/10 text-slate-200 text-xs rounded-xl shadow-xl">
-                    <DropdownMenuItem onClick={() => setSortOption('latest')} className="cursor-pointer font-bold">
+                  <DropdownMenuContent align="end" className="bg-[#0a0f1c]/95 backdrop-blur-2xl border border-white/[0.1] border-t-amber-300/50 text-slate-200 text-xs rounded-xl shadow-[0_16px_40px_rgba(0,0,0,0.85)]">
+                    <DropdownMenuItem onClick={() => setSortOption('latest')} className="cursor-pointer font-bold focus:bg-amber-400/15 focus:text-[#FDE68A]">
                       最新加入
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setSortOption('price_desc')} className="cursor-pointer font-bold">
+                    <DropdownMenuItem onClick={() => setSortOption('price_desc')} className="cursor-pointer font-bold focus:bg-amber-400/15 focus:text-[#FDE68A]">
                       價值由高到低
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setSortOption('price_asc')} className="cursor-pointer font-bold">
+                    <DropdownMenuItem onClick={() => setSortOption('price_asc')} className="cursor-pointer font-bold focus:bg-amber-400/15 focus:text-[#FDE68A]">
                       價值由低到高
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setSortOption('unsold')} className="cursor-pointer font-bold">
+                    <DropdownMenuItem onClick={() => setSortOption('unsold')} className="cursor-pointer font-bold focus:bg-amber-400/15 focus:text-[#FDE68A]">
                       在庫優先
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
 
                 {/* View Mode Toggle: Grid vs Compact */}
-                <div className="flex items-center p-1 bg-black/40 border border-white/[0.08] rounded-xl shrink-0">
+                <div className="flex items-center p-1 bg-black/50 border border-white/[0.09] rounded-xl shrink-0">
                   <button
                     type="button"
                     onClick={() => setViewMode('grid')}
@@ -971,68 +1042,62 @@ export default function CollectionPage() {
                     <Grid3X3 className="w-4 h-4" />
                   </button>
                 </div>
-              </div>
-            </div>
 
-            {/* Bottom Row: Category Sub-filters & Bulk Checkbox Shortcuts */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-white/5">
-              
-              <div className="flex items-center gap-2 flex-wrap">
-                {/* Category Pills */}
-                {allCategories.length > 0 && (
-                  <div className="flex items-center gap-1 flex-wrap">
+                {/* Bulk Selection Actions */}
+                <div className="flex items-center gap-2 shrink-0">
+                  {selectedCardIds.size > 0 && (
+                    <span className="text-xs text-[#FDE68A] font-bold font-code tabular-nums">
+                      已選 {selectedCardIds.size} 張
+                    </span>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleSelectAllVisible}
+                    disabled={sortedMergedCards.length === 0}
+                    className="h-9 px-3 rounded-xl text-[11px] font-bold text-slate-300 hover:text-[#FDE68A] bg-white/[0.03] hover:bg-amber-400/10 border border-white/[0.09] hover:border-amber-300/35 gap-1.5 transition-all cursor-pointer disabled:opacity-45"
+                  >
+                    <CheckSquare className="w-3.5 h-3.5 text-[#FDE68A]" />
+                    <span className="tabular-nums">{isAllVisibleSelected ? '取消全選' : `全選可見 (${sortedMergedCards.length})`}</span>
+                  </Button>
+                </div>
+              </div>
+
+              {/* Category Pills Row (only shown when categories exist) */}
+              {allCategories.length > 0 && (
+                <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-white/[0.06]">
+                  <button
+                    onClick={() => setFilterCategory(null)}
+                    className={cn(
+                      "px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer border",
+                      !filterCategory
+                        ? "bg-amber-400/15 text-[#FDE68A] border-amber-300/40"
+                        : "bg-transparent text-slate-400 hover:text-white border-transparent hover:bg-white/[0.04]"
+                    )}
+                  >
+                    全部分類
+                  </button>
+
+                  {allCategories.map(cat => (
                     <button
-                      onClick={() => setFilterCategory(null)}
+                      key={cat}
+                      onClick={() => setFilterCategory(filterCategory === cat ? null : cat)}
                       className={cn(
-                        "px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer border",
-                        !filterCategory ? "bg-white/[0.1] text-white border-white/[0.18]" : "bg-transparent text-slate-400 hover:text-white border-transparent hover:bg-white/[0.04]"
+                        "px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer border",
+                        filterCategory === cat 
+                          ? "bg-amber-400/15 text-[#FDE68A] border-amber-300/40" 
+                          : "bg-transparent text-slate-400 hover:text-white border-transparent hover:bg-white/[0.04]"
                       )}
                     >
-                      全部分類
+                      {cat}
                     </button>
-
-                    {allCategories.map(cat => (
-                      <button
-                        key={cat}
-                        onClick={() => setFilterCategory(filterCategory === cat ? null : cat)}
-                        className={cn(
-                          "px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer border",
-                          filterCategory === cat 
-                            ? "bg-white/[0.1] text-white border-white/[0.18]" 
-                            : "bg-transparent text-slate-400 hover:text-white border-transparent hover:bg-white/[0.04]"
-                        )}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Bulk Selection Actions */}
-              <div className="flex items-center gap-2 ml-auto">
-                {selectedCardIds.size > 0 && (
-                  <span className="text-xs text-cyan-400 font-bold font-code">
-                    已選 {selectedCardIds.size} 張
-                  </span>
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleSelectAllVisible}
-                  disabled={sortedMergedCards.length === 0}
-                  className="h-8 px-2.5 rounded-lg text-[11px] font-bold text-slate-300 hover:text-white bg-slate-900/80 hover:bg-slate-800 border border-white/10 gap-1.5 transition-all cursor-pointer"
-                >
-                  <CheckSquare className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>{isAllVisibleSelected ? '取消全選' : `全選可見 (${sortedMergedCards.length})`}</span>
-                </Button>
-              </div>
-
+                  ))}
+                </div>
+              )}
             </div>
-          </div>
 
-          {/* === CARDS GALLERY SECTION === */}
-          <div className="space-y-8 pt-2">
+            {/* 3. VAULT DISPLAY CHAMBER (CARDS GALLERY & EMPTY STATE) */}
+            <div className="relative z-10 p-4 sm:p-7 min-h-[380px] sm:min-h-[430px] bg-[radial-gradient(ellipse_75%_45%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)] space-y-8">
 
             {/* 0. Prize Wheel Redemption Cards (命運轉盤實體獎品兌換卡) */}
             {filteredWonPrizes.length > 0 && (activeTab === 'all' || activeTab === 'prizes') && (
@@ -1161,15 +1226,15 @@ export default function CollectionPage() {
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <span className="w-[3px] h-5 rounded-full bg-cyan-400 shrink-0" aria-hidden="true" />
+                    <span className="w-[3px] h-5 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" aria-hidden="true" />
                     <h2 className="text-base sm:text-lg font-bold font-headline text-white tracking-wide flex items-center gap-2">
                       <span>個人評級卡磚藏品</span>
-                      <span className="text-xs font-code font-semibold text-cyan-300 tabular-nums">
+                      <span className="text-xs font-code font-semibold text-[#FDE68A] tabular-nums">
                         {uniqueStandardCards.length} 張
                       </span>
                     </h2>
                   </div>
-                  <div className="h-px flex-1 mx-4 bg-white/[0.08] hidden sm:block" />
+                  <div className="h-px flex-1 mx-4 bg-gradient-to-r from-amber-300/20 to-transparent hidden sm:block" />
                 </div>
 
                 {/* Card Gallery: Adaptive Grid / Compact Mode */}
@@ -1701,31 +1766,48 @@ export default function CollectionPage() {
               </div>
             )}
 
-            {/* Empty Collection State */}
+            {/* Empty Collection State (Unified Vault Pedestal) */}
             {!isLoadingUserCards && !isLoadingCards && !isLoadingWonPrizes && mergedCards.length === 0 && allUnclaimedWonPrizes.length === 0 && (
               <motion.div 
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="text-center py-20 px-4 bg-slate-900/40 backdrop-blur-md rounded-3xl border border-white/10 relative overflow-hidden"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3 }}
+                className="text-center py-16 sm:py-24 px-4 relative flex flex-col items-center justify-center"
               >
-                <div className="w-20 h-20 mx-auto rounded-3xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center mb-5 shadow-[0_0_50px_rgba(6,182,212,0.2)]">
-                  <Library className="w-10 h-10 text-cyan-400" />
+                {/* 柔光展台聚光 */}
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-56 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.08)_0%,transparent_70%)] pointer-events-none" />
+
+                <div className="relative mb-6">
+                  <div className="absolute -inset-2 rounded-3xl bg-amber-400/10 blur-xl pointer-events-none" />
+                  <div className="relative w-20 h-20 rounded-2xl bg-gradient-to-br from-amber-300/[0.14] via-[#12192c] to-black/80 border border-amber-300/35 shadow-[inset_0_1px_0_rgba(253,230,138,0.3),0_12px_32px_rgba(0,0,0,0.6)] flex items-center justify-center">
+                    <Library className="w-9 h-9 text-[#FDE68A] drop-shadow-[0_0_12px_rgba(253,230,138,0.4)]" strokeWidth={1.6} />
+                  </div>
                 </div>
+
+                <div className="flex items-center gap-3 mb-2.5">
+                  <span className="w-8 h-px bg-gradient-to-r from-transparent to-amber-300/45" />
+                  <span className="text-[10px] font-mono font-bold tracking-[0.26em] text-amber-200/75 uppercase">
+                    VAULT STANDBY
+                  </span>
+                  <span className="w-8 h-px bg-gradient-to-l from-transparent to-amber-300/45" />
+                </div>
+
                 <h3 className="text-xl sm:text-2xl font-black font-headline text-white tracking-wide mb-2">
-                  收藏庫目前尚無卡片
+                  典藏庫目前尚無藏品
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-sm mx-auto mb-6 leading-relaxed">
-                  立即前往【一番賞】、【團拆專區】或【直購商城】，抽取您的首張限量球星卡！
+                <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-md mx-auto mb-7 leading-relaxed">
+                  立即前往【God Pack 抽卡】或【自選拼卡】，將您的首張限量評級球星卡納入專屬金庫！
                 </p>
+
                 <div className="flex flex-wrap items-center justify-center gap-3">
-                  <Button asChild className="h-11 px-6 rounded-xl font-black text-xs bg-gradient-to-r from-cyan-500 to-sky-400 hover:from-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/20">
+                  <Button asChild className="h-11 px-6 rounded-xl font-black text-xs bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-[0_10px_28px_rgba(245,158,11,0.28)] transition-[filter,transform] active:scale-[0.98]">
                     <Link href="/draw">
                       前往抽卡專區 <ChevronRight className="w-4 h-4 ml-1" />
                     </Link>
                   </Button>
-                  <Button asChild variant="outline" className="h-11 px-6 rounded-xl font-bold text-xs bg-slate-900/80 border-white/10 hover:bg-slate-800 text-white">
-                    <Link href="/group-break">
-                      參與團拆開箱
+                  <Button asChild variant="outline" className="h-11 px-6 rounded-xl font-bold text-xs bg-white/[0.04] border-amber-300/25 hover:bg-amber-400/10 hover:border-amber-300/50 text-amber-100">
+                    <Link href="/bet">
+                      前往拼卡專區
                     </Link>
                   </Button>
                 </div>
@@ -1734,20 +1816,21 @@ export default function CollectionPage() {
 
             {/* Filtered Empty Results */}
             {!isLoadingUserCards && !isLoadingCards && !isLoadingWonPrizes && (mergedCards.length > 0 || allUnclaimedWonPrizes.length > 0) && sortedMergedCards.length === 0 && filteredWonPrizes.length === 0 && (
-              <div className="text-center py-16 px-4 bg-slate-900/30 rounded-2xl border border-white/5 space-y-3">
-                <SearchCode className="w-10 h-10 text-slate-500 mx-auto" />
-                <p className="text-sm font-bold text-slate-300">查無符合條件的卡片</p>
-                <p className="text-xs text-slate-500">請嘗試更換篩選分類或清除搜尋關鍵字</p>
+              <div className="text-center py-16 px-4 rounded-2xl bg-black/25 border border-white/[0.06] space-y-3">
+                <SearchCode className="w-10 h-10 text-amber-200/50 mx-auto" />
+                <p className="text-sm font-bold text-slate-200">查無符合條件的藏品</p>
+                <p className="text-xs text-slate-400">請嘗試更換篩選分類或清除搜尋關鍵字</p>
                 <Button 
                   variant="outline" 
                   size="sm" 
                   onClick={() => { setSearchQuery(''); setFilterCategory(null); setActiveTab('all'); }}
-                  className="rounded-xl text-xs font-bold border-white/10 bg-slate-800 text-slate-200"
+                  className="rounded-xl text-xs font-bold border-amber-300/30 bg-amber-400/10 hover:bg-amber-400/20 text-[#FDE68A]"
                 >
                   清除所有篩選
                 </Button>
               </div>
             )}
+            </div>
           </div>
 
           {/* === FLOATING SELECTION & BATCH ACTION DOCK === */}

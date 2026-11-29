@@ -200,9 +200,13 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                           <span className="font-numbers text-xs text-slate-400 animate-pulse leading-none">...</span>
                         ) : (
                           <div className="flex items-center justify-center leading-none">
-                            <span className="font-mono font-black text-xs sm:text-sm text-white tabular-nums tracking-tight">
-                              {(userProfile?.points ?? 0).toLocaleString()}
-                            </span>
+                            <RefinedPoints
+                              value={userProfile?.points ?? 0}
+                              currency="diamond"
+                              size="sm"
+                              animate
+                              variant="luxury"
+                            />
                           </div>
                         )}
                         <ChevronDown className="h-3 w-3 text-slate-400 group-hover:text-[#FDE68A] transition-colors duration-200 ml-0.5 shrink-0" />
@@ -232,9 +236,13 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                               <span className="text-[10px] text-slate-400 font-medium">卡池抽卡專用代幣</span>
                             </div>
                           </div>
-                          <span className="font-mono font-black text-base text-white tabular-nums">
-                            {(userProfile?.points ?? 0).toLocaleString()}
-                          </span>
+                          <RefinedPoints
+                            value={userProfile?.points ?? 0}
+                            currency="diamond"
+                            size="lg"
+                            animate
+                            variant="luxury"
+                          />
                         </div>
 
                         {/* 紅利 P+ 點 */}

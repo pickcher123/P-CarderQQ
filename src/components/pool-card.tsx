@@ -190,6 +190,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
     const [isLoadingBoardLogs, setIsLoadingBoardLogs] = useState(false);
     const [isAgeVerifiedModalOpen, setIsAgeVerifiedModalOpen] = useState(false);
     const [isFreeTicketConfirmOpen, setIsFreeTicketConfirmOpen] = useState(false);
+    const [landscapeUrls, setLandscapeUrls] = useState<Record<string, boolean>>({});
 
     // 任一卡池彈窗開啟時鎖定底層捲動，確保手機版彈窗始終精準置中於當前可視螢幕
     const hasPortalModalOpen = isFreeTicketConfirmOpen || isGodPackRulesOpen || isHybridBoardOpen || isInventoryOpen || Boolean(previewCard);
@@ -1146,29 +1147,65 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                     </div>
                                 )}
 
-                                {/* 柔和懸浮投影（微降卡位，讓實體鑑定卡更沉穩居中） */}
-                                <div className="absolute bottom-1 left-1/2 -translate-x-1/2 w-36 sm:w-44 pointer-events-none z-10 flex items-center justify-center">
-                                    <div className="w-28 sm:w-36 h-2.5 rounded-[100%] bg-black/75 blur-[5px] animate-card-shadow" />
-                                    <div className="absolute w-20 sm:w-28 h-2 rounded-[100%] bg-amber-300/15 blur-[6px] animate-card-shadow" />
-                                </div>
-
-                                {/* 🎴 主卡牌本體 (純淨懸浮展示，位置微往下沉穩平衡) */}
-                                <div className="absolute inset-x-0 top-6 bottom-1.5 sm:top-7 sm:bottom-2 flex flex-col items-center justify-end z-20 pointer-events-none">
-                                    <div className="relative w-full h-full max-h-[190px] xs:max-h-[215px] sm:max-h-[245px] flex items-end justify-center animate-card-levitate transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:scale-[1.04] [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:-translate-y-1.5">
-                                        {/* 主實體卡片 */}
-                                        <div className="relative w-full h-full flex items-end justify-center">
-                                            <div className="relative w-full h-full max-w-[168px] max-h-[234px] flex items-end justify-center overflow-visible">
-                                                <SafeImage 
-                                                    src={mattedFeaturedPrizeImage || featuredPrize.imageUrl} 
-                                                    alt={featuredPrize.name} 
-                                                    sizes="(max-width: 640px) 260px, 320px" 
-                                                    fill 
-                                                    className="object-contain object-bottom drop-shadow-[0_10px_20px_rgba(0,0,0,0.45)] drop-shadow-[0_0_12px_rgba(245,158,11,0.25)] relative z-10" 
-                                                />
+                                {/* 柔和懸浮投影（依直式／橫向卡自動調整寬度） */}
+                                {(() => {
+                                    const imgKey = mattedFeaturedPrizeImage || featuredPrize.imageUrl || '';
+                                    const isLandscape = Boolean(
+                                        (featuredPrize as any)?.orientation === 'landscape' ||
+                                        (imgKey && landscapeUrls[imgKey])
+                                    );
+                                    return (
+                                        <>
+                                            <div className={cn(
+                                                "absolute bottom-1 left-1/2 -translate-x-1/2 pointer-events-none z-10 flex items-center justify-center transition-all duration-200",
+                                                isLandscape ? "w-48 sm:w-56" : "w-36 sm:w-44"
+                                            )}>
+                                                <div className={cn("h-2.5 rounded-[100%] bg-black/75 blur-[5px] animate-card-shadow", isLandscape ? "w-40 sm:w-48" : "w-28 sm:w-36")} />
+                                                <div className={cn("absolute h-2 rounded-[100%] bg-amber-300/15 blur-[6px] animate-card-shadow", isLandscape ? "w-32 sm:w-40" : "w-20 sm:w-28")} />
                                             </div>
-                                        </div>
-                                    </div>
-                                </div>
+
+                                            {/* 🎴 主卡牌本體（自動辨識直式／橫向卡，橫向卡放寬並優雅置中） */}
+                                            <div className={cn(
+                                                "absolute inset-x-0 top-6 bottom-1.5 sm:top-7 sm:bottom-2 flex flex-col items-center z-20 pointer-events-none",
+                                                isLandscape ? "justify-center px-9 sm:px-11" : "justify-end"
+                                            )}>
+                                                <div className="relative w-full h-full max-h-[190px] xs:max-h-[215px] sm:max-h-[245px] flex items-center justify-center animate-card-levitate transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:scale-[1.04] [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:-translate-y-1.5">
+                                                    <div className={cn(
+                                                        "relative w-full h-full flex justify-center",
+                                                        isLandscape ? "items-center" : "items-end"
+                                                    )}>
+                                                        <div className={cn(
+                                                            "relative w-full h-full flex justify-center overflow-visible transition-all duration-200",
+                                                            isLandscape
+                                                                ? "max-w-[242px] sm:max-w-[272px] max-h-[178px] sm:max-h-[202px] items-center"
+                                                                : "max-w-[168px] max-h-[234px] items-end"
+                                                        )}>
+                                                            <SafeImage 
+                                                                src={imgKey} 
+                                                                alt={featuredPrize.name} 
+                                                                sizes="(max-width: 640px) 280px, 340px" 
+                                                                fill 
+                                                                onLoad={(e) => {
+                                                                    const imgEl = e.currentTarget as HTMLImageElement;
+                                                                    if (imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+                                                                        const detected = imgEl.naturalWidth > imgEl.naturalHeight * 1.08;
+                                                                        if (imgKey && landscapeUrls[imgKey] !== detected) {
+                                                                            setLandscapeUrls((prev) => ({ ...prev, [imgKey]: detected }));
+                                                                        }
+                                                                    }
+                                                                }}
+                                                                className={cn(
+                                                                    "object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.45)] drop-shadow-[0_0_12px_rgba(245,158,11,0.25)] relative z-10",
+                                                                    isLandscape ? "object-center" : "object-bottom"
+                                                                )}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </>
+                                    );
+                                })()}
                                 
                                 {/* 左上角：僅在展示最後賞時顯示最後賞角標（愛心追蹤已移至頂部封口右上角） */}
                                 {featuredPrize.isLastPrize && (

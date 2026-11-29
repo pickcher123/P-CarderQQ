@@ -13,7 +13,7 @@ export default function VIPRedirectPage() {
 
     return (
         <div className="container py-32 text-center flex flex-col items-center justify-center gap-4 text-white">
-            <Loader2 className="animate-spin h-10 w-10 text-cyan-400" />
+            <Loader2 className="animate-spin h-10 w-10 text-[#FDE68A]" />
             <p className="font-headline tracking-widest text-slate-400 text-sm">正在前往會員中心...</p>
         </div>
     );

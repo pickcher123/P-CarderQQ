@@ -23,9 +23,9 @@ export function Logo({
       <img
         src="/pcarder-logo-wordmark-transparent.png"
         alt="P+CARDER"
-        width={150}
-        height={32}
-        className="h-6 sm:h-8 w-auto object-contain drop-shadow-[0_2px_12px_rgba(245,158,11,0.28)] group-hover:drop-shadow-[0_2px_18px_rgba(253,230,138,0.45)] transition-all shrink-0"
+        width={220}
+        height={48}
+        className="h-9 sm:h-11 md:h-12 w-auto object-contain drop-shadow-[0_2px_12px_rgba(245,158,11,0.28)] group-hover:drop-shadow-[0_2px_18px_rgba(253,230,138,0.45)] transition-all shrink-0"
       />
     </div>
   );

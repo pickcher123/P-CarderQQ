@@ -20,6 +20,7 @@ import { FirebaseError } from 'firebase/app';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Loader2, Sparkles, ShieldCheck, LogIn, CheckCircle2, Terminal, Mail, Lock, ArrowLeft, UserPlus, Gift, Check, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Logo } from '@/components/icons';
 import Link from 'next/link';
 import { isSuperAdminEmail } from '@/hooks/use-is-admin';
 import { checkReferralCodeClient, applyReferralCodeClient } from '@/lib/referral-service';
@@ -494,115 +495,165 @@ function LoginContent() {
   }, [isRegistering]);
 
   return (
-    <div className="min-h-[100dvh] w-full flex flex-col justify-start items-center pt-8 sm:pt-14 p-4 sm:p-6 relative overflow-hidden bg-[#060913] text-white">
-      {/* Background Ambience */}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#06b6d408_1px,transparent_1px),linear-gradient(to_bottom,#06b6d408_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none opacity-60" />
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 sm:w-96 h-72 sm:h-96 bg-cyan-500/15 rounded-full blur-[100px] pointer-events-none" />
+    <div className="min-h-[100dvh] w-full flex flex-col justify-center items-center py-8 sm:py-12 px-4 sm:px-6 relative overflow-hidden bg-[#070b14] text-white">
+      {/* 暗黑曜石 × 香檳金奢華環境光 */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_65%_45%_at_50%_0%,rgba(253,230,138,0.12)_0%,transparent_70%)] pointer-events-none" />
+      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[620px] h-[260px] bg-amber-500/[0.06] blur-[120px] pointer-events-none" />
 
-      {/* Main Container - Lifted Upwards */}
-      <div className="w-full max-w-[400px] relative z-10 flex flex-col items-center">
+      {/* Main Container */}
+      <div className="w-full max-w-[440px] relative z-10 flex flex-col items-center">
         
-        {/* Title Only */}
-        <div className="text-center mb-4 sm:mb-5">
-          <h1 className="text-xl sm:text-2xl font-black font-headline tracking-tight text-white flex items-center justify-center gap-2">
-            {isRegistering ? (
-              <>
-                <UserPlus className="w-6 h-6 text-cyan-400" />
-                <span>會員註冊</span>
-              </>
-            ) : (
-              <>
-                <LogIn className="w-6 h-6 text-cyan-400" />
-                <span>會員登入</span>
-              </>
-            )}
-          </h1>
-          {isRegistering && referralCode && (
-            <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold animate-pulse">
-              <Gift className="w-3.5 h-3.5" />
-              <span>已自動帶入好友推薦碼【{referralCode}】</span>
-            </div>
-          )}
+        {/* Brand Identity Header */}
+        <div className="text-center mb-5 sm:mb-6 flex flex-col items-center">
+          <Link href="/" className="inline-block transition-transform hover:scale-[1.02] active:scale-[0.98]">
+            <Logo className="h-10 sm:h-12" />
+          </Link>
+          <div className="mt-2.5 flex items-center gap-2.5">
+            <span className="w-6 h-px bg-gradient-to-r from-transparent to-amber-300/50" />
+            <span className="text-[11px] font-medium tracking-[0.22em] text-amber-200/80">
+              抽卡，從來不只是抽卡而已
+            </span>
+            <span className="w-6 h-px bg-gradient-to-l from-transparent to-amber-300/50" />
+          </div>
         </div>
 
-        {/* Auth Card */}
-        <Card className="w-full border-cyan-500/25 bg-slate-900/90 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.85)] rounded-2xl overflow-hidden border">
-          <CardContent className="p-4 sm:p-5 space-y-3 sm:space-y-3.5">
-            
+        {/* 一體化暗黑曜石 × 香檳金登入／註冊主櫃 */}
+        <div className="w-full relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_28px_80px_rgba(0,0,0,0.88)] backdrop-blur-2xl overflow-hidden">
+          {/* 頂部與底部香檳金光線邊條 + 四角精雕角標 */}
+          <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
+          <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
+          <span className="absolute top-2.5 left-2.5 w-3 h-3 border-t border-l border-amber-300/50 rounded-tl-[3px] pointer-events-none z-20" aria-hidden="true" />
+          <span className="absolute top-2.5 right-2.5 w-3 h-3 border-t border-r border-amber-300/50 rounded-tr-[3px] pointer-events-none z-20" aria-hidden="true" />
+          <span className="absolute bottom-2.5 left-2.5 w-3 h-3 border-b border-l border-amber-300/35 rounded-bl-[3px] pointer-events-none z-20" aria-hidden="true" />
+          <span className="absolute bottom-2.5 right-2.5 w-3 h-3 border-b border-r border-amber-300/35 rounded-br-[3px] pointer-events-none z-20" aria-hidden="true" />
+
+          {/* 1. 內嵌分頁切換列：會員登入 / 註冊新帳號 */}
+          <div className="relative z-10 bg-black/40 border-b border-amber-300/15 p-2.5">
+            <div className="grid grid-cols-2 gap-1 bg-black/45 p-1 rounded-xl border border-white/[0.07]">
+              <button
+                type="button"
+                onClick={() => setIsRegistering(false)}
+                className={cn(
+                  "py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
+                  !isRegistering
+                    ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm"
+                    : "text-slate-400 hover:text-white"
+                )}
+              >
+                <LogIn className="w-3.5 h-3.5 shrink-0" />
+                <span>會員登入</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsRegistering(true)}
+                className={cn(
+                  "py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
+                  isRegistering
+                    ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm"
+                    : "text-slate-400 hover:text-white"
+                )}
+              >
+                <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                <span>註冊新帳號</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 2. 表單內容艙 */}
+          <div className="relative z-10 p-5 sm:p-6 space-y-4">
+            {isRegistering && referralCode && (
+              <div className="w-full px-3.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-400/35 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5">
+                <Gift className="w-3.5 h-3.5 shrink-0" />
+                <span>已自動帶入好友推薦碼【{referralCode}】</span>
+              </div>
+            )}
+
             {/* Google Sign-in Button */}
             <Button 
               variant="outline" 
-              className="w-full h-10.5 sm:h-11 rounded-xl bg-white text-slate-950 hover:bg-slate-100 border-none font-bold text-xs sm:text-sm shadow-md flex items-center justify-center gap-2.5 transition-all active:scale-[0.98] cursor-pointer"
+              className="w-full h-11 rounded-xl bg-white text-[#120d02] hover:bg-amber-50 border-none font-black text-xs sm:text-sm shadow-[0_8px_22px_rgba(0,0,0,0.4)] flex items-center justify-center gap-2.5 transition-all active:scale-[0.98] cursor-pointer"
               onClick={handleGoogleLogin} 
               disabled={isLoading}
             >
-              <GoogleIcon className="h-4 w-4 shrink-0" />
-              <span>使用 Google 快速登入</span>
+              <GoogleIcon className="h-4.5 w-4.5 shrink-0" />
+              <span>使用 Google 快速{isRegistering ? '註冊 / 登入' : '登入'}</span>
             </Button>
 
             {/* Divider */}
             <div className="relative flex items-center justify-center gap-3 py-0.5">
-              <div className="flex-1 border-t border-white/10" />
+              <div className="flex-1 border-t border-white/[0.08]" />
               <span className="text-[10px] uppercase font-mono tracking-widest text-slate-500 shrink-0">
-                或使用帳號密碼
+                或使用電子信箱
               </span>
-              <div className="flex-1 border-t border-white/10" />
+              <div className="flex-1 border-t border-white/[0.08]" />
             </div>
 
             {isRegistering ? (
-              <form onSubmit={handleRegister} className="space-y-2.5">
+              <form onSubmit={handleRegister} className="space-y-3">
                 <div className="space-y-1">
-                  <Input 
-                    placeholder="使用者暱稱" 
-                    value={registerUsername} 
-                    onChange={(e) => setRegisterUsername(e.target.value)} 
-                    disabled={isLoading} 
-                    className="h-9.5 bg-slate-950/60 border-white/10 text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-cyan-400" 
-                  />
+                  <div className="relative">
+                    <UserPlus className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-200/50 pointer-events-none" />
+                    <Input 
+                      placeholder="使用者暱稱（2 ~ 12 字）" 
+                      value={registerUsername} 
+                      onChange={(e) => setRegisterUsername(e.target.value)} 
+                      disabled={isLoading} 
+                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
+                    />
+                  </div>
                 </div>
                 <div className="space-y-1">
-                  <Input 
-                    type="email" 
-                    placeholder="電子郵件信箱" 
-                    value={registerEmail} 
-                    onChange={(e) => setRegisterEmail(e.target.value)} 
-                    disabled={isLoading} 
-                    className="h-9.5 bg-slate-950/60 border-white/10 text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-cyan-400" 
-                  />
+                  <div className="relative">
+                    <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-200/50 pointer-events-none" />
+                    <Input 
+                      type="email" 
+                      placeholder="電子郵件信箱" 
+                      value={registerEmail} 
+                      onChange={(e) => setRegisterEmail(e.target.value)} 
+                      disabled={isLoading} 
+                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
+                    />
+                  </div>
                 </div>
                 <div className="space-y-1">
-                  <Input 
-                    type="password" 
-                    placeholder="設定密碼 (至少6位)" 
-                    value={registerPassword} 
-                    onChange={(e) => setRegisterPassword(e.target.value)} 
-                    disabled={isLoading} 
-                    className="h-9.5 bg-slate-950/60 border-white/10 text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-cyan-400" 
-                  />
+                  <div className="relative">
+                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-200/50 pointer-events-none" />
+                    <Input 
+                      type="password" 
+                      placeholder="設定密碼（至少 6 位元）" 
+                      value={registerPassword} 
+                      onChange={(e) => setRegisterPassword(e.target.value)} 
+                      disabled={isLoading} 
+                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
+                    />
+                  </div>
                 </div>
                 <div className="space-y-1">
-                  <Input 
-                    type="password" 
-                    placeholder="再次確認密碼" 
-                    value={registerConfirmPassword} 
-                    onChange={(e) => setRegisterConfirmPassword(e.target.value)} 
-                    disabled={isLoading} 
-                    className="h-9.5 bg-slate-950/60 border-white/10 text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-cyan-400" 
-                  />
+                  <div className="relative">
+                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-200/50 pointer-events-none" />
+                    <Input 
+                      type="password" 
+                      placeholder="再次確認密碼" 
+                      value={registerConfirmPassword} 
+                      onChange={(e) => setRegisterConfirmPassword(e.target.value)} 
+                      disabled={isLoading} 
+                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
+                    />
+                  </div>
                 </div>
 
                 {/* 推薦碼選填欄位 */}
-                <div className="space-y-1 pt-1">
-                  <div className="flex items-center justify-between text-[11px] text-slate-300 font-bold px-0.5">
-                    <span className="flex items-center gap-1 text-amber-300">
+                <div className="p-3 rounded-xl bg-white/[0.03] border border-amber-300/20 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-bold">
+                    <span className="flex items-center gap-1.5 text-[#FDE68A]">
                       <Gift className="w-3.5 h-3.5" />
                       好友推薦碼（選填）
                     </span>
-                    <span className="text-[10px] text-slate-400 font-normal">填寫即享專屬紅利禮包</span>
+                    <span className="text-[10px] text-slate-400 font-normal">填寫即享迎新紅利禮包</span>
                   </div>
                   <div className="relative">
                     <Input 
-                      placeholder="輸入推薦碼 (如好友邀請碼或活動代碼)" 
+                      placeholder="輸入推薦碼（選填）" 
                       value={referralCode} 
                       onChange={(e) => {
                         const val = e.target.value.toUpperCase();
@@ -615,27 +666,27 @@ function LoginContent() {
                       }} 
                       disabled={isLoading} 
                       className={cn(
-                        "h-9.5 pr-20 uppercase font-mono tracking-wider bg-slate-950/60 border-white/10 text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm transition-all",
-                        codeVerifiedStatus?.valid && "border-emerald-500/50 bg-emerald-950/10",
-                        codeVerifiedStatus && !codeVerifiedStatus.valid && "border-rose-500/50"
+                        "h-9.5 pr-20 uppercase font-mono tracking-wider bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs transition-all focus:border-amber-300/60 focus-visible:ring-0",
+                        codeVerifiedStatus?.valid && "border-emerald-400/50 bg-emerald-950/15",
+                        codeVerifiedStatus && !codeVerifiedStatus.valid && "border-rose-400/50"
                       )} 
                     />
-                    <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                    <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
                       {isVerifyingCode ? (
                         <Loader2 className="w-3.5 h-3.5 text-slate-400 animate-spin" />
                       ) : codeVerifiedStatus?.valid ? (
-                        <span className="flex items-center gap-0.5 text-[10px] text-emerald-400 font-bold bg-emerald-500/20 px-1.5 py-0.5 rounded">
+                        <span className="flex items-center gap-0.5 text-[10px] text-emerald-300 font-bold bg-emerald-500/20 px-1.5 py-0.5 rounded">
                           <Check className="w-3 h-3" /> 有效
                         </span>
                       ) : codeVerifiedStatus && !codeVerifiedStatus.valid ? (
-                        <span className="flex items-center gap-0.5 text-[10px] text-rose-400 font-bold bg-rose-500/20 px-1.5 py-0.5 rounded">
+                        <span className="flex items-center gap-0.5 text-[10px] text-rose-300 font-bold bg-rose-500/20 px-1.5 py-0.5 rounded">
                           無效
                         </span>
                       ) : null}
                     </div>
                   </div>
                   {codeVerifiedStatus?.message && (
-                    <p className={cn("text-[10px] px-1 font-medium", codeVerifiedStatus.valid ? "text-emerald-400" : "text-rose-400")}>
+                    <p className={cn("text-[10px] px-0.5 font-medium", codeVerifiedStatus.valid ? "text-emerald-300" : "text-rose-400")}>
                       {codeVerifiedStatus.message}
                     </p>
                   )}
@@ -663,65 +714,49 @@ function LoginContent() {
                 />
 
                 <Button 
-                  className="w-full h-10 rounded-xl font-black text-xs sm:text-sm bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 shadow-[0_0_20px_rgba(6,182,212,0.3)] transition-all active:scale-[0.98] cursor-pointer mt-1" 
+                  className="w-full h-11 rounded-xl font-black text-xs sm:text-sm bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-[0_10px_28px_rgba(245,158,11,0.28)] transition-[filter,transform] active:scale-[0.98] cursor-pointer mt-1" 
                   type="submit" 
                   disabled={isLoading}
                 >
-                  {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>註冊新帳號</span>}
+                  {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>建立專屬帳號</span>}
                 </Button>
-                <div className="text-center pt-1">
-                  <button 
-                    type="button" 
-                    onClick={() => setIsRegistering(false)} 
-                    className="text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
-                  >
-                    已有帳號？ <strong className="text-cyan-400 hover:underline">立即登入</strong>
-                  </button>
-                </div>
               </form>
             ) : (
-              <form onSubmit={handleLogin} className="space-y-2.5">
+              <form onSubmit={handleLogin} className="space-y-3">
                 <div className="space-y-1">
                   <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" />
+                    <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-200/50 pointer-events-none" />
                     <Input 
                       type="email" 
                       placeholder="電子郵件信箱" 
                       value={loginEmail} 
                       onChange={(e) => setLoginEmail(e.target.value)} 
                       disabled={isLoading} 
-                      className="h-10 pl-9 bg-slate-950/60 border-white/10 text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-cyan-400" 
+                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
                     />
                   </div>
                 </div>
                 <div className="space-y-1">
                   <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" />
+                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-200/50 pointer-events-none" />
                     <Input 
                       type="password" 
                       placeholder="登入密碼" 
                       value={loginPassword} 
                       onChange={(e) => setLoginPassword(e.target.value)} 
                       disabled={isLoading} 
-                      className="h-10 pl-9 bg-slate-950/60 border-white/10 text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-cyan-400" 
+                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
                     />
                   </div>
                 </div>
 
-                <div className="flex justify-between items-center text-[11px] px-0.5 pt-0.5">
+                <div className="flex justify-end items-center text-[11px] px-0.5">
                   <button 
                     type="button" 
                     onClick={() => setResetDialogOpen(true)} 
-                    className="text-slate-400 hover:text-cyan-400 transition-colors cursor-pointer"
+                    className="text-slate-400 hover:text-[#FDE68A] transition-colors cursor-pointer font-medium"
                   >
                     忘記密碼？
-                  </button>
-                  <button 
-                    type="button" 
-                    onClick={() => setIsRegistering(true)} 
-                    className="text-cyan-400 hover:underline font-bold transition-colors cursor-pointer"
-                  >
-                    註冊新帳號
                   </button>
                 </div>
 
@@ -747,25 +782,38 @@ function LoginContent() {
                 />
 
                 <Button 
-                  className="w-full h-10 rounded-xl font-black text-xs sm:text-sm bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 shadow-[0_0_20px_rgba(6,182,212,0.3)] transition-all active:scale-[0.98] cursor-pointer mt-1" 
+                  className="w-full h-11 rounded-xl font-black text-xs sm:text-sm bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-[0_10px_28px_rgba(245,158,11,0.28)] transition-[filter,transform] active:scale-[0.98] cursor-pointer mt-1" 
                   type="submit" 
                   disabled={isLoading}
                 >
-                  {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>登入帳號</span>}
+                  {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>立即登入</span>}
                 </Button>
               </form>
             )}
-          </CardContent>
-        </Card>
+          </div>
+
+          {/* 3. 底部安全認證信任條 */}
+          <div className="relative z-10 bg-black/35 border-t border-white/[0.06] px-5 py-3 flex items-center justify-center gap-4 text-[10.5px] text-slate-400">
+            <span className="inline-flex items-center gap-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#FDE68A]" />
+              <span>Provably Fair 公開驗證</span>
+            </span>
+            <span className="text-white/15">|</span>
+            <span className="inline-flex items-center gap-1">
+              <Sparkles className="w-3.5 h-3.5 text-[#FDE68A]" />
+              <span>24H 恆溫實體金庫</span>
+            </span>
+          </div>
+        </div>
 
         {/* Back to Home Link */}
-        <div className="mt-3.5 text-center">
+        <div className="mt-5 text-center">
           <Link 
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-[#FDE68A] transition-colors font-medium"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>返回首頁</span>
+            <span>返回首頁大廳</span>
           </Link>
         </div>
 
@@ -773,26 +821,29 @@ function LoginContent() {
 
       {/* Forgot Password Dialog */}
       <Dialog open={resetDialogOpen} onOpenChange={setResetDialogOpen}>
-        <DialogContent className="max-w-[min(90vw,360px)] rounded-2xl bg-[#080d1a] border border-cyan-500/30 p-5 text-white">
-          <DialogHeader className="space-y-1 text-left pr-6">
-            <DialogTitle className="text-lg font-black font-headline text-white">重設密碼</DialogTitle>
-            <DialogDescription className="text-slate-400 text-xs">
+        <DialogContent className="max-w-[min(90vw,380px)] rounded-2xl bg-[#0a0f1c]/95 backdrop-blur-2xl border border-amber-300/25 border-t-2 border-t-amber-300/70 p-6 text-white shadow-[0_24px_64px_rgba(0,0,0,0.88)]">
+          <DialogHeader className="space-y-1.5 text-left pr-6">
+            <DialogTitle className="text-lg font-black font-headline text-white flex items-center gap-2">
+              <Lock className="w-4 h-4 text-[#FDE68A]" />
+              <span>重設密碼</span>
+            </DialogTitle>
+            <DialogDescription className="text-slate-400 text-xs leading-relaxed">
               輸入註冊時使用的電子郵件信箱，我們將寄送密碼重設連結給您。
             </DialogDescription>
           </DialogHeader>
 
           {resetSent ? (
-            <div className="py-4 text-center space-y-3">
-              <div className="p-3 rounded-full bg-cyan-500/10 border border-cyan-500/30 inline-block text-cyan-400">
+            <div className="py-4 text-center space-y-3.5">
+              <div className="p-3 rounded-2xl bg-amber-400/15 border border-amber-300/35 inline-block text-[#FDE68A]">
                 <CheckCircle2 className="h-8 w-8" />
               </div>
-              <p className="text-slate-300 text-xs">
-                重設信件已發送至 <span className="font-bold text-cyan-300">{resetEmail}</span>，請前往您的信箱查看。
+              <p className="text-slate-300 text-xs leading-relaxed">
+                重設信件已發送至 <span className="font-bold text-[#FDE68A]">{resetEmail}</span>，請前往您的信箱查看。
               </p>
               <Button 
                 variant="outline" 
                 onClick={() => setResetDialogOpen(false)} 
-                className="w-full h-10 rounded-xl border-white/10 bg-slate-900 text-white hover:bg-slate-800 text-xs"
+                className="w-full h-10 rounded-xl border-amber-300/35 bg-amber-400/10 text-[#FDE68A] hover:bg-amber-400/20 text-xs font-bold cursor-pointer"
               >
                 我知道了
               </Button>
@@ -811,14 +862,14 @@ function LoginContent() {
                   value={resetEmail}
                   onChange={(e) => setResetEmail(e.target.value)}
                   disabled={isResetting}
-                  className="h-10 bg-slate-950/60 border-white/10 text-white rounded-xl focus:border-cyan-400 text-sm"
+                  className="h-10.5 bg-black/45 border-white/[0.1] text-white rounded-xl focus:border-amber-300/60 focus-visible:ring-0 text-sm"
                 />
               </div>
               <DialogFooter>
                 <Button 
                   type="submit" 
                   disabled={isResetting || !resetEmail} 
-                  className="w-full h-10.5 rounded-xl font-bold bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 text-xs shadow-md"
+                  className="w-full h-10.5 rounded-xl font-black bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] text-xs shadow-[0_8px_20px_rgba(245,158,11,0.25)] cursor-pointer"
                 >
                   {isResetting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   發送重設密碼信件
@@ -835,8 +886,8 @@ function LoginContent() {
 export default function LoginPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-[100dvh] flex items-center justify-center bg-[#060913]">
-        <Loader2 className="w-8 h-8 animate-spin text-cyan-400" />
+      <div className="min-h-[100dvh] flex items-center justify-center bg-[#070b14]">
+        <Loader2 className="w-8 h-8 animate-spin text-[#FDE68A]" />
       </div>
     }>
       <LoginContent />

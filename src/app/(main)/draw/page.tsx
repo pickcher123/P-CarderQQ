@@ -216,11 +216,20 @@ export default function DrawPage() {
             <HallOfFameMarquee />
         </div>
 
-        {/* 全部卡池專區 */}
+        {/* 全部卡池專區（一體化暗黑曜石 × 香檳金展櫃） */}
         {!finalIsLoading && (
-            <div className="space-y-4 sm:space-y-6 animate-fade-in-up">
-                {/* 頂部 Header & 控制列（暗黑曜石 × 香檳金統一風格） */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-[#0a0f1c]/95 border border-white/[0.08] border-t-amber-300/45 backdrop-blur-2xl flex flex-col gap-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.6)]">
+            <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden animate-fade-in-up">
+                {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
+                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
+                <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
+                <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
+                <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
+                <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
+                <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
+                <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
+
+                {/* 頂部 Header & 內嵌控制列 */}
+                <div className="relative z-10 p-4 sm:p-6 bg-black/30 border-b border-amber-300/15 flex flex-col gap-3.5">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-center justify-between gap-3 w-full sm:w-auto">
                             <div className="flex items-center gap-3 min-w-0">
@@ -417,7 +426,8 @@ export default function DrawPage() {
                     </div>
                 </div>
 
-                {/* 卡池列表 */}
+                {/* 內嵌卡池展示艙 */}
+                <div className="relative z-10 p-4 sm:p-6 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.04),transparent_70%)]">
                 {displayPools.length > 0 ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-7 max-w-md sm:max-w-none mx-auto">
                         {displayPools.map((pool) => (
@@ -440,12 +450,14 @@ export default function DrawPage() {
                         ))}
                     </div>
                 ) : (
-                    <div className="py-14 text-center bg-slate-950/40 rounded-3xl border border-dashed border-slate-800 p-8 space-y-3 max-w-lg mx-auto">
-                        <Package className="w-10 h-10 text-slate-600 mx-auto animate-pulse" />
-                        <h3 className="text-base font-bold text-slate-300">
+                    <div className="py-16 text-center rounded-xl bg-black/25 border border-white/[0.06] p-8 space-y-3 max-w-lg mx-auto">
+                        <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-400/10 border border-amber-300/30 flex items-center justify-center">
+                            <Package className="w-7 h-7 text-[#FDE68A]" />
+                        </div>
+                        <h3 className="text-base font-bold text-slate-200">
                             {searchKeyword || selectedCategoryTab !== 'all' ? '未找到符合條件的卡池' : '目前暫無開放中的卡池'}
                         </h3>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-slate-400">
                             {searchKeyword || selectedCategoryTab !== 'all' ? '您可以嘗試清除搜尋關鍵字或切換其他分類' : '新卡池正在籌備中，敬請期待最新公告！'}
                         </p>
                         {(searchKeyword || selectedCategoryTab !== 'all') && (
@@ -456,13 +468,14 @@ export default function DrawPage() {
                                     setSearchKeyword('');
                                     setSelectedCategoryTab('all');
                                 }}
-                                className="mt-2 text-xs rounded-xl border-amber-500/40 text-amber-300 hover:bg-amber-500/10"
+                                className="mt-2 text-xs rounded-xl border-amber-300/40 bg-amber-400/10 text-[#FDE68A] hover:bg-amber-400/20"
                             >
                                 重設篩選條件
                             </Button>
                         )}
                     </div>
                 )}
+                </div>
             </div>
         )}
 

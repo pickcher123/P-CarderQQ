@@ -33,7 +33,7 @@ import { useToast } from '@/hooks/use-toast';
 import { 
   Edit, Trash2, ArrowLeft, Search, Loader2, 
   UploadCloud, Files, X, Archive, Ban, Calendar, CalendarDays, 
-  Clock, ArrowUpDown, ArrowUp, ArrowDown, Sparkles, LayoutList, LayoutGrid, RotateCcw, Filter,
+  Clock, ArrowUpDown, ArrowUp, ArrowDown, Sparkles, LayoutList, LayoutGrid, RotateCcw, RotateCw, Filter,
   AlertTriangle, CheckSquare, UserCheck
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -48,6 +48,7 @@ import { userLevels } from '@/components/member-level-crown';
 interface CardData {
     id?: string;
     inventoryCode?: string;
+    orientation?: 'portrait' | 'landscape';
     name: string;
     imageUrl: string;
     backImageUrl?: string;
@@ -744,6 +745,95 @@ export default function CardAreaManagementPage() {
     });
   }, [filteredCards, isGroupedByDate]);
 
+  const [isRotatingFront, setIsRotatingFront] = useState(false);
+  const [isRotatingBack, setIsRotatingBack] = useState(false);
+
+  const rotateImageToFile = async (
+    sourceUrl: string,
+    deltaDeg: 90 | -90,
+    fileName: string
+  ): Promise<{ file: File; objectUrl: string; orientation: 'portrait' | 'landscape' }> => {
+    const loadSrc =
+      sourceUrl.startsWith('blob:') || sourceUrl.startsWith('data:') || sourceUrl.startsWith('/')
+        ? sourceUrl
+        : `/api/image-proxy?url=${encodeURIComponent(sourceUrl)}`;
+
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new window.Image();
+      el.crossOrigin = 'anonymous';
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('圖片載入失敗，無法旋轉'));
+      el.src = loadSrc;
+    });
+
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (!w || !h) throw new Error('無法讀取圖片尺寸');
+
+    // ±90° 旋轉後寬高互換
+    const canvas = document.createElement('canvas');
+    canvas.width = h;
+    canvas.height = w;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('瀏覽器不支援畫布旋轉');
+
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate((deltaDeg * Math.PI) / 180);
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('輸出旋轉圖片失敗'))),
+        'image/jpeg',
+        0.92
+      );
+    });
+
+    const file = new File([blob], fileName, { type: 'image/jpeg' });
+    const objectUrl = URL.createObjectURL(blob);
+    const orientation: 'portrait' | 'landscape' = canvas.width > canvas.height ? 'landscape' : 'portrait';
+    return { file, objectUrl, orientation };
+  };
+
+  const handleRotateEditImage = async (side: 'front' | 'back', deltaDeg: 90 | -90) => {
+    const src = side === 'front' ? (previewUrl || currentCard.imageUrl) : (backPreviewUrl || currentCard.backImageUrl);
+    if (!src) return;
+    if (side === 'front') setIsRotatingFront(true);
+    else setIsRotatingBack(true);
+
+    try {
+      const { file, objectUrl, orientation } = await rotateImageToFile(
+        src,
+        deltaDeg,
+        `${side}-rotated-${Date.now()}.jpg`
+      );
+      if (side === 'front') {
+        setSelectedFile(file);
+        setPreviewUrl(objectUrl);
+        setCurrentCard((prev) => ({ ...prev, orientation }));
+      } else {
+        setSelectedBackFile(file);
+        setBackPreviewUrl(objectUrl);
+      }
+      toast({
+        title: `${side === 'front' ? '正面' : '背面'}圖片已${deltaDeg > 0 ? '右轉' : '左轉'} 90°`,
+        description:
+          side === 'front'
+            ? `已自動辨識為【${orientation === 'landscape' ? '橫向卡' : '直式卡'}】，按下「儲存資產」即同步更新全站。`
+            : '按下「儲存資產」即同步更新至資料庫。',
+      });
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: '圖片旋轉失敗',
+        description: err?.message || '請稍後再試',
+      });
+    } finally {
+      if (side === 'front') setIsRotatingFront(false);
+      else setIsRotatingBack(false);
+    }
+  };
+
   const handleSaveCard = async () => {
     if (!firestore || !currentCard.name) return;
     try {
@@ -795,6 +885,7 @@ export default function CardAreaManagementPage() {
         const nowIso = new Date().toISOString();
         const cardData: any = { 
             inventoryCode: currentCard.inventoryCode?.trim() || null,
+            orientation: currentCard.orientation || 'portrait',
             name: currentCard.name, 
             category: currentCard.category, 
             sellPrice: currentCard.sellPrice || 0, 
@@ -1735,16 +1826,117 @@ export default function CardAreaManagementPage() {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-6">
-                            <div className="space-y-2">
-                                <Label className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em]">正面圖片 (必填)</Label>
-                                <Input type="file" accept="image/*" onChange={e => { if(e.target.files?.[0]) { setSelectedFile(e.target.files[0]); setPreviewUrl(URL.createObjectURL(e.target.files[0])); } }} className="text-xs border-slate-200 rounded-xl h-10 file:font-black bg-white" />
-                                {previewUrl && <div className="aspect-[2.5/3.5] relative rounded-2xl border-2 border-slate-100 bg-slate-50 overflow-hidden mt-3 shadow-md"><SafeImage src={previewUrl} alt="p" fill className="object-contain p-2" /></div>}
+                        <div className="space-y-3">
+                            <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5">
+                                <div className="space-y-0.5">
+                                    <span className="text-xs font-black text-slate-800 block">卡片顯示方向（橫向卡切換）</span>
+                                    <span className="text-[11px] text-slate-500">點擊下方「左轉 / 右轉 90°」即可將直拍橫卡真正轉正並自動設為橫向展示</span>
+                                </div>
+                                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => setCurrentCard((prev) => ({ ...prev, orientation: 'portrait' }))}
+                                        className={cn(
+                                            "px-2.5 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer",
+                                            (currentCard.orientation || 'portrait') === 'portrait'
+                                                ? "bg-slate-900 text-white shadow-xs"
+                                                : "text-slate-500 hover:text-slate-800"
+                                        )}
+                                    >
+                                        直式卡
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCurrentCard((prev) => ({ ...prev, orientation: 'landscape' }))}
+                                        className={cn(
+                                            "px-2.5 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer",
+                                            currentCard.orientation === 'landscape'
+                                                ? "bg-amber-500 text-slate-950 shadow-xs"
+                                                : "text-slate-500 hover:text-slate-800"
+                                        )}
+                                    >
+                                        橫向卡
+                                    </button>
+                                </div>
                             </div>
-                            <div className="space-y-2">
-                                <Label className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em]">背面圖片 (選填)</Label>
-                                <Input type="file" accept="image/*" onChange={e => { if(e.target.files?.[0]) { setSelectedBackFile(e.target.files[0]); setBackPreviewUrl(URL.createObjectURL(e.target.files[0])); } }} className="text-xs border-slate-200 rounded-xl h-10 file:font-black bg-white" />
-                                {backPreviewUrl && <div className="aspect-[2.5/3.5] relative rounded-2xl border-2 border-slate-100 bg-slate-50 overflow-hidden mt-3 shadow-md"><SafeImage src={backPreviewUrl} alt="p" fill className="object-contain p-2" /></div>}
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                                <div className="space-y-2">
+                                    <Label className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em]">正面圖片 (必填)</Label>
+                                    <Input type="file" accept="image/*" onChange={e => { if(e.target.files?.[0]) { setSelectedFile(e.target.files[0]); setPreviewUrl(URL.createObjectURL(e.target.files[0])); } }} className="text-xs border-slate-200 rounded-xl h-10 file:font-black bg-white" />
+                                    {previewUrl && (
+                                        <div className="space-y-2 mt-3">
+                                            <div className={cn(
+                                                "relative rounded-2xl border-2 border-slate-100 bg-slate-50 overflow-hidden shadow-md mx-auto transition-all",
+                                                currentCard.orientation === 'landscape' ? "aspect-[3.5/2.5] w-full" : "aspect-[2.5/3.5] w-full"
+                                            )}>
+                                                <SafeImage src={previewUrl} alt="p" fill className="object-contain p-2" />
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    disabled={isRotatingFront}
+                                                    onClick={() => handleRotateEditImage('front', -90)}
+                                                    className="h-9 rounded-xl border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                                                >
+                                                    {isRotatingFront ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5 mr-1" />}
+                                                    左轉 90°
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    disabled={isRotatingFront}
+                                                    onClick={() => handleRotateEditImage('front', 90)}
+                                                    className="h-9 rounded-xl border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                                                >
+                                                    {isRotatingFront ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <RotateCw className="w-3.5 h-3.5 mr-1" />}
+                                                    右轉 90°
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="space-y-2">
+                                    <Label className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em]">背面圖片 (選填)</Label>
+                                    <Input type="file" accept="image/*" onChange={e => { if(e.target.files?.[0]) { setSelectedBackFile(e.target.files[0]); setBackPreviewUrl(URL.createObjectURL(e.target.files[0])); } }} className="text-xs border-slate-200 rounded-xl h-10 file:font-black bg-white" />
+                                    {backPreviewUrl && (
+                                        <div className="space-y-2 mt-3">
+                                            <div className={cn(
+                                                "relative rounded-2xl border-2 border-slate-100 bg-slate-50 overflow-hidden shadow-md mx-auto transition-all",
+                                                currentCard.orientation === 'landscape' ? "aspect-[3.5/2.5] w-full" : "aspect-[2.5/3.5] w-full"
+                                            )}>
+                                                <SafeImage src={backPreviewUrl} alt="p" fill className="object-contain p-2" />
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    disabled={isRotatingBack}
+                                                    onClick={() => handleRotateEditImage('back', -90)}
+                                                    className="h-9 rounded-xl border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                                                >
+                                                    {isRotatingBack ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5 mr-1" />}
+                                                    左轉 90°
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    disabled={isRotatingBack}
+                                                    onClick={() => handleRotateEditImage('back', 90)}
+                                                    className="h-9 rounded-xl border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                                                >
+                                                    {isRotatingBack ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <RotateCw className="w-3.5 h-3.5 mr-1" />}
+                                                    右轉 90°
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>

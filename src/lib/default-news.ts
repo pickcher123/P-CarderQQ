@@ -13,14 +13,84 @@ export interface NewsItem {
 
 export const OFFICIAL_NEWS_LIST: NewsItem[] = [
   {
-    id: "official-v80-release",
-    title: "🛡️【重磅更新】P+Carder 公測版 8.0 上線！銀行級防作弊架構 · 7-11 交貨便智慧物流 · 圖像化玩法全面升級",
+    id: "official-v90-release",
+    title: "✨【重磅更新】P+Carder 公測版 9.0 全新登場！暗黑曜石 × 香檳金全站一體化美學 · 全新金屬標誌 · 橫卡智慧適配",
     category: "版本更新",
     type: "image",
-    imageUrl: "/version_8_0_release.jpg",
+    imageUrl: "/version_9_0_release.jpg",
     isPinned: true,
     isMarquee: true,
     createdAt: { seconds: Math.floor(Date.now() / 1000) },
+    content: `<div class="space-y-5 text-slate-200">
+  <div class="p-4 sm:p-5 rounded-2xl bg-[#0a0f1c] border border-amber-300/45 text-amber-100 shadow-lg">
+    <div class="flex items-center gap-2 mb-2">
+      <span class="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-xs font-black uppercase tracking-wider">VERSION 9.0</span>
+      <span class="text-xs text-[#FDE68A] font-mono font-bold">MAJOR DESIGN &amp; UX UPDATE</span>
+    </div>
+    <h3 class="text-lg sm:text-xl font-black text-white mb-2">👑 P+Carder 公測版 9.0 尊榮一體化美學正式上線！</h3>
+    <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+      本次 9.0 旗艦改版全面落地<strong>「暗黑曜石 × 香檳金精雕一體化展櫃」</strong>設計系統，換上全新金屬香檳金 <strong>P+CARDER</strong> 品牌標誌，並針對收藏庫、會員中心、命運轉盤、橫向球星卡展示與全站行動端版面進行深度升級，帶來前所未有的私人金庫級尊榮體驗。
+    </p>
+  </div>
+
+  <div class="space-y-3">
+    <h4 class="text-base font-black text-[#FDE68A]">本次 9.0 版本五大核心亮點</h4>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm">
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-amber-300/35 space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">1. 全新品牌標誌 ＋ 全站尊榮展櫃一體化</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          正式啟用金屬香檳金「P+CARDER」品牌 Logo 與「抽卡，從來不只是抽卡而已」核心標語；收藏庫升級為「私人尊榮典藏金庫」，抽卡、拼卡、團拆、卡展行事曆、最新消息、常見問題與登入畫面全數整合為一體化精雕曜石金框架構。
+        </p>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">2. 會員中心 5 分頁重構 ＋ 資產視覺升級</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          會員中心將「VIP 階級」與「榮譽成就」獨立分流，搭配一體化四欄數據條，告別雜亂捲動；全站鑽石餘額統一採用冰藍光澤數字、紅利 P+ 採用香檳金光澤，清楚區分雙軌資產體系。
+        </p>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">3. 命運轉盤拉絲香檳金升級 ＋ 五色箔包登場</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          拼卡與獎品命運轉盤換上拉絲香檳金選中扇區與內嵌 1~10 號鍵盤控制台；GodPack 正式定名為「黑金包／金包／銀包／銅包／星光包」，5 款專屬金屬箔包開獎視覺搭配機台即時剩餘機率直顯。
+        </p>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">4. 橫向球星卡智慧展示 ＋ 雙面獨立旋轉</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          前台卡池自動偵測橫向設計球星卡並給予更寬廣的置中展示比例，搭配後台正反面獨立 90° 旋轉與直／橫向標記，讓每一張橫式簽名卡與特卡以最完美的角度呈現。
+        </p>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5 md:col-span-2">
+        <div class="text-xs font-black text-[#FDE68A]">5. 行動端彈窗精修 ＋ 舒適閱讀體驗</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          全面優化站內公告、點數儲值、簽到領券與命運轉盤在手機窄螢幕上的固定標題列與捲動版面；調慢大獎跑馬燈滾動速度讓卡名清晰易讀，並整合右下角單一可收合快捷選單。
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="p-3.5 rounded-xl bg-white/[0.03] border border-amber-300/30 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <span class="text-slate-300">想查看完整的版本演進紀錄與細項更新？</span>
+    <a href="/changelog" class="inline-flex items-center gap-1 text-[#FDE68A] hover:text-amber-200 font-bold underline shrink-0">
+      前往更新日誌 &rarr;
+    </a>
+  </div>
+</div>`
+  },
+  {
+    id: "official-v80-release",
+    title: "🛡️【歷史更新】P+Carder 公測版 8.0 上線！銀行級防作弊架構 · 7-11 交貨便智慧物流 · 圖像化玩法全面升級",
+    category: "版本更新",
+    type: "image",
+    imageUrl: "/version_8_0_release.jpg",
+    isPinned: false,
+    isMarquee: false,
+    createdAt: { seconds: 1795824000 },
     content: `<div class="space-y-5 text-slate-200">
   <div class="p-4 sm:p-5 rounded-2xl bg-[#0a0f1c] border border-amber-300/45 text-amber-100 shadow-lg">
     <div class="flex items-center gap-2 mb-2">

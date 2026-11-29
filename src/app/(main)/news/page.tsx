@@ -132,98 +132,91 @@ function NewsPageContent() {
   const heroBackgroundUrl = systemConfig?.backgroundUrl || DEFAULT_NEWS_HERO_BG;
 
   return (
-    <div className="min-h-screen bg-slate-950 pb-24 text-slate-100 selection:bg-amber-500/30 selection:text-amber-200">
-      
-      {/* 頂部 Hero Banner Header (公版精緻背景圖 + 完美置中標題) */}
-      <section className="relative pt-6 pb-12 sm:pt-8 sm:pb-16 border-b border-slate-800/80 overflow-hidden">
-        
-        {/* 背景圖底圖層 */}
-        <div className="absolute inset-0 z-0 overflow-hidden">
-          <Image
-            src={heroBackgroundUrl}
-            alt="News Hero Background"
-            fill
-            priority
-            className="object-cover object-center scale-105 filter brightness-[0.38] saturate-150 transform transition-transform duration-1000"
-            referrerPolicy="no-referrer"
-          />
-          {/* 多層次漸層罩：頂部平滑融入導覽列，中心聚光燈，底部融入內容底色 */}
-          <div className="absolute inset-0 bg-gradient-to-b from-slate-950/80 via-slate-950/60 to-slate-950" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-500/15 via-slate-950/40 to-slate-950" />
-          
-          {/* 細緻網格紋理與環境光球 */}
-          <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808008_1px,transparent_1px),linear-gradient(to_bottom,#80808008_1px,transparent_1px)] bg-[size:32px_32px] opacity-40 pointer-events-none" />
-          <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[600px] h-[350px] bg-amber-500/20 rounded-full blur-[140px] pointer-events-none" />
-          <div className="absolute top-1/2 -left-20 w-[300px] h-[300px] bg-cyan-500/10 rounded-full blur-[120px] pointer-events-none" />
-          <div className="absolute top-1/2 -right-20 w-[300px] h-[300px] bg-purple-500/10 rounded-full blur-[120px] pointer-events-none" />
+    <div className="min-h-screen pb-24 pt-4 sm:pt-8 text-slate-100 selection:bg-amber-500/30 selection:text-amber-200 relative overflow-hidden">
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[360px] bg-amber-400/[0.06] blur-[140px] pointer-events-none" />
+
+      <div className="container px-3.5 sm:px-6 max-w-7xl mx-auto relative z-10 space-y-4">
+        {/* 上方返回導覽 */}
+        <div className="flex items-center justify-between gap-4">
+          <Button 
+            variant="ghost" 
+            asChild 
+            className="h-9 px-3.5 text-xs font-bold text-slate-300 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-amber-400/10 rounded-xl border border-white/[0.09] hover:border-amber-300/40 transition-all"
+          >
+            <Link href="/">
+              <ChevronLeft className="mr-1.5 h-4 w-4 text-[#FDE68A]" /> 返回首頁
+            </Link>
+          </Button>
+          <Button
+            asChild
+            variant="ghost"
+            className="h-9 px-3.5 text-xs font-bold text-slate-300 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-amber-400/10 rounded-xl border border-white/[0.09] hover:border-amber-300/40 transition-all"
+          >
+            <Link href="/changelog">
+              歷史更新日誌 &rarr;
+            </Link>
+          </Button>
         </div>
 
-        <div className="container px-4 max-w-6xl mx-auto relative z-10">
-          
-          {/* 上方返回導覽 */}
-          <div className="flex items-center justify-between gap-4 mb-6 sm:mb-8">
-            <Button 
-              variant="ghost" 
-              asChild 
-              className="h-9 px-3.5 text-xs font-bold text-slate-300 hover:text-white bg-slate-900/60 hover:bg-slate-800/80 rounded-xl border border-slate-700/60 backdrop-blur-md transition-all shadow-sm"
-            >
-              <Link href="/">
-                <ChevronLeft className="mr-1.5 h-4 w-4 text-amber-400" /> 返回首頁
-              </Link>
-            </Button>
+        {/* 一體化最新消息展櫃（標題 × 搜尋分類列 × 消息網格） */}
+        <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.8)] overflow-hidden">
+          <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
+          <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
+          <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
+          <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
+          <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
+          <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
+          <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
+
+          {/* 1. 標題艙 */}
+          <div className="relative p-5 sm:p-7 border-b border-amber-300/15 flex flex-col sm:flex-row sm:items-center justify-between gap-4 overflow-hidden">
+            <div className="absolute -top-20 -left-10 w-80 h-44 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.12)_0%,transparent_70%)] pointer-events-none" />
+            <div className="relative z-10 flex items-center gap-3.5 sm:gap-4">
+              <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.35)] flex items-center justify-center shrink-0">
+                <Newspaper className="w-5 h-5 sm:w-7 sm:h-7 text-[#FDE68A]" />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[10px] font-mono font-bold tracking-[0.22em] text-amber-200/70 uppercase block">
+                  OFFICIAL BULLETIN & RELEASES
+                </span>
+                <h1 className="font-headline text-2xl sm:text-3xl font-black tracking-wide flex items-center gap-1.5">
+                  <span className="text-white">最新</span>
+                  <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">消息公告</span>
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-400">
+                  掌握官方活動公告、機台更新與限定企劃
+                </p>
+              </div>
+            </div>
+            <div className="relative z-10 flex items-center gap-2 self-start sm:self-auto">
+              <span className="text-xs font-mono font-bold text-[#FDE68A] px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/35 tabular-nums">
+                共 {filteredNews.length} 則公告
+              </span>
+            </div>
           </div>
 
-          {/* 置中標題區塊 */}
-          <div className="text-center max-w-3xl mx-auto space-y-4">
-            <div className="space-y-2">
-              <h1 className="font-headline text-3xl sm:text-5xl font-black tracking-tight text-white">
-                最新消息
-              </h1>
-              <p className="text-sm sm:text-base text-slate-300 max-w-xl mx-auto leading-relaxed">
-                掌握官方活動公告、機台更新與限定企劃
-              </p>
-            </div>
-
-            {/* ★ 置中搜尋欄位 ★ */}
-            <div className="pt-2 max-w-md mx-auto relative">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-400/80" />
-              <Input
-                type="text"
-                placeholder="搜尋消息標題或活動關鍵字..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-11 pr-10 h-12 bg-slate-900/90 border-slate-700/80 rounded-2xl text-xs sm:text-sm text-slate-100 placeholder:text-slate-400 focus:border-amber-400 focus:ring-2 focus:ring-amber-400/30 backdrop-blur-xl shadow-xl transition-all"
-              />
-              {searchTerm && (
-                <button
-                  onClick={() => setSearchTerm('')}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white rounded-full bg-slate-800/80"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            {/* ★ 置中分類標籤按鈕列 ★ */}
-            <div className="pt-3 flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+          {/* 2. 內嵌搜尋與分類控制列 */}
+          <div className="relative z-10 bg-black/35 border-b border-white/[0.07] px-4 sm:px-7 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
               {categories.map((cat) => {
                 const count = categoryCounts[cat] || 0;
                 const isSelected = selectedCategory === cat;
                 return (
                   <button
                     key={cat}
+                    type="button"
                     onClick={() => setSelectedCategory(cat)}
                     className={cn(
-                      "px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 border backdrop-blur-md shadow-sm cursor-pointer",
+                      "px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 border cursor-pointer tabular-nums",
                       isSelected
-                        ? "bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 border-amber-300 font-black shadow-[0_0_20px_rgba(245,158,11,0.4)] scale-105"
-                        : "bg-slate-900/80 text-slate-300 border-slate-700/70 hover:border-amber-400/50 hover:text-white hover:bg-slate-800/90"
+                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200 font-black shadow-sm"
+                        : "bg-white/[0.03] text-slate-300 border-white/[0.08] hover:border-amber-300/35 hover:text-white"
                     )}
                   >
                     <span>{cat === 'ALL' ? '全部消息' : cat}</span>
                     <span className={cn(
-                      "text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold",
-                      isSelected ? "bg-slate-950/20 text-slate-950" : "bg-slate-800 text-slate-400"
+                      "text-[10px] px-1.5 py-0.2 rounded-full font-mono font-black",
+                      isSelected ? "bg-[#120d02]/15 text-[#120d02]" : "bg-white/[0.06] text-slate-400"
                     )}>
                       {count}
                     </span>
@@ -232,133 +225,129 @@ function NewsPageContent() {
               })}
             </div>
 
-          </div>
-        </div>
-      </section>
-
-      {/* 消息列表網格區塊 */}
-      <section className="container px-4 max-w-7xl mx-auto pt-10">
-        
-        {/* 結果統計與目前篩選狀態 */}
-        <div className="flex items-center justify-between mb-6 pb-3 border-b border-slate-800/60">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
-            <span>目前顯示：</span>
-            <span className="text-amber-300 font-bold">
-              {selectedCategory === 'ALL' ? '全部消息' : selectedCategory}
-            </span>
-            {searchTerm && (
-              <span className="text-slate-400">（關鍵字：「{searchTerm}」）</span>
-            )}
-          </div>
-          <div className="text-xs font-code text-slate-400 font-semibold">
-            共 <span className="text-amber-400 font-bold text-sm">{filteredNews.length}</span> 則
-          </div>
-        </div>
-
-        {/* 卡片網格 */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {isLoadingNews ? (
-            Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="aspect-video w-full rounded-2xl overflow-hidden bg-slate-900/80 border border-slate-800/80">
-                <Skeleton className="w-full h-full" />
-              </div>
-            ))
-          ) : (
-            filteredNews.map((item) => (
-              <div 
-                key={item.id} 
-                onClick={() => setSelectedNews(item)}
-                className="group relative block h-full cursor-pointer select-none"
-              >
-                <div className={cn(
-                  "h-full overflow-hidden bg-slate-900/90 border rounded-2xl transition-all duration-300 flex flex-col justify-between shadow-xl backdrop-blur-sm",
-                  item.isPinned 
-                    ? "border-amber-500/60 hover:border-amber-400 shadow-[0_4px_30px_rgba(245,158,11,0.2)] bg-gradient-to-b from-slate-900 via-slate-900/95 to-slate-950" 
-                    : "border-slate-800 hover:border-amber-400/60 hover:shadow-[0_8px_30px_rgba(0,0,0,0.6)]",
-                  "group-hover:-translate-y-1.5"
-                )}>
-                  
-                  {/* 封面區域 */}
-                  <div className="aspect-[16/9] relative overflow-hidden bg-slate-950">
-                    {item.type === 'image' && item.imageUrl ? (
-                      <SafeImage 
-                        src={item.imageUrl} 
-                        alt={item.title} 
-                        fill 
-                        className="object-cover transition-transform duration-500 group-hover:scale-105"
-                        sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                      />
-                    ) : (
-                      <div className="absolute inset-0 bg-gradient-to-br from-amber-950/35 via-slate-950 to-slate-900 flex flex-col items-center justify-center p-6 text-center">
-                        <Newspaper className="w-10 h-10 text-amber-500/35 mb-2 group-hover:scale-105 transition-transform" />
-                        <span className="text-xs font-medium text-amber-300/75 tracking-wider">官方公告</span>
-                      </div>
-                    )}
-                    
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/30 to-transparent" />
-
-                    {/* 置頂標籤（僅在置頂時顯示） */}
-                    {item.isPinned && (
-                      <div className="absolute top-3 left-3 z-10">
-                        <span className="bg-amber-400 text-slate-950 font-bold text-[11px] px-2.5 py-0.5 rounded shadow-md flex items-center gap-1">
-                          <Pin className="w-3 h-3 fill-slate-950" />
-                          <span>置頂</span>
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 內容區塊 */}
-                  <div className="p-5 flex flex-col justify-between flex-1 space-y-4">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
-                        <span className="text-amber-300/90">{item.category || '官方公告'}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-code">{item.createdAt ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd') : '---'}</span>
-                      </div>
-
-                      <h3 className="font-headline text-base sm:text-lg font-bold text-white group-hover:text-amber-300 transition-colors line-clamp-2 leading-snug">
-                        {item.title}
-                      </h3>
-                      
-                      {item.type === 'text' && item.content && (
-                        <p className="text-xs sm:text-sm text-slate-400 line-clamp-2 leading-relaxed font-normal">
-                          {item.content.replace(/<[^>]+>/g, '')}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* 底部閱讀引導 */}
-                    <div className="pt-3 border-t border-slate-800/80 flex items-center justify-end text-xs">
-                      <span className="text-amber-400 font-semibold flex items-center gap-1 text-xs group-hover:translate-x-0.5 transition-transform">
-                        <span>閱讀全文</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </span>
-                    </div>
-                  </div>
-
-                </div>
-              </div>
-            ))
-          )}
-
-          {!isLoadingNews && filteredNews.length === 0 && (
-            <div className="col-span-full py-20 text-center rounded-3xl bg-slate-900/50 border border-dashed border-slate-800 p-8 max-w-xl mx-auto">
-              <Newspaper className="h-12 w-12 mx-auto mb-3 text-slate-600" />
-              <h3 className="text-base font-black text-slate-300 mb-1">找不到相關消息</h3>
-              <p className="text-xs text-slate-500 mb-4">請嘗試更換分類標籤或搜尋其他關鍵字</p>
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => { setSelectedCategory('ALL'); setSearchTerm(''); }}
-                className="rounded-xl border-slate-700 text-xs font-bold text-slate-300 hover:text-white"
-              >
-                重設所有篩選
-              </Button>
+            <div className="relative w-full lg:w-72 shrink-0">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-amber-200/60" />
+              <Input
+                type="text"
+                placeholder="搜尋消息標題或活動關鍵字..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9 pr-8 h-9 bg-white/[0.03] border-white/[0.09] rounded-xl text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-300/50 focus-visible:ring-0"
+              />
+              {searchTerm && (
+                <button
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
-          )}
+          </div>
+
+          {/* 3. 內嵌消息卡片展艙 */}
+          <div className="relative z-10 p-4 sm:p-7 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+              {isLoadingNews ? (
+                Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} className="aspect-video w-full rounded-xl overflow-hidden bg-white/[0.03] border border-white/[0.08]">
+                    <Skeleton className="w-full h-full" />
+                  </div>
+                ))
+              ) : (
+                filteredNews.map((item) => (
+                  <div 
+                    key={item.id} 
+                    onClick={() => setSelectedNews(item)}
+                    className="group relative block h-full cursor-pointer select-none"
+                  >
+                    <div className={cn(
+                      "h-full overflow-hidden bg-white/[0.03] hover:bg-white/[0.05] border rounded-xl transition-[border-color,background-color,transform] duration-200 flex flex-col justify-between shadow-[0_8px_24px_rgba(0,0,0,0.45)]",
+                      item.isPinned 
+                        ? "border-amber-300/45 hover:border-amber-300/75" 
+                        : "border-white/[0.08] hover:border-amber-300/45",
+                      "group-hover:-translate-y-1"
+                    )}>
+                      {/* 封面區域 */}
+                      <div className="aspect-[16/9] relative overflow-hidden bg-black/60">
+                        {item.type === 'image' && item.imageUrl ? (
+                          <SafeImage 
+                            src={item.imageUrl} 
+                            alt={item.title} 
+                            fill 
+                            className="object-cover transition-transform duration-500 group-hover:scale-105"
+                            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                          />
+                        ) : (
+                          <div className="absolute inset-0 bg-gradient-to-br from-amber-950/30 via-[#0a0f1c] to-black flex flex-col items-center justify-center p-6 text-center">
+                            <Newspaper className="w-10 h-10 text-[#FDE68A]/40 mb-2 group-hover:scale-105 transition-transform" />
+                            <span className="text-xs font-medium text-amber-200/75 tracking-wider">官方公告</span>
+                          </div>
+                        )}
+                        
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f1c] via-[#0a0f1c]/20 to-transparent" />
+
+                        {item.isPinned && (
+                          <div className="absolute top-2.5 left-2.5 z-10">
+                            <span className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-[10.5px] px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1">
+                              <Pin className="w-3 h-3 fill-[#120d02]" />
+                              <span>置頂</span>
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 內容區塊 */}
+                      <div className="p-4 sm:p-5 flex flex-col justify-between flex-1 space-y-3.5">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
+                            <span className="text-[#FDE68A]">{item.category || '官方公告'}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-code tabular-nums">{item.createdAt ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd') : '---'}</span>
+                          </div>
+
+                          <h3 className="font-headline text-base font-bold text-white group-hover:text-[#FDE68A] transition-colors line-clamp-2 leading-snug">
+                            {item.title}
+                          </h3>
+                          
+                          {item.type === 'text' && item.content && (
+                            <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed font-normal">
+                              {item.content.replace(/<[^>]+>/g, '')}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="pt-3 border-t border-white/[0.06] flex items-center justify-end text-xs">
+                          <span className="text-[#FDE68A] font-semibold flex items-center gap-1 text-xs group-hover:translate-x-0.5 transition-transform">
+                            <span>閱讀全文</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+
+              {!isLoadingNews && filteredNews.length === 0 && (
+                <div className="col-span-full py-16 text-center rounded-xl bg-black/25 border border-white/[0.06] p-8 max-w-xl mx-auto">
+                  <Newspaper className="h-10 w-10 mx-auto mb-3 text-amber-300/40" />
+                  <h3 className="text-base font-bold text-slate-200 mb-1">找不到相關消息</h3>
+                  <p className="text-xs text-slate-400 mb-4">請嘗試更換分類標籤或搜尋其他關鍵字</p>
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => { setSelectedCategory('ALL'); setSearchTerm(''); }}
+                    className="rounded-xl border-amber-300/35 bg-amber-400/10 text-xs font-bold text-[#FDE68A] hover:bg-amber-400/20"
+                  >
+                    重設所有篩選
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
-      </section>
+      </div>
 
       {/* 消息詳細視窗 (Dialog) */}
       <Dialog open={!!selectedNews} onOpenChange={(open) => !open && setSelectedNews(null)}>

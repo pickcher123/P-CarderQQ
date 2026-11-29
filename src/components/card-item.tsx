@@ -223,7 +223,7 @@ export function CardItem({
                     alt={`${name || '卡片'} back`}
                     fill
                     className={cn(
-                      "object-cover rounded-xl transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
+                      "object-contain p-1 rounded-xl transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
                       (zoomPos && isFlipped) ? "opacity-0" : "opacity-100"
                     )}
                     sizes="(max-width: 640px) 40vw, (max-width: 1024px) 25vw, 15vw"

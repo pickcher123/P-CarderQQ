@@ -15,6 +15,7 @@ export interface Card {
     points?: number;
     certNumber?: string;
     inventoryCode?: string;
+    orientation?: 'portrait' | 'landscape';
 }
 
 export type CardItem = Card;

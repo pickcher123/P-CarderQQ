@@ -152,7 +152,7 @@ export function BeginnerGuideDialog({
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       {renderTrigger()}
 
-      <DialogContent className="max-w-3xl w-[95vw] sm:w-[90vw] max-h-[90dvh] p-0 overflow-hidden bg-[#0a0f1c] border border-white/[0.1] border-t-amber-300/65 text-white rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.9)] backdrop-blur-2xl flex flex-col">
+      <DialogContent className="max-w-3xl w-[95vw] sm:w-[90vw] max-h-[90dvh] p-0 gap-0 overflow-hidden bg-[#0a0f1c] border border-white/[0.1] border-t-amber-300/65 text-white rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.9)] backdrop-blur-2xl flex flex-col">
         {/* Modal Header */}
         <div className="relative p-4 sm:p-6 pb-3 bg-white/[0.02] border-b border-white/[0.08] shrink-0">
           <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-300/70 to-transparent" />
@@ -437,9 +437,9 @@ export function BeginnerGuideDialog({
           ) : (
             /* TAB 2: 機率公平驗證整合區塊 */
             <div className="space-y-5 animate-in fade-in duration-200">
-              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-cyan-950/40 via-slate-900/90 to-slate-950 border border-cyan-500/30 space-y-3">
+              <div className="p-4 sm:p-5 rounded-xl bg-amber-400/[0.06] border border-amber-300/30 space-y-3">
                 <div className="flex items-center gap-2">
-                  <Cpu className="w-5 h-5 text-cyan-400 animate-pulse" />
+                  <Cpu className="w-5 h-5 text-[#FDE68A]" />
                   <h4 className="text-base sm:text-lg font-black text-white">密碼學可驗證公平演算法 (Provably Fair)</h4>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
@@ -449,17 +449,17 @@ export function BeginnerGuideDialog({
 
               {/* 三步驗證架構圖 */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-2xl bg-slate-900/80 border border-white/10 space-y-1 text-center">
-                  <Lock className="w-5 h-5 text-amber-400 mx-auto mb-1" />
+                <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-1 text-center">
+                  <Lock className="w-5 h-5 text-[#FDE68A] mx-auto mb-1" />
                   <div className="text-xs font-black text-white">1. 開獎前預鎖</div>
                   <div className="text-[11px] text-slate-400">產生 Server Hash，任何人都無法在抽卡中途修改結果。</div>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 space-y-1 text-center">
-                  <Cpu className="w-5 h-5 text-cyan-400 mx-auto mb-1 animate-pulse" />
-                  <div className="text-xs font-black text-cyan-300">2. 用戶隨機介入</div>
+                <div className="p-3.5 rounded-xl bg-amber-400/[0.08] border border-amber-300/35 space-y-1 text-center">
+                  <Cpu className="w-5 h-5 text-[#FDE68A] mx-auto mb-1" />
+                  <div className="text-xs font-black text-[#FDE68A]">2. 用戶隨機介入</div>
                   <div className="text-[11px] text-slate-400">注入玩家專屬 Client Seed，杜絕平台單方面作弊。</div>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-slate-900/80 border border-white/10 space-y-1 text-center">
+                <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-1 text-center">
                   <FileCheck className="w-5 h-5 text-emerald-400 mx-auto mb-1" />
                   <div className="text-xs font-black text-white">3. 公開透明複算</div>
                   <div className="text-[11px] text-slate-400">公式開源，帶入種子碼即可 100% 複算還原當局數字。</div>
@@ -467,7 +467,7 @@ export function BeginnerGuideDialog({
               </div>
 
               {/* 實體在席與現貨保證卡 */}
-              <div className="p-4 rounded-2xl bg-black/40 border border-emerald-500/30 flex items-center justify-between gap-3">
+              <div className="p-4 rounded-xl bg-black/40 border border-emerald-400/30 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <ShieldCheck className="w-6 h-6 text-emerald-400 shrink-0" />
                   <div>
@@ -475,7 +475,7 @@ export function BeginnerGuideDialog({
                     <div className="text-[11px] text-slate-400">所有上架卡池獎品均在席實體庫存，開出即綁定個人卡庫。</div>
                   </div>
                 </div>
-                <Button asChild size="sm" className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs shrink-0 rounded-xl">
+                <Button asChild size="sm" className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs shrink-0 rounded-xl">
                   <Link href="/fairness" onClick={() => setIsOpen(false)}>
                     前往線上驗證器 ➔
                   </Link>
@@ -486,13 +486,13 @@ export function BeginnerGuideDialog({
         </div>
 
         {/* Modal Footer Controls */}
-        <div className="p-3.5 sm:p-4 bg-slate-950 border-t border-white/10 flex items-center justify-between gap-2 shrink-0">
+        <div className="p-3.5 sm:p-4 bg-[#0a0f1c] border-t border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">
             <Button
               asChild
               variant="outline"
               size="sm"
-              className="h-8 px-3 rounded-xl border-white/15 text-slate-300 hover:text-white text-xs font-bold"
+              className="h-8 px-3 rounded-xl border-white/[0.12] bg-white/[0.03] text-slate-300 hover:text-white text-xs font-bold"
             >
               <Link href="/guide" onClick={() => setIsOpen(false)}>
                 <span>完整教學專頁</span>
@@ -503,10 +503,10 @@ export function BeginnerGuideDialog({
               asChild
               variant="outline"
               size="sm"
-              className="h-8 px-3 rounded-xl border-cyan-500/30 text-cyan-300 hover:text-white text-xs font-bold"
+              className="h-8 px-3 rounded-xl border-amber-300/35 bg-amber-400/10 text-[#FDE68A] hover:bg-amber-400/20 text-xs font-bold"
             >
               <Link href="/fairness" onClick={() => setIsOpen(false)}>
-                <ShieldCheck className="w-3 h-3 mr-1 text-cyan-400" />
+                <ShieldCheck className="w-3 h-3 mr-1 text-[#FDE68A]" />
                 <span>驗證計算機</span>
               </Link>
             </Button>
