@@ -19,10 +19,14 @@ export function Logo({
 
   const content = (
     <div className="flex items-center group cursor-pointer select-none shrink-0 whitespace-nowrap">
-      {/* 品牌純文字 LOGO：與首頁主視覺一致的鉑金白漸層至香檳金 */}
-      <span className="font-brand font-black text-lg sm:text-2xl tracking-tight bg-clip-text text-transparent bg-gradient-to-b from-white via-slate-100 to-amber-200/90 drop-shadow-[0_2px_14px_rgba(245,158,11,0.3)] group-hover:drop-shadow-[0_2px_20px_rgba(253,230,138,0.45)] transition-all whitespace-nowrap shrink-0 inline-block">
-        P+CARDER
-      </span>
+      {/* 官方去背 PNG 品牌主 LOGO */}
+      <img
+        src="/pcarder-logo-wordmark-transparent.png"
+        alt="P+CARDER"
+        width={150}
+        height={32}
+        className="h-6 sm:h-8 w-auto object-contain drop-shadow-[0_2px_12px_rgba(245,158,11,0.28)] group-hover:drop-shadow-[0_2px_18px_rgba(253,230,138,0.45)] transition-all shrink-0"
+      />
     </div>
   );
 

@@ -27,14 +27,14 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     url: 'https://p-carder.com/',
-    title: 'P+Carder 玩卡人｜球員卡線上抽卡、福袋、團拆平台',
-    description: '專業領先的球員卡數位收藏平台，提供抽卡、福袋、團拆等多元玩法。公開透明、機率披露、數位存證。',
+    title: 'P+Carder 玩卡人｜抽卡，從來不只是抽卡而已',
+    description: '專業領先的球員卡數位收藏平台，提供線上抽卡、自選拼卡、限量福袋等多元玩法。公開透明、機率披露、數位存證。',
     images: [
       {
-        url: '/og-image.jpg',
+        url: '/og-cover.png?v=3',
         width: 1200,
         height: 630,
-        alt: 'P+Carder 玩卡人｜球員卡線上抽卡平台',
+        alt: 'P+CARDER｜抽卡，從來不只是抽卡而已',
       },
     ],
     siteName: 'P+Carder 玩卡人',
@@ -42,23 +42,22 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'P+Carder 玩卡人｜球員卡線上抽卡、福袋、團拆平台',
-    description: '專業領先的球員卡數位收藏平台，提供抽卡、福袋、團拆等多元玩法',
-    images: ['/og-image.jpg'],
+    title: 'P+Carder 玩卡人｜抽卡，從來不只是抽卡而已',
+    description: '專業領先的球員卡數位收藏平台，提供線上抽卡、自選拼卡、限量福袋等多元玩法',
+    images: ['/og-cover.png?v=3'],
   },
   icons: {
     icon: [
-      { url: '/favicon.ico', sizes: 'any' },
-      { url: '/favicon-32x32.png', type: 'image/png', sizes: '32x32' },
-      { url: '/favicon-16x16.png', type: 'image/png', sizes: '16x16' },
-      { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+      { url: '/favicon-32x32.png?v=3', type: 'image/png', sizes: '32x32' },
+      { url: '/favicon-16x16.png?v=3', type: 'image/png', sizes: '16x16' },
+      { url: '/icon-192.png?v=3', type: 'image/png', sizes: '192x192' },
     ],
     apple: [
-      { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+      { url: '/apple-touch-icon.png?v=3', sizes: '180x180', type: 'image/png' },
     ],
-    shortcut: '/favicon.ico',
+    shortcut: '/favicon-32x32.png?v=3',
   },
-  manifest: '/manifest.json?v=2',
+  manifest: '/manifest.json?v=3',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
