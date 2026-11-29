@@ -105,15 +105,15 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
   ));
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-white/[0.08] bg-[#070b14]/90 backdrop-blur-2xl pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    <header className="sticky top-0 z-40 w-full overflow-x-clip border-b border-white/[0.08] bg-[#070b14]/90 backdrop-blur-2xl pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {/* 頂部柔光氛圍 */}
       <div className="absolute top-0 left-10 sm:left-1/4 w-48 sm:w-80 h-10 bg-white/[0.04] blur-2xl pointer-events-none -z-10" />
       <div className="absolute top-0 right-10 sm:right-1/4 w-36 sm:w-64 h-10 bg-amber-400/10 blur-2xl pointer-events-none -z-10" />
       {/* 底部細微香檳金光線 */}
       <div className="absolute bottom-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-amber-300/40 to-transparent pointer-events-none" />
 
-      <div className="container flex h-14 sm:h-16 items-center justify-between px-2.5 sm:px-6 md:px-8 gap-1.5 sm:gap-4">
-        <div className="flex items-center shrink-0">
+      <div className="container flex h-14 sm:h-16 items-center justify-between px-2.5 sm:px-6 md:px-8 gap-1.5 sm:gap-4 min-w-0">
+        <div className="flex items-center min-w-0 shrink">
           <Logo className="shrink-0" />
           <nav className="ml-4 lg:ml-6 hidden items-center space-x-2.5 lg:space-x-3.5 xl:space-x-4 text-xs lg:text-sm font-medium lg:flex">
             {navLinks
@@ -158,7 +158,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
           </nav>
         </div>
         
-        <div className="flex items-center justify-end gap-1.5 sm:gap-2.5 shrink-0 ml-auto">
+        <div className="flex items-center justify-end gap-1 sm:gap-2.5 shrink-0 ml-auto">
             {isUserAdmin && (
               <Button variant="outline" size="sm" asChild className="hidden md:flex h-8 px-3 rounded-lg border-white/[0.1] text-slate-200 bg-white/[0.04] hover:bg-white/[0.08] hover:border-amber-400/35 hover:text-amber-200 shadow-[0_1px_2px_rgba(0,0,0,0.4)] transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] shrink-0">
                 <Link href="/admin" className="flex items-center">
@@ -191,7 +191,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     <PopoverTrigger asChild>
                       <button 
                         id="header-points-trigger"
-                        className="flex items-center justify-center gap-1 sm:gap-2 px-2 sm:px-3 h-full hover:bg-white/[0.06] active:bg-white/[0.1] active:scale-[0.97] transition-[background-color,transform] duration-150 group outline-none cursor-pointer"
+                        className="flex items-center justify-center gap-1 sm:gap-2 px-1.5 sm:px-3 h-full hover:bg-white/[0.06] active:bg-white/[0.1] active:scale-[0.97] transition-[background-color,transform] duration-150 group outline-none cursor-pointer"
                       >
                         <div className="relative flex items-center justify-center shrink-0">
                           <DiamondIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-110 transition-transform duration-150" />
@@ -209,7 +209,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                             />
                           </div>
                         )}
-                        <ChevronDown className="h-3 w-3 text-slate-400 group-hover:text-[#FDE68A] transition-colors duration-200 ml-0.5 shrink-0" />
+                        <ChevronDown className="hidden sm:block h-3 w-3 text-slate-400 group-hover:text-[#FDE68A] transition-colors duration-200 ml-0.5 shrink-0" />
                       </button>
                     </PopoverTrigger>
                     
@@ -284,7 +284,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                       <button 
                         id="header-add-points-btn"
                         title="立即加值"
-                        className="h-full px-2 sm:px-3 flex items-center justify-center bg-white/[0.04] hover:bg-amber-400/20 active:bg-amber-400/30 active:scale-[0.97] text-[#FDE68A] hover:text-amber-200 transition-[background-color,color,transform] duration-150 group outline-none cursor-pointer"
+                        className="h-full px-1.5 sm:px-3 flex items-center justify-center bg-white/[0.04] hover:bg-amber-400/20 active:bg-amber-400/30 active:scale-[0.97] text-[#FDE68A] hover:text-amber-200 transition-[background-color,color,transform] duration-150 group outline-none cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-110 transition-transform duration-150 stroke-[2.5]" />
                       </button>

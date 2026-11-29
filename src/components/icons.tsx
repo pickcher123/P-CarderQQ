@@ -19,13 +19,13 @@ export function Logo({
 
   const content = (
     <div className="flex items-center group cursor-pointer select-none shrink-0 whitespace-nowrap">
-      {/* 官方去背 PNG 品牌主 LOGO */}
+      {/* 官方去背 PNG 品牌主 LOGO（手機端限制寬度避免擠出頭像，桌機維持大氣比例） */}
       <img
         src="/pcarder-logo-wordmark-transparent.png"
         alt="P+CARDER"
         width={220}
         height={48}
-        className="h-9 sm:h-11 md:h-12 w-auto object-contain drop-shadow-[0_2px_12px_rgba(245,158,11,0.28)] group-hover:drop-shadow-[0_2px_18px_rgba(253,230,138,0.45)] transition-all shrink-0"
+        className="h-[26px] sm:h-11 md:h-12 w-auto max-w-[124px] sm:max-w-none object-contain drop-shadow-[0_2px_12px_rgba(245,158,11,0.28)] group-hover:drop-shadow-[0_2px_18px_rgba(253,230,138,0.45)] transition-all shrink-0"
       />
     </div>
   );
