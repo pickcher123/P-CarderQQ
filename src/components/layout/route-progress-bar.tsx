@@ -83,7 +83,7 @@ export function RouteProgressBar() {
       className="fixed top-0 left-0 right-0 z-[100] h-[2px] pointer-events-none overflow-hidden"
     >
       <div
-        className="h-full bg-gradient-to-r from-amber-300 via-cyan-300 to-amber-300 transition-[width,opacity] duration-200 ease-out"
+        className="h-full bg-gradient-to-r from-amber-400 via-[#FEF3C7] to-amber-400 transition-[width,opacity] duration-200 ease-out"
         style={{
           width: `${progress}%`,
           opacity: progress === 100 ? 0 : 1,

@@ -1227,15 +1227,125 @@ export default function OpenPackPage() {
     if (step === 'loading' || step === 'error') {
         return (
             <div 
-                className="flex flex-col h-screen items-center justify-center p-6 text-white select-none relative overflow-hidden"
+                className="flex flex-col h-[100dvh] items-center justify-center p-6 text-white select-none relative overflow-hidden"
                 style={{ backgroundImage: `url("${activeBackgroundUrl}")`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }}
             >
-                <div className="absolute inset-0 bg-black/60 backdrop-blur-sm z-[5]" />
-                <div className="relative z-10 flex flex-col items-center justify-center">
-                    <Loader2 className="animate-spin text-primary w-12 h-12 mb-4" />
-                    <p className="text-muted-foreground">{step === 'loading' ? '正在從資料庫讀取卡包...' : error}</p>
-                    {step === 'error' && <Button className="mt-6 rounded-xl font-bold px-10" asChild><Link href="/draw">返回抽卡</Link></Button>}
-                </div>
+                <div className="absolute inset-0 bg-[#0a0f1c]/78 backdrop-blur-md z-[5]" />
+                {/* 氛圍香檳金微光 */}
+                <motion.div
+                    aria-hidden="true"
+                    className="absolute z-[6] w-72 h-72 rounded-full bg-amber-400/15 blur-[90px] pointer-events-none"
+                    animate={{ scale: [0.92, 1.08, 0.92], opacity: [0.45, 0.8, 0.45] }}
+                    transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
+                />
+
+                {step === 'loading' ? (
+                    <div className="relative z-10 flex flex-col items-center justify-center text-center">
+                        {/* 立體懸浮卡包 ＋ 雙層香檳金軌道環 */}
+                        <div className="relative w-44 h-44 flex items-center justify-center mb-6" style={{ perspective: 900 }}>
+                            {/* 外圈細光環（順時針旋轉） */}
+                            <motion.div
+                                aria-hidden="true"
+                                className="absolute inset-1 rounded-full border border-amber-300/20"
+                                animate={{ rotate: 360 }}
+                                transition={{ duration: 10, repeat: Infinity, ease: 'linear' }}
+                            >
+                                <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-[#FDE68A] shadow-[0_0_12px_rgba(253,230,138,0.95)]" />
+                            </motion.div>
+
+                            {/* 內圈虛線金環（逆時針旋轉） */}
+                            <motion.div
+                                aria-hidden="true"
+                                className="absolute inset-5 rounded-full border border-dashed border-amber-300/35"
+                                animate={{ rotate: -360 }}
+                                transition={{ duration: 14, repeat: Infinity, ease: 'linear' }}
+                            />
+
+                            {/* 四角閃耀星芒點綴 */}
+                            {[
+                                { pos: 'top-4 right-5', delay: 0 },
+                                { pos: 'bottom-6 left-4', delay: 0.6 },
+                                { pos: 'top-10 left-3', delay: 1.1 },
+                                { pos: 'bottom-8 right-6', delay: 1.5 },
+                            ].map((s, idx) => (
+                                <motion.span
+                                    key={idx}
+                                    aria-hidden="true"
+                                    className={cn('absolute w-1.5 h-1.5 rotate-45 bg-[#FDE68A] rounded-[1px]', s.pos)}
+                                    animate={{ scale: [0.4, 1.25, 0.4], opacity: [0.25, 0.95, 0.25] }}
+                                    transition={{ duration: 1.8, repeat: Infinity, delay: s.delay, ease: 'easeInOut' }}
+                                />
+                            ))}
+
+                            {/* 懸浮曜石香檳金卡包本體 */}
+                            <motion.div
+                                className="relative w-[84px] h-[122px] rounded-xl bg-gradient-to-b from-[#171d2e] via-[#0d1220] to-[#080c16] border border-amber-300/60 shadow-[0_18px_40px_rgba(0,0,0,0.85),0_0_24px_rgba(253,230,138,0.18)] overflow-hidden flex flex-col items-center justify-between py-2.5"
+                                animate={{
+                                    y: [0, -7, 0],
+                                    rotateY: [-10, 10, -10],
+                                }}
+                                transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
+                            >
+                                {/* 頂部封口壓紋 */}
+                                <div className="w-full px-2 flex flex-col gap-[2px] opacity-60">
+                                    <div className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-amber-300/80 to-transparent" />
+                                    <div className="h-[1px] w-full bg-white/15" />
+                                </div>
+
+                                {/* 中央菱形尊爵徽章 */}
+                                <div className="relative flex items-center justify-center">
+                                    <div className="w-11 h-11 rotate-45 rounded-lg border border-amber-300/55 bg-amber-400/[0.08] flex items-center justify-center shadow-[inset_0_0_12px_rgba(253,230,138,0.2)]">
+                                        <Sparkles className="w-5 h-5 -rotate-45 text-[#FDE68A]" />
+                                    </div>
+                                </div>
+
+                                {/* 底部封口壓紋 */}
+                                <div className="w-full px-2 flex flex-col gap-[2px] opacity-60">
+                                    <div className="h-[1px] w-full bg-white/15" />
+                                    <div className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-amber-300/80 to-transparent" />
+                                </div>
+
+                                {/* 斜向香檳金流光掃描 */}
+                                <motion.div
+                                    aria-hidden="true"
+                                    className="absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-[#FDE68A]/35 to-transparent skew-x-[-20deg] pointer-events-none"
+                                    animate={{ x: ['-40%', '340%'] }}
+                                    transition={{ duration: 1.7, repeat: Infinity, ease: 'easeInOut', repeatDelay: 0.4 }}
+                                />
+                            </motion.div>
+                        </div>
+
+                        {/* 文字與極細流光進度條 */}
+                        <span className="text-[10px] font-mono font-black tracking-[0.26em] text-[#FDE68A]/85 uppercase mb-1.5">
+                            ✦ P+CARDER VAULT ✦
+                        </span>
+                        <p className="text-base sm:text-lg font-black text-white tracking-wide">
+                            正在為您準備專屬卡包...
+                        </p>
+                        <p className="text-xs text-slate-400 mt-1">
+                            核對即時庫存與機率封包中
+                        </p>
+
+                        {/* 流動香檳金光條 */}
+                        <div className="mt-5 w-48 h-1 rounded-full bg-white/[0.08] overflow-hidden relative">
+                            <motion.div
+                                className="absolute inset-y-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-[#FDE68A] to-amber-400"
+                                animate={{ x: ['-100%', '220%'] }}
+                                transition={{ duration: 1.35, repeat: Infinity, ease: 'easeInOut' }}
+                            />
+                        </div>
+                    </div>
+                ) : (
+                    <div className="relative z-10 w-full max-w-sm rounded-2xl bg-[#0a0f1c]/95 border border-white/[0.1] border-t-2 border-t-amber-300/60 p-6 text-center shadow-[0_24px_64px_rgba(0,0,0,0.85)] space-y-4">
+                        <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-400/35 flex items-center justify-center mx-auto">
+                            <AlertCircle className="w-6 h-6 text-rose-400" />
+                        </div>
+                        <p className="text-sm font-bold text-slate-200 leading-relaxed">{error}</p>
+                        <Button className="w-full h-11 rounded-xl font-black bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] hover:brightness-105" asChild>
+                            <Link href="/draw">返回抽卡大廳</Link>
+                        </Button>
+                    </div>
+                )}
             </div>
         );
     }

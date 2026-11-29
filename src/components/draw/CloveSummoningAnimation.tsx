@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useRef } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Sparkles, Flame, Crown, FastForward, Layers, Scissors, Disc3, ChevronsRight } from 'lucide-react';
+import { Sparkles, Flame, Crown, Star, FastForward, Layers, Scissors, Disc3, ChevronsRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { SafeImage } from '@/components/safe-image';
@@ -39,48 +39,48 @@ const WING_HYBRID_STYLES: Record<
     order: 6,
   },
   SP: {
-    bodyBg: 'from-[#131424] via-[#090a14] to-[#04050a]',
-    border: 'border-purple-400/70',
+    bodyBg: 'from-[#161518] via-[#08080a] to-[#020203]',
+    border: 'border-amber-300/80',
     accent: 'text-[#FDE68A]',
-    dot: 'bg-purple-400',
+    dot: 'bg-gradient-to-tr from-[#0a0f1c] via-amber-400 to-[#FDE68A] ring-1 ring-amber-300/70',
     label: 'SP黑金包',
-    pillClass: 'bg-purple-500/15 text-[#FDE68A] border-purple-400/50',
+    pillClass: 'bg-[#0a0f1c] text-[#FDE68A] border-amber-300/65',
     order: 5,
   },
   A: {
-    bodyBg: 'from-[#221a0b] via-[#120e07] to-[#08090f]',
-    border: 'border-[#FDE68A]/75',
-    accent: 'text-[#FDE68A]',
+    bodyBg: 'from-[#FDE68A] via-[#D99B26] to-[#78480A]',
+    border: 'border-[#FEF3C7]/90',
+    accent: 'text-[#120d02]',
     dot: 'bg-[#FDE68A]',
     label: 'A金包',
-    pillClass: 'bg-amber-400/15 text-[#FDE68A] border-amber-300/45',
+    pillClass: 'bg-amber-400/20 text-[#FDE68A] border-amber-300/60',
     order: 4,
   },
   B: {
-    bodyBg: 'from-[#1c2538] via-[#111826] to-[#090d16]',
-    border: 'border-slate-300/70',
-    accent: 'text-slate-100',
+    bodyBg: 'from-[#E2E8F0] via-[#94A3B8] to-[#475569]',
+    border: 'border-white/80',
+    accent: 'text-slate-900',
     dot: 'bg-slate-200',
     label: 'B銀包',
-    pillClass: 'bg-slate-300/10 text-slate-100 border-slate-300/35',
+    pillClass: 'bg-slate-200/15 text-slate-100 border-slate-300/45',
     order: 3,
   },
   C: {
-    bodyBg: 'from-[#23170e] via-[#140e09] to-[#090705]',
-    border: 'border-amber-600/75',
-    accent: 'text-amber-200',
-    dot: 'bg-amber-500',
+    bodyBg: 'from-[#D98245] via-[#8C4519] to-[#3B1808]',
+    border: 'border-orange-300/70',
+    accent: 'text-orange-100',
+    dot: 'bg-orange-400',
     label: 'C銅包',
-    pillClass: 'bg-amber-700/20 text-amber-200 border-amber-600/45',
+    pillClass: 'bg-orange-700/25 text-orange-200 border-orange-400/50',
     order: 2,
   },
   D: {
-    bodyBg: 'from-[#1b2231] via-[#111622] to-[#090d14]',
-    border: 'border-white/65',
-    accent: 'text-white',
-    dot: 'bg-white',
+    bodyBg: 'from-[#1e2d44] via-[#101c30] to-[#091120]',
+    border: 'border-sky-200/70',
+    accent: 'text-sky-100',
+    dot: 'bg-sky-200',
     label: 'D星光包',
-    pillClass: 'bg-white/[0.08] text-white border-white/30',
+    pillClass: 'bg-sky-300/15 text-sky-100 border-sky-200/40',
     order: 1,
   },
 };
@@ -148,101 +148,147 @@ export function CloveSummoningAnimation({
   const isRare = highestRarity === 'rare';
 
   const tierConfig = useMemo(() => {
+    type PackVisualStyle = {
+      title: string;
+      color: string;
+      badgeBg: string;
+      ambientGradient: string;
+      glowColor: string;
+      topBg: string;
+      bodyBg: string;
+      borderColor: string;
+      titleText: string;
+      subText: string;
+      tearLineClass: string;
+      tearBorderClass: string;
+      particleClass: string;
+      crimpColor: string;
+      shimmerClass: string;
+      crestVariant: 'black-gold' | 'gold' | 'silver' | 'bronze' | 'starlight' | 'classic';
+      isLight?: boolean;
+      icon: typeof Crown;
+    };
+
     if (hybridTier) {
-      const hybridStyles: Record<
-        HybridTierCode,
-        {
-          title: string;
-          color: string;
-          badgeBg: string;
-          ambientGradient: string;
-          glowColor: string;
-          topBg: string;
-          bodyBg: string;
-          borderColor: string;
-          titleText: string;
-          subText: string;
-          isLight?: boolean;
-        }
-      > = {
+      const hybridStyles: Record<HybridTierCode, PackVisualStyle> = {
+        SP: {
+          title: 'SP 賞・黑金包 (BLACK GOLD)',
+          color: 'text-[#FDE68A]',
+          badgeBg: 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black',
+          ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(253, 230, 138, 0.24) 0%, rgba(180, 120, 20, 0.1) 42%, transparent 74%)',
+          glowColor: 'rgba(253, 230, 138, 0.5)',
+          topBg: 'from-[#191714] via-[#0c0b0a] to-[#040405]',
+          bodyBg: 'from-[#141315] via-[#08080a] to-[#020203]',
+          borderColor: 'border-amber-300/85',
+          titleText: 'text-[#FDE68A]',
+          subText: 'text-amber-200/75',
+          tearLineClass: 'from-[#FDE68A] via-amber-300 to-amber-500 shadow-[0_0_18px_rgba(253,230,138,0.95)]',
+          tearBorderClass: 'border-amber-300/75',
+          particleClass: 'bg-[#FDE68A]',
+          crimpColor: 'border-amber-300/80',
+          shimmerClass: 'via-[#FDE68A]/25',
+          crestVariant: 'black-gold',
+          icon: Crown,
+        },
         A: {
           title: 'A 賞・金包 (GOLD PACK)',
           color: 'text-[#FDE68A]',
-          badgeBg: 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black',
-          ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.24) 0%, rgba(180, 83, 9, 0.08) 44%, transparent 72%)',
-          glowColor: 'rgba(251, 191, 36, 0.55)',
-          topBg: 'from-[#1c170b] via-[#120e07] to-[#0a0f1c]',
-          bodyBg: 'from-[#161209] via-[#0d0b07] to-[#07090f]',
-          borderColor: 'border-[#FDE68A]/70',
-          titleText: 'text-[#FDE68A]',
-          subText: 'text-amber-200/70',
-        },
-        SP: {
-          title: 'SP 賞・黑金包 (GOD PACK)',
-          color: 'text-[#FDE68A]',
-          badgeBg: 'bg-[#0a0f1c] text-[#FDE68A] border border-amber-300/75 font-black',
-          ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(168, 85, 247, 0.22) 0%, rgba(253, 230, 138, 0.14) 44%, transparent 74%)',
-          glowColor: 'rgba(168, 85, 247, 0.5)',
-          topBg: 'from-[#10121e] via-[#090b12] to-[#05060b]',
-          bodyBg: 'from-[#0a0c16] via-[#06070d] to-[#020306]',
-          borderColor: 'border-amber-300/65',
-          titleText: 'text-white',
-          subText: 'text-purple-200/70',
+          badgeBg: 'bg-[#120d02] text-[#FDE68A] border border-amber-300/60 font-black',
+          ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.34) 0%, rgba(217, 119, 6, 0.14) 44%, transparent 74%)',
+          glowColor: 'rgba(251, 191, 36, 0.65)',
+          topBg: 'from-[#FEF3C7] via-[#F5C557] to-[#C8861A]',
+          bodyBg: 'from-[#FDE68A] via-[#D99B26] to-[#78480A]',
+          borderColor: 'border-[#FEF3C7]/90',
+          titleText: 'text-[#120d02]',
+          subText: 'text-[#291b03]/80',
+          tearLineClass: 'from-white via-[#FEF3C7] to-amber-300 shadow-[0_0_18px_rgba(254,243,199,0.95)]',
+          tearBorderClass: 'border-[#120d02]/45',
+          particleClass: 'bg-[#FEF3C7]',
+          crimpColor: 'border-[#120d02]/40',
+          shimmerClass: 'via-white/45',
+          crestVariant: 'gold',
+          isLight: true,
+          icon: Crown,
         },
         B: {
           title: 'B 賞・銀包 (SILVER PACK)',
-          color: 'text-slate-200',
-          badgeBg: 'bg-slate-200 text-slate-950 font-black',
-          ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(226, 232, 240, 0.2) 0%, rgba(100, 116, 139, 0.08) 44%, transparent 72%)',
-          glowColor: 'rgba(226, 232, 240, 0.45)',
-          topBg: 'from-[#1a2232] via-[#121826] to-[#0b101b]',
-          bodyBg: 'from-[#151c2b] via-[#0d1320] to-[#080c15]',
-          borderColor: 'border-slate-300/70',
-          titleText: 'text-slate-100',
-          subText: 'text-slate-300/70',
+          color: 'text-slate-100',
+          badgeBg: 'bg-slate-900 text-slate-100 border border-white/40 font-black',
+          ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(226, 232, 240, 0.28) 0%, rgba(148, 163, 184, 0.12) 44%, transparent 72%)',
+          glowColor: 'rgba(226, 232, 240, 0.55)',
+          topBg: 'from-[#F8FAFC] via-[#CBD5E1] to-[#94A3B8]',
+          bodyBg: 'from-[#E2E8F0] via-[#94A3B8] to-[#475569]',
+          borderColor: 'border-white/85',
+          titleText: 'text-slate-950',
+          subText: 'text-slate-800/80',
+          tearLineClass: 'from-white via-slate-100 to-slate-300 shadow-[0_0_16px_rgba(255,255,255,0.9)]',
+          tearBorderClass: 'border-slate-700/45',
+          particleClass: 'bg-white',
+          crimpColor: 'border-slate-900/35',
+          shimmerClass: 'via-white/50',
+          crestVariant: 'silver',
+          isLight: true,
+          icon: Star,
         },
         C: {
           title: 'C 賞・銅包 (BRONZE PACK)',
-          color: 'text-amber-300',
-          badgeBg: 'bg-amber-800/80 text-amber-100 border border-amber-500/50 font-black',
-          ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(217, 119, 6, 0.2) 0%, rgba(120, 53, 15, 0.08) 44%, transparent 72%)',
-          glowColor: 'rgba(217, 119, 6, 0.45)',
-          topBg: 'from-[#1c130d] via-[#130d09] to-[#0b0908]',
-          bodyBg: 'from-[#17100b] via-[#100b08] to-[#080605]',
-          borderColor: 'border-amber-600/70',
-          titleText: 'text-amber-100',
-          subText: 'text-amber-300/65',
+          color: 'text-orange-200',
+          badgeBg: 'bg-[#2a1206] text-orange-200 border border-orange-300/50 font-black',
+          ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(234, 130, 56, 0.28) 0%, rgba(154, 52, 18, 0.12) 44%, transparent 72%)',
+          glowColor: 'rgba(234, 130, 56, 0.5)',
+          topBg: 'from-[#E2955A] via-[#A95623] to-[#6B3010]',
+          bodyBg: 'from-[#D98245] via-[#8C4519] to-[#3B1808]',
+          borderColor: 'border-orange-300/75',
+          titleText: 'text-orange-50',
+          subText: 'text-orange-200/85',
+          tearLineClass: 'from-orange-200 via-amber-300 to-orange-500 shadow-[0_0_16px_rgba(253,186,116,0.9)]',
+          tearBorderClass: 'border-orange-200/60',
+          particleClass: 'bg-orange-200',
+          crimpColor: 'border-orange-200/60',
+          shimmerClass: 'via-orange-100/30',
+          crestVariant: 'bronze',
+          icon: Layers,
         },
         D: {
-          title: 'D 賞・星光包 (STAR PACK)',
-          color: 'text-white',
-          badgeBg: 'bg-white text-slate-900 border border-slate-200 font-black',
-          ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(248, 250, 252, 0.18) 0%, rgba(148, 163, 184, 0.08) 44%, transparent 72%)',
-          glowColor: 'rgba(248, 250, 252, 0.38)',
-          topBg: 'from-[#181d2a] via-[#111622] to-[#0b0f18]',
-          bodyBg: 'from-[#131824] via-[#0d111b] to-[#080b12]',
-          borderColor: 'border-white/75',
+          title: 'D 賞・星光包 (STARLIGHT PACK)',
+          color: 'text-sky-100',
+          badgeBg: 'bg-white/15 text-white border border-sky-200/50 font-black',
+          ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(186, 230, 253, 0.24) 0%, rgba(125, 211, 252, 0.1) 44%, transparent 74%)',
+          glowColor: 'rgba(186, 230, 253, 0.45)',
+          topBg: 'from-[#283b58] via-[#17263d] to-[#0f1a2c]',
+          bodyBg: 'from-[#1e2f4a] via-[#101c31] to-[#091120]',
+          borderColor: 'border-sky-200/80',
           titleText: 'text-white',
-          subText: 'text-slate-300/75',
+          subText: 'text-sky-200/80',
+          tearLineClass: 'from-white via-sky-200 to-cyan-300 shadow-[0_0_16px_rgba(186,230,253,0.95)]',
+          tearBorderClass: 'border-sky-200/65',
+          particleClass: 'bg-sky-100',
+          crimpColor: 'border-sky-200/65',
+          shimmerClass: 'via-sky-100/25',
+          crestVariant: 'starlight',
+          icon: Sparkles,
         },
         LAST: {
           title: '最後賞・王者冠包 (LAST ONE)',
           color: 'text-[#FDE68A]',
-          badgeBg: 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black',
-          ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.26) 0%, rgba(244, 63, 94, 0.1) 44%, transparent 74%)',
-          glowColor: 'rgba(251, 191, 36, 0.6)',
-          topBg: 'from-[#1e150b] via-[#140e08] to-[#0b090d]',
-          bodyBg: 'from-[#181109] via-[#0e0b0e] to-[#07070c]',
-          borderColor: 'border-amber-300/80',
+          badgeBg: 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-rose-400 text-[#120d02] font-black',
+          ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.3) 0%, rgba(244, 63, 94, 0.14) 44%, transparent 74%)',
+          glowColor: 'rgba(251, 191, 36, 0.62)',
+          topBg: 'from-[#2b1710] via-[#1a0d10] to-[#0d080c]',
+          bodyBg: 'from-[#24120d] via-[#140a0e] to-[#07060a]',
+          borderColor: 'border-amber-300/85',
           titleText: 'text-[#FDE68A]',
-          subText: 'text-amber-200/75',
+          subText: 'text-amber-200/80',
+          tearLineClass: 'from-[#FDE68A] via-amber-300 to-rose-400 shadow-[0_0_18px_rgba(251,191,36,0.95)]',
+          tearBorderClass: 'border-amber-300/75',
+          particleClass: 'bg-[#FDE68A]',
+          crimpColor: 'border-amber-300/75',
+          shimmerClass: 'via-[#FDE68A]/25',
+          crestVariant: 'black-gold',
+          icon: Crown,
         },
       };
-      const hs = hybridStyles[hybridTier];
-      return {
-        ...hs,
-        icon: hybridTier === 'A' || hybridTier === 'SP' || hybridTier === 'LAST' ? Crown : Sparkles,
-      };
+      return hybridStyles[hybridTier];
     }
 
     if (isLegendary) {
@@ -250,44 +296,63 @@ export function CloveSummoningAnimation({
         title: 'GOD PACK',
         color: 'text-[#FDE68A]',
         badgeBg: 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black',
-        ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.22) 0%, rgba(180, 83, 9, 0.1) 42%, transparent 70%)',
-        glowColor: 'rgba(251, 191, 36, 0.38)',
-        topBg: 'from-[#171e30] via-[#0e1424] to-[#0a0f1c]',
-        bodyBg: 'from-[#0d1424] via-[#0a0f1c] to-[#060912]',
-        borderColor: 'border-amber-300/45',
-        titleText: 'text-white',
-        subText: 'text-amber-200/70',
+        ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.24) 0%, rgba(180, 83, 9, 0.1) 42%, transparent 70%)',
+        glowColor: 'rgba(251, 191, 36, 0.42)',
+        topBg: 'from-[#191714] via-[#0c0b0a] to-[#040405]',
+        bodyBg: 'from-[#141315] via-[#08080a] to-[#020203]',
+        borderColor: 'border-amber-300/70',
+        titleText: 'text-[#FDE68A]',
+        subText: 'text-amber-200/75',
+        tearLineClass: 'from-[#FDE68A] via-amber-200 to-amber-400 shadow-[0_0_16px_rgba(253,230,138,0.9)]',
+        tearBorderClass: 'border-amber-300/65',
+        particleClass: 'bg-[#FDE68A]',
+        crimpColor: 'border-amber-300/70',
+        shimmerClass: 'via-[#FDE68A]/20',
+        crestVariant: 'black-gold',
         icon: Crown,
-      };
+      } satisfies PackVisualStyle;
     }
     if (isRare) {
       return {
         title: 'SUPER RARE',
-        color: 'text-amber-200',
-        badgeBg: 'bg-amber-400/20 text-[#FDE68A] border border-amber-300/45 font-bold',
-        ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.16) 0%, rgba(56, 189, 248, 0.08) 45%, transparent 72%)',
-        glowColor: 'rgba(251, 191, 36, 0.26)',
-        topBg: 'from-[#171e30] via-[#0e1424] to-[#0a0f1c]',
-        bodyBg: 'from-[#0d1424] via-[#0a0f1c] to-[#060912]',
-        borderColor: 'border-amber-300/45',
-        titleText: 'text-white',
-        subText: 'text-amber-200/70',
+        color: 'text-slate-100',
+        badgeBg: 'bg-slate-900 text-slate-100 border border-white/40 font-bold',
+        ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(226, 232, 240, 0.22) 0%, rgba(148, 163, 184, 0.1) 45%, transparent 72%)',
+        glowColor: 'rgba(226, 232, 240, 0.4)',
+        topBg: 'from-[#F8FAFC] via-[#CBD5E1] to-[#94A3B8]',
+        bodyBg: 'from-[#E2E8F0] via-[#94A3B8] to-[#475569]',
+        borderColor: 'border-white/80',
+        titleText: 'text-slate-950',
+        subText: 'text-slate-800/80',
+        tearLineClass: 'from-white via-slate-100 to-slate-300 shadow-[0_0_16px_rgba(255,255,255,0.85)]',
+        tearBorderClass: 'border-slate-700/45',
+        particleClass: 'bg-white',
+        crimpColor: 'border-slate-900/35',
+        shimmerClass: 'via-white/45',
+        crestVariant: 'silver',
+        isLight: true,
         icon: Flame,
-      };
+      } satisfies PackVisualStyle;
     }
     return {
       title: 'COLLECTION PACK',
-      color: 'text-amber-100',
-      badgeBg: 'bg-white/[0.1] text-[#FDE68A] border border-amber-300/30 font-bold',
-      ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(253, 230, 138, 0.12) 0%, rgba(15, 23, 42, 0.1) 45%, transparent 72%)',
-      glowColor: 'rgba(253, 230, 138, 0.18)',
-      topBg: 'from-[#171e30] via-[#0e1424] to-[#0a0f1c]',
-      bodyBg: 'from-[#0d1424] via-[#0a0f1c] to-[#060912]',
-      borderColor: 'border-amber-300/45',
+      color: 'text-sky-100',
+      badgeBg: 'bg-white/[0.12] text-white border border-sky-200/40 font-bold',
+      ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(186, 230, 253, 0.16) 0%, rgba(15, 23, 42, 0.1) 45%, transparent 72%)',
+      glowColor: 'rgba(186, 230, 253, 0.28)',
+      topBg: 'from-[#233249] via-[#131e31] to-[#0b1220]',
+      bodyBg: 'from-[#1a273d] via-[#0e1728] to-[#080d18]',
+      borderColor: 'border-sky-200/55',
       titleText: 'text-white',
-      subText: 'text-amber-200/70',
+      subText: 'text-sky-200/75',
+      tearLineClass: 'from-white via-sky-200 to-cyan-300 shadow-[0_0_14px_rgba(186,230,253,0.85)]',
+      tearBorderClass: 'border-sky-200/55',
+      particleClass: 'bg-sky-100',
+      crimpColor: 'border-sky-200/55',
+      shimmerClass: 'via-sky-100/20',
+      crestVariant: 'starlight',
       icon: Sparkles,
-    };
+    } satisfies PackVisualStyle;
   }, [isLegendary, isRare, hybridTier]);
 
   const executeRipOpen = (dir: 'ltr' | 'rtl' = 'ltr') => {
@@ -532,19 +597,23 @@ export function CloveSummoningAnimation({
             }}
           />
 
-          {/* 輕量金粉飄散 */}
+          {/* 依卡包色階飄散光塵 */}
           {!shouldReduceMotion && (
             <div className="absolute inset-0 pointer-events-none overflow-visible">
               {[...Array(6)].map((_, i) => (
                 <motion.div
                   key={i}
-                  className="absolute rounded-full pointer-events-none bg-amber-200 will-change-transform transform-gpu"
+                  className={cn(
+                    'absolute pointer-events-none will-change-transform transform-gpu',
+                    tierConfig.crestVariant === 'starlight' ? 'rotate-45 rounded-[1px]' : 'rounded-full',
+                    tierConfig.particleClass
+                  )}
                   style={{
-                    width: '3px',
-                    height: '3px',
+                    width: tierConfig.crestVariant === 'starlight' ? '4px' : '3px',
+                    height: tierConfig.crestVariant === 'starlight' ? '4px' : '3px',
                     left: `${20 + i * 12}%`,
                     top: `${25 + ((i * 15) % 50)}%`,
-                    opacity: 0.7,
+                    opacity: 0.75,
                   }}
                   animate={{
                     y: [0, -35],
@@ -744,9 +813,9 @@ export function CloveSummoningAnimation({
 
             {/* ⚡ 撕開線光縫 (Tear Line Glow Slit) */}
             <div className="relative w-full h-[3px] shrink-0 z-30 flex items-center">
-              <div className="w-full border-t border-dashed border-amber-300/60" />
+              <div className={cn('w-full border-t border-dashed', tierConfig.tearBorderClass)} />
               <div
-                className="absolute inset-y-0 left-0 right-0 bg-gradient-to-r from-[#FDE68A] via-amber-200 to-amber-400 shadow-[0_0_16px_rgba(253,230,138,0.9)] transition-opacity duration-150"
+                className={cn('absolute inset-y-0 left-0 right-0 bg-gradient-to-r transition-opacity duration-150', tierConfig.tearLineClass)}
                 style={{
                   opacity: stage === 'idle' ? ripRatio : 1,
                   transform: `scaleX(${stage === 'idle' ? Math.max(0.05, ripRatio) : 1})`,
@@ -755,25 +824,82 @@ export function CloveSummoningAnimation({
               />
             </div>
 
-            {/* 2️⃣ 卡包主袋身 (Main Booster Body) */}
+            {/* 2️⃣ 卡包主袋身 (Main Booster Body — 5 種獨立材質與紋章呈現) */}
             <div className={cn(
               'relative w-full flex-1 rounded-b-2xl bg-gradient-to-b border-x border-b overflow-hidden flex flex-col justify-between p-4 shadow-2xl',
               tierConfig.bodyBg,
               tierConfig.borderColor
             )}>
-              {/* 斜向拉絲金屬微紋理 */}
-              <div
-                className="absolute inset-0 opacity-45 pointer-events-none"
-                style={{
-                  backgroundImage: `repeating-linear-gradient(135deg, rgba(253, 230, 138, 0.03) 0px, rgba(253, 230, 138, 0.03) 1px, transparent 1px, transparent 12px)`,
-                }}
-              />
-              {/* 鋁箔反光流光 */}
-              <div className="absolute -inset-full bg-gradient-to-tr from-transparent via-white/[0.08] to-transparent rotate-12 pointer-events-none" />
+              {/* 專屬材質紋理層：黑金幾何菱格 / 金銀拉絲 / 銅鍛造斜紋 / 星光繁星 */}
+              {tierConfig.crestVariant === 'black-gold' && (
+                <>
+                  <div
+                    className="absolute inset-0 opacity-35 pointer-events-none"
+                    style={{
+                      backgroundImage: `repeating-linear-gradient(45deg, rgba(253,230,138,0.08) 0px, rgba(253,230,138,0.08) 1px, transparent 1px, transparent 16px), repeating-linear-gradient(-45deg, rgba(253,230,138,0.08) 0px, rgba(253,230,138,0.08) 1px, transparent 1px, transparent 16px)`,
+                    }}
+                  />
+                  {/* 黑金雙線內框 */}
+                  <div className="absolute inset-2.5 rounded-xl border border-amber-300/35 pointer-events-none" />
+                </>
+              )}
+
+              {(tierConfig.crestVariant === 'gold' || tierConfig.crestVariant === 'silver') && (
+                <div
+                  className="absolute inset-0 opacity-35 pointer-events-none"
+                  style={{
+                    backgroundImage: `repeating-linear-gradient(125deg, rgba(255,255,255,0.22) 0px, rgba(255,255,255,0.22) 1px, transparent 1px, transparent 9px)`,
+                  }}
+                />
+              )}
+
+              {tierConfig.crestVariant === 'bronze' && (
+                <>
+                  <div
+                    className="absolute inset-0 opacity-30 pointer-events-none"
+                    style={{
+                      backgroundImage: `repeating-linear-gradient(135deg, rgba(255,237,213,0.14) 0px, rgba(255,237,213,0.14) 1px, transparent 1px, transparent 10px)`,
+                    }}
+                  />
+                  <div className="absolute inset-2.5 rounded-xl border border-orange-200/25 pointer-events-none" />
+                </>
+              )}
+
+              {tierConfig.crestVariant === 'starlight' && (
+                <>
+                  {/* 星光極光流彩與點點繁星 */}
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(186,230,253,0.22),transparent_45%),radial-gradient(circle_at_80%_75%,rgba(253,230,138,0.14),transparent_50%)] pointer-events-none" />
+                  {[
+                    { top: '18%', left: '18%' },
+                    { top: '26%', right: '20%' },
+                    { top: '68%', left: '16%' },
+                    { top: '74%', right: '18%' },
+                    { top: '44%', left: '12%' },
+                    { top: '48%', right: '13%' },
+                  ].map((pos, i) => (
+                    <span
+                      key={i}
+                      aria-hidden="true"
+                      style={pos}
+                      className="absolute w-1.5 h-1.5 rotate-45 bg-sky-100/80 shadow-[0_0_8px_rgba(186,230,253,0.9)] pointer-events-none"
+                    />
+                  ))}
+                </>
+              )}
+
+              {/* 動態鋁箔斜向流光掃描 */}
+              {!shouldReduceMotion && (
+                <motion.div
+                  aria-hidden="true"
+                  className={cn('absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent to-transparent -skew-x-12 pointer-events-none', tierConfig.shimmerClass)}
+                  animate={{ x: ['-40%', '340%'] }}
+                  transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut', repeatDelay: 1.2 }}
+                />
+              )}
 
               {/* 頂部資訊列 */}
-              <div className="relative z-10 flex items-center justify-between w-full px-1 pb-2.5 border-b border-white/[0.12]">
-                <span className={cn('text-[9px] sm:text-[10px] font-bold tracking-widest uppercase', (tierConfig as any).isLight ? 'text-slate-700' : 'text-slate-200')}>
+              <div className={cn('relative z-10 flex items-center justify-between w-full px-1 pb-2.5 border-b', tierConfig.isLight ? 'border-black/15' : 'border-white/[0.12]')}>
+                <span className={cn('text-[9px] sm:text-[10px] font-bold tracking-widest uppercase', tierConfig.isLight ? 'text-slate-900/80' : 'text-slate-200')}>
                   OFFICIAL PACK
                 </span>
                 <span className={cn('text-[9px] sm:text-[10px] px-2.5 py-0.5 rounded-full shadow-sm tabular-nums', tierConfig.badgeBg)}>
@@ -781,14 +907,37 @@ export function CloveSummoningAnimation({
                 </span>
               </div>
 
-              {/* 卡包中央典雅燙金徽章 */}
+              {/* 卡包中央專屬造型紋章（黑金菱鑽 / 金包黑金圓徽 / 銀包鈦金雙環 / 銅包鍛造方章 / 星光光暈星章） */}
               <div className="relative z-10 flex flex-col items-center justify-center my-auto py-2">
-                <div className={cn('relative w-18 h-18 sm:w-20 sm:h-20 rounded-2xl border backdrop-blur-xs flex items-center justify-center shadow-inner', (tierConfig as any).isLight ? 'bg-slate-900 border-slate-700' : 'bg-white/[0.08] border-amber-300/40')}>
-                  <div className="absolute inset-1.5 rounded-xl border border-white/10 pointer-events-none" />
-                  <IconComponent className={cn('w-9 h-9 sm:w-10 sm:h-10 drop-shadow-lg', (tierConfig as any).isLight ? 'text-[#FDE68A]' : tierConfig.color)} />
-                </div>
+                {tierConfig.crestVariant === 'black-gold' ? (
+                  <div className="relative w-20 h-20 flex items-center justify-center my-1">
+                    <div className="absolute inset-1 rotate-45 rounded-xl border-2 border-amber-300/75 bg-gradient-to-br from-amber-400/20 via-[#0a0f1c] to-black shadow-[0_0_24px_rgba(253,230,138,0.28)]" />
+                    <div className="absolute inset-3 rotate-45 rounded-lg border border-amber-200/40 pointer-events-none" />
+                    <IconComponent className="relative z-10 w-9 h-9 text-[#FDE68A] drop-shadow-[0_0_12px_rgba(253,230,138,0.6)]" />
+                  </div>
+                ) : tierConfig.crestVariant === 'gold' ? (
+                  <div className="relative w-20 h-20 rounded-full bg-gradient-to-b from-[#1a1306] to-[#0a0803] border-2 border-[#FEF3C7]/85 flex items-center justify-center shadow-[0_8px_24px_rgba(120,72,10,0.55),inset_0_0_16px_rgba(253,230,138,0.2)]">
+                    <div className="absolute inset-1.5 rounded-full border border-dashed border-amber-300/55 pointer-events-none" />
+                    <IconComponent className="w-9 h-9 text-[#FDE68A] drop-shadow-[0_0_10px_rgba(253,230,138,0.5)]" />
+                  </div>
+                ) : tierConfig.crestVariant === 'silver' ? (
+                  <div className="relative w-20 h-20 rounded-full bg-gradient-to-b from-slate-900 to-slate-950 border-2 border-white/80 flex items-center justify-center shadow-[0_8px_22px_rgba(15,23,42,0.45)]">
+                    <div className="absolute inset-1.5 rounded-full border border-slate-300/45 pointer-events-none" />
+                    <IconComponent className="w-9 h-9 text-slate-100 drop-shadow-[0_0_10px_rgba(255,255,255,0.45)]" />
+                  </div>
+                ) : tierConfig.crestVariant === 'bronze' ? (
+                  <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-b from-[#3d1c0a] to-[#1f0d04] border-2 border-orange-300/70 flex items-center justify-center shadow-[0_8px_22px_rgba(59,24,8,0.65)]">
+                    <div className="absolute inset-1.5 rounded-xl border border-orange-200/35 pointer-events-none" />
+                    <IconComponent className="w-9 h-9 text-orange-200 drop-shadow-md" />
+                  </div>
+                ) : (
+                  <div className="relative w-20 h-20 rounded-full bg-gradient-to-b from-sky-300/20 via-[#0e1a2e] to-[#08101e] border border-sky-200/75 flex items-center justify-center shadow-[0_0_26px_rgba(186,230,253,0.3)]">
+                    <div className="absolute inset-1.5 rounded-full border border-white/25 pointer-events-none" />
+                    <IconComponent className="w-9 h-9 text-sky-100 drop-shadow-[0_0_12px_rgba(186,230,253,0.75)]" />
+                  </div>
+                )}
 
-                <h3 className={cn('mt-3.5 font-headline text-lg sm:text-xl font-black tracking-widest drop-shadow-md', tierConfig.titleText)}>
+                <h3 className={cn('mt-3.5 font-headline text-lg sm:text-xl font-black tracking-widest drop-shadow-sm', tierConfig.titleText)}>
                   P+ CARDER
                 </h3>
                 <p className={cn('text-[9px] sm:text-[10px] font-bold tracking-widest uppercase mt-1', tierConfig.subText)}>
@@ -798,10 +947,10 @@ export function CloveSummoningAnimation({
 
               {/* 底部鋸齒壓邊封口 */}
               <div className="relative z-10 w-full text-center shrink-0 pt-2">
-                <div className="h-px w-full bg-gradient-to-r from-transparent via-amber-300/35 to-transparent mb-2.5" />
-                <div className="flex justify-between overflow-hidden opacity-45 px-1">
+                <div className={cn('h-px w-full bg-gradient-to-r from-transparent to-transparent mb-2.5', tierConfig.isLight ? 'via-black/25' : 'via-white/30')} />
+                <div className="flex justify-between overflow-hidden opacity-55 px-1">
                   {[...Array(26)].map((_, i) => (
-                    <div key={i} className="w-1.5 h-1 border-b border-r border-amber-300/70 -rotate-45 shrink-0" />
+                    <div key={i} className={cn('w-1.5 h-1 border-b border-r -rotate-45 shrink-0', tierConfig.crimpColor)} />
                   ))}
                 </div>
               </div>

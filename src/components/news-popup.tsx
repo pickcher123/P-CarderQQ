@@ -66,9 +66,18 @@ export function NewsPopup() {
         if (!targetNews || !firestore) return;
 
         const checkPreference = async () => {
+            // 單次瀏覽工作階段最多只自動彈出 1 個進站跳窗，避免與站內公告連續轟炸
+            if (typeof window !== 'undefined' && sessionStorage.getItem('pcarder_entry_popup_shown') === '1') {
+                return;
+            }
+
             const storageKey = `dismissed_news_${targetNews.id}`;
-            const localDismissed = localStorage.getItem(storageKey);
-            if (localDismissed) return;
+            if (localStorage.getItem(storageKey)) return;
+
+            // 一般關閉後自動記憶 7 天內不再重複打擾
+            const snoozeKey = `dismissed_news_until_${targetNews.id}`;
+            const snoozeUntil = Number(localStorage.getItem(snoozeKey) || '0');
+            if (Number.isFinite(snoozeUntil) && snoozeUntil > Date.now()) return;
 
             if (user) {
                 try {
@@ -82,6 +91,9 @@ export function NewsPopup() {
                 }
             }
 
+            if (typeof window !== 'undefined') {
+                sessionStorage.setItem('pcarder_entry_popup_shown', '1');
+            }
             setLatestNews(targetNews);
             setIsOpen(true);
         };
@@ -90,21 +102,31 @@ export function NewsPopup() {
     }, [targetNews, firestore, user]);
 
     const handleClose = async () => {
-        if (latestNews && doNotShowAgain) {
-            const storageKey = `dismissed_news_${latestNews.id}`;
-            localStorage.setItem(storageKey, 'true');
+        if (latestNews) {
+            // 只要關閉即記憶 7 天不重複彈出
+            const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+            try {
+                localStorage.setItem(`dismissed_news_until_${latestNews.id}`, String(Date.now() + sevenDaysMs));
+            } catch {
+                // ignore storage errors
+            }
 
-            if (user && firestore) {
-                try {
-                    const prefRef = doc(firestore, 'users', user.uid, 'newsPreferences', latestNews.id);
-                    setDoc(prefRef, {
-                        newsId: latestNews.id,
-                        userId: user.uid,
-                        doNotShowAgain: true,
-                        preferenceSetAt: serverTimestamp(),
-                    }, { merge: true });
-                } catch (e) {
-                    console.error("Error saving news preference:", e);
+            if (doNotShowAgain) {
+                const storageKey = `dismissed_news_${latestNews.id}`;
+                localStorage.setItem(storageKey, 'true');
+
+                if (user && firestore) {
+                    try {
+                        const prefRef = doc(firestore, 'users', user.uid, 'newsPreferences', latestNews.id);
+                        setDoc(prefRef, {
+                            newsId: latestNews.id,
+                            userId: user.uid,
+                            doNotShowAgain: true,
+                            preferenceSetAt: serverTimestamp(),
+                        }, { merge: true });
+                    } catch (e) {
+                        console.error("Error saving news preference:", e);
+                    }
                 }
             }
         }

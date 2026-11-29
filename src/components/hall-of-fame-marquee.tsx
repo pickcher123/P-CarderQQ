@@ -189,10 +189,13 @@ export function HallOfFameMarquee({ className }: HallOfFameMarqueeProps = {}) {
             <div className="relative flex items-center bg-gradient-to-r from-[#090d18] via-[#11172a] to-[#090d18] border border-amber-400/25 rounded-2xl py-2 px-2.5 sm:px-3 shadow-[0_10px_30px_rgba(0,0,0,0.65)] overflow-hidden">
                 <div className="absolute top-0 inset-x-12 h-px bg-gradient-to-r from-transparent via-amber-300/45 to-transparent pointer-events-none" />
 
-                {/* 左側金箔錨點徽章 */}
-                <div className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 rounded-xl text-slate-950 text-xs font-bold shrink-0 shadow-[0_2px_12px_rgba(245,158,11,0.3)] select-none">
-                    <Trophy className="w-3.5 h-3.5 text-slate-950" />
-                    <span className="tracking-wide">傳奇大獎</span>
+                {/* 左側金箔獎盃錨點 */}
+                <div
+                    title="傳奇大獎"
+                    aria-label="傳奇大獎"
+                    className="flex items-center justify-center w-8 h-8 bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 rounded-xl text-[#120d02] shrink-0 shadow-[0_2px_12px_rgba(245,158,11,0.3)] select-none"
+                >
+                    <Trophy className="w-4 h-4 text-[#120d02]" />
                 </div>
 
                 {/* 跑馬燈內容區 */}

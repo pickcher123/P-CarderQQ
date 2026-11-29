@@ -283,25 +283,25 @@ function FairnessContent() {
             </div>
 
             {/* Step 2 */}
-            <div className="p-5 rounded-2xl bg-slate-900/60 border border-cyan-500/20 relative group hover:border-cyan-500/40 transition-all flex flex-col justify-between">
+            <div className="p-5 rounded-2xl bg-[#0a0f1c]/90 border border-white/[0.1] relative group hover:border-amber-300/40 transition-all flex flex-col justify-between">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="w-8 h-8 rounded-xl bg-cyan-500/20 text-cyan-300 font-black text-sm flex items-center justify-center border border-cyan-500/30">
+                  <span className="w-8 h-8 rounded-xl bg-amber-400/15 text-[#FDE68A] font-black text-sm flex items-center justify-center border border-amber-300/35 tabular-nums">
                     02
                   </span>
-                  <Badge variant="outline" className="border-cyan-500/30 text-cyan-400 text-[10px]">
+                  <Badge variant="outline" className="border-amber-300/35 text-[#FDE68A] text-[10px]">
                     玩家端 · 隨機熵值注入
                   </Badge>
                 </div>
                 <h3 className="font-bold text-base text-white flex items-center gap-1.5">
-                  <UserCheck className="w-4 h-4 text-cyan-400" />
+                  <UserCheck className="w-4 h-4 text-[#FDE68A]" />
                   玩家自訂 Client Seed
                 </h3>
                 <p className="text-xs text-slate-300 leading-relaxed">
                   每局遊戲都會混入您的專屬客戶端種子（Client Seed，您隨時可以在個人設定或開獎前更改為任意幸運字串），並附帶局數序號（Nonce）。
                 </p>
               </div>
-              <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-cyan-400/90 font-medium">
+              <div className="mt-4 pt-3 border-t border-white/[0.08] text-[11px] text-amber-200/90 font-medium">
                 🛡️ 防作弊保證：即使伺服器知道自己的 Server Seed，但在開獎前「平台根本不知道玩家會輸入什麼 Client Seed」，因此平台絕無可能事先設計勝負！
               </div>
             </div>
@@ -850,7 +850,7 @@ function FairnessContent() {
                   <Button
                     onClick={handleVerifyDraw}
                     disabled={isVerifyingDraw || !drawServerSeed || !drawServerHash}
-                    className="w-full sm:w-auto bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 font-bold text-sm px-6 gap-2 text-white shadow-lg shadow-cyan-950/40"
+                    className="w-full sm:w-auto rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 font-black text-sm px-6 gap-2 text-[#120d02] shadow-lg"
                   >
                     {isVerifyingDraw ? (
                       <RefreshCw className="w-4 h-4 animate-spin" />
@@ -862,12 +862,12 @@ function FairnessContent() {
                 </div>
 
                 {drawResult && (
-                  <div className="mt-4 p-5 rounded-xl border bg-black/60 space-y-4 animate-in fade-in-50 duration-300">
+                  <div className="mt-4 p-5 rounded-xl border border-white/[0.1] bg-black/50 space-y-4 animate-in fade-in-50 duration-300">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
                       <div className="flex items-center gap-2">
                         {drawResult.isValidHash ? (
-                          <div className="flex items-center gap-1.5 text-cyan-400 font-bold text-sm">
-                            <CheckCircle2 className="w-5 h-5 text-cyan-400" />
+                          <div className="flex items-center gap-1.5 text-emerald-400 font-bold text-sm">
+                            <CheckCircle2 className="w-5 h-5 text-emerald-400" />
                             <span>卡池種子雜湊：100% 吻合！</span>
                           </div>
                         ) : (
@@ -880,15 +880,15 @@ function FairnessContent() {
 
                       <div className="flex items-center gap-2">
                         <span className="text-xs text-slate-400">運算抽出籤位：</span>
-                        <Badge className="bg-cyan-500 text-black font-black text-sm px-3 py-1">
+                        <Badge className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-sm px-3 py-1 tabular-nums">
                           第 {drawResult.selectedTicketIndex} 號籤
                         </Badge>
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-lg bg-slate-950/80 border border-white/5 space-y-1 font-mono text-xs text-slate-400">
+                    <div className="p-3 rounded-lg bg-[#0a0f1c] border border-white/[0.08] space-y-1 font-mono text-xs text-slate-400">
                       <div>HMAC: <span className="text-slate-300">{drawResult.hmacDigest}</span></div>
-                      <div>計算方式：<span className="text-cyan-300">parseInt(前8字元, 16) % {drawPoolSize} + 1 = 第 {drawResult.selectedTicketIndex} 號籤</span></div>
+                      <div>計算方式：<span className="text-[#FDE68A]">parseInt(前8字元, 16) % {drawPoolSize} + 1 = 第 {drawResult.selectedTicketIndex} 號籤</span></div>
                     </div>
                   </div>
                 )}

@@ -4,6 +4,7 @@ import { BettingGameDialog } from '@/components/betting-game-dialog';
 import { PrizeWheelDialog, type RedemptionItem } from '@/components/prize-wheel-dialog';
 import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { SafeImage } from '@/components/safe-image';
 import { useCollection, useFirestore, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { collection, query, orderBy, doc } from 'firebase/firestore';
@@ -76,6 +77,7 @@ interface CategoryWithCount extends BettingCategory {
 let cachedBetCategories: CategoryWithCount[] = [];
 
 export default function BetLandingPage() {
+    const router = useRouter();
     const firestore = useFirestore();
     const { user } = useUser();
     const { isAdmin, isSuperAdmin } = useIsAdmin();
@@ -230,6 +232,19 @@ export default function BetLandingPage() {
         return result;
     }, [categories, allBettingItems, allCards, cardMap, soldCardIds]);
 
+    // 將「獎品兌換」加入 3D 主題卡池輪播，作為獨立可選主題
+    const carouselThemes: CategoryWithCount[] = useMemo(() => {
+        const prizeTheme: CategoryWithCount = {
+            id: 'prizes-theme',
+            name: '獎品兌換',
+            imageUrl: '/images/prize_stage_bg.jpg',
+            itemCount: totalActivePrizeCount,
+            totalCount: totalActivePrizeCount,
+            order: 999,
+        };
+        return [...categoriesWithCounts, prizeTheme];
+    }, [categoriesWithCounts, totalActivePrizeCount]);
+
     // Cards in betting pool
     const cardsInBetting = useMemo(() => {
         if (!allCards || !allBettingItems) return [];
@@ -319,12 +334,23 @@ export default function BetLandingPage() {
 
             <div className="container px-3 sm:px-6 pt-3 sm:pt-7 pb-20 max-w-7xl mx-auto space-y-4 sm:space-y-6">
 
-                {/* 3D 旋轉門主題呈現專區 */}
-                <div className="relative mt-1 sm:mt-2">
+                {/* 3D 旋轉門主題呈現專區（手機版滿版置中，進站第一眼專注挑主題） */}
+                <div className="relative min-h-[calc(100svh-8.5rem)] md:min-h-0 flex flex-col justify-center pb-6 md:pb-0 sm:mt-2">
                     <RevolvingDoorThemeCarousel
-                        categories={categoriesWithCounts}
+                        categories={carouselThemes}
                         isLoading={isLoadingCategories && categoriesWithCounts.length === 0}
                         baseHref="/bet"
+                        onSelectCategory={(cat) => {
+                            if (cat.id === 'prizes-theme') {
+                                setActiveSection('prizes');
+                                setTimeout(() => {
+                                    document.getElementById('bet-all-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                }, 40);
+                                return;
+                            }
+                            const targetUrl = cat.linkUrl || `/bet/${encodeURIComponent(cat.name)}`;
+                            router.push(targetUrl);
+                        }}
                         headerAction={
                             <Dialog>
                                 <DialogTrigger asChild>
@@ -378,8 +404,23 @@ export default function BetLandingPage() {
                             </Dialog>
                         }
                     />
+
+                    {/* 手機版底部輕量導引：點一下可平滑捲動至全部拼卡列表 */}
+                    <div className="md:hidden mt-6 flex justify-center">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                document.getElementById('bet-all-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.1] text-[11px] font-bold text-slate-300 hover:text-[#FDE68A] transition-colors cursor-pointer"
+                        >
+                            <span>往下滑查看全部拼卡</span>
+                            <span className="text-[#FDE68A] animate-bounce">↓</span>
+                        </button>
+                    </div>
                 </div>
 
+                <div id="bet-all-list" className="scroll-mt-16">
                 {activeSection === 'cards' ? (
                     <>
                         {/* === 全部拼卡卡片區（整合雙專區切換＋篩選搜尋於單一控制列） === */}
@@ -387,61 +428,34 @@ export default function BetLandingPage() {
                             <div className="relative rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 bg-[#0a0f1c]/95 border border-amber-300/25 shadow-[0_20px_50px_rgba(0,0,0,0.8)] backdrop-blur-2xl overflow-hidden">
                                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-300/70 to-transparent" />
                                 
-                                <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
-                                    {/* 左側：球員卡拼卡 / 獎品兌換 整合切換器 */}
-                                    <div className="grid grid-cols-2 sm:inline-flex items-center bg-black/45 p-1 rounded-xl border border-white/[0.08] gap-1 shrink-0">
-                                        <button
-                                            type="button"
-                                            onClick={() => setActiveSection('cards')}
-                                            className="h-9 px-3.5 sm:px-4 rounded-lg font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer border whitespace-nowrap bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200 shadow-sm"
-                                        >
-                                            <CrossedCardsIcon className="w-4 h-4 shrink-0 text-[#120d02]" />
-                                            <span>球員卡拼卡</span>
-                                            <span className="text-[11px] font-mono font-black tabular-nums px-1.5 py-0.2 rounded-full bg-[#120d02]/15 text-[#120d02]">
-                                                {finalIsLoading ? '--' : stats.availableItems}
-                                            </span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={() => setActiveSection('prizes')}
-                                            className="h-9 px-3.5 sm:px-4 rounded-lg font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer border whitespace-nowrap bg-transparent hover:bg-white/[0.05] text-slate-300 hover:text-white border-transparent"
-                                        >
-                                            <WheelPrizeIcon className="w-4 h-4 shrink-0 text-slate-400" />
-                                            <span>獎品兌換</span>
-                                            <span className="text-[11px] font-mono font-black tabular-nums px-1.5 py-0.2 rounded-full bg-white/[0.08] text-slate-300">
-                                                {isLoadingPrizes ? '--' : totalActivePrizeCount}
-                                            </span>
-                                        </button>
-                                    </div>
-
-                                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                                        <div className="grid grid-cols-3 p-1 rounded-xl bg-slate-950/90 border border-white/15 shadow-inner">
+                                <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 w-full">
+                                        <div className="grid grid-cols-3 p-1 rounded-xl bg-black/45 border border-white/[0.08] shadow-inner">
                                             <button
                                                 type="button"
                                                 onClick={() => setFilterTab('all')}
                                                 className={cn(
-                                                    "py-1.5 px-2 rounded-lg text-xs font-black transition-all cursor-pointer text-center flex items-center justify-center gap-1",
+                                                    "py-1.5 px-2 rounded-lg text-xs font-black transition-all cursor-pointer text-center flex items-center justify-center gap-1 tabular-nums",
                                                     filterTab === 'all' 
-                                                        ? "bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-md border border-rose-300/40" 
+                                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-sm" 
                                                         : "text-slate-400 hover:text-white"
                                                 )}
                                             >
                                                 <span>全部</span>
-                                                <span className="text-[10px] opacity-75 font-mono">({stats.totalItems})</span>
+                                                <span className="text-[10px] opacity-80 font-mono">({stats.totalItems})</span>
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => setFilterTab('available')}
                                                 className={cn(
-                                                    "py-1.5 px-2 rounded-lg text-xs font-black transition-all cursor-pointer text-center flex items-center justify-center gap-1",
+                                                    "py-1.5 px-2 rounded-lg text-xs font-black transition-all cursor-pointer text-center flex items-center justify-center gap-1 tabular-nums",
                                                     filterTab === 'available' 
-                                                        ? "bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-md border border-rose-300/40" 
+                                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-sm" 
                                                         : "text-slate-400 hover:text-white"
                                                 )}
                                             >
                                                 <span>未抽出</span>
-                                                <span className="text-[10px] opacity-75 font-mono">({stats.availableItems})</span>
+                                                <span className="text-[10px] opacity-80 font-mono">({stats.availableItems})</span>
                                             </button>
                                             <button
                                                 type="button"
@@ -449,11 +463,11 @@ export default function BetLandingPage() {
                                                 className={cn(
                                                     "py-1.5 px-2 rounded-lg text-xs font-black transition-all cursor-pointer text-center flex items-center justify-center gap-1",
                                                     filterTab === 'featured' 
-                                                        ? "bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 font-black shadow-md border border-yellow-200" 
+                                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-sm" 
                                                         : "text-slate-400 hover:text-white"
                                                 )}
                                             >
-                                                <Flame className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                                                <Flame className={cn("w-3.5 h-3.5", filterTab === 'featured' ? "text-[#120d02] fill-[#120d02]" : "text-amber-300 fill-amber-300")} />
                                                 <span>HOT</span>
                                             </button>
                                         </div>
@@ -463,22 +477,22 @@ export default function BetLandingPage() {
                                                 value={sortOption} 
                                                 onValueChange={(val) => setSortOption(val as any)}
                                             >
-                                                <SelectTrigger className="h-9 bg-slate-950/90 border-rose-500/35 hover:border-rose-400/70 rounded-xl font-bold text-slate-200 text-xs w-[110px] sm:w-[125px] shadow-sm shrink-0 cursor-pointer">
+                                                <SelectTrigger className="h-9 bg-black/45 border-white/[0.1] hover:border-amber-300/45 rounded-xl font-bold text-slate-200 text-xs w-[110px] sm:w-[125px] shadow-sm shrink-0 cursor-pointer">
                                                     <SelectValue placeholder="排序方式" />
                                                 </SelectTrigger>
-                                                <SelectContent className="bg-slate-950 border border-rose-500/30 text-white rounded-xl shadow-2xl">
-                                                    <SelectItem value="latest" className="font-bold cursor-pointer hover:bg-rose-500/20">推薦排序</SelectItem>
-                                                    <SelectItem value="price-high" className="font-bold cursor-pointer hover:bg-rose-500/20">價值：高至低</SelectItem>
-                                                    <SelectItem value="price-low" className="font-bold cursor-pointer hover:bg-rose-500/20">價值：低至高</SelectItem>
-                                                    <SelectItem value="unsold" className="font-bold cursor-pointer hover:bg-rose-500/20">未抽出優先</SelectItem>
+                                                <SelectContent className="bg-[#0a0f1c] border border-white/[0.12] text-white rounded-xl shadow-2xl">
+                                                    <SelectItem value="latest" className="font-bold cursor-pointer focus:bg-amber-400/15 focus:text-[#FDE68A]">推薦排序</SelectItem>
+                                                    <SelectItem value="price-high" className="font-bold cursor-pointer focus:bg-amber-400/15 focus:text-[#FDE68A]">價值：高至低</SelectItem>
+                                                    <SelectItem value="price-low" className="font-bold cursor-pointer focus:bg-amber-400/15 focus:text-[#FDE68A]">價值：低至高</SelectItem>
+                                                    <SelectItem value="unsold" className="font-bold cursor-pointer focus:bg-amber-400/15 focus:text-[#FDE68A]">未抽出優先</SelectItem>
                                                 </SelectContent>
                                             </Select>
 
                                             <div className="relative flex-1 sm:w-48">
-                                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-rose-400/80 pointer-events-none" />
+                                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
                                                 <Input 
                                                     placeholder="搜尋球員/卡名..." 
-                                                    className="pl-8.5 pr-7 h-9 bg-slate-950/80 rounded-xl border-rose-500/30 hover:border-rose-400/50 text-xs text-white placeholder:text-slate-500 focus-visible:ring-rose-500 shadow-inner w-full" 
+                                                    className="pl-8.5 pr-7 h-9 bg-black/45 rounded-xl border-white/[0.1] hover:border-amber-300/45 text-xs text-white placeholder:text-slate-500 focus-visible:ring-amber-300/50 shadow-inner w-full" 
                                                     value={searchTerm} 
                                                     onChange={(e) => setSearchTerm(e.target.value)}
                                                 />
@@ -617,31 +631,22 @@ export default function BetLandingPage() {
                         <div className="relative rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 bg-[#0a0f1c]/95 border border-amber-300/25 shadow-[0_20px_50px_rgba(0,0,0,0.8)] backdrop-blur-2xl overflow-hidden">
                             <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-300/70 to-transparent" />
 
-                            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
-                                {/* 左側：球員卡拼卡 / 獎品兌換 整合切換器 */}
-                                <div className="grid grid-cols-2 sm:inline-flex items-center bg-black/45 p-1 rounded-xl border border-white/[0.08] gap-1 shrink-0">
+                            <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex items-center justify-between sm:justify-start gap-3">
+                                    <div className="flex items-center gap-2.5">
+                                        <span className="w-[3px] h-7 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
+                                        <WheelPrizeIcon className="w-4 h-4 text-[#FDE68A] shrink-0" />
+                                        <h2 className="text-base sm:text-lg font-black text-white tracking-tight">獎品兌換專區</h2>
+                                        <span className="text-xs font-mono font-black tabular-nums px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-[#FDE68A]">
+                                            {isLoadingPrizes ? '--' : totalActivePrizeCount} 件
+                                        </span>
+                                    </div>
                                     <button
                                         type="button"
                                         onClick={() => setActiveSection('cards')}
-                                        className="h-9 px-3.5 sm:px-4 rounded-lg font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer border whitespace-nowrap bg-transparent hover:bg-white/[0.05] text-slate-300 hover:text-white border-transparent"
+                                        className="px-3 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.1] text-xs font-bold text-slate-300 hover:text-[#FDE68A] transition-colors cursor-pointer whitespace-nowrap"
                                     >
-                                        <CrossedCardsIcon className="w-4 h-4 shrink-0 text-slate-400" />
-                                        <span>球員卡拼卡</span>
-                                        <span className="text-[11px] font-mono font-black tabular-nums px-1.5 py-0.2 rounded-full bg-white/[0.08] text-slate-300">
-                                            {finalIsLoading ? '--' : stats.availableItems}
-                                        </span>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => setActiveSection('prizes')}
-                                        className="h-9 px-3.5 sm:px-4 rounded-lg font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer border whitespace-nowrap bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200 shadow-sm"
-                                    >
-                                        <WheelPrizeIcon className="w-4 h-4 shrink-0 text-[#120d02]" />
-                                        <span>獎品兌換</span>
-                                        <span className="text-[11px] font-mono font-black tabular-nums px-1.5 py-0.2 rounded-full bg-[#120d02]/15 text-[#120d02]">
-                                            {isLoadingPrizes ? '--' : totalActivePrizeCount}
-                                        </span>
+                                        ← 返回全部拼卡
                                     </button>
                                 </div>
 
@@ -794,6 +799,7 @@ export default function BetLandingPage() {
                         )}
                     </div>
                 )}
+                </div>
             </div>
 
             {/* 3D Card Preview Dialog */}
@@ -803,7 +809,7 @@ export default function BetLandingPage() {
                         <VisuallyHidden>卡片預覽</VisuallyHidden>
                     </DialogTitle>
                     {previewCard && (
-                        <div className="w-full flex flex-col items-center gap-4 bg-slate-950/90 border border-cyan-500/30 p-6 rounded-[2rem] backdrop-blur-2xl shadow-2xl">
+                        <div className="w-full flex flex-col items-center gap-4 bg-[#0a0f1c]/95 border border-white/[0.1] border-t-2 border-t-amber-300/65 p-6 rounded-2xl backdrop-blur-2xl shadow-[0_24px_64px_rgba(0,0,0,0.88)]">
                             <div className="flex items-center justify-between w-full">
                                 <h3 className="text-sm font-black text-white truncate max-w-[240px]">{previewCard.name}</h3>
                                 <Button variant="ghost" size="icon" className="rounded-full h-8 w-8 text-white/60 hover:text-white" onClick={() => setPreviewCard(null)}>
@@ -820,11 +826,11 @@ export default function BetLandingPage() {
                                     isFlippable={true}
                                 />
                             </div>
-                            <p className="text-[11px] text-cyan-400 font-bold uppercase tracking-wider animate-pulse">
+                            <p className="text-[11px] text-[#FDE68A] font-bold uppercase tracking-wider">
                                 點擊卡片可 3D 翻轉查看背面
                             </p>
                             <BettingGameDialog card={previewCard} categoryName="all" disabled={previewCard.isSold}>
-                                <Button className="w-full h-10 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black">
+                                <Button className="w-full h-10 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black shadow-lg">
                                     立即進入此卡拼卡
                                 </Button>
                             </BettingGameDialog>

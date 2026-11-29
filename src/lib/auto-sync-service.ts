@@ -142,13 +142,24 @@ export async function scrapeSportsMatches(): Promise<ScrapedMatch[]> {
 請僅輸出純 JSON 物件（不要加多餘說明），格式：{ "matches": [ ... ] }
 `;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-      config: {
-        tools: [{ googleSearch: {} }],
-      },
-    });
+    let response: any = null;
+    for (const model of ['gemini-4-neon', 'gemini-2.5-flash']) {
+      try {
+        response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            tools: [{ googleSearch: {} }],
+          },
+        });
+        if (response?.text) break;
+      } catch (err) {
+        console.warn(`[ScrapeSportsMatches] Model ${model} 失敗:`, err);
+      }
+    }
+    if (!response?.text) {
+      return [];
+    }
 
     const rawText = response.text || '{}';
     const fence = rawText.trim().match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -291,50 +302,66 @@ export async function scrapeCardExhibitions(): Promise<ScrapedExhibition[]> {
     };
 
     let parsed: any = null;
-    try {
-      const searchRes = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
-        contents: prompt,
-        config: {
-          tools: [{ googleSearch: {} }],
-        },
-      });
-      parsed = parseExhibitionsJson(searchRes.text);
-    } catch (searchErr) {
-      console.warn('[ScrapeCardExhibitions] Google Search 檢索失敗，改以結構化模式重試:', searchErr);
+    for (const model of ['gemini-4-neon', 'gemini-2.5-flash']) {
+      try {
+        const searchRes = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            temperature: 0.2,
+            tools: [{ googleSearch: {} }],
+          },
+        });
+        parsed = parseExhibitionsJson(searchRes.text);
+        if (parsed?.exhibitions && Array.isArray(parsed.exhibitions) && parsed.exhibitions.length > 0) {
+          break;
+        }
+      } catch (searchErr) {
+        console.warn(`[ScrapeCardExhibitions] Google Search (${model}) 檢索失敗:`, searchErr);
+      }
     }
 
     if (!parsed?.exhibitions || !Array.isArray(parsed.exhibitions) || parsed.exhibitions.length === 0) {
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              exhibitions: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    title: { type: Type.STRING },
-                    startDate: { type: Type.STRING },
-                    endDate: { type: Type.STRING },
-                    time: { type: Type.STRING },
-                    location: { type: Type.STRING },
-                    description: { type: Type.STRING },
-                    imageUrl: { type: Type.STRING },
+      for (const model of ['gemini-4-neon', 'gemini-2.5-flash']) {
+        try {
+          const response = await ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              temperature: 0.2,
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  exhibitions: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        title: { type: Type.STRING },
+                        startDate: { type: Type.STRING },
+                        endDate: { type: Type.STRING },
+                        time: { type: Type.STRING },
+                        location: { type: Type.STRING },
+                        description: { type: Type.STRING },
+                        imageUrl: { type: Type.STRING },
+                      },
+                      required: ['title', 'startDate', 'location'],
+                    },
                   },
-                  required: ['title', 'startDate', 'location'],
                 },
+                required: ['exhibitions'],
               },
             },
-            required: ['exhibitions'],
-          },
-        },
-      });
-      parsed = parseExhibitionsJson(response.text);
+          });
+          parsed = parseExhibitionsJson(response.text);
+          if (parsed?.exhibitions && Array.isArray(parsed.exhibitions) && parsed.exhibitions.length > 0) {
+            break;
+          }
+        } catch (structErr) {
+          console.warn(`[ScrapeCardExhibitions] Structured JSON (${model}) 失敗:`, structErr);
+        }
+      }
     }
 
     if (parsed?.exhibitions && Array.isArray(parsed.exhibitions) && parsed.exhibitions.length > 0) {

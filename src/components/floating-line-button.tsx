@@ -1,49 +1,51 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
-import { X, MessageCircleCode, Radio, Users, Sparkles } from 'lucide-react';
+import { X, MessageCircleCode, Radio, Users, Bell, Headphones } from 'lucide-react';
 import type { SystemConfig } from '@/types/system';
 import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { claimCommunityFreeDraw } from '@/lib/promo-draw-service';
 import confetti from 'canvas-confetti';
-import { SiteAnnouncementBellButton } from '@/components/site-announcements';
+import { useSiteAnnouncements } from '@/components/site-announcements';
 
+/**
+ * 精簡收合式右下浮動快捷鈕（暗黑曜石 × 香檳金）
+ * 將「站內公告 / LIVE 直播 / LINE 客服 / 官方社群」統一收進單一按鈕，避免多個浮動圓球遮擋畫面。
+ */
 export function FloatingLineButton({ systemConfig }: { systemConfig: SystemConfig | null }) {
-  const [isLiveVisible, setIsLiveVisible] = useState(true);
-  const [isSupportVisible, setIsSupportVisible] = useState(true);
-  const [isCommunityVisible, setIsCommunityVisible] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [isClaiming, setIsClaiming] = useState(false);
 
   const { user } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
+  const { unreadCount, openCenterModal } = useSiteAnnouncements();
 
-  const userDocRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'users', user.uid) : null, [firestore, user]);
+  const userDocRef = useMemoFirebase(
+    () => (firestore && user ? doc(firestore, 'users', user.uid) : null),
+    [firestore, user]
+  );
   const { data: userProfile } = useDoc<any>(userDocRef);
 
   const isCommunityClaimed = Boolean(
-    userProfile?.claimedCommunityTicket || 
-    userProfile?.claimedPromoCodes?.includes('COMMUNITY_JOIN')
+    userProfile?.claimedCommunityTicket ||
+      userProfile?.claimedPromoCodes?.includes('COMMUNITY_JOIN')
   );
 
-  // Reset visibility if config changes
-  useEffect(() => {
-    setIsLiveVisible(true);
-    setIsSupportVisible(true);
-    setIsCommunityVisible(true);
-  }, [systemConfig?.isLiveEnabled, systemConfig?.liveYoutubeUrl, systemConfig?.isSupportEnabled, systemConfig?.supportLineUrl, systemConfig?.isCommunityEnabled, systemConfig?.communityUrl]);
+  const hasLive = Boolean(systemConfig?.isLiveEnabled && systemConfig.liveYoutubeUrl);
+  const supportLineUrl = systemConfig?.supportLineUrl?.trim() || 'https://line.me/R/ti/p/@288qqsyq';
+  const communityLineUrl = systemConfig?.communityUrl?.trim() || 'https://line.me/ti/g2/';
 
-  const handleCommunityClick = async (e: React.MouseEvent) => {
-    const targetUrl = systemConfig?.communityUrl || 'https://line.me/ti/g2/';
-
+  const handleCommunityClick = async () => {
+    setIsExpanded(false);
     if (!user || !firestore) {
       toast({
         title: '歡迎加入官方社群！',
-        description: '登入會員後點擊即可自動領取「免費抽卡券 1 張」！'
+        description: '登入會員後點擊即可自動領取「免費抽卡券 1 張」！',
       });
       return;
     }
@@ -51,7 +53,7 @@ export function FloatingLineButton({ systemConfig }: { systemConfig: SystemConfi
     if (isCommunityClaimed) {
       toast({
         title: '歡迎前往官方社群！',
-        description: '您已領取過社群專屬免費抽卡券，每位會員限領 1 次，歡迎在社群與卡友交流！'
+        description: '您已領取過社群專屬免費抽卡券，每位會員限領 1 次，歡迎在社群與卡友交流！',
       });
       return;
     }
@@ -65,16 +67,16 @@ export function FloatingLineButton({ systemConfig }: { systemConfig: SystemConfi
         confetti({
           particleCount: 60,
           spread: 70,
-          origin: { y: 0.7 }
+          origin: { y: 0.7 },
         });
         toast({
           title: '🎉 加入社群成功領取！',
-          description: '感謝加入社群！已為您發送免費抽卡券 1 張，快去抽卡吧！'
+          description: '感謝加入社群！已為您發送免費抽卡券 1 張，快去抽卡吧！',
         });
       } else if (res.alreadyClaimed) {
         toast({
           title: '歡迎前往官方社群！',
-          description: '您已領取過社群專屬免費抽卡券，歡迎在社群與卡友交流！'
+          description: '您已領取過社群專屬免費抽卡券，歡迎在社群與卡友交流！',
         });
       }
     } catch (err: any) {
@@ -85,137 +87,111 @@ export function FloatingLineButton({ systemConfig }: { systemConfig: SystemConfi
   };
 
   return (
-    <div className={cn(
-      "fixed right-[calc(0.625rem+env(safe-area-inset-right))] sm:right-4 md:right-7 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] sm:bottom-[calc(7.5rem+env(safe-area-inset-bottom))] md:bottom-8 z-40",
-      "flex flex-col gap-2.5 items-end pointer-events-auto transition-all duration-300 select-none"
-    )}>
-      {/* 手機版站內公告小鈴鐺（移出頂部導覽列避免擠壓右上頭像） */}
-      <SiteAnnouncementBellButton variant="floating" className="sm:hidden" />
+    <div
+      className={cn(
+        'fixed right-[calc(0.75rem+env(safe-area-inset-right))] sm:right-5 md:right-7 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-7 z-40',
+        'flex flex-col items-end gap-2 pointer-events-auto select-none'
+      )}
+    >
+      {/* 展開後的快捷選單 */}
+      {isExpanded && (
+        <div className="flex flex-col items-stretch gap-1.5 p-2 rounded-2xl bg-[#0a0f1c]/95 backdrop-blur-2xl border border-amber-300/35 shadow-[0_18px_48px_rgba(0,0,0,0.85)] animate-in fade-in-0 slide-in-from-bottom-2 duration-150 min-w-[152px]">
+          {hasLive && (
+            <Link
+              href={systemConfig!.liveYoutubeUrl!}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setIsExpanded(false)}
+              className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/35 text-xs font-bold text-rose-200 transition-colors whitespace-nowrap"
+            >
+              <span className="flex items-center gap-2">
+                <Radio className="w-3.5 h-3.5 text-rose-400" />
+                <span>LIVE 直播</span>
+              </span>
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
+            </Link>
+          )}
 
-      {/* Live 直播跳球 */}
-      {systemConfig?.isLiveEnabled && systemConfig.liveYoutubeUrl && isLiveVisible && (
-        <div className="relative group/live">
-          {/* 關閉按鈕：放置於左上角，徹底避開右上角狀態徽章 */}
-          <button
-            onClick={(e) => {
-              e.preventDefault();
-              setIsLiveVisible(false);
-            }}
-            className={cn(
-              "absolute -top-1 -left-1 z-[60] w-4.5 h-4.5 flex items-center justify-center rounded-full border shadow-md transition-all duration-200",
-              "bg-slate-950/95 backdrop-blur-md border-red-500/50 text-red-300",
-              "hover:bg-red-600 hover:text-white hover:border-red-400 cursor-pointer active:scale-95"
-            )}
-            title="關閉直播按鈕"
-          >
-            <X className="w-2.5 h-2.5 stroke-[2.5]" />
-          </button>
-
+          {/* 官方客服 */}
           <Link
-            href={systemConfig.liveYoutubeUrl}
+            href={supportLineUrl}
             target="_blank"
             rel="noopener noreferrer"
-            title="LIVE直播"
-            className={cn(
-              "flex items-center justify-center w-12 h-12 sm:w-[50px] sm:h-[50px]",
-              "rounded-full shadow-[0_0_18px_rgba(239,68,68,0.45)] transition-all duration-300",
-              "bg-red-600/95 backdrop-blur-xl border-2 border-red-400/80",
-              "hover:scale-105 active:scale-95",
-              "hover:bg-red-600 hover:shadow-[0_0_26px_rgba(239,68,68,0.7)]"
-            )}
+            onClick={() => setIsExpanded(false)}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] hover:border-emerald-400/40 text-xs font-bold text-slate-100 transition-colors whitespace-nowrap"
           >
-            <div className="relative flex items-center justify-center">
-              <Radio className="w-5 h-5 sm:w-5.5 sm:h-5.5 text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.9)]" />
-              <span className="absolute -top-1 -right-1 flex h-2 w-2">
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-white shadow-sm"></span>
-              </span>
-            </div>
+            <MessageCircleCode className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span>官方客服</span>
           </Link>
-        </div>
-      )}
 
-      {/* 客服跳球 */}
-      {systemConfig?.isSupportEnabled && systemConfig.supportLineUrl && isSupportVisible && (
-        <div className="relative group/support">
-          {/* 關閉按鈕：放置於左上角 */}
-          <button
-            onClick={(e) => {
-              e.preventDefault();
-              setIsSupportVisible(false);
-            }}
-            className={cn(
-              "absolute -top-1 -left-1 z-[60] w-4.5 h-4.5 flex items-center justify-center rounded-full border shadow-md transition-all duration-200",
-              "bg-slate-950/95 backdrop-blur-md border-[#06C755]/50 text-[#06C755]",
-              "hover:bg-[#06C755] hover:text-slate-950 hover:border-[#06C755] cursor-pointer active:scale-95"
-            )}
-            title="關閉客服按鈕"
-          >
-            <X className="w-2.5 h-2.5 stroke-[2.5]" />
-          </button>
-
+          {/* LINE 社群 */}
           <Link
-            href={systemConfig.supportLineUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="LINE客服"
-            className={cn(
-              "flex items-center justify-center w-12 h-12 sm:w-[50px] sm:h-[50px]",
-              "rounded-full shadow-[0_0_18px_rgba(6,199,85,0.4)] transition-all duration-300",
-              "bg-[#080d19]/95 backdrop-blur-xl border-2 border-[#06C755]/80",
-              "hover:scale-105 active:scale-95",
-              "hover:border-[#06C755] hover:shadow-[0_0_26px_rgba(6,199,85,0.7)]"
-            )}
-          >
-            <div className="relative flex items-center justify-center">
-              <MessageCircleCode className="w-5 h-5 sm:w-5.5 sm:h-5.5 text-[#06C755] drop-shadow-[0_0_8px_rgba(6,199,85,0.9)]" />
-              <span className="absolute -top-1 -right-1 flex h-2 w-2">
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#06C755] shadow-sm"></span>
-              </span>
-            </div>
-          </Link>
-        </div>
-      )}
-
-      {/* 社群跳球 (精巧圓圈、無重疊干擾、清晰免領券提示) */}
-      {systemConfig?.isCommunityEnabled && systemConfig.communityUrl && isCommunityVisible && (
-        <div className="relative group/community">
-          {/* 關閉按鈕：放置於左上角，與右上角免費券徽章分開 */}
-          <button
-            onClick={(e) => {
-              e.preventDefault();
-              setIsCommunityVisible(false);
-            }}
-            className={cn(
-              "absolute -top-1 -left-1 z-[60] w-4.5 h-4.5 flex items-center justify-center rounded-full border shadow-md transition-all duration-200",
-              "bg-slate-950/95 backdrop-blur-md border-cyan-400/50 text-cyan-300",
-              "hover:bg-red-600 hover:text-white hover:border-red-400 cursor-pointer active:scale-95"
-            )}
-            title="關閉社群按鈕"
-          >
-            <X className="w-2.5 h-2.5 stroke-[2.5]" />
-          </button>
-
-          <Link
-            href={systemConfig.communityUrl}
+            href={communityLineUrl}
             target="_blank"
             rel="noopener noreferrer"
             onClick={handleCommunityClick}
-            title="加入官方社群（點擊領取免費券）"
-            className={cn(
-              "flex items-center justify-center w-12 h-12 sm:w-[50px] sm:h-[50px] relative",
-              "rounded-full shadow-[0_0_20px_rgba(6,182,212,0.45)] transition-all duration-300",
-              "bg-gradient-to-br from-cyan-950/90 via-slate-900/95 to-slate-950/98 backdrop-blur-xl",
-              "border-2 border-cyan-400/85 hover:border-cyan-300",
-              "hover:scale-105 active:scale-95",
-              "hover:shadow-[0_0_28px_rgba(34,211,238,0.7)]"
-            )}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] hover:border-amber-300/40 text-xs font-bold text-slate-100 transition-colors whitespace-nowrap"
           >
-            <div className="relative flex items-center justify-center">
-              <Users className="w-5 h-5 sm:w-5.5 sm:h-5.5 text-cyan-300 drop-shadow-[0_0_8px_rgba(34,211,238,0.9)] group-hover/community:text-cyan-200 transition-colors" />
-            </div>
+            <Users className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+            <span>LINE 社群</span>
           </Link>
+
+          {/* 站內公告 */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsExpanded(false);
+              openCenterModal();
+            }}
+            className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] hover:border-amber-300/40 text-xs font-bold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span className="flex items-center gap-2.5">
+              <Bell className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+              <span>站內公告</span>
+            </span>
+            {unreadCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-[10px] font-black tabular-nums leading-none">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </button>
         </div>
       )}
+
+      {/* 單一收合主按鈕 */}
+      <button
+        type="button"
+        onClick={() => setIsExpanded((prev) => !prev)}
+        aria-label={isExpanded ? '關閉快捷服務選單' : '開啟快捷服務選單'}
+        title="客服・公告・社群"
+        className={cn(
+          'relative flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-full transition-all duration-200 cursor-pointer active:scale-95',
+          'bg-[#0a0f1c]/95 backdrop-blur-2xl border shadow-[0_12px_32px_rgba(0,0,0,0.75)]',
+          isExpanded
+            ? 'border-amber-300/70 text-[#FDE68A]'
+            : 'border-amber-300/40 hover:border-amber-300/75 text-[#FDE68A]'
+        )}
+      >
+        {isExpanded ? (
+          <X className="w-4.5 h-4.5" />
+        ) : (
+          <Headphones className="w-4.5 h-4.5" />
+        )}
+
+        {/* 未讀公告或直播狀態小圓點 */}
+        {!isExpanded && (unreadCount > 0 || hasLive) && (
+          <span
+            className={cn(
+              'absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-black flex items-center justify-center tabular-nums ring-2 ring-[#0a0f1c]',
+              hasLive
+                ? 'bg-rose-500 text-white'
+                : 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02]'
+            )}
+          >
+            {unreadCount > 0 ? (unreadCount > 9 ? '9+' : unreadCount) : 'LIVE'}
+          </span>
+        )}
+      </button>
     </div>
   );
 }

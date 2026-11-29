@@ -172,13 +172,26 @@ ${targetDesc}
 { "matches": [{ "id": "m1", "league": "NBA", "matchName": "客隊 @ 主隊", "homeTeam": "主隊", "awayTeam": "客隊", "matchTime": "YYYY-MM-DD HH:mm", "bettingEndTime": "YYYY-MM-DDTHH:mm", "spread": "主隊 -3.5 / 客隊 +3.5", "moneyline": "主 1.70 / 客 2.10", "totalPoints": "225.5", "suggestedQuestion": "...", "suggestedOptions": ["主隊 (-3.5)", "客隊 (+3.5)"], "analysis": "..." }] }
 `;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-      config: {
-        tools: [{ googleSearch: {} }],
-      },
-    });
+    let response: any = null;
+    let lastModelErr: unknown = null;
+    for (const model of ['gemini-4-neon', 'gemini-2.5-flash']) {
+      try {
+        response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            tools: [{ googleSearch: {} }],
+          },
+        });
+        if (response?.text) break;
+      } catch (err) {
+        lastModelErr = err;
+        console.warn(`[fetch-sports-odds] Model ${model} failed:`, err);
+      }
+    }
+    if (!response?.text) {
+      throw lastModelErr || new Error('未收到 Gemini API 回傳內容');
+    }
 
     const resultText = response.text;
     if (!resultText) {

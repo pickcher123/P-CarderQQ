@@ -63,9 +63,9 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
       href: '/draw', 
       label: '抽卡', 
       icon: NavDrawIcon, 
-      activeColor: "text-cyan-400", 
-      activeBg: "bg-white/[0.08] border-white/10 text-white",
-      dotColor: "bg-cyan-400",
+      activeColor: "text-[#FDE68A]", 
+      activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
+      dotColor: "bg-[#FDE68A]",
       flag: 'isDrawEnabled'
     },
     { 
@@ -73,9 +73,9 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
       href: '/bet', 
       label: '拼卡', 
       icon: NavBetIcon, 
-      activeColor: "text-rose-400", 
-      activeBg: "bg-white/[0.08] border-white/10 text-white",
-      dotColor: "bg-rose-400",
+      activeColor: "text-[#FDE68A]", 
+      activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
+      dotColor: "bg-[#FDE68A]",
       flag: 'isBettingEnabled'
     },
     { 
@@ -83,9 +83,9 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
       href: '/lucky-bags', 
       label: '福袋', 
       icon: NavLuckyBagIcon, 
-      activeColor: "text-amber-400", 
-      activeBg: "bg-white/[0.08] border-white/10 text-white",
-      dotColor: "bg-amber-400",
+      activeColor: "text-[#FDE68A]", 
+      activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
+      dotColor: "bg-[#FDE68A]",
       flag: 'isLuckyBagEnabled'
     },
     { 
@@ -93,9 +93,9 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
       href: '/group-break', 
       label: '團拆', 
       icon: NavGroupBreakIcon, 
-      activeColor: "text-emerald-400", 
-      activeBg: "bg-white/[0.08] border-white/10 text-white",
-      dotColor: "bg-emerald-400",
+      activeColor: "text-[#FDE68A]", 
+      activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
+      dotColor: "bg-[#FDE68A]",
       flag: 'isGroupBreakEnabled'
     },
     { 
@@ -103,9 +103,9 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
       href: '/exhibitions', 
       label: '行事曆', 
       icon: Calendar, 
-      activeColor: "text-cyan-400", 
-      activeBg: "bg-white/[0.08] border-white/10 text-white",
-      dotColor: "bg-cyan-400",
+      activeColor: "text-white", 
+      activeBg: "bg-white/[0.08] border-white/20 text-white",
+      dotColor: "bg-slate-200",
       flag: 'isExhibitionsEnabled'
     },
     { 
@@ -113,9 +113,9 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
       href: '/collection', 
       label: '收藏庫', 
       icon: NavCollectionIcon, 
-      activeColor: "text-sky-300", 
-      activeBg: "bg-white/[0.08] border-white/10 text-white",
-      dotColor: "bg-sky-400" 
+      activeColor: "text-[#FDE68A]", 
+      activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
+      dotColor: "bg-[#FDE68A]" 
     },
   ];
 

@@ -19,8 +19,8 @@ export function Logo({
 
   const content = (
     <div className="flex items-center group cursor-pointer select-none shrink-0 whitespace-nowrap">
-      {/* 品牌純文字 LOGO */}
-      <span className="font-brand font-black text-lg sm:text-2xl tracking-tight text-cyan-400 drop-shadow-[0_0_12px_rgba(34,211,238,0.4)] group-hover:drop-shadow-[0_0_18px_rgba(34,211,238,0.7)] transition-all whitespace-nowrap shrink-0 inline-block">
+      {/* 品牌純文字 LOGO：與首頁主視覺一致的鉑金白漸層至香檳金 */}
+      <span className="font-brand font-black text-lg sm:text-2xl tracking-tight bg-clip-text text-transparent bg-gradient-to-b from-white via-slate-100 to-amber-200/90 drop-shadow-[0_2px_14px_rgba(245,158,11,0.3)] group-hover:drop-shadow-[0_2px_20px_rgba(253,230,138,0.45)] transition-all whitespace-nowrap shrink-0 inline-block">
         P+CARDER
       </span>
     </div>
@@ -342,6 +342,133 @@ export function CheckInTicketIcon({ className }: { className?: string }) {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className}>
       <path d="M4 7.5C4 6.4 4.9 5.5 6 5.5H18C19.1 5.5 20 6.4 20 7.5V9.8C18.9 10.1 18.2 11 18.2 12C18.2 13 18.9 13.9 20 14.2V16.5C20 17.6 19.1 18.5 18 18.5H6C4.9 18.5 4 17.6 4 16.5V14.2C5.1 13.9 5.8 13 5.8 12C5.8 11 5.1 10.1 4 9.8V7.5Z" />
       <path d="M9.5 12L11.2 13.7L14.8 10.2" />
+    </svg>
+  );
+}
+
+export type SportCategoryKey = 'basketball' | 'baseball' | 'soccer' | 'pokemon' | 'other';
+
+export function resolveSportCategoryKey(name?: string): SportCategoryKey {
+  const s = (name || '').toLowerCase();
+  if (/籃球|nba|basketball|wnba|hoops/.test(s)) return 'basketball';
+  if (/棒球|mlb|baseball|bowman|topps|cpbl|npb/.test(s)) return 'baseball';
+  if (/足球|soccer|football|fifa|uefa|premier league|laliga|world cup/.test(s)) return 'soccer';
+  if (/寶可夢|pokemon|pokémon|ptcg|tcg|皮卡丘|遊戲王|航海王|one piece|yugioh/.test(s)) return 'pokemon';
+  return 'other';
+}
+
+/**
+ * 全彩立體運動分類小圖示（跨裝置一致顯示，不因 Windows 字型回退成黑白線框）
+ */
+export function SportCategoryIcon({
+  category,
+  className = 'w-4 h-4',
+}: {
+  category: SportCategoryKey | string;
+  className?: string;
+}) {
+  const key: SportCategoryKey =
+    category === 'basketball' ||
+    category === 'baseball' ||
+    category === 'soccer' ||
+    category === 'pokemon' ||
+    category === 'other'
+      ? category
+      : resolveSportCategoryKey(category);
+
+  if (key === 'basketball') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+        <defs>
+          <radialGradient id="sc-bball" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stopColor="#FDBA74" />
+            <stop offset="45%" stopColor="#F97316" />
+            <stop offset="100%" stopColor="#9A3412" />
+          </radialGradient>
+        </defs>
+        <circle cx="12" cy="12" r="10" fill="url(#sc-bball)" />
+        <path d="M2.2 12H21.8" stroke="#431407" strokeWidth="1.25" strokeLinecap="round" />
+        <path d="M12 2.2V21.8" stroke="#431407" strokeWidth="1.25" strokeLinecap="round" />
+        <path d="M5.4 4.6C8.3 7.2 8.3 16.8 5.4 19.4" stroke="#431407" strokeWidth="1.25" strokeLinecap="round" />
+        <path d="M18.6 4.6C15.7 7.2 15.7 16.8 18.6 19.4" stroke="#431407" strokeWidth="1.25" strokeLinecap="round" />
+        <circle cx="12" cy="12" r="9.6" stroke="#FED7AA" strokeOpacity="0.35" strokeWidth="0.8" />
+      </svg>
+    );
+  }
+
+  if (key === 'soccer') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+        <defs>
+          <radialGradient id="sc-soccer" cx="34%" cy="28%" r="72%">
+            <stop offset="0%" stopColor="#FFFFFF" />
+            <stop offset="60%" stopColor="#E2E8F0" />
+            <stop offset="100%" stopColor="#64748B" />
+          </radialGradient>
+        </defs>
+        <circle cx="12" cy="12" r="10" fill="url(#sc-soccer)" />
+        {/* 中央黑色五角格 */}
+        <polygon points="12,7.8 15.6,10.4 14.2,14.6 9.8,14.6 8.4,10.4" fill="#0F172A" />
+        {/* 外圍連接縫線與邊角黑格 */}
+        <path d="M12 7.8V3.4M15.6 10.4L19.6 8.8M14.2 14.6L17 18.4M9.8 14.6L7 18.4M8.4 10.4L4.4 8.8" stroke="#334155" strokeWidth="1.15" strokeLinecap="round" />
+        <path d="M9.6 2.6L12 4.2L14.4 2.6" fill="#0F172A" />
+        <path d="M21.2 7.8L19.2 9.1L20.4 12.2" fill="#0F172A" />
+        <path d="M2.8 7.8L4.8 9.1L3.6 12.2" fill="#0F172A" />
+        <path d="M18.6 19.2L16.5 17.8L14.8 20.6" fill="#0F172A" />
+        <path d="M5.4 19.2L7.5 17.8L9.2 20.6" fill="#0F172A" />
+        <circle cx="12" cy="12" r="9.6" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="0.8" />
+      </svg>
+    );
+  }
+
+  if (key === 'baseball') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+        <defs>
+          <radialGradient id="sc-baseball" cx="35%" cy="28%" r="72%">
+            <stop offset="0%" stopColor="#FFFFFF" />
+            <stop offset="60%" stopColor="#F8FAFC" />
+            <stop offset="100%" stopColor="#94A3B8" />
+          </radialGradient>
+        </defs>
+        <circle cx="12" cy="12" r="10" fill="url(#sc-baseball)" />
+        {/* 左右經典紅縫線弧 */}
+        <path d="M6.4 4.3C9.6 8.2 9.6 15.8 6.4 19.7" stroke="#DC2626" strokeWidth="1.35" strokeLinecap="round" />
+        <path d="M17.6 4.3C14.4 8.2 14.4 15.8 17.6 19.7" stroke="#DC2626" strokeWidth="1.35" strokeLinecap="round" />
+        {/* 細縫線刻度 */}
+        <path d="M6.9 7.6L8.8 7.1M7.6 10.6L9.6 10.4M7.6 13.4L9.6 13.6M6.9 16.4L8.8 16.9" stroke="#DC2626" strokeWidth="1.05" strokeLinecap="round" />
+        <path d="M17.1 7.6L15.2 7.1M16.4 10.6L14.4 10.4M16.4 13.4L14.4 13.6M17.1 16.4L15.2 16.9" stroke="#DC2626" strokeWidth="1.05" strokeLinecap="round" />
+        <circle cx="12" cy="12" r="9.6" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="0.8" />
+      </svg>
+    );
+  }
+
+  if (key === 'pokemon') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+        <defs>
+          <linearGradient id="sc-poke" x1="20%" y1="0%" x2="80%" y2="100%">
+            <stop offset="0%" stopColor="#FEF08A" />
+            <stop offset="55%" stopColor="#FACC15" />
+            <stop offset="100%" stopColor="#EA580C" />
+          </linearGradient>
+        </defs>
+        <path d="M13.5 2.5L5.2 13.4H11.4L10.3 21.5L18.8 10.6H12.6L13.5 2.5Z" fill="url(#sc-poke)" stroke="#FEF9C3" strokeWidth="0.7" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="sc-other" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FEF3C7" />
+          <stop offset="50%" stopColor="#FDE68A" />
+          <stop offset="100%" stopColor="#D97706" />
+        </linearGradient>
+      </defs>
+      <path d="M12 2.5L14.3 9.2L21 11.5L14.3 13.8L12 20.5L9.7 13.8L3 11.5L9.7 9.2L12 2.5Z" fill="url(#sc-other)" />
+      <path d="M18.5 3.5L19.3 5.7L21.5 6.5L19.3 7.3L18.5 9.5L17.7 7.3L15.5 6.5L17.7 5.7L18.5 3.5Z" fill="#FEF3C7" />
     </svg>
   );
 }

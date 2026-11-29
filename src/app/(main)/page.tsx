@@ -195,7 +195,7 @@ export default function Home() {
       <NewsPopup />
       
       {/* 英雄區塊 (Hero Section) */}
-      <section className="relative min-h-[82vh] md:min-h-[calc(100vh-4.5rem)] flex items-center justify-center overflow-hidden py-8 md:py-16">
+      <section className="relative min-h-[calc(100svh-3.5rem)] md:min-h-[calc(100vh-4.5rem)] flex items-center justify-center overflow-hidden py-10 md:py-16">
         {(systemConfig?.showFloatingBackground !== false) && <FloatingCardsBackground />}
 
         {/* 立體賽博光學展台底座與透視地坪材質 (Cyber-Luxe Stage Floor Material) */}
@@ -205,7 +205,7 @@ export default function Home() {
         <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-amber-500/10 rounded-full blur-[140px] pointer-events-none" />
         <div className="absolute top-1/3 left-1/3 w-[400px] h-[250px] bg-cyan-500/10 rounded-full blur-[120px] pointer-events-none" />
 
-        <div className="container relative z-10 text-center space-y-5 md:space-y-7 px-4 max-w-5xl mx-auto my-auto">
+        <div className="container relative z-10 text-center space-y-6 sm:space-y-8 px-4 max-w-5xl mx-auto my-auto">
           {systemConfig?.announcement && (
             <div className="max-w-2xl mx-auto mb-4 animate-fade-in-up">
               <div className="bg-gradient-to-r from-slate-900/95 via-slate-950/95 to-slate-900/95 backdrop-blur-xl border border-amber-500/30 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3 text-left shadow-[0_4px_25px_rgba(245,158,11,0.15)] ring-1 ring-white/5">
@@ -219,8 +219,8 @@ export default function Home() {
             </div>
           )}
           
-          <div className="space-y-3.5 sm:space-y-4 animate-fade-in-up">
-            <h1 className="font-brand text-4xl sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl font-black tracking-tight leading-none relative select-none whitespace-nowrap inline-block mx-auto max-w-full">
+          <div className="space-y-4 sm:space-y-5 animate-fade-in-up">
+            <h1 className="font-brand text-[3.1rem] xs:text-[3.5rem] sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl font-black tracking-tight leading-none relative select-none whitespace-nowrap inline-block mx-auto max-w-full">
                 <span className="bg-clip-text text-transparent bg-gradient-to-b from-white via-slate-100 to-amber-200/90 drop-shadow-[0_4px_30px_rgba(245,158,11,0.35)] whitespace-nowrap inline-block">
                     P+CARDER
                 </span>
@@ -230,34 +230,36 @@ export default function Home() {
             </h1>
 
             {/* 標題底部光學地平飾條 */}
-            <div className="flex flex-nowrap items-center justify-center gap-2 sm:gap-3 my-2 sm:my-3 opacity-95 pointer-events-none w-full max-w-lg mx-auto px-2 sm:px-4 overflow-hidden">
-              <div className="h-[1px] flex-1 max-w-[32px] sm:max-w-[72px] bg-gradient-to-r from-transparent via-amber-400/60 to-amber-300 shrink" />
-              <div className="flex items-center gap-2 text-xs sm:text-sm font-bold tracking-[0.16em] text-amber-300 whitespace-nowrap shrink-0">
-                <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rotate-45 bg-amber-400 shrink-0" />
-                <span className="whitespace-nowrap">頂級球員卡數位收藏平台</span>
-                <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rotate-45 bg-amber-400 shrink-0" />
+            <div className="flex flex-nowrap items-center justify-center gap-2.5 sm:gap-3.5 my-2.5 sm:my-3 opacity-95 pointer-events-none w-full max-w-lg mx-auto px-2 sm:px-4 overflow-hidden">
+              <div className="h-[1px] flex-1 max-w-[40px] sm:max-w-[76px] bg-gradient-to-r from-transparent via-amber-400/60 to-amber-300 shrink" />
+              <div className="flex items-center gap-2 text-sm sm:text-base font-bold tracking-[0.2em] whitespace-nowrap shrink-0">
+                <span className="w-1.5 h-1.5 rotate-45 bg-amber-300 shrink-0" />
+                <span className="whitespace-nowrap bg-clip-text text-transparent bg-gradient-to-r from-amber-100 via-[#FDE68A] to-amber-300 drop-shadow-[0_1px_12px_rgba(253,230,138,0.28)]">
+                  抽卡，從來不只是抽卡而已
+                </span>
+                <span className="w-1.5 h-1.5 rotate-45 bg-amber-300 shrink-0" />
               </div>
-              <div className="h-[1px] flex-1 max-w-[32px] sm:max-w-[72px] bg-gradient-to-l from-transparent via-amber-400/60 to-amber-300 shrink" />
+              <div className="h-[1px] flex-1 max-w-[40px] sm:max-w-[76px] bg-gradient-to-l from-transparent via-amber-400/60 to-amber-300 shrink" />
             </div>
             
-            <p className="text-sm sm:text-base md:text-lg text-slate-300 max-w-xl mx-auto font-medium tracking-wide leading-relaxed px-2">
-              線上抽卡 <span className="text-slate-600 mx-1">·</span> 自選拼卡 <span className="text-slate-600 mx-1">·</span> 限量福袋
+            <p className="text-base sm:text-lg md:text-xl text-slate-200 max-w-xl mx-auto font-semibold tracking-wider leading-relaxed px-2">
+              線上抽卡 <span className="text-amber-300/60 mx-1.5">·</span> 自選拼卡 <span className="text-amber-300/60 mx-1.5">·</span> 限量福袋
             </p>
           </div>
           
           {/* 快捷操作按鈕組 */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 animate-fade-in-up pt-3 sm:pt-5 max-w-xl mx-auto">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 animate-fade-in-up pt-2 sm:pt-4 max-w-xl mx-auto">
             <Link
               href="/draw"
-              className="group h-12 sm:h-14 px-7 sm:px-9 rounded-xl font-black text-sm sm:text-base tracking-wide bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_8px_28px_rgba(245,158,11,0.32)] hover:brightness-105 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 cursor-pointer"
+              className="group w-full max-w-[280px] sm:w-auto sm:max-w-none h-14 sm:h-[60px] px-9 sm:px-11 rounded-2xl font-black text-base sm:text-lg tracking-wide bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_10px_32px_rgba(245,158,11,0.35)] hover:brightness-105 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 cursor-pointer"
             >
-              <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 fill-[#120d02] stroke-[#120d02] shrink-0" />
+              <Sparkles className="w-5 h-5 fill-[#120d02] stroke-[#120d02] shrink-0" />
               <span>Get God Pack</span>
-              <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
+              <ArrowRight className="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
             </Link>
           </div>
           {/* 按鈕下方展台投影光暈 */}
-          <div className="w-48 sm:w-80 h-3 mx-auto mt-2 bg-amber-400/25 blur-md rounded-full pointer-events-none" />
+          <div className="w-56 sm:w-80 h-3.5 mx-auto mt-1 bg-amber-400/25 blur-md rounded-full pointer-events-none" />
         </div>
 
         {/* 底部平滑過渡流光帶 */}

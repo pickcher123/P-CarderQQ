@@ -217,15 +217,26 @@ export function SiteAnnouncementProvider({ children }: { children: React.ReactNo
         if (!isHydrated || isOpenPackPage || modalOpen) return;
         if (!unreadGlobalSig || unreadGlobalSig === lastBroadcastSig) return;
 
+        // 單次工作階段若已顯示過進站跳窗（例如首頁最新消息），不再自動連續跳出第二個彈窗，改由小鈴鐺未讀紅點提示
+        if (typeof window !== 'undefined' && sessionStorage.getItem('pcarder_entry_popup_shown') === '1') {
+            setLastBroadcastSig(unreadGlobalSig);
+            return;
+        }
+
         let cancelled = false;
         let timerId: ReturnType<typeof setTimeout> | null = null;
 
         const tryOpen = () => {
             if (cancelled) return;
-            // 若畫面上已有其他彈窗（例如首頁最新消息跳窗），先暫緩 600ms 再檢查，避免雙跳窗疊加
-            if (typeof document !== 'undefined' && document.querySelector('[role="dialog"]')) {
-                timerId = setTimeout(tryOpen, 600);
+            if (typeof window !== 'undefined' && sessionStorage.getItem('pcarder_entry_popup_shown') === '1') {
+                setLastBroadcastSig(unreadGlobalSig);
                 return;
+            }
+            if (typeof document !== 'undefined' && document.querySelector('[role="dialog"]')) {
+                return;
+            }
+            if (typeof window !== 'undefined') {
+                sessionStorage.setItem('pcarder_entry_popup_shown', '1');
             }
             setBroadcastSnapshotIds(unreadGlobalAnnouncements.map((a) => a.id));
             setModalMode('broadcast');
@@ -234,7 +245,7 @@ export function SiteAnnouncementProvider({ children }: { children: React.ReactNo
             setLastBroadcastSig(unreadGlobalSig);
         };
 
-        timerId = setTimeout(tryOpen, 500);
+        timerId = setTimeout(tryOpen, 700);
         return () => {
             cancelled = true;
             if (timerId) clearTimeout(timerId);
@@ -496,58 +507,6 @@ export function SiteAnnouncementProvider({ children }: { children: React.ReactNo
                             <p className="text-xs text-slate-500">有重大維護或活動推播時會第一時間顯示在這裡</p>
                         </div>
                     )}
-
-                    {/* 官方客服 & LINE 社群快捷入口 */}
-                    <div className="px-5 py-3.5 bg-black/40 border-t border-white/[0.08] space-y-2">
-                        <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                            官方聯繫與社群
-                        </p>
-                        <div className="grid grid-cols-2 gap-2.5">
-                            <a
-                                href={supportLineUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] hover:border-amber-300/40 transition-all group"
-                            >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                    <div className="w-7 h-7 rounded-lg bg-white/[0.04] border border-white/10 flex items-center justify-center shrink-0">
-                                        <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
-                                    </div>
-                                    <div className="min-w-0 text-left leading-tight">
-                                        <span className="block text-xs font-bold text-white group-hover:text-[#FDE68A] transition-colors truncate">
-                                            官方客服
-                                        </span>
-                                        <span className="block text-[10px] text-slate-400 truncate">
-                                            LINE 一對一服務
-                                        </span>
-                                    </div>
-                                </div>
-                                <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-[#FDE68A] shrink-0 transition-colors" />
-                            </a>
-
-                            <a
-                                href={communityLineUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] hover:border-amber-300/40 transition-all group"
-                            >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                    <div className="w-7 h-7 rounded-lg bg-white/[0.04] border border-white/10 flex items-center justify-center shrink-0">
-                                        <Users2 className="w-3.5 h-3.5 text-[#FDE68A]" />
-                                    </div>
-                                    <div className="min-w-0 text-left leading-tight">
-                                        <span className="block text-xs font-bold text-white group-hover:text-[#FDE68A] transition-colors truncate">
-                                            LINE 社群
-                                        </span>
-                                        <span className="block text-[10px] text-slate-400 truncate">
-                                            卡友交流・最新通知
-                                        </span>
-                                    </div>
-                                </div>
-                                <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-[#FDE68A] shrink-0 transition-colors" />
-                            </a>
-                        </div>
-                    </div>
                 </DialogContent>
             </Dialog>
         </SiteAnnouncementContext.Provider>

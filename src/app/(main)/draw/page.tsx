@@ -4,25 +4,17 @@ import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { SafeImage } from '@/components/safe-image';
 import { Button } from '@/components/ui/button';
-import { Layers, Gem, Package, Disc3, Info, Sparkles, ChevronRight, Star, Trophy, Clock, Settings, Dices, Target, Search, X, HelpCircle, Heart, BellRing } from 'lucide-react';
+import { Layers, Gem, Package, Disc3, Info, Sparkles, ChevronRight, Star, Trophy, Clock, Settings, Dices, Search, X, Heart, BellRing } from 'lucide-react';
 import { useCollection, useFirestore, useMemoFirebase, useDoc, useUser } from "@/firebase";
 import { collection, query, orderBy, doc } from "firebase/firestore";
 import { usePoolCardsMap } from "@/lib/pool-cards-cache";
 import { useFavoritePools } from "@/hooks/use-favorite-pools";
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { cn } from '@/lib/utils';
 import { PoolCard } from '@/components/pool-card';
+import { SportCategoryIcon, resolveSportCategoryKey, type SportCategoryKey } from '@/components/icons';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { HallOfFameMarquee } from '@/components/hall-of-fame-marquee';
-import { RevolvingDoorThemeCarousel } from '@/components/revolving-door-theme-carousel';
-import { BeginnerGuideDialog } from '@/components/beginner-guide-dialog';
 
 interface DrawCategory {
     id: string;
@@ -59,6 +51,16 @@ interface CardPool {
 
 interface CategoryWithCount extends DrawCategory {
     poolCount?: number;
+}
+
+// 與 PoolCard 左上角圓章完全一致的運動小圖示對應
+function getCategorySportIcon(name?: string): string {
+  const s = (name || '').toLowerCase();
+  if (/籃球|nba|basketball|wnba|hoops/.test(s)) return '🏀';
+  if (/棒球|mlb|baseball|bowman|topps|cpbl|npb/.test(s)) return '⚾';
+  if (/足球|soccer|football|fifa|uefa|premier league|laliga|world cup/.test(s)) return '⚽';
+  if (/寶可夢|pokemon|pokémon|ptcg|tcg|皮卡丘|遊戲王|航海王|one piece|yugioh/.test(s)) return '⚡';
+  return '✨';
 }
 
 // 模組級記憶體快取：切換分頁回到抽卡頁時 0ms 秒開主題卡池與全部卡池，不再閃爍或等待
@@ -165,6 +167,24 @@ export default function DrawPage() {
     return list;
   }, [allPools, selectedCategoryTab, searchKeyword, favoriteIds]);
 
+  const activeCategoryObj = useMemo(
+    () => categoriesWithCounts.find((c) => c.id === selectedCategoryTab) || null,
+    [categoriesWithCounts, selectedCategoryTab]
+  );
+
+  const activeFilterBadge = useMemo((): { sportKey?: SportCategoryKey; isFav?: boolean; label: string } => {
+    if (activeCategoryObj) {
+      return {
+        sportKey: resolveSportCategoryKey(activeCategoryObj.name),
+        label: activeCategoryObj.name,
+      };
+    }
+    if (selectedCategoryTab === 'favorites') {
+      return { isFav: true, label: '我的追蹤' };
+    }
+    return { sportKey: 'other', label: '全部主題' };
+  }, [activeCategoryObj, selectedCategoryTab]);
+
   const finalIsLoading = isLoadingPools && allPools.length === 0;
   const isCarouselLoading = isLoadingCategories && categoriesWithCounts.length === 0;
 
@@ -192,85 +212,50 @@ export default function DrawPage() {
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[500px] bg-gradient-to-b from-amber-500/10 via-cyan-500/5 to-transparent blur-[120px] pointer-events-none" />
         
         {/* 傳奇大獎牆區塊 */}
-        <div className="mb-4 sm:mb-6">
+        <div className="mb-3 sm:mb-4">
             <HallOfFameMarquee />
         </div>
-        
-        {/* 3D 旋轉門主題呈現專區 */}
-        <div className="mb-8 sm:mb-12">
-            <RevolvingDoorThemeCarousel
-                categories={categoriesWithCounts}
-                isLoading={isCarouselLoading}
-                baseHref="/draw"
-                headerAction={(
-                <Dialog>
-                    <DialogTrigger asChild>
-                        <button 
-                            type="button"
-                            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-900/90 hover:bg-slate-800 text-amber-300 border border-amber-500/40 flex items-center justify-center transition-all shadow-[0_0_12px_rgba(245,158,11,0.25)] active:scale-95 cursor-pointer"
-                            title="遊戲規則說明"
-                        >
-                            <HelpCircle className="w-4 h-4 text-amber-400" />
-                        </button>
-                    </DialogTrigger>
-                <DialogContent className="rounded-[2rem] bg-slate-950 border border-amber-500/30 text-white max-w-2xl backdrop-blur-2xl shadow-2xl">
-                    <DialogHeader>
-                        <DialogTitle className="text-xl md:text-2xl font-black text-amber-400 flex items-center gap-2 font-headline">
-                            <Target className="w-6 h-6 text-amber-400" />
-                            抽卡遊戲規則說明
-                        </DialogTitle>
-                    </DialogHeader>
-                    <div className="space-y-4 text-xs md:text-sm text-slate-300 leading-relaxed py-2">
-                        <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-amber-500/20 space-y-3.5">
-                            <p className="flex items-start gap-3">
-                                <span className="text-amber-400 font-black font-mono text-base shrink-0 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">01</span>
-                                <span className="text-xs sm:text-sm text-slate-200">玩家消耗點數或鑽石從主題卡池中抽取獎品。</span>
-                            </p>
-                            <p className="flex items-start gap-3">
-                                <span className="text-amber-400 font-black font-mono text-base shrink-0 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">02</span>
-                                <span className="text-xs sm:text-sm text-slate-200">每個卡池包含一組特定的卡片和點數獎項，每個獎項都有不同的稀有度與大獎配置。</span>
-                            </p>
-                            <p className="flex items-start gap-3">
-                                <span className="text-amber-400 font-black font-mono text-base shrink-0 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">03</span>
-                                <span className="text-xs sm:text-sm text-slate-200">每個稀有度與大賞的中獎機率都會在卡池資訊中明確標示，公開透明。</span>
-                            </p>
-                            <p className="flex items-start gap-3">
-                                <span className="text-amber-400 font-black font-mono text-base shrink-0 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">04</span>
-                                <span className="text-xs sm:text-sm text-slate-200">抽出的卡片會即時存入您的「數位收藏庫」，可申請寄送到府或直接折現轉換紅利。</span>
-                            </p>
-                            <p className="flex items-start gap-3">
-                                <span className="text-amber-400 font-black font-mono text-base shrink-0 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">05</span>
-                                <span className="text-xs sm:text-sm text-slate-200">
-                                    <span className="text-cyan-400 font-bold mr-1">公平開獎保護</span>：具備開獎防衝撞鎖定機制，保障全體玩家操作流暢度。
-                                </span>
-                            </p>
-                        </div>
-                    </div>
-                </DialogContent>
-            </Dialog>
-                )}
-            />  </div>
 
         {/* 全部卡池專區 */}
         {!finalIsLoading && (
             <div className="space-y-4 sm:space-y-6 animate-fade-in-up">
-                {/* 頂部 Header & 控制列 */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/90 border border-slate-800/90 backdrop-blur-xl flex flex-col gap-3 shadow-lg">
+                {/* 頂部 Header & 控制列（暗黑曜石 × 香檳金統一風格） */}
+                <div className="p-4 sm:p-5 rounded-2xl bg-[#0a0f1c]/95 border border-white/[0.08] border-t-amber-300/45 backdrop-blur-2xl flex flex-col gap-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.6)]">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                            <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 shrink-0">
-                                <Trophy className="w-5 h-5 text-amber-400" />
-                            </div>
-                            <div className="space-y-0.5">
-                                <div className="flex items-baseline gap-2.5">
-                                    <h2 className="text-lg sm:text-xl font-bold font-headline text-white tracking-tight">
-                                        全部卡池
-                                    </h2>
-                                    <span className="text-xs font-code text-amber-300/90 font-medium">
-                                        共 {displayPools.length} 款
-                                    </span>
+                        <div className="flex items-center justify-between gap-3 w-full sm:w-auto">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-[3px] h-8 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
+                                <div className="p-2 rounded-xl bg-white/[0.04] border border-amber-300/25 text-[#FDE68A] shrink-0">
+                                    <Trophy className="w-4 h-4 text-[#FDE68A]" />
                                 </div>
-                                <p className="text-xs text-slate-400 hidden sm:block">實體現貨即時抽取 · 機率公開透明 · 支援自由挑籤</p>
+                                <div className="space-y-0.5 min-w-0">
+                                    <div className="flex items-baseline gap-2.5">
+                                        <h2 className="text-lg sm:text-xl font-black font-headline text-white tracking-tight">
+                                            全部卡池
+                                        </h2>
+                                        <span className="text-xs font-mono text-[#FDE68A]/90 font-bold tabular-nums">
+                                            共 {displayPools.length} 款
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-slate-400 hidden sm:block">實體現貨即時抽取 · 盲盒刺激感 × 一番賞即時機率</p>
+                                </div>
+                            </div>
+
+                            {/* 右側當前運動類型名稱徽章 */}
+                            <div
+                                className={cn(
+                                    "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black whitespace-nowrap shrink-0 border transition-colors",
+                                    selectedCategoryTab !== 'all'
+                                        ? "bg-amber-400/[0.14] border-amber-300/50 text-[#FDE68A]"
+                                        : "bg-white/[0.04] border-white/[0.1] text-slate-300"
+                                )}
+                            >
+                                {activeFilterBadge.isFav ? (
+                                    <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400/90 shrink-0" />
+                                ) : (
+                                    <SportCategoryIcon category={activeFilterBadge.sportKey || 'other'} className="w-3.5 h-3.5 shrink-0" />
+                                )}
+                                <span>{activeFilterBadge.label}</span>
                             </div>
                         </div>
 
@@ -284,13 +269,13 @@ export default function DrawPage() {
                                     value={searchKeyword}
                                     onChange={(e) => setSearchKeyword(e.target.value)}
                                     placeholder="搜尋卡池名稱..."
-                                    className="w-full bg-slate-950/90 text-xs text-white pl-8 pr-7 py-2 rounded-xl border border-slate-800 focus:border-amber-400 focus:outline-none transition-colors placeholder:text-slate-500"
+                                    className="w-full bg-black/40 text-xs text-white pl-8 pr-7 py-2 rounded-xl border border-white/[0.08] focus:border-amber-300/55 focus:outline-none transition-colors placeholder:text-slate-500"
                                 />
                                 {searchKeyword && (
                                     <button
                                         type="button"
                                         onClick={() => setSearchKeyword('')}
-                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
                                     >
                                         <X className="w-3.5 h-3.5" />
                                     </button>
@@ -300,7 +285,7 @@ export default function DrawPage() {
                             {/* 排序選擇器 */}
                             <div className="relative shrink-0">
                                 <select 
-                                    className="appearance-none bg-slate-950/90 text-xs font-semibold text-slate-200 pl-3 pr-7 py-2 rounded-xl border border-slate-800 hover:border-amber-400/50 focus:border-amber-400 focus:outline-none transition-colors cursor-pointer"
+                                    className="appearance-none bg-black/40 text-xs font-semibold text-slate-200 pl-3 pr-7 py-2 rounded-xl border border-white/[0.08] hover:border-amber-300/45 focus:border-amber-300/65 focus:outline-none transition-colors cursor-pointer"
                                     value={sortOption}
                                     onChange={(e) => setSortOption(e.target.value as any)}
                                 >
@@ -340,33 +325,95 @@ export default function DrawPage() {
                         </div>
                     )}
 
-                    {/* 分類快速篩選膠囊列 */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 border-t border-white/[0.06]">
-                        {[
-                            { id: 'all', label: '全部卡池' },
-                            { id: 'favorites', label: `我的追蹤${trackedActivePools.length > 0 ? ` (${trackedActivePools.length})` : ''}`, isFav: true },
-                            { id: 'featured', label: '精選推薦' },
-                        ].map((tab) => {
-                            const isActive = selectedCategoryTab === tab.id;
-                            return (
-                                <button
-                                    key={tab.id}
-                                    type="button"
-                                    onClick={() => setSelectedCategoryTab(tab.id)}
-                                    className={cn(
-                                        "px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-colors border cursor-pointer shrink-0 inline-flex items-center gap-1 tabular-nums",
-                                        isActive
-                                            ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-300 shadow-sm"
-                                            : "bg-white/[0.03] text-slate-300 border-white/[0.08] hover:bg-white/[0.07] hover:text-white"
-                                    )}
-                                >
-                                    {'isFav' in tab && tab.isFav && (
-                                        <Heart className={cn("w-3 h-3", isActive ? "fill-[#120d02] text-[#120d02]" : "text-rose-400 fill-rose-400/80")} />
-                                    )}
-                                    <span>{tab.label}</span>
-                                </button>
-                            );
-                        })}
+                    {/* 統一分類篩選列（快速篩選 ＋ 運動主題小圖示） */}
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2.5 border-t border-white/[0.06]">
+                        {/* 快捷分頁槽 */}
+                        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-black/40 border border-white/[0.06] shrink-0">
+                            {[
+                                { id: 'all', label: '全部' },
+                                { id: 'favorites', label: `追蹤${trackedActivePools.length > 0 ? ` ${trackedActivePools.length}` : ''}`, isFav: true },
+                            ].map((tab) => {
+                                const isActive = selectedCategoryTab === tab.id;
+                                return (
+                                    <button
+                                        key={tab.id}
+                                        type="button"
+                                        onClick={() => setSelectedCategoryTab(tab.id)}
+                                        className={cn(
+                                            "px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 inline-flex items-center gap-1 tabular-nums",
+                                            isActive
+                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-sm"
+                                                : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
+                                        )}
+                                    >
+                                        {'isFav' in tab && tab.isFav && (
+                                            <Heart className={cn("w-3 h-3", isActive ? "fill-[#120d02] text-[#120d02]" : "text-rose-400 fill-rose-400/80")} />
+                                        )}
+                                        <span>{tab.label}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {/* 分隔線 */}
+                        {!isCarouselLoading && categoriesWithCounts.length > 0 && (
+                            <span className="w-px h-5 bg-white/[0.1] mx-0.5 sm:mx-1 shrink-0" aria-hidden="true" />
+                        )}
+
+                        {/* 運動 / 主題分類（手機僅顯示運動小圖示，桌機顯示圖示＋名稱） */}
+                        {!isCarouselLoading && categoriesWithCounts.length > 0 && (
+                            <div className="inline-flex items-center gap-1.5 shrink-0">
+                                {categoriesWithCounts.map((cat) => {
+                                    const isActive = selectedCategoryTab === cat.id;
+                                    const count = cat.poolCount ?? 0;
+                                    const sportKey = resolveSportCategoryKey(cat.name);
+
+                                    if (cat.linkUrl) {
+                                        return (
+                                            <Link
+                                                key={cat.id}
+                                                href={cat.linkUrl}
+                                                title={cat.name}
+                                                aria-label={cat.name}
+                                                className="inline-flex items-center justify-center sm:gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] hover:border-amber-300/40 text-xs font-bold text-slate-200 hover:text-white whitespace-nowrap shrink-0 transition-colors"
+                                            >
+                                                <SportCategoryIcon category={sportKey} className="w-4 h-4 shrink-0" />
+                                                <span className="hidden sm:inline">{cat.name}</span>
+                                            </Link>
+                                        );
+                                    }
+
+                                    return (
+                                        <button
+                                            key={cat.id}
+                                            type="button"
+                                            title={count > 0 ? `${cat.name}（${count}）` : cat.name}
+                                            aria-label={cat.name}
+                                            onClick={() => setSelectedCategoryTab(isActive ? 'all' : cat.id)}
+                                            className={cn(
+                                                "inline-flex items-center justify-center sm:gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all border cursor-pointer tabular-nums",
+                                                isActive
+                                                    ? "bg-amber-400/[0.14] text-[#FDE68A] border-amber-300/60 shadow-[inset_0_1px_0_rgba(253,230,138,0.2)]"
+                                                    : "bg-white/[0.03] text-slate-300 border-white/[0.08] hover:bg-white/[0.06] hover:border-amber-300/35 hover:text-white"
+                                            )}
+                                        >
+                                            <SportCategoryIcon category={sportKey} className="w-4 h-4 shrink-0" />
+                                            <span className="hidden sm:inline">{cat.name}</span>
+                                            {count > 0 && (
+                                                <span className={cn(
+                                                    "hidden sm:inline text-[10px] font-mono font-black px-1.5 py-0.2 rounded-full leading-tight",
+                                                    isActive
+                                                        ? "bg-amber-300/25 text-[#FDE68A]"
+                                                        : "bg-white/[0.06] text-slate-400"
+                                                )}>
+                                                    {count}
+                                                </span>
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
                     </div>
                 </div>
 

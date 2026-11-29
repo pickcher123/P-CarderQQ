@@ -7,22 +7,53 @@ export const dynamic = 'force-dynamic';
 type ExhibitionRegion = 'taiwan' | 'asia' | 'usa';
 type SearchRegion = ExhibitionRegion | 'all';
 
-// 預備精選之台灣／亞洲／美國定期與代表性球員卡展資料（當 API Key 未配置或聯網異常時無縫備援）
-function getFallbackExhibitions(region: SearchRegion = 'all') {
-  const currentYear = new Date().getFullYear();
-  const nextMonth = new Date().getMonth() + 2; // 1-12 based
-  const m1 = nextMonth > 12 ? 1 : nextMonth;
-  const m2 = (m1 % 12) + 1;
-  const m3 = (m2 % 12) + 1;
+interface NormalizedExhibition {
+  title: string;
+  region: ExhibitionRegion;
+  startDate: string;
+  endDate: string;
+  time: string;
+  location: string;
+  description: string;
+  imageUrl: string;
+  sourceUrl?: string;
+}
 
-  const pad = (n: number) => n.toString().padStart(2, '0');
+function formatDateYmd(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
-  const allItems = [
+/** 計算從今天起算 offsetMonths 個月後的日期，正確處理跨年（例如 2026-12 -> 2027-01） */
+function futureDateStr(offsetMonths: number, day: number): string {
+  const now = new Date();
+  const target = new Date(now.getFullYear(), now.getMonth() + offsetMonths, day);
+  return formatDateYmd(target);
+}
+
+// 預備精選之台灣／亞洲／美國定期與代表性球員卡展資料（當 API Key 未配置或全部模型異常時無縫備援）
+function getFallbackExhibitions(region: SearchRegion = 'all'): NormalizedExhibition[] {
+  const d1Start = futureDateStr(1, 15);
+  const d1End = futureDateStr(1, 16);
+  const d2Start = futureDateStr(2, 8);
+  const d2End = futureDateStr(2, 9);
+  const d3Start = futureDateStr(2, 22);
+  const d3End = futureDateStr(2, 23);
+  const d4Start = futureDateStr(3, 12);
+  const d4End = futureDateStr(3, 13);
+
+  const y1 = d1Start.slice(0, 4);
+  const y2 = d2Start.slice(0, 4);
+  const y4 = d4Start.slice(0, 4);
+
+  const allItems: NormalizedExhibition[] = [
     // 🇹🇼 台灣卡展
     {
-      title: `${currentYear} 台灣大台北球員卡交易博覽會 (Taipei Card Show)`,
-      startDate: `${currentYear}-${pad(m1)}-15`,
-      endDate: `${currentYear}-${pad(m1)}-16`,
+      title: `${y1} 台灣大台北球員卡交易博覽會 (Taipei Card Show)`,
+      startDate: d1Start,
+      endDate: d1End,
       time: '10:00 - 18:00',
       location: '台北市南港展覽館 2 館 (台北市南港區經貿二路 2 號)',
       region: 'taiwan',
@@ -30,9 +61,9 @@ function getFallbackExhibitions(region: SearchRegion = 'all') {
       imageUrl: 'https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=1200&q=80',
     },
     {
-      title: `${currentYear} 松菸收藏卡交流市集與鑑定收件會`,
-      startDate: `${currentYear}-${pad(m2)}-08`,
-      endDate: `${currentYear}-${pad(m2)}-09`,
+      title: `${y2} 松菸收藏卡交流市集與鑑定收件會`,
+      startDate: d2Start,
+      endDate: d2End,
       time: '11:00 - 19:00',
       location: '台北市松山文創園區 4 號倉庫 (台北市信義區光復南路 133 號)',
       region: 'taiwan',
@@ -40,9 +71,9 @@ function getFallbackExhibitions(region: SearchRegion = 'all') {
       imageUrl: 'https://images.unsplash.com/photo-1587280501635-68a0e82cd5ff?auto=format&fit=crop&w=1200&q=80',
     },
     {
-      title: `${currentYear} 台中中台灣卡牌收藏博覽會 (Taichung Card Expo)`,
-      startDate: `${currentYear}-${pad(m2)}-22`,
-      endDate: `${currentYear}-${pad(m2)}-23`,
+      title: `${y2} 台中中台灣卡牌收藏博覽會 (Taichung Card Expo)`,
+      startDate: d3Start,
+      endDate: d3End,
       time: '10:30 - 17:30',
       location: '台中世貿中心 2 館 (台中市西屯區天保街 60 號)',
       region: 'taiwan',
@@ -50,9 +81,9 @@ function getFallbackExhibitions(region: SearchRegion = 'all') {
       imageUrl: 'https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?auto=format&fit=crop&w=1200&q=80',
     },
     {
-      title: `${currentYear} 高雄港都球員卡交流節與拆卡同樂會`,
-      startDate: `${currentYear}-${pad(m3)}-12`,
-      endDate: `${currentYear}-${pad(m3)}-13`,
+      title: `${y4} 高雄港都球員卡交流節與拆卡同樂會`,
+      startDate: d4Start,
+      endDate: d4End,
       time: '11:00 - 18:00',
       location: '高雄駁二藝術特區 B6 倉庫 (高雄市鹽埕區大勇路 1 號)',
       region: 'taiwan',
@@ -62,9 +93,9 @@ function getFallbackExhibitions(region: SearchRegion = 'all') {
 
     // 🌏 亞洲卡展
     {
-      title: `${currentYear} 日本東京國際卡牌收藏博覽會 (Tokyo Card Show)`,
-      startDate: `${currentYear}-${pad(m1)}-28`,
-      endDate: `${currentYear}-${pad(m1)}-30`,
+      title: `${y1} 日本東京國際卡牌收藏博覽會 (Tokyo Card Show)`,
+      startDate: futureDateStr(1, 25),
+      endDate: futureDateStr(1, 27),
       time: '10:00 - 18:30',
       location: '日本東京都江東區有明 Tokyo Big Sight (國際展示場)',
       region: 'asia',
@@ -72,9 +103,9 @@ function getFallbackExhibitions(region: SearchRegion = 'all') {
       imageUrl: 'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?auto=format&fit=crop&w=1200&q=80',
     },
     {
-      title: `${currentYear} 香港大灣區國際體育球員卡展 (Hong Kong Card Expo)`,
-      startDate: `${currentYear}-${pad(m2)}-18`,
-      endDate: `${currentYear}-${pad(m2)}-20`,
+      title: `${y2} 香港大灣區國際體育球員卡展 (Hong Kong Card Expo)`,
+      startDate: futureDateStr(2, 18),
+      endDate: futureDateStr(2, 20),
       time: '10:30 - 19:00',
       location: '香港會議展覽中心 HKCEC (香港灣仔博覽道 1 號)',
       region: 'asia',
@@ -82,9 +113,9 @@ function getFallbackExhibitions(region: SearchRegion = 'all') {
       imageUrl: 'https://images.unsplash.com/photo-1506970845246-18f21d533b20?auto=format&fit=crop&w=1200&q=80',
     },
     {
-      title: `${currentYear} 韓國首爾體育收藏卡展 (Seoul Sports Card Show)`,
-      startDate: `${currentYear}-${pad(m3)}-05`,
-      endDate: `${currentYear}-${pad(m3)}-06`,
+      title: `${y4} 韓國首爾體育收藏卡展 (Seoul Sports Card Show)`,
+      startDate: futureDateStr(3, 5),
+      endDate: futureDateStr(3, 6),
       time: '10:00 - 18:00',
       location: '韓國首爾江南區 COEX 會展中心 (COEX Hall B)',
       region: 'asia',
@@ -94,9 +125,9 @@ function getFallbackExhibitions(region: SearchRegion = 'all') {
 
     // 🇺🇸 美國卡展
     {
-      title: `The ${currentYear - 1979}th National Sports Collectors Convention (NSCC 全美最大國家級卡展)`,
-      startDate: `${currentYear}-${pad(m2)}-29`,
-      endDate: `${currentYear}-${pad(m3)}-02`,
+      title: `The ${Number(y2) - 1979}th National Sports Collectors Convention (NSCC 全美最大國家級卡展)`,
+      startDate: futureDateStr(2, 26),
+      endDate: futureDateStr(2, 28),
       time: '09:30 - 18:00',
       location: 'Donald E. Stephens Convention Center, Rosemont / Chicago, IL',
       region: 'usa',
@@ -104,9 +135,9 @@ function getFallbackExhibitions(region: SearchRegion = 'all') {
       imageUrl: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=1200&q=80',
     },
     {
-      title: `Burbank Card Show ${currentYear} (加州伯班克頂級體育卡展)`,
-      startDate: `${currentYear}-${pad(m1)}-20`,
-      endDate: `${currentYear}-${pad(m1)}-22`,
+      title: `Burbank Card Show ${y1} (加州伯班克頂級體育卡展)`,
+      startDate: futureDateStr(1, 20),
+      endDate: futureDateStr(1, 22),
       time: '10:00 - 19:00',
       location: 'Anaheim Convention Center, Anaheim / Burbank, California',
       region: 'usa',
@@ -115,8 +146,8 @@ function getFallbackExhibitions(region: SearchRegion = 'all') {
     },
     {
       title: `Dallas Card Show (德州達拉斯超級卡牌展)`,
-      startDate: `${currentYear}-${pad(m3)}-20`,
-      endDate: `${currentYear}-${pad(m3)}-23`,
+      startDate: futureDateStr(3, 20),
+      endDate: futureDateStr(3, 23),
       time: '10:00 - 18:00',
       location: 'Watters Creek Convention Center, Allen / Dallas, Texas',
       region: 'usa',
@@ -132,25 +163,132 @@ function getFallbackExhibitions(region: SearchRegion = 'all') {
 const REGION_PROMPT_GUIDE: Record<SearchRegion, { label: string; scope: string; keywords: string }> = {
   taiwan: {
     label: '台灣',
-    scope: '台灣最新（近期、下個月或今年度）的球員卡展、球卡市集、收藏卡交流會、PSA/BGS 送件卡展等活動資訊（請提取 3 到 6 場）。',
-    keywords: '台灣球員卡展, 大台北卡展, Taipei Card Show, 收藏卡交流會, 松菸卡展, 新竹卡展, 台中卡展, 高雄卡展, CARDNEX, 卡淘, 卡牌市集',
+    scope: '台灣近期與未來 6 個月內（必須是尚未結束的未來場次）的球員卡展、球卡市集、收藏卡交流會、PSA/BGS 送件卡展等活動資訊（請提取 3 到 6 場）。',
+    keywords: '台灣球員卡展, 大台北卡展, Taipei Card Show, 收藏卡交流會, 松菸卡展, 台中卡展, 高雄卡展, 卡展 台灣, 球卡市集',
   },
   asia: {
     label: '亞洲',
-    scope: '亞洲各國（日本東京／大阪、香港、韓國首爾、新加坡、上海、曼谷等，不含台灣）最新近期或年度具代表性的球員卡展與體育收藏卡博覽會（請提取 3 到 6 場）。',
-    keywords: 'Tokyo Card Show, Japan Sports Card Expo, Hong Kong Card Expo, Seoul Sports Card Show, Singapore Card Show, アジア トレカ イベント, 亞洲球員卡展',
+    scope: '亞洲各國（日本東京／大阪、香港、韓國首爾、新加坡、上海、曼谷等，不含台灣）近期與未來 6 個月內尚未結束的球員卡展與體育收藏卡博覽會（請提取 3 到 6 場）。',
+    keywords: 'Tokyo Card Show, Japan Sports Card Expo, Hong Kong Card Expo, Seoul Sports Card Show, Singapore Card Show, トレカ イベント',
   },
   usa: {
     label: '美國',
-    scope: '美國最新近期或年度具代表性的球員卡展與大型體育收藏卡博覽會（請提取 3 到 6 場）。',
-    keywords: 'National Sports Collectors Convention, NSCC, Burbank Card Show, Dallas Card Show, Fanatics Fest NYC, Front Row Card Show, East Coast National',
+    scope: '美國近期與未來 6 個月內尚未結束的球員卡展與大型體育收藏卡博覽會（請提取 3 到 6 場）。',
+    keywords: 'National Sports Collectors Convention, NSCC, Burbank Card Show, Dallas Card Show, Fanatics Fest, Front Row Card Show, East Coast National',
   },
   all: {
     label: '全球（台灣・亞洲・美國）',
-    scope: '台灣、亞洲（日本／香港／韓國／新加坡）以及美國近期或年度具代表性的球員卡展與收藏卡博覽會（請平均提取共 6 到 9 場，每個地區至少 2 場）。',
+    scope: '台灣、亞洲（日本／香港／韓國／新加坡）以及美國近期與未來 6 個月內尚未結束的代表性球員卡展與收藏卡博覽會（請平均提取共 6 到 9 場，每個地區至少 2 場）。',
     keywords: '台灣球員卡展, Taipei Card Show, Tokyo Card Show, Hong Kong Card Expo, Seoul Sports Card Show, NSCC, Burbank Card Show, Dallas Card Show',
   },
 };
+
+function normalizeDateStr(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/[./年月]/g, '-').replace(/日/g, '');
+  const match = cleaned.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  if (y < 2024 || y > 2035 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(y, m - 1, d);
+  if (Number.isNaN(dt.getTime())) return null;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+function extractJsonPayload(raw: string): any {
+  const trimmed = raw.trim();
+  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = (fenceMatch ? fenceMatch[1] : trimmed)
+    .trim()
+    // 移除偶發的 JSON 尾逗號
+    .replace(/,\s*([}\]])/g, '$1');
+
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const start = candidate.indexOf('{');
+    const end = candidate.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      const slice = candidate.slice(start, end + 1).replace(/,\s*([}\]])/g, '$1');
+      return JSON.parse(slice);
+    }
+    const arrStart = candidate.indexOf('[');
+    const arrEnd = candidate.lastIndexOf(']');
+    if (arrStart !== -1 && arrEnd > arrStart) {
+      const slice = candidate.slice(arrStart, arrEnd + 1).replace(/,\s*([}\]])/g, '$1');
+      return { exhibitions: JSON.parse(slice) };
+    }
+    throw new Error('無法解析 AI 回傳的 JSON 格式');
+  }
+}
+
+function normalizeAndFilterExhibitions(
+  rawList: any[],
+  requestedRegion: SearchRegion,
+  todayYmd: string,
+  groundingUrls: string[] = []
+): NormalizedExhibition[] {
+  const seen = new Set<string>();
+  const results: NormalizedExhibition[] = [];
+
+  for (let i = 0; i < rawList.length; i++) {
+    const item = rawList[i];
+    if (!item || typeof item !== 'object') continue;
+    const title = String(item.title || '').trim();
+    const location = String(item.location || '').trim();
+    const startDate = normalizeDateStr(item.startDate);
+    if (!title || !startDate) continue;
+
+    const endDate = normalizeDateStr(item.endDate) || startDate;
+    // 過濾掉已經結束的歷史展期
+    if (endDate < todayYmd) continue;
+
+    const dedupKey = `${title.toLowerCase().replace(/\s+/g, '')}__${startDate}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+
+    const region: ExhibitionRegion =
+      item.region === 'taiwan' || item.region === 'asia' || item.region === 'usa'
+        ? item.region
+        : requestedRegion === 'all'
+          ? 'taiwan'
+          : requestedRegion;
+
+    const sourceUrl =
+      typeof item.sourceUrl === 'string' && /^https?:\/\//i.test(item.sourceUrl.trim())
+        ? item.sourceUrl.trim()
+        : groundingUrls[i] || groundingUrls[0] || undefined;
+
+    results.push({
+      title,
+      region,
+      startDate,
+      endDate: endDate >= startDate ? endDate : startDate,
+      time: String(item.time || '10:00 - 18:00').trim(),
+      location: location || (region === 'taiwan' ? '台灣' : region === 'asia' ? '亞洲' : '美國'),
+      description: String(item.description || '').trim(),
+      imageUrl:
+        typeof item.imageUrl === 'string' && /^https?:\/\//i.test(item.imageUrl.trim())
+          ? item.imageUrl.trim()
+          : '',
+      ...(sourceUrl ? { sourceUrl } : {}),
+    });
+  }
+
+  return results.sort((a, b) => a.startDate.localeCompare(b.startDate));
+}
+
+function summarizeErrorReason(err: unknown): string {
+  const raw = String((err as any)?.message || err || '');
+  if (/API key|API_KEY_INVALID|403|PERMISSION_DENIED/i.test(raw)) return 'Gemini API Key 無效或權限不足';
+  if (/429|RESOURCE_EXHAUSTED|quota/i.test(raw)) return 'Gemini API 配額暫滿（429）';
+  if (/503|UNAVAILABLE|overloaded/i.test(raw)) return 'Gemini 服務暫時過載（503）';
+  if (/timeout|ETIMEDOUT|fetch failed/i.test(raw)) return '聯網請求逾時';
+  if (/404|NOT_FOUND/i.test(raw)) return '指定模型暫不可用';
+  return raw ? raw.slice(0, 80) : '未知連線異常';
+}
 
 export async function POST(req: Request) {
   const auth = await verifyAdminRequest(req);
@@ -169,50 +307,28 @@ export async function POST(req: Request) {
   const regionGuide = REGION_PROMPT_GUIDE[requestedRegion];
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_GENAI_API_KEY;
 
-  // 若未設定 API Key，回傳結構化的精選備援卡展資料並標記提示
   if (!apiKey || apiKey.trim() === '' || apiKey.includes('your_') || apiKey === 'YOUR_API_KEY') {
     return NextResponse.json({
       success: true,
       exhibitions: getFallbackExhibitions(requestedRegion),
       region: requestedRegion,
       source: 'fallback',
-      warning: `尚未配置有效 GEMINI_API_KEY，已為您載入【${regionGuide.label}精選卡展資料庫】。如需啟用即時聯網 AI 搜尋，請至環境變數填入 Gemini API 金鑰。`,
+      warning: `尚未配置有效 GEMINI_API_KEY，已為您載入【${regionGuide.label}精選卡展資料庫】。`,
     });
   }
 
-  const extractJsonPayload = (raw: string): any => {
-    const trimmed = raw.trim();
-    const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    const candidate = fenceMatch ? fenceMatch[1].trim() : trimmed;
-    try {
-      return JSON.parse(candidate);
-    } catch {
-      const start = candidate.indexOf('{');
-      const end = candidate.lastIndexOf('}');
-      if (start !== -1 && end > start) {
-        return JSON.parse(candidate.slice(start, end + 1));
-      }
-      const arrStart = candidate.indexOf('[');
-      const arrEnd = candidate.lastIndexOf(']');
-      if (arrStart !== -1 && arrEnd > arrStart) {
-        return { exhibitions: JSON.parse(candidate.slice(arrStart, arrEnd + 1)) };
-      }
-      throw new Error('無法解析 AI 回傳的 JSON 格式');
-    }
-  };
+  const ai = new GoogleGenAI({ apiKey });
+  const todayYmd = formatDateYmd(new Date());
 
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const today = new Date().toISOString().split('T')[0];
+  const prompt = `你是專業的全球體育球員卡與收藏卡展覽情報分析師。
+今天是 ${todayYmd}。
+請搜尋並整理${regionGuide.scope}
+參考關鍵字：${regionGuide.keywords}。
 
-    const prompt = `你是一個專業的全球體育球員卡與收藏卡展覽情報分析專家。
-今天是 ${today}。
-請利用 Google 搜尋${regionGuide.scope}
-搜尋關鍵字包括但不限於：${regionGuide.keywords}。
-
-若近期無特定精確日期，請搜尋該地區最經典且持續舉辦的代表性卡展或最新公開之場次，並提供合理規範的日期格式 (YYYY-MM-DD)。
-
-請「只輸出」一個純 JSON 物件（不要任何開場白或結語），格式如下：
+重要規則：
+1. 所有活動的 endDate 必須大於或等於 ${todayYmd}（嚴禁回傳已經結束的舊活動）。
+2. startDate 與 endDate 必須是標準 YYYY-MM-DD 格式。
+3. 請只輸出一個合法的純 JSON 物件（不要任何開場白、結語或註解），格式如下：
 {
   "exhibitions": [
     {
@@ -222,43 +338,67 @@ export async function POST(req: Request) {
       "endDate": "YYYY-MM-DD",
       "time": "10:00 - 18:00",
       "location": "場館名稱與城市/國家",
-      "description": "100-200字繁體中文簡介，提及 PSA/BGS 送件、拆卡秀、交換區等亮點",
+      "description": "80-160字繁體中文簡介，說明展覽亮點、PSA/BGS 送件或拆卡交流特色",
+      "sourceUrl": "官方活動頁或資訊來源網址（若無則留空字串）",
       "imageUrl": ""
     }
   ]
 }`;
 
-    let resultText: string | undefined;
+  const searchModels = ['gemini-4-neon', 'gemini-2.5-flash'];
+  const structuredModels = ['gemini-4-neon', 'gemini-2.5-flash'];
+  let lastError: unknown = null;
 
-    // 第一階段：使用 Google Search 聯網檢索（不與 responseMimeType/responseSchema 混用，避免 Gemini API 400 衝突）
+  // 第一階段：多模型輪詢 Google Search 即時聯網檢索
+  for (const model of searchModels) {
     try {
       const searchResponse = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model,
         contents: prompt,
         config: {
+          temperature: 0.2,
           tools: [{ googleSearch: {} }],
         },
       });
-      resultText = searchResponse.text;
-    } catch (searchErr) {
-      console.warn('[fetch-exhibitions] Google Search grounding pass failed, retrying structured JSON mode:', searchErr);
-    }
 
-    // 第二階段：若聯網檢索失敗或無法解析，自動以結構化 JSON 模式重試一次
-    let data: any = null;
-    if (resultText) {
-      try {
-        data = extractJsonPayload(resultText);
-      } catch (parseErr) {
-        console.warn('[fetch-exhibitions] Search JSON parse failed, retrying structured JSON mode:', parseErr);
+      const groundingChunks: any[] =
+        (searchResponse as any)?.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+      const groundingUrls = groundingChunks
+        .map((c) => c?.web?.uri)
+        .filter((u): u is string => typeof u === 'string' && /^https?:\/\//i.test(u));
+
+      if (searchResponse.text) {
+        const parsed = extractJsonPayload(searchResponse.text);
+        const normalized = normalizeAndFilterExhibitions(
+          Array.isArray(parsed?.exhibitions) ? parsed.exhibitions : [],
+          requestedRegion,
+          todayYmd,
+          groundingUrls
+        );
+        if (normalized.length > 0) {
+          return NextResponse.json({
+            success: true,
+            exhibitions: normalized,
+            region: requestedRegion,
+            source: 'ai-search',
+            modelUsed: model,
+          });
+        }
       }
+    } catch (err) {
+      lastError = err;
+      console.warn(`[fetch-exhibitions] Google Search pass failed on ${model}:`, err);
     }
+  }
 
-    if (!data || !Array.isArray(data.exhibitions) || data.exhibitions.length === 0) {
+  // 第二階段：多模型輪詢結構化 JSON 模式
+  for (const model of structuredModels) {
+    try {
       const structuredResponse = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model,
         contents: prompt,
         config: {
+          temperature: 0.2,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -275,6 +415,7 @@ export async function POST(req: Request) {
                     time: { type: Type.STRING },
                     location: { type: Type.STRING },
                     description: { type: Type.STRING },
+                    sourceUrl: { type: Type.STRING },
                     imageUrl: { type: Type.STRING },
                   },
                   required: ['title', 'region', 'startDate', 'location'],
@@ -285,44 +426,41 @@ export async function POST(req: Request) {
           },
         },
       });
+
       if (structuredResponse.text) {
-        data = extractJsonPayload(structuredResponse.text);
+        const parsed = extractJsonPayload(structuredResponse.text);
+        const normalized = normalizeAndFilterExhibitions(
+          Array.isArray(parsed?.exhibitions) ? parsed.exhibitions : [],
+          requestedRegion,
+          todayYmd
+        );
+        if (normalized.length > 0) {
+          return NextResponse.json({
+            success: true,
+            exhibitions: normalized,
+            region: requestedRegion,
+            source: 'ai-knowledge',
+            modelUsed: model,
+            warning: `Google 即時搜尋暫不可用，已由 ${model} 整理近期代表性卡展資訊。`,
+          });
+        }
       }
+    } catch (err) {
+      lastError = err;
+      console.warn(`[fetch-exhibitions] Structured JSON pass failed on ${model}:`, err);
     }
-
-    const exhibitions = (data?.exhibitions || []).map((item: any) => ({
-      ...item,
-      region: item.region === 'taiwan' || item.region === 'asia' || item.region === 'usa'
-        ? item.region
-        : requestedRegion === 'all'
-          ? 'taiwan'
-          : requestedRegion,
-    }));
-
-    if (exhibitions.length === 0) {
-      return NextResponse.json({
-        success: true,
-        exhibitions: getFallbackExhibitions(requestedRegion),
-        region: requestedRegion,
-        source: 'fallback',
-      });
-    }
-
-    return NextResponse.json({ success: true, exhibitions, region: requestedRegion, source: 'ai' });
-  } catch (error: any) {
-    console.error('AI Fetch Exhibitions Error:', error);
-    
-    const errorMessage = error?.message || '';
-    const isApiKeyError = errorMessage.includes('API key') || errorMessage.includes('400') || errorMessage.includes('PERMISSION_DENIED');
-
-    return NextResponse.json({
-      success: true,
-      exhibitions: getFallbackExhibitions(requestedRegion),
-      region: requestedRegion,
-      source: 'fallback',
-      warning: isApiKeyError
-        ? `Gemini API Key 無效或授權異常，系統已為您切換至【${regionGuide.label}精選卡展資料庫】。`
-        : `AI 搜尋暫時繁忙，系統已自動載入【${regionGuide.label}精選卡展資料庫】。`,
-    });
   }
+
+  // 第三階段：全部模型均失敗時，回傳正確跨年日期的精選備援資料並明確告知失敗原因
+  const reason = summarizeErrorReason(lastError);
+  console.error('[fetch-exhibitions] All AI passes failed, returning fallback:', reason, lastError);
+
+  return NextResponse.json({
+    success: true,
+    exhibitions: getFallbackExhibitions(requestedRegion),
+    region: requestedRegion,
+    source: 'fallback',
+    errorReason: reason,
+    warning: `AI 聯網檢索暫時失敗（${reason}），已自動載入【${regionGuide.label}精選卡展資料庫】。`,
+  });
 }

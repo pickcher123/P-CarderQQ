@@ -121,6 +121,7 @@ export default function CollectionPage() {
   
   const [selectedCardIds, setSelectedCardIds] = useState<Set<string>>(new Set());
   const [isProcessing, setIsProcessing] = useState(false);
+  const [convertingOverlay, setConvertingOverlay] = useState<{ count: number; label: string } | null>(null);
   const [previewCard, setPreviewCard] = useState<MergedCard | null>(null);
   const [isReportOpen, setIsReportOpen] = useState(false);
   
@@ -510,6 +511,7 @@ export default function CollectionPage() {
     if (count <= 0 || !user || randomPlayerCards.length === 0) return;
     const actualCount = Math.min(count, randomPlayerCards.length);
     setIsProcessing(true);
+    setConvertingOverlay({ count: actualCount, label: '普／特卡快速買回' });
     try {
       const idToken = await user.getIdToken();
       const res = await fetch('/api/collection/recycle', {
@@ -541,6 +543,7 @@ export default function CollectionPage() {
       toast({ variant: "destructive", title: "轉點失敗", description: e?.message || "處理請求時發生錯誤。" });
     } finally {
       setIsProcessing(false);
+      setConvertingOverlay(null);
     }
   };
 
@@ -623,6 +626,7 @@ export default function CollectionPage() {
         return;
     }
     setIsProcessing(true);
+    setConvertingOverlay({ count: cardsToSell.length, label: '卡片資產轉點結算' });
     try {
       const idToken = await user.getIdToken();
       const res = await fetch('/api/collection/recycle', {
@@ -647,7 +651,10 @@ export default function CollectionPage() {
     } catch (e: any) {
       console.error(e);
       toast({ variant: "destructive", title: "轉點失敗", description: e?.message || "處理請求時發生錯誤。" });
-    } finally { setIsProcessing(false); }
+    } finally {
+      setIsProcessing(false);
+      setConvertingOverlay(null);
+    }
   };
 
   const handleLookup711Store = async (rawQuery?: string, silent = false) => {
@@ -913,8 +920,8 @@ export default function CollectionPage() {
                 {/* Sort Dropdown */}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm" className="h-9 px-3 rounded-xl bg-slate-900/80 border-white/10 hover:bg-slate-800 text-slate-200 text-xs font-bold gap-1.5 shrink-0 cursor-pointer">
-                      <ArrowUpDown className="w-3.5 h-3.5 text-cyan-400" />
+                    <Button variant="outline" size="sm" className="h-9 px-3 rounded-xl bg-white/[0.04] border-white/[0.1] hover:bg-white/[0.08] text-slate-200 text-xs font-bold gap-1.5 shrink-0 cursor-pointer">
+                      <ArrowUpDown className="w-3.5 h-3.5 text-[#FDE68A]" />
                       <span className="hidden sm:inline">排序：</span>
                       <span>
                         {sortOption === 'price_desc' ? '價值 高→低' :
@@ -940,14 +947,14 @@ export default function CollectionPage() {
                 </DropdownMenu>
 
                 {/* View Mode Toggle: Grid vs Compact */}
-                <div className="flex items-center p-1 bg-slate-900/80 border border-white/10 rounded-xl shrink-0">
+                <div className="flex items-center p-1 bg-black/40 border border-white/[0.08] rounded-xl shrink-0">
                   <button
                     type="button"
                     onClick={() => setViewMode('grid')}
                     title="卡磚大圖鑑賞模式"
                     className={cn(
                       "p-1.5 rounded-lg text-xs transition-colors cursor-pointer",
-                      viewMode === 'grid' ? "bg-cyan-500/20 text-cyan-300 font-bold" : "text-slate-400 hover:text-white"
+                      viewMode === 'grid' ? "bg-amber-400/20 text-[#FDE68A] font-bold" : "text-slate-400 hover:text-white"
                     )}
                   >
                     <Grid2X2 className="w-4 h-4" />
@@ -958,7 +965,7 @@ export default function CollectionPage() {
                     title="密排緊湊模式（快速批量管理）"
                     className={cn(
                       "p-1.5 rounded-lg text-xs transition-colors cursor-pointer",
-                      viewMode === 'compact' ? "bg-cyan-500/20 text-cyan-300 font-bold" : "text-slate-400 hover:text-white"
+                      viewMode === 'compact' ? "bg-amber-400/20 text-[#FDE68A] font-bold" : "text-slate-400 hover:text-white"
                     )}
                   >
                     <Grid3X3 className="w-4 h-4" />
@@ -1189,7 +1196,7 @@ export default function CollectionPage() {
                           viewMode === 'grid' ? "p-2 sm:p-2.5" : "p-1.5",
                           "bg-[#0a0f1c]/95 border shadow-[0_6px_18px_rgba(0,0,0,0.45)]",
                           isSelected 
-                            ? "border-cyan-400 ring-2 ring-cyan-400/50 bg-cyan-950/30 scale-[1.01]" 
+                            ? "border-amber-300/75 ring-1 ring-amber-300/45 bg-amber-400/[0.08]" 
                             : "border-white/[0.08] hover:border-amber-300/45 hover:-translate-y-0.5"
                         )}
                       >
@@ -1225,7 +1232,7 @@ export default function CollectionPage() {
                               "rounded-lg border transition-all flex items-center justify-center backdrop-blur-md cursor-pointer",
                               viewMode === 'grid' ? "w-6 h-6" : "w-5 h-5",
                               isSelected 
-                                ? "bg-cyan-400 border-cyan-400 text-slate-950 shadow-[0_0_12px_rgba(6,182,212,0.9)]" 
+                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 border-amber-300 text-[#120d02] shadow-[0_0_12px_rgba(253,230,138,0.45)]" 
                                 : "bg-black/65 border-white/35 hover:border-white/80 text-transparent"
                             )}>
                               <Check className={cn("stroke-[3]", viewMode === 'grid' ? "w-3.5 h-3.5" : "w-3 h-3")} />
@@ -1235,7 +1242,7 @@ export default function CollectionPage() {
                           {/* Card Serial Number Badge */}
                           {card.serialNumber && card.serialNumber !== '0000' && (
                             <div className="absolute top-1.5 right-1.5 z-20">
-                              <span className="bg-slate-950/85 backdrop-blur-md text-cyan-300 border border-cyan-500/40 font-mono text-[8.5px] sm:text-[9px] px-1.5 py-0.2 rounded-md shadow-md font-bold">
+                              <span className="bg-[#0a0f1c]/90 backdrop-blur-md text-[#FDE68A] border border-amber-300/35 font-mono text-[8.5px] sm:text-[9px] px-1.5 py-0.2 rounded-md shadow-md font-bold tabular-nums">
                                 #{card.serialNumber}
                               </span>
                             </div>
@@ -1243,8 +1250,8 @@ export default function CollectionPage() {
 
                           {/* Hover Action Hint */}
                           <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none z-20">
-                            <div className="px-2.5 py-1 rounded-full bg-slate-900/90 border border-cyan-400/40 text-[10px] font-black text-cyan-300 flex items-center gap-1 shadow-xl">
-                              <Eye className="w-3 h-3 text-cyan-400" /> 3D 鑑賞
+                            <div className="px-2.5 py-1 rounded-full bg-[#0a0f1c]/95 border border-amber-300/45 text-[10px] font-black text-[#FDE68A] flex items-center gap-1 shadow-xl">
+                              <Eye className="w-3 h-3 text-[#FDE68A]" /> 3D 鑑賞
                             </div>
                           </div>
                         </div>
@@ -1753,15 +1760,15 @@ export default function CollectionPage() {
                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
                 className="fixed bottom-[74px] sm:bottom-6 inset-x-0 mx-auto z-[60] w-[calc(100%-20px)] sm:w-[92vw] max-w-4xl pointer-events-none"
               >
-                <div className="relative pointer-events-auto bg-slate-950/95 backdrop-blur-2xl border border-cyan-500/40 rounded-2xl sm:rounded-3xl p-3 sm:p-5 shadow-[0_20px_50px_rgba(0,0,0,0.95),0_0_30px_rgba(6,182,212,0.35)] flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4 overflow-hidden">
+                <div className="relative pointer-events-auto bg-[#0a0f1c]/95 backdrop-blur-2xl border border-amber-300/40 rounded-2xl sm:rounded-3xl p-3 sm:p-5 shadow-[0_24px_64px_rgba(0,0,0,0.92)] flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4 overflow-hidden">
                   
-                  {/* Top Ambient Glow Bar */}
-                  <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_15px_#22d3ee] pointer-events-none" />
+                  {/* Top Champagne Gold Accent Line */}
+                  <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300/75 to-transparent pointer-events-none" />
 
                   {/* Left / Top Selected Info */}
                   <div className="flex items-center justify-between sm:justify-start gap-2.5 w-full sm:w-auto">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 font-code font-black text-sm sm:text-base shrink-0 shadow-inner">
+                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-amber-400/15 border border-amber-300/45 flex items-center justify-center text-[#FDE68A] font-code font-black text-sm sm:text-base shrink-0 shadow-inner tabular-nums">
                         {selectedCardIds.size}
                       </div>
 
@@ -1769,17 +1776,17 @@ export default function CollectionPage() {
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs sm:text-sm font-black text-white whitespace-nowrap">已選取卡片</span>
                           {conversionValues.ineligibleCount > 0 && (
-                            <Badge className="bg-orange-500/20 text-orange-400 border border-orange-500/30 text-[9px] px-1.5 py-0 whitespace-nowrap">
+                            <Badge className="bg-amber-400/15 text-[#FDE68A] border border-amber-300/35 text-[9px] px-1.5 py-0 whitespace-nowrap">
                               含 {conversionValues.ineligibleCount} 張團拆(僅出貨)
                             </Badge>
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 sm:gap-3 text-[11px] font-code">
-                          <span className="text-cyan-400 flex items-center gap-1 font-bold whitespace-nowrap">
-                            <Gem className="w-3 h-3" /> +{conversionValues.diamonds.toLocaleString()} 鑽
+                        <div className="flex items-center gap-2 sm:gap-3 text-[11px] font-code tabular-nums">
+                          <span className="text-white flex items-center gap-1 font-bold whitespace-nowrap">
+                            <Gem className="w-3 h-3 text-cyan-300" /> +{conversionValues.diamonds.toLocaleString()} 鑽
                           </span>
-                          <span className="text-amber-400 flex items-center gap-1 font-bold whitespace-nowrap">
+                          <span className="text-[#FDE68A] flex items-center gap-1 font-bold whitespace-nowrap">
                             <PPlusIcon className="w-3 h-3" /> +{conversionValues.pPoints.toLocaleString()} P點
                             {conversionValues.isBonusActive && (
                               <span className="px-1.5 py-0.2 rounded bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 text-[9px] font-black animate-pulse shadow-sm">
@@ -1823,15 +1830,15 @@ export default function CollectionPage() {
                         <Button 
                           variant="outline" 
                           disabled={conversionValues.eligibleCount === 0}
-                          className="h-10 flex-1 sm:flex-initial px-3 sm:px-4 rounded-xl border-cyan-500/30 bg-cyan-950/40 hover:bg-cyan-900/50 text-cyan-300 text-xs font-black gap-1 sm:gap-1.5 transition-all shadow-sm active:scale-95 disabled:opacity-50 justify-center whitespace-nowrap"
+                          className="h-10 flex-1 sm:flex-initial px-3 sm:px-4 rounded-xl border-white/[0.15] bg-white/[0.04] hover:bg-white/[0.09] hover:border-amber-300/45 text-white text-xs font-black gap-1 sm:gap-1.5 transition-all shadow-sm active:scale-95 disabled:opacity-50 justify-center whitespace-nowrap tabular-nums"
                         >
-                          <RefreshCw className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                          <RefreshCw className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
                           <span>快速轉點 ({conversionValues.eligibleCount})</span>
                         </Button>
                       </AlertDialogTrigger>
-                      <AlertDialogContent className="w-[94vw] max-w-md bg-slate-950 border border-cyan-500/30 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl text-white flex flex-col gap-3 max-h-[85vh] overflow-y-auto">
+                      <AlertDialogContent className="w-[94vw] max-w-md bg-[#0a0f1c] border border-white/[0.1] border-t-2 border-t-amber-300/65 rounded-2xl p-4 sm:p-6 shadow-[0_24px_64px_rgba(0,0,0,0.88)] text-white flex flex-col gap-3 max-h-[85vh] overflow-y-auto">
                         <AlertDialogHeader className="space-y-1.5 text-left">
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-black uppercase w-fit">
+                          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-[#FDE68A] text-[10px] font-black uppercase w-fit">
                             <RefreshCw className="w-3 h-3 animate-spin-slow" />
                             <span>ASSET RECYCLE • 資產變現轉點</span>
                           </div>
@@ -1844,36 +1851,36 @@ export default function CollectionPage() {
                         </AlertDialogHeader>
 
                         <div className="flex flex-row gap-2.5 my-2 w-full">
-                          <div className="flex-1 p-3 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 flex flex-col items-center justify-center text-center min-w-0">
-                            <span className="text-[10px] font-bold text-cyan-300 uppercase whitespace-nowrap">預計獲得鑽石</span>
-                            <span className="font-code text-lg sm:text-2xl font-black text-cyan-400 mt-1 flex items-center gap-1 truncate">
-                              +{conversionValues.diamonds.toLocaleString()} <Gem className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                          <div className="flex-1 p-3 rounded-xl bg-white/[0.03] border border-white/[0.1] flex flex-col items-center justify-center text-center min-w-0">
+                            <span className="text-[10px] font-bold text-slate-300 uppercase whitespace-nowrap">預計獲得鑽石</span>
+                            <span className="font-code text-lg sm:text-2xl font-black text-white mt-1 flex items-center gap-1 truncate tabular-nums">
+                              +{conversionValues.diamonds.toLocaleString()} <Gem className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300 shrink-0" />
                             </span>
                           </div>
 
-                          <div className="flex-1 p-3 rounded-2xl bg-amber-950/40 border border-amber-500/30 flex flex-col items-center justify-center text-center min-w-0">
-                            <span className="text-[10px] font-bold text-amber-300 uppercase whitespace-nowrap">預計獲得紅利 P點</span>
-                            <span className="font-code text-lg sm:text-2xl font-black text-amber-400 mt-1 flex items-center gap-1 truncate">
+                          <div className="flex-1 p-3 rounded-xl bg-white/[0.03] border border-amber-300/30 flex flex-col items-center justify-center text-center min-w-0">
+                            <span className="text-[10px] font-bold text-amber-200 uppercase whitespace-nowrap">預計獲得紅利 P點</span>
+                            <span className="font-code text-lg sm:text-2xl font-black text-[#FDE68A] mt-1 flex items-center gap-1 truncate tabular-nums">
                               +{conversionValues.pPoints.toLocaleString()} <PPlusIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                             </span>
                           </div>
                         </div>
 
                         {conversionValues.ineligibleCount > 0 && (
-                          <div className="p-2.5 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-300 text-xs font-medium flex items-center gap-2">
-                            <Info className="w-4 h-4 shrink-0 text-orange-400" />
+                          <div className="p-2.5 rounded-xl bg-amber-400/10 border border-amber-300/25 text-amber-200 text-xs font-medium flex items-center gap-2">
+                            <Info className="w-4 h-4 shrink-0 text-[#FDE68A]" />
                             <span className="leading-snug">所選之 {conversionValues.ineligibleCount} 張團拆卡片不支援轉點，將自動予以保留。</span>
                           </div>
                         )}
 
                         <AlertDialogFooter className="mt-3 flex flex-row items-center justify-end gap-2 w-full">
-                          <AlertDialogCancel className="flex-1 sm:flex-initial h-10 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 border-white/10 font-bold text-xs">
+                          <AlertDialogCancel className="flex-1 sm:flex-initial h-10 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] text-slate-300 border-white/[0.1] font-bold text-xs">
                             取消
                           </AlertDialogCancel>
                           <AlertDialogAction
                             onClick={handleQuickSell}
                             disabled={isProcessing}
-                            className="flex-1 sm:flex-initial h-10 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-400 hover:from-cyan-400 text-slate-950 font-black text-xs shadow-lg shadow-cyan-500/20 whitespace-nowrap"
+                            className="flex-1 sm:flex-initial h-10 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs shadow-lg whitespace-nowrap"
                           >
                             {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : '確認立即變現轉點'}
                           </AlertDialogAction>
@@ -1885,17 +1892,17 @@ export default function CollectionPage() {
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
                         <Button 
-                          className="h-10 flex-1 sm:flex-initial px-3.5 sm:px-5 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-400 hover:from-cyan-400 text-slate-950 text-xs font-black gap-1 sm:gap-1.5 transition-all shadow-lg shadow-cyan-500/20 active:scale-95 justify-center whitespace-nowrap"
+                          className="h-10 flex-1 sm:flex-initial px-3.5 sm:px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] text-xs font-black gap-1 sm:gap-1.5 transition-all shadow-lg active:scale-95 justify-center whitespace-nowrap tabular-nums"
                         >
                           <Ship className="w-3.5 h-3.5 shrink-0" />
                           <span>申請出貨 ({selectedCardIds.size})</span>
                         </Button>
                       </AlertDialogTrigger>
-                      <AlertDialogContent className="w-[95vw] max-w-xl bg-slate-950 border border-cyan-500/30 rounded-2xl sm:rounded-3xl p-0 overflow-hidden shadow-2xl text-white max-h-[88vh] flex flex-col">
+                      <AlertDialogContent className="w-[95vw] max-w-xl bg-[#0a0f1c] border border-white/[0.1] border-t-2 border-t-amber-300/65 rounded-2xl p-0 overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.88)] text-white max-h-[88vh] flex flex-col">
                         
-                        <div className="p-4 sm:p-6 pb-3 border-b border-white/10 bg-slate-900/90 flex-shrink-0 flex flex-col gap-1">
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-black uppercase w-fit">
-                            <Ship className="w-3 h-3 text-cyan-400" />
+                        <div className="p-4 sm:p-6 pb-3 border-b border-white/[0.08] bg-black/35 flex-shrink-0 flex flex-col gap-1">
+                          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-[#FDE68A] text-[10px] font-black uppercase w-fit">
+                            <Ship className="w-3 h-3 text-[#FDE68A]" />
                             <span>SHIPPING LOGISTICS • 實體卡牌出貨</span>
                           </div>
                           <AlertDialogTitle className="text-lg sm:text-xl font-black text-white tracking-tight">
@@ -1919,12 +1926,12 @@ export default function CollectionPage() {
                                 onClick={() => setShippingMethod('7-11')}
                                 className={cn(
                                   "flex-1 p-2 sm:p-3 rounded-xl border flex flex-col items-center justify-center text-center cursor-pointer transition-all gap-0.5 sm:gap-1 min-w-0",
-                                  shippingMethod === '7-11' ? "bg-cyan-500/15 border-cyan-400 text-white shadow-md shadow-cyan-500/10" : "bg-slate-900/80 border-white/10 text-slate-400 hover:bg-slate-800"
+                                  shippingMethod === '7-11' ? "bg-amber-400/[0.12] border-amber-300/60 text-white" : "bg-white/[0.03] border-white/[0.08] text-slate-400 hover:bg-white/[0.06]"
                                 )}
                               >
-                                <Package className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-400" />
+                                <Package className={cn("w-4 h-4 sm:w-5 sm:h-5", shippingMethod === '7-11' ? "text-[#FDE68A]" : "text-slate-400")} />
                                 <span className="text-[11px] sm:text-xs font-black text-white mt-0.5 whitespace-nowrap">7-11 超商</span>
-                                <span className="text-[9px] sm:text-[10px] font-bold text-cyan-300 font-code whitespace-nowrap">
+                                <span className="text-[9px] sm:text-[10px] font-bold text-[#FDE68A] font-code whitespace-nowrap tabular-nums">
                                   {hasFreeShipping ? '免運特權' : `${SHIPPING_FEE} 點`}
                                 </span>
                               </div>
@@ -1933,12 +1940,12 @@ export default function CollectionPage() {
                                 onClick={() => setShippingMethod('郵寄')}
                                 className={cn(
                                   "flex-1 p-2 sm:p-3 rounded-xl border flex flex-col items-center justify-center text-center cursor-pointer transition-all gap-0.5 sm:gap-1 min-w-0",
-                                  shippingMethod === '郵寄' ? "bg-cyan-500/15 border-cyan-400 text-white shadow-md shadow-cyan-500/10" : "bg-slate-900/80 border-white/10 text-slate-400 hover:bg-slate-800"
+                                  shippingMethod === '郵寄' ? "bg-amber-400/[0.12] border-amber-300/60 text-white" : "bg-white/[0.03] border-white/[0.08] text-slate-400 hover:bg-white/[0.06]"
                                 )}
                               >
-                                <Truck className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-400" />
+                                <Truck className={cn("w-4 h-4 sm:w-5 sm:h-5", shippingMethod === '郵寄' ? "text-[#FDE68A]" : "text-slate-400")} />
                                 <span className="text-[11px] sm:text-xs font-black text-white mt-0.5 whitespace-nowrap">掛號郵寄</span>
-                                <span className="text-[9px] sm:text-[10px] font-bold text-cyan-300 font-code whitespace-nowrap">
+                                <span className="text-[9px] sm:text-[10px] font-bold text-[#FDE68A] font-code whitespace-nowrap tabular-nums">
                                   {hasFreeShipping ? '免運特權' : `${SHIPPING_FEE} 點`}
                                 </span>
                               </div>
@@ -1947,10 +1954,10 @@ export default function CollectionPage() {
                                 onClick={() => setShippingMethod('面交自取')}
                                 className={cn(
                                   "flex-1 p-2 sm:p-3 rounded-xl border flex flex-col items-center justify-center text-center cursor-pointer transition-all gap-0.5 sm:gap-1 min-w-0",
-                                  shippingMethod === '面交自取' ? "bg-cyan-500/15 border-cyan-400 text-white shadow-md shadow-cyan-500/10" : "bg-slate-900/80 border-white/10 text-slate-400 hover:bg-slate-800"
+                                  shippingMethod === '面交自取' ? "bg-amber-400/[0.12] border-amber-300/60 text-white" : "bg-white/[0.03] border-white/[0.08] text-slate-400 hover:bg-white/[0.06]"
                                 )}
                               >
-                                <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-400" />
+                                <MapPin className={cn("w-4 h-4 sm:w-5 sm:h-5", shippingMethod === '面交自取' ? "text-[#FDE68A]" : "text-slate-400")} />
                                 <span className="text-[11px] sm:text-xs font-black text-white mt-0.5 whitespace-nowrap">門市自取</span>
                                 <span className="text-[9px] sm:text-[10px] font-bold text-emerald-400 whitespace-nowrap">免手續費</span>
                               </div>
@@ -2089,9 +2096,9 @@ export default function CollectionPage() {
                             ) : shippingMethod === '面交自取' ? (
                               <>
                                 <Label className="text-xs font-bold text-slate-300">{addressLabel} *</Label>
-                                <div className="p-3 bg-cyan-500/10 rounded-xl border border-cyan-500/30 text-xs text-cyan-300 space-y-1">
-                                  <p className="font-bold flex items-center gap-1.5">
-                                    <MapPin className="w-4 h-4 text-cyan-400 shrink-0" />
+                                <div className="p-3 bg-white/[0.03] rounded-xl border border-amber-300/30 text-xs text-slate-200 space-y-1">
+                                  <p className="font-bold flex items-center gap-1.5 text-[#FDE68A]">
+                                    <MapPin className="w-4 h-4 text-[#FDE68A] shrink-0" />
                                     <span>{PICKUP_ADDRESS}</span>
                                   </p>
                                   <p className="text-[11px] text-slate-400">
@@ -2124,14 +2131,14 @@ export default function CollectionPage() {
                           </div>
                         </div>
 
-                        <div className="p-3.5 sm:p-4 border-t border-white/10 bg-slate-900/90 flex flex-row items-center justify-end gap-2.5 flex-shrink-0">
-                          <AlertDialogCancel className="flex-1 sm:flex-initial h-10 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 border-white/10 text-xs font-bold">
+                        <div className="p-3.5 sm:p-4 border-t border-white/[0.08] bg-black/40 flex flex-row items-center justify-end gap-2.5 flex-shrink-0">
+                          <AlertDialogCancel className="flex-1 sm:flex-initial h-10 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] text-slate-300 border-white/[0.1] text-xs font-bold">
                             取消
                           </AlertDialogCancel>
                           <AlertDialogAction
                             onClick={handleShipping}
                             disabled={isProcessing}
-                            className="flex-1 sm:flex-initial h-10 px-5 sm:px-6 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-400 hover:from-cyan-400 text-slate-950 font-black text-xs shadow-lg shadow-cyan-500/20 whitespace-nowrap"
+                            className="flex-1 sm:flex-initial h-10 px-5 sm:px-6 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs shadow-lg whitespace-nowrap"
                           >
                             {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : '確認並提交出貨單'}
                           </AlertDialogAction>
@@ -2147,24 +2154,24 @@ export default function CollectionPage() {
 
           {/* === 3D SHOWROOM PREVIEW DIALOG (全息卡磚鑑賞展廳) === */}
           <Dialog open={!!previewCard} onOpenChange={(open) => !open && setPreviewCard(null)}>
-            <DialogContent className="max-w-[min(94vw,400px)] bg-slate-950/95 backdrop-blur-3xl border border-cyan-500/40 shadow-[0_25px_60px_rgba(0,0,0,0.9),0_0_35px_rgba(6,182,212,0.3)] p-5 sm:p-6 overflow-hidden flex flex-col items-center justify-center gap-4 rounded-3xl text-white">
+            <DialogContent className="max-w-[min(94vw,400px)] bg-[#0a0f1c]/95 backdrop-blur-3xl border border-white/[0.1] border-t-2 border-t-amber-300/65 shadow-[0_24px_64px_rgba(0,0,0,0.9)] p-5 sm:p-6 overflow-hidden flex flex-col items-center justify-center gap-4 rounded-2xl text-white">
               <DialogTitle><VisuallyHiddenPrimitive.Root>Card Showroom</VisuallyHiddenPrimitive.Root></DialogTitle>
               {previewCard && (
                 <div className="w-full flex flex-col items-center gap-4">
                   {/* Spotlight Cone Background */}
-                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-48 bg-gradient-to-b from-cyan-400/20 via-sky-500/10 to-transparent blur-2xl pointer-events-none" />
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-44 bg-amber-400/10 blur-2xl pointer-events-none" />
 
                   {/* Card Title & Badges */}
                   <div className="flex flex-col items-center text-center gap-1.5 relative z-10">
                     <div className="flex items-center gap-1.5 flex-wrap justify-center">
                       {previewCard.category && (
-                        <span className="bg-slate-900/90 text-cyan-300 border border-cyan-500/30 text-[10px] px-2 py-0.5 rounded-full font-bold">
+                        <span className="bg-white/[0.05] text-[#FDE68A] border border-amber-300/35 text-[10px] px-2 py-0.5 rounded-full font-bold">
                           {previewCard.category}
                         </span>
                       )}
 
                       {previewCard.serialNumber && previewCard.serialNumber !== '0000' && (
-                        <span className="bg-slate-900 text-cyan-300 border border-cyan-500/40 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full shadow-inner">
+                        <span className="bg-white/[0.05] text-slate-200 border border-white/[0.12] text-[10px] font-mono font-bold px-2 py-0.5 rounded-full tabular-nums">
                           #{previewCard.serialNumber}
                         </span>
                       )}
@@ -2182,7 +2189,7 @@ export default function CollectionPage() {
                       animate={{ scale: 1, opacity: 1 }}
                       className="relative w-full h-full group"
                     >
-                      <div className="absolute -inset-4 bg-cyan-500/25 blur-xl opacity-75 group-hover:opacity-100 transition-opacity pointer-events-none" />
+                      <div className="absolute -inset-4 bg-amber-400/15 blur-xl opacity-75 group-hover:opacity-100 transition-opacity pointer-events-none" />
                       <CardItem 
                         name={previewCard.name} 
                         imageUrl={previewCard.imageUrl} 
@@ -2231,6 +2238,43 @@ export default function CollectionPage() {
               )}
             </DialogContent>
           </Dialog>
+
+          {/* 正在轉換點數中：全螢幕防誤觸讀取遮罩 */}
+          {convertingOverlay && (
+            <div
+              role="status"
+              aria-live="assertive"
+              className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-150 select-none"
+            >
+              <div className="relative w-full max-w-xs sm:max-w-sm rounded-2xl bg-[#0a0f1c]/95 border border-amber-300/40 border-t-2 border-t-amber-300/75 p-6 sm:p-7 text-center shadow-[0_24px_64px_rgba(0,0,0,0.9)] overflow-hidden">
+                <div className="pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 w-52 h-24 rounded-full bg-amber-400/15 blur-2xl" />
+
+                {/* 雙層旋轉香檳金光環 ＋ 鑽石核心 */}
+                <div className="relative w-20 h-20 mx-auto mb-5 flex items-center justify-center">
+                  <div className="absolute inset-0 rounded-full border-2 border-amber-300/20 border-t-[#FDE68A] border-r-amber-400/70 animate-spin" />
+                  <div className="absolute inset-2 rounded-full border border-dashed border-amber-300/35 animate-spin [animation-duration:6s] [animation-direction:reverse]" />
+                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400/20 to-[#0a0f1c] border border-amber-300/45 flex items-center justify-center shadow-[0_0_20px_rgba(253,230,138,0.2)]">
+                    <Gem className="w-5 h-5 text-cyan-300 animate-pulse" />
+                  </div>
+                </div>
+
+                <span className="inline-block text-[10px] font-mono font-black tracking-[0.22em] text-[#FDE68A]/85 uppercase mb-1">
+                  ✦ {convertingOverlay.label} ✦
+                </span>
+                <h3 className="text-lg font-black text-white tracking-wide">
+                  正在轉換點數中...
+                </h3>
+                <p className="text-xs text-slate-300 mt-1.5 tabular-nums">
+                  正在安全結算 <strong className="text-[#FDE68A] font-black">{convertingOverlay.count}</strong> 張卡片資產
+                </p>
+
+                {/* 警示提示：防止玩家誤以為當機重整 */}
+                <div className="mt-4 px-3 py-2 rounded-xl bg-white/[0.04] border border-white/[0.08] text-[11px] font-bold text-amber-200/90 leading-snug">
+                  請勿重新整理或關閉頁面，點數即將自動入帳
+                </div>
+              </div>
+            </div>
+          )}
 
         </div>
       </div>

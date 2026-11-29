@@ -314,7 +314,7 @@ export default function AboutPage() {
                     {coreFeatures.map((feat, idx) => (
                       <div 
                         key={idx}
-                        className="p-3.5 rounded-2xl bg-slate-900/60 backdrop-blur-md border border-white/5 space-y-1.5 hover:border-cyan-500/30 transition-all duration-300 group"
+                        className="p-3.5 rounded-2xl bg-white/[0.03] backdrop-blur-md border border-white/[0.08] space-y-1.5 hover:border-amber-300/40 transition-all duration-300 group"
                       >
                         <div className="flex items-center gap-2">
                           <div className={`p-2 rounded-xl border ${feat.color} shrink-0`}>
@@ -342,8 +342,8 @@ export default function AboutPage() {
                     </p>
                   </div>
 
-                  <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-cyan-500/15 via-blue-500/10 to-transparent border border-cyan-500/30 space-y-1.5">
-                    <p className="text-cyan-300 font-bold text-base sm:text-lg italic">
+                  <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-400/[0.12] via-amber-400/[0.04] to-transparent border border-amber-300/35 space-y-1.5">
+                    <p className="text-[#FDE68A] font-bold text-base sm:text-lg italic">
                       「讓收藏回歸熱愛，讓每一抽都充滿真實價值。」
                     </p>
                     <p className="text-xs text-slate-400 leading-relaxed">
@@ -355,7 +355,7 @@ export default function AboutPage() {
                     <p className="text-xs text-slate-400 italic">
                       感謝您支持 P+CARDER，與我們一起開啟卡牌收藏新時代。
                     </p>
-                    <Button variant="outline" size="sm" asChild className="rounded-xl border-cyan-500/30 hover:bg-cyan-500/10 text-cyan-300 text-xs">
+                    <Button variant="outline" size="sm" asChild className="rounded-xl border-amber-300/35 hover:bg-amber-400/15 text-[#FDE68A] text-xs">
                       <Link href="/changelog">
                         <History className="mr-1.5 h-3.5 w-3.5" /> 查看系統進化日誌
                       </Link>

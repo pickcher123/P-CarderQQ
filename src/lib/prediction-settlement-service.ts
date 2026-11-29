@@ -58,13 +58,24 @@ export async function fetchMatchResultWithAi(event: {
 }`;
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-      config: {
-        tools: [{ googleSearch: {} }],
-      },
-    });
+    let response: any = null;
+    for (const model of ['gemini-4-neon', 'gemini-2.5-flash']) {
+      try {
+        response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            tools: [{ googleSearch: {} }],
+          },
+        });
+        if (response?.text) break;
+      } catch (err) {
+        console.warn(`[PredictionSettlement] Model ${model} 失敗:`, err);
+      }
+    }
+    if (!response?.text) {
+      throw new Error('未收到 Gemini 賽果結算回覆');
+    }
 
     const text = response.text || '';
     // 清理 markdown code blocks

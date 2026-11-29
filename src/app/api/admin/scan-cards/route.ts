@@ -2,7 +2,7 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminRequest } from '@/lib/server-auth';
 
-const GEMINI_VISION_MODEL = 'gemini-4-hydrogen';
+const GEMINI_VISION_MODEL = 'gemini-4-neon';
 
 interface NormalizedBox {
   ymin: number;

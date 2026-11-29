@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Trophy, Clock, Zap, Star, Diamond, Layers, X, Package, Sparkles, Eye, ChevronLeft, ChevronRight, Gift, Ticket, Target, Lock, Unlock, Flame, AlertCircle, ShieldAlert, Heart, HelpCircle, ShieldCheck, TrendingUp, RefreshCw, Truck, ArrowRight } from 'lucide-react';
-import { PPlusIcon, DiamondIcon } from '@/components/icons';
+import { PPlusIcon, DiamondIcon, SportCategoryIcon, type SportCategoryKey } from '@/components/icons';
 import { SafeImage } from '@/components/safe-image';
 import { format } from 'date-fns';
 import { CardItem } from '@/components/card-item';
@@ -136,31 +136,31 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
         switch (resolvedKey) {
             case 'basketball':
                 return {
-                    icon: '🏀',
+                    key: 'basketball' as SportCategoryKey,
                     label: '籃球卡池',
                     badgeClass: 'border-orange-400/45 text-orange-200 shadow-[0_0_10px_rgba(251,146,60,0.18)]',
                 };
             case 'baseball':
                 return {
-                    icon: '⚾',
+                    key: 'baseball' as SportCategoryKey,
                     label: '棒球卡池',
                     badgeClass: 'border-rose-400/45 text-rose-200 shadow-[0_0_10px_rgba(251,113,133,0.18)]',
                 };
             case 'soccer':
                 return {
-                    icon: '⚽',
+                    key: 'soccer' as SportCategoryKey,
                     label: '足球卡池',
                     badgeClass: 'border-emerald-400/45 text-emerald-200 shadow-[0_0_10px_rgba(52,211,153,0.18)]',
                 };
             case 'pokemon':
                 return {
-                    icon: '⚡',
+                    key: 'pokemon' as SportCategoryKey,
                     label: '寶可夢',
                     badgeClass: 'border-yellow-300/50 text-yellow-200 shadow-[0_0_10px_rgba(253,224,71,0.2)]',
                 };
             default:
                 return {
-                    icon: '✨',
+                    key: 'other' as SportCategoryKey,
                     label: customLabel && customLabel !== '其他' ? customLabel : '其他精選',
                     badgeClass: 'border-amber-300/40 text-amber-200 shadow-[0_0_10px_rgba(253,230,138,0.16)]',
                 };
@@ -844,7 +844,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                 title={poolCategoryBadge.label}
                                 aria-label={poolCategoryBadge.label}
                             >
-                                <span className="text-xs leading-none" aria-hidden="true">{poolCategoryBadge.icon}</span>
+                                <SportCategoryIcon category={poolCategoryBadge.key} className="w-3.5 h-3.5" />
                             </div>
                         </div>
 
@@ -1642,27 +1642,28 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                 </div>
                 </div>
 
-                {/* ================= 3. 底部資訊列（無鋸齒平順收邊） ================= */}
+                {/* ================= 3. 底部資訊列（左下狀態 · 右下日期） ================= */}
                 <div className="relative w-full shrink-0 z-20 pointer-events-none mt-auto">
                     <div className={cn(
-                        "relative w-full min-h-[34px] px-3.5 py-2 bg-black/45 border-t border-white/[0.08] flex flex-wrap items-center justify-center gap-1.5",
+                        "relative w-full min-h-[34px] px-3.5 py-2 bg-black/45 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2",
                         isLastChance && "border-amber-300/25 bg-amber-950/25"
                     )}>
-                        {/* 1. 限定階級 */}
-                        {pool.minLevel && pool.minLevel !== '新手收藏家' && (
-                            <span className="relative z-10 bg-white/[0.05] text-[#FDE68A] border border-amber-300/35 font-bold text-[10px] px-2.5 py-0.5 rounded-full whitespace-nowrap">
-                                {pool.minLevel}限定
-                            </span>
-                        )}
+                        {/* 左下：限定階級、每日限抽等其他狀態 */}
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            {pool.minLevel && pool.minLevel !== '新手收藏家' && (
+                                <span className="relative z-10 bg-white/[0.05] text-[#FDE68A] border border-amber-300/35 font-bold text-[10px] px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                                    {pool.minLevel}限定
+                                </span>
+                            )}
 
-                        {/* 3. 每日限抽 */}
-                        {Number(pool.dailyLimit) > 0 && (
-                            <span className="relative z-10 bg-white/[0.05] text-slate-200 border border-white/[0.12] font-mono font-bold text-[10px] px-2.5 py-0.5 rounded-full tabular-nums whitespace-nowrap">
-                                每日限 {pool.dailyLimit} 抽
-                            </span>
-                        )}
+                            {Number(pool.dailyLimit) > 0 && (
+                                <span className="relative z-10 bg-white/[0.05] text-slate-200 border border-white/[0.12] font-mono font-bold text-[10px] px-2.5 py-0.5 rounded-full tabular-nums whitespace-nowrap">
+                                    每日限 {pool.dailyLimit} 抽
+                                </span>
+                            )}
+                        </div>
 
-                        {/* 4. 下架日期 */}
+                        {/* 右下：下架日期 */}
                         {pool.expiresAt && (() => {
                             try {
                                 const secs = typeof (pool.expiresAt as any).seconds === 'number'
@@ -1674,7 +1675,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                 const expDate = new Date(secs * 1000);
                                 if (isNaN(expDate.getTime())) return null;
                                 return (
-                                    <span className="relative z-10 inline-flex items-center gap-1 bg-white/[0.04] text-slate-300 border border-white/[0.1] font-mono font-bold text-[10px] px-2.5 py-0.5 rounded-full tabular-nums whitespace-nowrap">
+                                    <span className="relative z-10 ml-auto inline-flex items-center gap-1 bg-white/[0.04] text-slate-300 border border-white/[0.1] font-mono font-bold text-[10px] px-2.5 py-0.5 rounded-full tabular-nums whitespace-nowrap shrink-0">
                                         <Clock className="w-2.5 h-2.5 text-[#FDE68A]" />
                                         {format(expDate, 'M/d')} 下架
                                     </span>

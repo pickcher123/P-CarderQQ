@@ -145,6 +145,11 @@ export default function CardExhibitionsAdmin() {
     const [aiSearchRegion, setAiSearchRegion] = useState<'all' | 'taiwan' | 'asia' | 'usa'>('all');
     const [isAiFetching, setIsAiFetching] = useState(false);
     const [isAiDialogOpen, setIsAiDialogOpen] = useState(false);
+    const [aiFetchMeta, setAiFetchMeta] = useState<{
+        source?: 'ai-search' | 'ai-knowledge' | 'fallback' | 'ai';
+        modelUsed?: string;
+        warning?: string;
+    } | null>(null);
     const [aiExtractedList, setAiExtractedList] = useState<ExtractedExhibition[]>([]);
     const [isImporting, setIsImporting] = useState(false);
 
@@ -322,10 +327,27 @@ export default function CardExhibitionsAdmin() {
                 throw new Error(data.error || 'AI 抓取卡展失敗');
             }
 
-            const items: ExtractedExhibition[] = (data.exhibitions || []).map((item: any) => ({
-                ...item,
-                selected: true,
-            }));
+            const existingKeys = new Set(
+                (rawExhibitions || []).map((ex: any) => {
+                    const d = ex.date?.seconds ? format(new Date(ex.date.seconds * 1000), 'yyyy-MM-dd') : '';
+                    return `${String(ex.title || '').trim().toLowerCase()}__${d}`;
+                })
+            );
+
+            const items: ExtractedExhibition[] = (data.exhibitions || []).map((item: any) => {
+                const key = `${String(item.title || '').trim().toLowerCase()}__${item.startDate || ''}`;
+                const isDup = existingKeys.has(key);
+                return {
+                    ...item,
+                    selected: !isDup,
+                };
+            });
+
+            setAiFetchMeta({
+                source: data.source,
+                modelUsed: data.modelUsed,
+                warning: data.warning,
+            });
 
             if (items.length === 0) {
                 toast({
@@ -335,15 +357,20 @@ export default function CardExhibitionsAdmin() {
             } else {
                 setAiExtractedList(items);
                 setIsAiDialogOpen(true);
-                if (data.warning) {
+                if (data.source === 'fallback') {
                     toast({
-                        title: '已載入精選卡展資料庫',
+                        title: '已切換至精選備援資料庫',
+                        description: data.warning || 'AI 聯網檢索暫時失敗，已載入備援清單。',
+                    });
+                } else if (data.warning) {
+                    toast({
+                        title: 'AI 提取完成',
                         description: data.warning,
                     });
                 } else {
                     toast({
-                        title: 'AI 提取成功',
-                        description: `成功聯網找到 ${items.length} 場台灣/全球卡展情報！`,
+                        title: 'AI 即時聯網提取成功',
+                        description: `透過 Google 搜尋即時找到 ${items.length} 場即將舉辦的卡展情報！`,
                     });
                 }
             }
@@ -374,8 +401,10 @@ export default function CardExhibitionsAdmin() {
 
             for (const item of selectedItems) {
                 const newDocRef = doc(exhibitionsCol);
-                const sDate = item.startDate ? new Date(item.startDate) : new Date();
-                const eDate = item.endDate ? new Date(item.endDate) : sDate;
+                const parsedStart = item.startDate ? new Date(`${item.startDate}T00:00:00`) : new Date();
+                const sDate = Number.isNaN(parsedStart.getTime()) ? new Date() : parsedStart;
+                const parsedEnd = item.endDate ? new Date(`${item.endDate}T00:00:00`) : sDate;
+                const eDate = Number.isNaN(parsedEnd.getTime()) || parsedEnd < sDate ? sDate : parsedEnd;
                 const reg = (item as any).region || detectExhibitionRegion(item.location);
 
                 batch.set(newDocRef, {
@@ -1017,14 +1046,31 @@ export default function CardExhibitionsAdmin() {
 
             {/* AI Extracted Review Dialog */}
             <Dialog open={isAiDialogOpen} onOpenChange={setIsAiDialogOpen}>
-                <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto bg-slate-950 text-white border-slate-800">
-                    <DialogHeader>
-                        <DialogTitle className="text-xl font-bold flex items-center gap-2 text-[#FDE68A]">
-                            <Sparkles className="h-5 w-5 text-amber-300" />
-                            AI 聯網檢索：{aiSearchRegion === 'taiwan' ? '台灣' : aiSearchRegion === 'asia' ? '亞洲' : aiSearchRegion === 'usa' ? '美國' : '全球 (台灣／亞洲／美國)'}球員卡展情報 ({aiExtractedList.length} 場)
-                        </DialogTitle>
-                        <DialogDescription className="text-slate-400 text-xs">
-                            以下為 Gemini 聯網搜尋並解析之卡展活動。您可以勾選欲匯入之項目，點擊匯入後將直接同步發布至前台卡展行事曆對應展區。
+                <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto bg-[#0a0f1c] text-white border border-white/[0.1] border-t-2 border-t-amber-300/65 rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
+                    <DialogHeader className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-2 pr-6">
+                            <DialogTitle className="text-lg sm:text-xl font-black flex items-center gap-2 text-[#FDE68A]">
+                                <Sparkles className="h-5 w-5 text-amber-300 shrink-0" />
+                                AI 聯網檢索：{aiSearchRegion === 'taiwan' ? '台灣' : aiSearchRegion === 'asia' ? '亞洲' : aiSearchRegion === 'usa' ? '美國' : '全球 (台灣／亞洲／美國)'}球員卡展情報 ({aiExtractedList.length} 場)
+                            </DialogTitle>
+                            {aiFetchMeta?.source === 'ai-search' ? (
+                                <Badge className="rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/40 text-[10px] font-black">
+                                    ● Google 即時聯網{aiFetchMeta.modelUsed ? ` · ${aiFetchMeta.modelUsed}` : ''}
+                                </Badge>
+                            ) : aiFetchMeta?.source === 'ai-knowledge' ? (
+                                <Badge className="rounded-full bg-amber-400/15 text-[#FDE68A] border border-amber-300/40 text-[10px] font-black">
+                                    ● AI 知識庫整理{aiFetchMeta.modelUsed ? ` · ${aiFetchMeta.modelUsed}` : ''}
+                                </Badge>
+                            ) : aiFetchMeta?.source === 'fallback' ? (
+                                <Badge className="rounded-full bg-rose-500/15 text-rose-300 border border-rose-400/40 text-[10px] font-black">
+                                    ● 精選備援資料
+                                </Badge>
+                            ) : null}
+                        </div>
+                        <DialogDescription className="text-slate-400 text-xs leading-relaxed">
+                            {aiFetchMeta?.warning
+                                ? aiFetchMeta.warning
+                                : '以下為 Gemini 聯網搜尋並解析之最新即將舉辦卡展（已自動過濾過期場次與重複項目）。勾選欲匯入之活動即可同步發布至前台卡展行事曆。'}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1038,27 +1084,27 @@ export default function CardExhibitionsAdmin() {
                                 className={cn(
                                     "p-4 rounded-xl border transition-all cursor-pointer select-none",
                                     item.selected 
-                                        ? "bg-cyan-950/40 border-cyan-500/50 shadow-md shadow-cyan-500/10" 
-                                        : "bg-slate-900/50 border-slate-800 opacity-60 hover:opacity-80"
+                                        ? "bg-amber-400/[0.08] border-amber-300/45 shadow-md" 
+                                        : "bg-white/[0.02] border-white/[0.08] opacity-60 hover:opacity-85"
                                 )}
                             >
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="flex items-start gap-3">
                                         <div className={cn(
                                             "mt-1 h-5 w-5 rounded border flex items-center justify-center transition-colors shrink-0",
-                                            item.selected ? "bg-cyan-500 border-cyan-400 text-slate-900 font-bold" : "border-slate-600 bg-slate-800"
+                                            item.selected ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 border-amber-300 text-[#120d02] font-bold" : "border-slate-600 bg-slate-800"
                                         )}>
                                             {item.selected && <Check className="h-3.5 w-3.5 stroke-[3]" />}
                                         </div>
                                         <div className="space-y-1.5">
                                             <h4 className="font-bold text-base text-white">{item.title}</h4>
                                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300">
-                                                <span className="flex items-center gap-1 text-amber-400 font-mono">
+                                                <span className="flex items-center gap-1 text-[#FDE68A] font-mono tabular-nums">
                                                     <Calendar className="h-3.5 w-3.5" />
                                                     {item.startDate} {item.endDate && item.endDate !== item.startDate ? `~ ${item.endDate}` : ''}
                                                 </span>
                                                 {item.time && (
-                                                    <span className="flex items-center gap-1 text-slate-400 font-mono">
+                                                    <span className="flex items-center gap-1 text-slate-400 font-mono tabular-nums">
                                                         <Clock className="h-3.5 w-3.5" />
                                                         {item.time}
                                                     </span>
@@ -1073,6 +1119,17 @@ export default function CardExhibitionsAdmin() {
                                                     {item.description}
                                                 </p>
                                             )}
+                                            {(item as any).sourceUrl && (
+                                                <a
+                                                    href={(item as any).sourceUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    className="inline-flex items-center gap-1 text-[11px] text-amber-300/90 hover:text-amber-200 underline pt-0.5"
+                                                >
+                                                    查看來源網頁 ↗
+                                                </a>
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -1080,10 +1137,20 @@ export default function CardExhibitionsAdmin() {
                         ))}
                     </div>
 
-                    <DialogFooter className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-800">
-                        <div className="flex items-center gap-2 text-xs text-slate-400 mr-auto">
-                            已選取 <strong className="text-cyan-400 font-bold">{aiExtractedList.filter(i => i.selected).length}</strong> / {aiExtractedList.length} 場卡展
+                    <DialogFooter className="flex flex-col sm:flex-row gap-2 pt-3 border-t border-white/[0.08]">
+                        <div className="flex items-center gap-2 text-xs text-slate-400 mr-auto tabular-nums">
+                            已選取 <strong className="text-[#FDE68A] font-black">{aiExtractedList.filter(i => i.selected).length}</strong> / {aiExtractedList.length} 場卡展
                         </div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={isAiFetching}
+                            onClick={() => handleFetchFromAi(aiSearchRegion)}
+                            className="rounded-xl border-white/[0.12] bg-white/[0.03] text-slate-200 hover:bg-white/[0.08] hover:text-white text-xs font-bold"
+                        >
+                            {isAiFetching ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1.5 h-3.5 w-3.5 text-[#FDE68A]" />}
+                            重新聯網抓取
+                        </Button>
                         <Button 
                             variant="ghost" 
                             onClick={() => setIsAiDialogOpen(false)}
@@ -1094,7 +1161,7 @@ export default function CardExhibitionsAdmin() {
                         <Button 
                             onClick={handleBatchImportAiExhibitions}
                             disabled={isImporting || aiExtractedList.filter(i => i.selected).length === 0}
-                            className="bg-cyan-600 hover:bg-cyan-500 text-white font-bold"
+                            className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] hover:brightness-105 font-black"
                         >
                             {isImporting ? (
                                 <>

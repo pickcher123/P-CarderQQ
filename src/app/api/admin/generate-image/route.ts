@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
     };
     const currentStyleGuide = styleDescriptions[style] || style;
 
-    // 如果使用者只輸入簡短文字或勾選了 AI 擴寫潤飾，先用 gemini-3.7-flash 將 prompt 轉化為極致質感的生圖指令
+    // 如果使用者只輸入簡短文字或勾選了 AI 擴寫潤飾，先用 gemini-4-neon 將 prompt 轉化為極致質感的生圖指令
     if (enhancePrompt && finalPrompt) {
       try {
         const enhancerPrompt = `You are a world-class prompt engineer for AI image generators (like Imagen / Gemini Image Generation).
@@ -60,7 +60,7 @@ Focus on:
 Output ONLY the prompt text in English, no introductory or concluding remarks.`;
 
         const enhancementRes = await ai.models.generateContent({
-          model: 'gemini-2.5-flash',
+          model: 'gemini-4-neon',
           contents: enhancerPrompt,
         });
 
