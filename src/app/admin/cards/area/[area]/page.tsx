@@ -1854,46 +1854,25 @@ export default function CardAreaManagementPage() {
                         <div className="grid grid-cols-2 gap-6">
                             <div className="space-y-2">
                                 <Label className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em]">運動分類</Label>
-                                <Select value={currentCard.category} onValueChange={v => setCurrentCard({...currentCard, category: v})}>
-                                    <SelectTrigger className="h-12 border-slate-200 rounded-xl font-bold bg-white text-slate-900"><SelectValue /></SelectTrigger>
-                                    <SelectContent className="rounded-xl">{SPORT_CATEGORIES.filter(c => c !== '全部').map(c => <SelectItem key={c} value={c} className="font-bold">{c}</SelectItem>)}</SelectContent>
+                                <Select
+                                    value={currentCard.category || '其他'}
+                                    onValueChange={(v) => setCurrentCard((prev) => ({ ...prev, category: v }))}
+                                >
+                                    <SelectTrigger className="h-12 border-slate-200 rounded-xl font-bold bg-white text-slate-900">
+                                        <SelectValue placeholder="選擇運動分類" />
+                                    </SelectTrigger>
+                                    <SelectContent className="z-[200] pointer-events-auto rounded-xl bg-white text-slate-900 border-slate-200 shadow-xl">
+                                        {SPORT_CATEGORIES.filter(c => c !== '全部').map(c => (
+                                            <SelectItem key={c} value={c} className="font-bold cursor-pointer focus:bg-slate-100 focus:text-slate-900">
+                                                {c}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
                                 </Select>
                             </div>
                             <div className="space-y-2">
                                 <Label className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em]">卡片價值 (💎)</Label>
-                                <Input type="number" value={currentCard.sellPrice} onChange={e => setCurrentCard({...currentCard, sellPrice: Number(e.target.value)})} className="h-12 border-slate-200 rounded-xl font-code font-black text-xl bg-white" />
-                            </div>
-                        </div>
-
-                        <div className="p-6 rounded-[2rem] border border-slate-200 bg-slate-50/50 space-y-6">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2 text-slate-900 font-black text-sm uppercase tracking-widest">
-                                    <Ban className="w-4 h-4 text-rose-500" /> 參與限制 (用於拼卡專區)
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <Label className="text-[10px] font-black uppercase text-slate-500 tracking-widest">已回收狀態</Label>
-                                    <Switch 
-                                        checked={currentCard.isRecycled || false} 
-                                        onCheckedChange={(val) => setCurrentCard({...currentCard, isRecycled: val, isSold: val ? true : currentCard.isSold})} 
-                                    />
-                                </div>
-                            </div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div className="space-y-2">
-                                    <Label className="text-[10px] font-black uppercase text-slate-500 tracking-widest">每日限購次數 (0為不限)</Label>
-                                    <Input type="number" value={currentCard.dailyLimit ?? 0} onChange={e => setCurrentCard({...currentCard, dailyLimit: Number(e.target.value)})} className="h-12 border-slate-200 rounded-xl font-code font-black text-lg bg-white" />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label className="text-[10px] font-black uppercase text-slate-500 tracking-widest">最低等級要求</Label>
-                                    <Select value={currentCard.minLevel || '新手收藏家'} onValueChange={(val) => setCurrentCard({...currentCard, minLevel: val})}>
-                                        <SelectTrigger className="h-12 border-slate-200 rounded-xl font-bold bg-white text-slate-900">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {userLevels.map(l => <SelectItem key={l.level} value={l.level} className="font-bold">{l.level}</SelectItem>)}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
+                                <Input type="number" value={currentCard.sellPrice} onChange={e => setCurrentCard(prev => ({...prev, sellPrice: Number(e.target.value)}))} className="h-12 border-slate-200 rounded-xl font-code font-black text-xl bg-white" />
                             </div>
                         </div>
 
