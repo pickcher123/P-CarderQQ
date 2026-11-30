@@ -637,6 +637,20 @@ export default function CardAreaManagementPage() {
             if (da !== db) return da - db; // Oldest first
             return a.name.localeCompare(b.name);
         }
+        if (sortBy === 'inventory-asc') {
+            const codeA = a.inventoryCode?.trim() || '';
+            const codeB = b.inventoryCode?.trim() || '';
+            if (Boolean(codeA) !== Boolean(codeB)) return codeA ? -1 : 1;
+            const cmp = codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
+            return cmp !== 0 ? cmp : a.name.localeCompare(b.name, 'zh-Hant');
+        }
+        if (sortBy === 'inventory-desc') {
+            const codeA = a.inventoryCode?.trim() || '';
+            const codeB = b.inventoryCode?.trim() || '';
+            if (Boolean(codeA) !== Boolean(codeB)) return codeA ? -1 : 1;
+            const cmp = codeB.localeCompare(codeA, undefined, { numeric: true, sensitivity: 'base' });
+            return cmp !== 0 ? cmp : a.name.localeCompare(b.name, 'zh-Hant');
+        }
         if (sortBy === 'name-asc') {
             return a.name.localeCompare(b.name, 'zh-Hant');
         }
@@ -1245,6 +1259,8 @@ export default function CardAreaManagementPage() {
                             <SelectItem value="assigned-asc" className="font-bold text-xs">📦 閒置中優先</SelectItem>
                             <SelectItem value="name-asc" className="font-bold text-xs">🔤 卡片名稱 (A → Z)</SelectItem>
                             <SelectItem value="name-desc" className="font-bold text-xs">🔤 卡片名稱 (Z → A)</SelectItem>
+                            <SelectItem value="inventory-asc" className="font-bold text-xs">🔢 庫存編號 (小 → 大)</SelectItem>
+                            <SelectItem value="inventory-desc" className="font-bold text-xs">🔢 庫存編號 (大 → 小)</SelectItem>
                         </SelectContent>
                     </Select>
                 </div>
@@ -1542,7 +1558,7 @@ export default function CardAreaManagementPage() {
                 /* STANDARD TABLE VIEW */
                 <div className="bg-white border border-slate-200 rounded-[2rem] overflow-hidden shadow-md">
                     <ScrollArea className="w-full">
-                        <Table className="min-w-[950px]">
+                        <Table className="min-w-[1050px]">
                             <TableHeader className="bg-slate-50 border-b-slate-200">
                                 <TableRow>
                                     <TableHead className="w-14 pl-6 py-5 text-center">
@@ -1558,6 +1574,12 @@ export default function CardAreaManagementPage() {
                                             aria-label="全選所有篩選卡片"
                                             className="bg-white border-slate-300 data-[state=checked]:bg-slate-900 data-[state=checked]:border-slate-900"
                                         />
+                                    </TableHead>
+                                    <TableHead className="w-[120px] text-slate-900 font-black uppercase text-[10px] tracking-widest py-5">
+                                        <button type="button" onClick={() => toggleColumnSort('inventory-asc', 'inventory-desc', false)} className="inline-flex items-center gap-1 hover:text-amber-700 cursor-pointer select-none">
+                                            <span>庫存編號</span>
+                                            {renderHeaderSortIcon('inventory-asc', 'inventory-desc')}
+                                        </button>
                                     </TableHead>
                                     <TableHead className="text-slate-900 font-black uppercase text-[10px] tracking-widest py-5">
                                         <button type="button" onClick={() => toggleColumnSort('name-asc', 'name-desc', false)} className="inline-flex items-center gap-1 hover:text-amber-700 cursor-pointer select-none">
@@ -1602,7 +1624,7 @@ export default function CardAreaManagementPage() {
                             <TableBody>
                                 {isLoadingCards ? Array.from({length: 5}).map((_, i) => (
                                     <TableRow key={i}>
-                                        <TableCell colSpan={9} className="p-6"><Skeleton className="h-12 w-full rounded-2xl" /></TableCell>
+                                        <TableCell colSpan={10} className="p-6"><Skeleton className="h-12 w-full rounded-2xl" /></TableCell>
                                     </TableRow>
                                 )) : 
                                 filteredCards.map((card) => {
@@ -1625,12 +1647,16 @@ export default function CardAreaManagementPage() {
                                                     className="bg-white border-slate-300 data-[state=checked]:bg-slate-900 data-[state=checked]:border-slate-900"
                                                 />
                                             </TableCell>
-                                            <TableCell className="font-black text-slate-900 py-4 max-w-[240px]" title={card.name}>
-                                                {card.inventoryCode && (
-                                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 font-mono text-[10px] font-black mb-1">
+                                            <TableCell className="w-[120px] py-4">
+                                                {card.inventoryCode ? (
+                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-800 font-mono text-xs font-black tabular-nums whitespace-nowrap">
                                                         {card.inventoryCode}
                                                     </span>
+                                                ) : (
+                                                    <span className="text-xs font-medium text-slate-300 select-none">未編號</span>
                                                 )}
+                                            </TableCell>
+                                            <TableCell className="font-black text-slate-900 py-4 max-w-[240px]" title={card.name}>
                                                 <div className="truncate">{card.name}</div>
                                             </TableCell>
                                             <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
@@ -1724,7 +1750,7 @@ export default function CardAreaManagementPage() {
                                 })}
                                 {!isLoadingCards && filteredCards.length === 0 && (
                                     <TableRow>
-                                        <TableCell colSpan={9} className="h-40 text-center text-slate-400 font-bold italic">
+                                        <TableCell colSpan={10} className="h-40 text-center text-slate-400 font-bold italic">
                                             <div className="flex flex-col items-center gap-3">
                                                 <Archive className="h-8 w-8 opacity-20" />
                                                 目前此條件下沒有卡片資產
