@@ -517,7 +517,7 @@ export function CloveSummoningAnimation({
       {/* 1. 背景 */}
       <div className="absolute inset-0 -z-50 pointer-events-none">
         <SafeImage
-          src="/draw_background_v9.jpg"
+          src="/draw_background.png"
           alt="Draw Background"
           fill
           className="object-cover"
