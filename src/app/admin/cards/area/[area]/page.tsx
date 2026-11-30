@@ -274,6 +274,7 @@ export default function CardAreaManagementPage() {
     minLevel: '新手收藏家' 
   });
   const [isEditMode, setIsEditMode] = useState(false);
+  const [isSavingCard, setIsSavingCard] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -874,7 +875,8 @@ export default function CardAreaManagementPage() {
   };
 
   const handleSaveCard = async () => {
-    if (!firestore || !currentCard.name) return;
+    if (!firestore || !currentCard.name || isSavingCard) return;
+    setIsSavingCard(true);
     try {
         let imageUrl = currentCard.imageUrl || '';
         let backImageUrl = currentCard.backImageUrl || '';
@@ -956,6 +958,8 @@ export default function CardAreaManagementPage() {
     } catch (e) { 
         console.error(e);
         toast({ variant: "destructive", title: "儲存失敗", description: "請檢查網絡連線或圖片上傳。" }); 
+    } finally {
+        setIsSavingCard(false);
     }
   };
 
@@ -1812,15 +1816,26 @@ export default function CardAreaManagementPage() {
 
         {/* Edit / Create Dialog */}
         <Dialog open={isCardDialogOpen} onOpenChange={setIsCardDialogOpen}>
-            <DialogContent className="light sm:max-w-xl bg-white border-none shadow-2xl p-10 rounded-[2.5rem] text-slate-900 overflow-hidden">
-                <DialogHeader className="mb-6 space-y-2">
-                    <DialogTitle className="text-2xl font-black tracking-tight flex items-center justify-between">
-                        <span>{isEditMode ? '修改資產數據' : '建立新資產草稿'}</span>
-                        {isEditMode && currentCard.createdAt && (
-                            <Badge variant="outline" className="text-xs font-code font-bold text-slate-500 bg-slate-50">
-                                {formatCardDateBadge(currentCard.createdAt).label}
-                            </Badge>
-                        )}
+            <DialogContent className="light sm:max-w-xl bg-white border-none shadow-2xl p-6 sm:p-8 rounded-[2.5rem] text-slate-900 overflow-hidden flex flex-col max-h-[90dvh]">
+                <DialogHeader className="mb-3 space-y-2 shrink-0 pr-10">
+                    <DialogTitle className="text-2xl font-black tracking-tight flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                            <span>{isEditMode ? '修改資產數據' : '建立新資產草稿'}</span>
+                            {isEditMode && currentCard.createdAt && (
+                                <Badge variant="outline" className="text-xs font-code font-bold text-slate-500 bg-slate-50">
+                                    {formatCardDateBadge(currentCard.createdAt).label}
+                                </Badge>
+                            )}
+                        </div>
+                        <Button
+                            type="button"
+                            onClick={handleSaveCard}
+                            disabled={isSavingCard || !currentCard.name}
+                            size="sm"
+                            className="h-9 px-4 rounded-xl font-black bg-slate-900 text-white hover:bg-slate-800 shadow-md shrink-0"
+                        >
+                            {isSavingCard ? <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />儲存中...</> : '保存'}
+                        </Button>
                     </DialogTitle>
                     {isEditMode && (() => {
                         const dialogCreator = resolveCardCreator(currentCard);
@@ -1839,7 +1854,7 @@ export default function CardAreaManagementPage() {
                         );
                     })()}
                 </DialogHeader>
-                <ScrollArea className="max-h-[70vh] pr-4">
+                <ScrollArea className="flex-1 min-h-0 pr-4">
                     <div className="grid gap-8 py-4">
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             <div className="space-y-2 sm:col-span-2">
@@ -1991,7 +2006,11 @@ export default function CardAreaManagementPage() {
                         </div>
                     </div>
                 </ScrollArea>
-                <DialogFooter className="mt-6"><Button onClick={handleSaveCard} className="w-full h-14 rounded-2xl font-black bg-slate-900 text-white text-lg shadow-xl hover:bg-slate-800 transition-all">儲存資產並同步資料庫</Button></DialogFooter>
+                <DialogFooter className="mt-4 pt-3 border-t border-slate-100 shrink-0">
+                    <Button onClick={handleSaveCard} disabled={isSavingCard || !currentCard.name} className="w-full h-12 rounded-2xl font-black bg-slate-900 text-white text-base shadow-xl hover:bg-slate-800 transition-all">
+                        {isSavingCard ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />儲存中...</> : '儲存資產並同步資料庫'}
+                    </Button>
+                </DialogFooter>
             </DialogContent>
         </Dialog>
 
