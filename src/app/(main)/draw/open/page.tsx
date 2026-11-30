@@ -1138,7 +1138,7 @@ export default function OpenPackPage() {
         setStep('done');
     };
 
-    const activeBackgroundUrl = '/draw_background.png';
+    const activeBackgroundUrl = '/draw_background_v9.jpg';
 
     if (step === 'init-loading' || !isMounted) {
         return (
