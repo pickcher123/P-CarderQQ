@@ -252,14 +252,15 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
     const { data: poolStats, isLoading: isLoadingStats } = useDoc<any>(poolStatsRef);
 
     useEffect(() => {
-        // 當卡池處於開獎保護鎖定中時，每秒即時刷新倒數並於期滿後自動解鎖；否則僅於有過期時間時每 5 秒刷新
+        // 當卡池處於開獎保護鎖定或預定開賣倒數中時，每秒即時刷新並於時間到達後自動解鎖；否則僅於有過期時間時每 5 秒刷新
         const hasLock = Boolean(pool.hasProtection !== false && pool.lockedAt && pool.lockedBy);
+        const hasUpcomingStart = Boolean(pool.startsAt);
         const hasExpiry = Boolean(pool.expiresAt || pool.pointMultiplierExpiresAt);
-        if (!hasLock && !hasExpiry) return;
+        if (!hasLock && !hasUpcomingStart && !hasExpiry) return;
         setCurrentTime(new Date());
-        const timer = setInterval(() => setCurrentTime(new Date()), hasLock ? 1000 : 5000);
+        const timer = setInterval(() => setCurrentTime(new Date()), (hasLock || hasUpcomingStart) ? 1000 : 5000);
         return () => clearInterval(timer);
-    }, [pool.hasProtection, pool.lockedAt, pool.lockedBy, pool.expiresAt, pool.pointMultiplierExpiresAt]);
+    }, [pool.hasProtection, pool.lockedAt, pool.lockedBy, pool.startsAt, pool.expiresAt, pool.pointMultiplierExpiresAt]);
 
     const todayDrawCount = useMemo(() => {
         if (!poolStats || poolStats.lastDrawDate !== todayStr) return 0;
@@ -326,11 +327,29 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
 
         const startsAtDate = parseSafeDate(pool.startsAt);
         if (startsAtDate && currentTime < startsAtDate) {
+            const diffSecs = Math.max(1, Math.ceil((startsAtDate.getTime() - currentTime.getTime()) / 1000));
+            const days = Math.floor(diffSecs / 86400);
+            const hours = Math.floor((diffSecs % 86400) / 3600);
+            const mins = Math.floor((diffSecs % 3600) / 60);
+            const secs = diffSecs % 60;
+            const pad = (n: number) => String(n).padStart(2, '0');
+            const countdownText = days > 0
+                ? `${days}天 ${pad(hours)}:${pad(mins)}:${pad(secs)}`
+                : `${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+            let launchTimeLabel = '預定時間';
             try {
-                return { status: 'not-started', disabled: true, message: format(startsAtDate, "MM-dd HH:mm") + ' 開放' };
+                launchTimeLabel = format(startsAtDate, "MM/dd HH:mm");
             } catch {
-                return { status: 'not-started', disabled: true, message: '即將開放' };
+                launchTimeLabel = '預定時間';
             }
+            return {
+                status: 'not-started',
+                disabled: true,
+                message: `${launchTimeLabel} 開放`,
+                countdownText,
+                launchTimeLabel,
+                remainingSeconds: diffSecs,
+            };
         }
 
         if (pool.hasProtection !== false && pool.lockedAt && pool.lockedBy) {
@@ -472,7 +491,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
             for (const c of pool.cards) {
                 if (!c.cardId) continue;
                 if (addedCardIds.has(c.cardId)) continue;
-                if (pool.isHybridBlindSpMode && !pool.spRevealed && pool.cardTiers?.[c.cardId] === 'SP') {
+                if (pool.cardTiers?.[c.cardId] === 'SP' && (!pool.spRevealed || (c.quantity ?? 0) > 0)) {
                     addedCardIds.add(c.cardId);
                     continue;
                 }
@@ -497,12 +516,12 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
         if (pool.cardRarities) {
             Object.entries(pool.cardRarities).forEach(([id, rarity]) => {
                 if (addedCardIds.has(id)) return;
-                if (pool.isHybridBlindSpMode && !pool.spRevealed && pool.cardTiers?.[id] === 'SP') {
+                const qty = pool.cards?.filter(c => c.cardId === id).reduce((acc, c) => acc + (c.quantity || 0), 0) || 0;
+                if (pool.cardTiers?.[id] === 'SP' && (!pool.spRevealed || qty > 0)) {
                     addedCardIds.add(id);
                     return;
                 }
                 const data = allCardsMap.get(id);
-                const qty = pool.cards?.filter(c => c.cardId === id).reduce((acc, c) => acc + (c.quantity || 0), 0) || 0;
                 if (data) {
                     const cardVal = pool.cardCosts?.[id] ?? (data as any).sellPrice ?? (data as any).estimatedValue ?? (data as any).price ?? (data as any).points ?? (data as any).value ?? 0;
                     availableCards.push({
@@ -1147,6 +1166,26 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                     </div>
                                 )}
 
+                                {/* ⏳ 預定上架倒數中：暗黑曜石 × 香檳金開賣倒數膠囊（不阻擋點擊查看獎池卡表） */}
+                                {poolStatus.status === 'not-started' && (
+                                    <div className="absolute inset-0 z-[25] pointer-events-none bg-[#0a0f1c]/40 backdrop-blur-[1.5px] flex items-center justify-center px-4">
+                                        <div className="relative overflow-hidden w-full max-w-[230px] rounded-2xl bg-[#0a0f1c]/95 border border-amber-300/55 shadow-[0_14px_36px_rgba(0,0,0,0.85)] px-3.5 py-3 text-center space-y-1.5">
+                                            <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/85 to-transparent" />
+                                            <div className="flex items-center justify-center gap-1.5">
+                                                <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0" />
+                                                <Clock className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+                                                <span className="text-[11px] font-black text-amber-200 tracking-wider">預定開賣倒數</span>
+                                            </div>
+                                            <p className="text-base sm:text-lg font-mono font-black text-[#FDE68A] tracking-wider tabular-nums leading-tight">
+                                                {(poolStatus as any).countdownText || poolStatus.message}
+                                            </p>
+                                            <p className="text-[11px] font-medium text-slate-300 tabular-nums">
+                                                預計 <span className="text-white font-bold">{(poolStatus as any).launchTimeLabel}</span> 準時開放
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+
                                 {/* 柔和懸浮投影（依直式／橫向卡自動調整寬度） */}
                                 {(() => {
                                     const imgKey = mattedFeaturedPrizeImage || featuredPrize.imageUrl || '';
@@ -1490,7 +1529,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                             : poolStatus.status === 'locked-by-me'
                             ? "bg-emerald-950/70 border-emerald-500/40 text-emerald-300"
                             : poolStatus.status === 'not-started'
-                            ? "bg-sky-950/70 border-sky-500/40 text-sky-300"
+                            ? "bg-[#0a0f1c]/95 border-amber-300/45 text-amber-100"
                             : "bg-slate-900/80 border-slate-800 text-slate-300"
                     )}>
                         {poolStatus.status === 'sold-out' ? (
@@ -1500,7 +1539,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                         ) : poolStatus.status === 'locked-by-me' ? (
                             <Unlock className="w-4 h-4 text-emerald-400 shrink-0" />
                         ) : poolStatus.status === 'not-started' ? (
-                            <Clock className="w-4 h-4 text-sky-400 shrink-0" />
+                            <Clock className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
                         ) : (
                             <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
                         )}
@@ -1511,6 +1550,8 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                 ? `其他玩家抽卡保護中 · 剩餘 ${poolStatus.message} 後開放`
                                 : poolStatus.status === 'locked-by-me'
                                 ? `您正在開獎保護中（剩餘 ${poolStatus.message}）`
+                                : poolStatus.status === 'not-started'
+                                ? `預定 ${(poolStatus as any).launchTimeLabel || ''} 開抽 · 倒數 ${(poolStatus as any).countdownText || poolStatus.message}`
                                 : poolStatus.message}
                         </span>
                         {poolStatus.status === 'locked-by-me' && (
@@ -1861,6 +1902,19 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                         );
                                     })}
                                 </div>
+
+                                {/* 黑金包 SP 賞專屬隱藏與 30% 解鎖規則提示條 */}
+                                <div className="rounded-xl bg-black/45 border border-amber-300/35 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[10px] font-black text-[#FDE68A] shrink-0">
+                                            <Sparkles className="w-3 h-3" />
+                                            SP 賞專屬規則
+                                        </span>
+                                        <span className="text-[11px] text-slate-200 leading-snug">
+                                            <strong className="text-[#FDE68A]">嚴格不公開卡名與卡圖</strong>，僅公告大獎價值；卡池累計抽過 <strong className="text-[#FDE68A] font-mono tabular-nums">30%</strong> 後解鎖開抽。
+                                        </span>
+                                    </div>
+                                </div>
                             </div>
 
                             {/* 2 & 3. 雙欄視覺資訊卡：盲盒刺激感 × 一番賞 ＋ 120秒鎖池 */}
@@ -1881,7 +1935,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                     <div className="p-2.5 rounded-lg bg-black/40 border border-white/[0.06] grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 h-[74px]">
                                         <div className="rounded-lg bg-white/[0.04] border border-amber-300/30 p-1.5 text-center">
                                             <div className="text-[10px] font-black text-[#FDE68A]">盲盒撕包</div>
-                                            <div className="text-[9px] text-slate-400 mt-0.5">撕開前未知驚喜</div>
+                                            <div className="text-[9px] text-slate-400 mt-0.5">SP 隱藏只報價值</div>
                                         </div>
                                         <span className="text-xs font-black text-amber-300">×</span>
                                         <div className="rounded-lg bg-white/[0.04] border border-white/[0.1] p-1.5 text-center">
@@ -1891,7 +1945,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                     </div>
 
                                     <p className="text-[11px] text-slate-300 leading-snug">
-                                        結合「盲盒開包未知心跳感」與「一番賞公開剩餘機制」：每色卡包下方即時標示剩餘數與機率，越抽大獎機會越高，更藏有神秘黑金包 SP 驚喜！
+                                        結合「盲盒開包未知心跳感」與「一番賞公開剩餘機制」：A～D 賞即時標示剩餘數與機率，黑金包 SP 賞僅公告價值，並於卡池抽過 30% 後正式解鎖開出！
                                     </p>
                                 </div>
 
@@ -2279,22 +2333,37 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
 
                                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
                                                 {prizes.map((c: any) => {
-                                                    const isMaskedSp = Boolean(!pool.spRevealed && tierCode === 'SP' && c.type !== 'points');
-                                                    const spBuyback = pool.spBuybackPoints?.[c.id] ?? Math.round(Number(pool.cardCosts?.[c.id] ?? c.sellPrice ?? 0) * 0.8);
+                                                    const isMaskedSp = Boolean(tierCode === 'SP' && c.type !== 'points' && (!pool.spRevealed || (c.quantity ?? 0) > 0));
+                                                    const spMarketValue = Number(pool.cardCosts?.[c.id] ?? c.sellPrice ?? 0);
+                                                    const drawnProgressPct = Math.min(100, Math.max(0, Math.round(((totalPacks - remainingPacks) / Math.max(1, totalPacks)) * 100)));
+                                                    const isSpUnlocked = drawnProgressPct >= 30;
 
                                                     if (isMaskedSp) {
                                                         return (
                                                             <div
                                                                 key={`hidden-sp-${c.id}`}
-                                                                className="relative flex flex-col items-center p-2 rounded-xl border border-amber-300/55 bg-[#0a0f1c] shadow-[0_0_20px_rgba(253,230,138,0.12)]"
+                                                                className="relative flex flex-col items-center p-2.5 rounded-xl border border-amber-300/55 bg-[#0a0f1c] shadow-[0_0_20px_rgba(253,230,138,0.12)]"
                                                             >
-                                                                <div className="w-full aspect-[2.5/3.5] mb-1.5 rounded-lg bg-black/50 border border-amber-300/35 flex flex-col items-center justify-center p-2">
+                                                                <div className="w-full aspect-[2.5/3.5] mb-2 rounded-lg bg-black/50 border border-amber-300/35 flex flex-col items-center justify-center p-2 relative overflow-hidden">
                                                                     <BlindBoxVisual tier="SP" size="md" />
+                                                                    <span className="mt-1.5 text-[9px] font-mono font-bold tracking-widest text-amber-200/80 uppercase">
+                                                                        SECRET SP
+                                                                    </span>
                                                                 </div>
-                                                                <p className="text-[11px] font-black text-[#FDE68A] text-center">神秘隱藏黑金包（SP 賞）</p>
-                                                                <p className="text-[10px] font-mono text-slate-300 tabular-nums mt-0.5">
-                                                                    保底回收 {spBuyback.toLocaleString()} 點
+                                                                <p className="text-[11px] font-black text-[#FDE68A] text-center">神秘隱藏 SP 大獎</p>
+                                                                <p className="text-[11px] font-mono font-black text-white tabular-nums mt-0.5">
+                                                                    {spMarketValue > 0 ? `公告價值 ${spMarketValue.toLocaleString()} 鑽` : '神秘高價大獎'}
                                                                 </p>
+                                                                <span
+                                                                    className={cn(
+                                                                        "mt-1.5 px-2 py-0.5 rounded-full text-[9.5px] font-bold font-mono tabular-nums border text-center",
+                                                                        isSpUnlocked
+                                                                            ? "bg-amber-400/15 border-amber-300/45 text-[#FDE68A]"
+                                                                            : "bg-white/[0.04] border-white/[0.1] text-slate-400"
+                                                                    )}
+                                                                >
+                                                                    {isSpUnlocked ? '已過 30% · SP 解鎖開抽' : `抽過 30% 解鎖 (${drawnProgressPct}%)`}
+                                                                </span>
                                                             </div>
                                                         );
                                                     }
@@ -2365,23 +2434,38 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                             {prizes.map(c => {
                                                 const hideSoldOut = Boolean(pool.isBlindBoxMode);
                                                 const showSoldOut = !hideSoldOut && c.isSoldOut;
-                                                const prizeTier = pool.isHybridBlindSpMode ? pool.cardTiers?.[c.id] : undefined;
-                                                const isMaskedSp = Boolean(pool.isHybridBlindSpMode && !pool.spRevealed && prizeTier === 'SP');
-                                                const spBuyback = pool.spBuybackPoints?.[c.id] ?? Math.round(Number(pool.cardCosts?.[c.id] ?? c.sellPrice ?? 0) * 0.8);
+                                                const prizeTier = pool.cardTiers?.[c.id];
+                                                const isMaskedSp = Boolean(prizeTier === 'SP' && c.type !== 'points' && (!pool.spRevealed || (c.quantity ?? 0) > 0));
+                                                const spMarketValue = Number(pool.cardCosts?.[c.id] ?? c.sellPrice ?? 0);
+                                                const drawnProgressPct = Math.min(100, Math.max(0, Math.round(((totalPacks - remainingPacks) / Math.max(1, totalPacks)) * 100)));
+                                                const isSpUnlocked = drawnProgressPct >= 30;
 
                                                 if (isMaskedSp) {
                                                     return (
                                                         <div
                                                             key={`hidden-sp-${c.id}`}
-                                                            className="relative flex flex-col items-center p-2 rounded-xl border border-amber-300/55 bg-[#0a0f1c] shadow-[0_0_20px_rgba(253,230,138,0.12)]"
+                                                            className="relative flex flex-col items-center p-2.5 rounded-xl border border-amber-300/55 bg-[#0a0f1c] shadow-[0_0_20px_rgba(253,230,138,0.12)]"
                                                         >
-                                                            <div className="w-full aspect-[2.5/3.5] mb-1.5 rounded-lg bg-black/50 border border-amber-300/35 flex flex-col items-center justify-center p-2">
+                                                            <div className="w-full aspect-[2.5/3.5] mb-2 rounded-lg bg-black/50 border border-amber-300/35 flex flex-col items-center justify-center p-2 relative overflow-hidden">
                                                                 <BlindBoxVisual tier="SP" size="md" />
+                                                                <span className="mt-1.5 text-[9px] font-mono font-bold tracking-widest text-amber-200/80 uppercase">
+                                                                    SECRET SP
+                                                                </span>
                                                             </div>
-                                                            <p className="text-[11px] font-black text-[#FDE68A] text-center">神秘隱藏黑金包（SP 賞）</p>
-                                                            <p className="text-[10px] font-mono text-slate-300 tabular-nums mt-0.5">
-                                                                保底回收 {spBuyback.toLocaleString()} 點
+                                                            <p className="text-[11px] font-black text-[#FDE68A] text-center">神秘隱藏 SP 大獎</p>
+                                                            <p className="text-[11px] font-mono font-black text-white tabular-nums mt-0.5">
+                                                                {spMarketValue > 0 ? `公告價值 ${spMarketValue.toLocaleString()} 鑽` : '神秘高價大獎'}
                                                             </p>
+                                                            <span
+                                                                className={cn(
+                                                                    "mt-1.5 px-2 py-0.5 rounded-full text-[9.5px] font-bold font-mono tabular-nums border text-center",
+                                                                    isSpUnlocked
+                                                                        ? "bg-amber-400/15 border-amber-300/45 text-[#FDE68A]"
+                                                                        : "bg-white/[0.04] border-white/[0.1] text-slate-400"
+                                                                )}
+                                                            >
+                                                                {isSpUnlocked ? '已過 30% · SP 解鎖開抽' : `抽過 30% 解鎖 (${drawnProgressPct}%)`}
+                                                            </span>
                                                         </div>
                                                     );
                                                 }

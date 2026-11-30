@@ -207,84 +207,30 @@ export function PrizeWheelDialog({
         setHasClaimedCurrentWin(false);
 
         try {
-            const txRes = await runTransaction(firestore, async (transaction) => {
-                const userRef = doc(firestore, 'users', user.uid);
-                const uSnap = await transaction.get(userRef);
-                if (!uSnap.exists()) throw new Error('找不到會員資料');
-
-                const userData = uSnap.data() as UserProfile;
-                const walletBalance = paymentCurrency === 'pplus' ? (userData.bonusPoints || 0) : (userData.points || 0);
-                if (walletBalance < totalPrice) {
-                    throw new Error('錢包餘額不足，請調整格數或補充點數。');
-                }
-
-                // 隨機開出 1 ~ 10 號扇區
-                const winningSpot = Math.floor(Math.random() * 10) + 1;
-                const didWin = selectedNumbers.includes(winningSpot);
-
-                // 扣點
-                const walletField = paymentCurrency === 'pplus' ? 'bonusPoints' : 'points';
-                const updateObj: Record<string, any> = { [walletField]: increment(-totalPrice) };
-                if (paymentCurrency === 'diamond') {
-                    updateObj.totalSpent = increment(totalPrice);
-                    updateObj.userLevel = calculateLevel((userData.totalSpent || 0) + totalPrice);
-                }
-                transaction.update(userRef, updateObj);
-
-                // 密碼學公平驗證參數 (10 格命運轉盤)
-                const pfData = await createProvablyFairRound({
-                    clientSeed: `${user.uid.substring(0, 8)}_${Date.now()}`,
-                    outcomeType: 'bet',
-                    poolSize: 10,
-                });
-                const fullFairness: ProvablyFairData = sanitizeFirestorePayload({
-                    ...pfData,
-                    poolSize: 10,
-                    winningSpot,
-                    isWin: didWin,
-                    luckyNumber: (winningSpot - 1) * 1000 + 500,
-                    luckyPercent: Number((((winningSpot - 1) * 10) + 5).toFixed(2)),
-                });
-
-                const winText = didWin ? '中獎' : '未中獎';
-                const detailString = `【獎品拼卡】${item.name || '實體獎品'} (${paymentCurrency === 'pplus' ? 'P+' : '鑽石'}) 下注:[${selectedNumbers.join(',')}] 開出:[${winningSpot}] 結果:${winText}`;
-
-                transaction.set(doc(collection(firestore, 'transactions')), sanitizeFirestorePayload({
-                    userId: user.uid,
-                    targetId: item.id || null,
-                    transactionType: 'Purchase',
-                    section: 'betting',
-                    currency: paymentCurrency === 'pplus' ? 'p-point' : 'diamond',
-                    amount: -totalPrice,
-                    details: detailString,
-                    provablyFair: fullFairness,
-                    transactionDate: serverTimestamp(),
-                }));
-
-                let claimId: string | undefined;
-                if (didWin) {
-                    const claimRef = doc(collection(firestore, 'users', user.uid, 'wonPrizes'));
-                    claimId = claimRef.id;
-                    transaction.set(claimRef, sanitizeFirestorePayload({
-                        userId: user.uid,
-                        itemId: item.id || '',
-                        itemName: item.name || '實體獎品',
-                        itemImageUrl: item.imageUrl || '',
-                        pointsValue: item.points ?? 0,
-                        winningSpot,
-                        selectedNumbers,
-                        status: 'unclaimed',
-                        wonAt: serverTimestamp(),
-                    }));
-                }
-
-                return {
-                    won: didWin,
-                    spot: winningSpot,
-                    claimId,
-                    fairness: fullFairness,
-                };
+            const idToken = await user.getIdToken();
+            const res = await fetch('/api/bet/execute', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({
+                    mode: 'prize_spin',
+                    itemId: item.id,
+                    paymentCurrency,
+                    selectedNumbers,
+                }),
             });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || '拼卡挑戰失敗，請稍後再試。');
+            }
+            const txRes = {
+                won: Boolean(data.won),
+                spot: Number(data.spot),
+                claimId: data.claimId as string | undefined,
+                fairness: data.fairness as ProvablyFairData,
+            };
 
             // 計算圓盤精準旋轉角度：使 winningSpot 扇區中心對準正上方 12 點鐘指針
             const sliceCenterDeg = (txRes.spot - 1) * 36;
@@ -389,40 +335,27 @@ export function PrizeWheelDialog({
 
         setIsSubmittingClaim(true);
         try {
-            await runTransaction(firestore, async (transaction) => {
-                const uRef = doc(firestore, 'users', user.uid);
-                const uSnap = await transaction.get(uRef);
-                if (!uSnap.exists()) throw new Error('找不到會員資料');
-                const userData = uSnap.data() as UserProfile;
-                if ((userData.bonusPoints || 0) < item.points) {
-                    throw new Error('紅利 P+ 點數不足');
-                }
-
-                transaction.update(uRef, { bonusPoints: increment(-item.points) });
-                transaction.set(doc(collection(firestore, 'transactions')), sanitizeFirestorePayload({
-                    userId: user.uid,
-                    targetId: item.id || null,
-                    transactionType: 'Purchase',
-                    section: 'betting',
-                    currency: 'p-point',
-                    amount: -(item.points ?? 0),
-                    details: `紅利兌換: ${item.name || '實體獎品'}`,
-                    transactionDate: serverTimestamp(),
-                }));
-                transaction.set(doc(collection(firestore, 'shippingOrders')), sanitizeFirestorePayload({
-                    userId: user.uid,
-                    name: realName.trim(),
-                    phone: phone.trim(),
-                    address: address.trim(),
-                    cardCount: 1,
-                    cardIds: [],
-                    redemptionItem: item.name || '實體獎品',
-                    status: 'pending',
-                    shippingMethod: '7-11',
-                    createdAt: serverTimestamp(),
-                    fee: 0,
-                }));
+            const idToken = await user.getIdToken();
+            const res = await fetch('/api/bet/execute', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({
+                    mode: 'prize_direct_buy',
+                    itemId: item.id,
+                    shipping: {
+                        name: realName.trim(),
+                        phone: phone.trim(),
+                        address: address.trim(),
+                    },
+                }),
             });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || '兌換失敗，請稍後再試。');
+            }
 
             toast({
                 title: '🎁 兌換成功！',

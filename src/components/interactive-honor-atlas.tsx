@@ -612,21 +612,23 @@ export function InteractiveHonorAtlas({
                       {/* 能量水晶節點本體 */}
                       <div 
                         className={cn(
-                          "w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center transition-all duration-300 relative border-2 backdrop-blur-xl",
+                          "w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-2xl flex items-center justify-center transition-all duration-300 relative border-2 bg-[#0a0f1c]",
                           isSelected
-                            ? cn("ring-4 ring-offset-2 ring-offset-slate-950 shadow-2xl scale-110", tier.borderColor, tier.accentBg)
+                            ? cn("ring-2 ring-amber-300/60 ring-offset-2 ring-offset-[#0a0f1c] shadow-2xl scale-105", tier.borderColor)
                             : isUnlocked 
-                              ? cn(tier.borderColor, tier.accentBg, "hover:shadow-[0_0_15px_rgba(245,158,11,0.3)]")
-                              : "border-slate-800 bg-slate-950/80 opacity-50 grayscale hover:opacity-80"
+                              ? cn(tier.borderColor, "hover:shadow-[0_0_18px_rgba(253,230,138,0.3)]")
+                              : "border-white/[0.12] opacity-55 grayscale hover:opacity-85 hover:grayscale-0"
                         )}
                         style={{
-                          boxShadow: isSelected ? `0 0 25px ${tier.glowColor}` : undefined
+                          boxShadow: isSelected ? `0 0 26px ${tier.glowColor}` : undefined
                         }}
                       >
-                        <Icon className={cn("w-7 h-7 sm:w-8 sm:h-8 transition-transform duration-300 group-hover:scale-110 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]", tier.themeColor)} />
+                        <div className="w-full h-full rounded-[14px] overflow-hidden">
+                          <Icon className="w-full h-full object-cover scale-[1.06] transition-transform duration-300 group-hover:scale-[1.12]" />
+                        </div>
 
                         {/* 解鎖或鎖定微型角標 */}
-                        <div className="absolute -bottom-1 -right-1">
+                        <div className="absolute -bottom-1.5 -right-1.5 z-10">
                           {isUnlocked ? (
                             <CheckCircle2 className="w-4 h-4 text-emerald-400 bg-slate-950 rounded-full" />
                           ) : (
@@ -681,14 +683,15 @@ export function InteractiveHonorAtlas({
                   <div className="flex items-start sm:items-center gap-4 sm:gap-5 min-w-0">
                     <div 
                       className={cn(
-                        "w-16 h-16 sm:w-20 sm:h-20 rounded-2xl sm:rounded-3xl flex items-center justify-center border-2 shrink-0 shadow-xl relative group",
-                        activeTier.borderColor,
-                        activeTier.accentBg
+                        "w-20 h-20 sm:w-24 sm:h-24 rounded-2xl sm:rounded-3xl flex items-center justify-center border-2 bg-[#0a0f1c] shrink-0 shadow-xl relative group",
+                        activeTier.borderColor
                       )}
                       style={{ boxShadow: `0 0 30px ${activeTier.glowColor}` }}
                     >
-                      <ActiveIcon className={cn("w-10 h-10 sm:w-12 sm:h-12 drop-shadow-[0_4px_10px_rgba(0,0,0,0.65)]", activeTier.themeColor)} />
-                      <div className="absolute -inset-1 rounded-3xl border border-white/20 animate-pulse pointer-events-none" />
+                      <div className="w-full h-full rounded-[14px] sm:rounded-[22px] overflow-hidden">
+                        <ActiveIcon className="w-full h-full object-cover scale-[1.06]" />
+                      </div>
+                      <div className="absolute -inset-1 rounded-3xl border border-amber-300/20 pointer-events-none" />
                     </div>
 
                     <div className="space-y-1 min-w-0">
@@ -819,8 +822,8 @@ export function InteractiveHonorAtlas({
 
                 <div className="space-y-3 relative z-10">
                   <div className="flex items-start justify-between">
-                    <div className={cn("p-3 rounded-2xl border-2 shrink-0 shadow-lg", tier.borderColor, tier.accentBg)}>
-                      <Icon className={cn("w-6 h-6", tier.themeColor)} />
+                    <div className={cn("w-14 h-14 rounded-2xl border-2 bg-[#0a0f1c] overflow-hidden shrink-0 shadow-lg", tier.borderColor)}>
+                      <Icon className="w-full h-full object-cover scale-[1.06]" />
                     </div>
 
                     <div className="flex flex-col items-end gap-1">

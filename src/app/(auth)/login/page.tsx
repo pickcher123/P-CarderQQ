@@ -505,9 +505,9 @@ function LoginContent() {
         
         {/* Brand Identity Header */}
         <div className="text-center mb-5 sm:mb-6 flex flex-col items-center">
-          <Link href="/" className="inline-block transition-transform hover:scale-[1.02] active:scale-[0.98]">
+          <div className="inline-block transition-transform hover:scale-[1.02] active:scale-[0.98]">
             <Logo className="h-10 sm:h-12" />
-          </Link>
+          </div>
           <div className="mt-2.5 flex items-center gap-2.5">
             <span className="w-6 h-px bg-gradient-to-r from-transparent to-amber-300/50" />
             <span className="text-[11px] font-medium tracking-[0.22em] text-amber-200/80">

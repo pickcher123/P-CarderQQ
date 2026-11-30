@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { User, LogIn, LogOut, Loader2, Package, Library, Plus, Users2, ChevronDown, Crown, Info, Sparkles, Wallet, Award, Trophy, Calendar, Gift, Ticket, HelpCircle, Bell } from 'lucide-react';
+import { User, LogIn, LogOut, Loader2, Package, Library, Plus, Users2, ChevronDown, Crown, Info, Wallet, Award, Trophy, Calendar, Gift, Ticket, HelpCircle, Bell } from 'lucide-react';
 import { Logo, CrossedCardsIcon, LuckyBagIcon, PPlusIcon, NavDrawIcon, NavCollectionIcon, DiamondIcon, AdminConsoleIcon, CheckInTicketIcon } from '@/components/icons';
 import { useUser, useAuth, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
 import { signOut } from 'firebase/auth';
@@ -34,6 +34,7 @@ const navLinks = [
   { href: '/group-break', label: '團拆', icon: Users2, color: "text-[#FDE68A]", flag: 'isGroupBreakEnabled' },
   { href: '/exhibitions', label: '卡展行事曆', icon: Calendar, color: "text-slate-100", flag: 'isExhibitionsEnabled' },
   { href: '/collection', label: '收藏庫', icon: Library, color: "text-[#FDE68A]" },
+  { href: '/profile', label: '會員中心', icon: User, color: "text-[#FDE68A]" },
 ];
 
 export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) {
@@ -115,7 +116,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
       <div className="container flex h-14 sm:h-16 items-center justify-between px-2.5 sm:px-6 md:px-8 gap-1.5 sm:gap-4 min-w-0">
         <div className="flex items-center min-w-0 shrink">
           <Logo className="shrink-0" />
-          <nav className="ml-4 lg:ml-6 hidden items-center space-x-2.5 lg:space-x-3.5 xl:space-x-4 text-xs lg:text-sm font-medium lg:flex">
+          <nav className="ml-3 lg:ml-5 hidden items-center space-x-1 lg:space-x-2 xl:space-x-3 text-xs lg:text-sm font-medium lg:flex">
             {navLinks
                 .filter(link => {
                     if (link.flag && !isFeatureEnabled(link.flag)) return false;
@@ -382,10 +383,9 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
 
                       <DropdownMenuSeparator className="bg-white/10" />
 
-                      {/* 個人功能選單（手機版純粹精簡：會員中心與關於我們） */}
+                      {/* 個人功能選單（精簡保留：管理員後台、常見問題與關於我們） */}
                       <div className="p-1 space-y-1">
                           {isUserAdmin && (
-                            <>
                               <DropdownMenuItem asChild className="rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-slate-100 hover:text-amber-200 font-medium border border-white/[0.08] cursor-pointer py-2">
                                   <Link href="/admin" className="flex items-center justify-between w-full">
                                       <div className="flex items-center">
@@ -395,34 +395,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                                       <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-400/15 text-amber-300 font-mono font-semibold tracking-wider border border-amber-400/25">ADMIN</span>
                                   </Link>
                               </DropdownMenuItem>
-                              <DropdownMenuItem asChild className="hidden sm:flex rounded-lg focus:bg-white/[0.08] focus:text-white text-slate-200 font-medium cursor-pointer">
-                                  <Link href="/lucky-wheel">
-                                      <Sparkles className="mr-2.5 h-4 w-4 text-amber-300" />
-                                      <span>活動轉盤專區</span>
-                                  </Link>
-                              </DropdownMenuItem>
-                            </>
                           )}
-                          <DropdownMenuItem asChild className="rounded-xl cursor-pointer text-slate-200 hover:text-white focus:bg-white/10">
-                              <Link href="/profile" className="font-semibold text-xs flex items-center py-2 px-1 text-slate-100 hover:text-[#FDE68A] transition-colors">
-                                <User className="mr-2.5 h-4 w-4 text-[#FDE68A]" />
-                                <span>會員中心</span>
-                              </Link>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onClick={() => openAnnouncementCenter()}
-                            className="sm:hidden rounded-xl cursor-pointer text-slate-200 hover:text-white focus:bg-white/10 font-semibold text-xs flex items-center justify-between py-2 px-2"
-                          >
-                            <span className="flex items-center">
-                              <Bell className="mr-2.5 h-4 w-4 text-[#FDE68A]" />
-                              <span>站內公告</span>
-                            </span>
-                            {unreadAnnouncementCount > 0 && (
-                              <span className="min-w-[18px] h-4.5 px-1.5 rounded-full bg-gradient-to-r from-amber-400 to-rose-500 text-[#120d02] text-[10px] font-black flex items-center justify-center tabular-nums">
-                                {unreadAnnouncementCount > 9 ? '9+' : unreadAnnouncementCount}
-                              </span>
-                            )}
-                          </DropdownMenuItem>
                           <DropdownMenuItem asChild className="rounded-xl cursor-pointer text-slate-200 hover:text-white focus:bg-white/10">
                               <Link href="/guide" className="font-semibold text-xs flex items-center py-2 px-1 text-slate-100 hover:text-[#FDE68A] transition-colors">
                                 <HelpCircle className="mr-2.5 h-4 w-4 text-amber-300" />

@@ -119,7 +119,6 @@ export default function DrawPage() {
     const pools = cardPools.filter(p => 
         getSafeRemaining(p) > 0 && 
         (!p.expiresAt || p.expiresAt.seconds > now) &&
-        (!p.startsAt || p.startsAt.seconds < now) &&
         (p.isActive !== false)
     );
     
@@ -217,7 +216,41 @@ export default function DrawPage() {
         </div>
 
         {/* 全部卡池專區（一體化暗黑曜石 × 香檳金展櫃） */}
-        {!finalIsLoading && (
+        {finalIsLoading ? (
+            <div className="relative rounded-2xl border border-amber-300/20 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
+                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/70 to-transparent pointer-events-none" />
+                <div className="p-4 sm:p-6 bg-black/30 border-b border-amber-300/15 space-y-3.5">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                            <div className="w-[3px] h-8 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
+                            <Skeleton className="h-9 w-9 rounded-xl bg-white/[0.06]" />
+                            <div className="space-y-1.5">
+                                <Skeleton className="h-5 w-32 bg-white/[0.08]" />
+                                <Skeleton className="h-3 w-48 hidden sm:block bg-white/[0.05]" />
+                            </div>
+                        </div>
+                        <Skeleton className="h-8 w-24 rounded-full bg-white/[0.06]" />
+                    </div>
+                    <div className="flex gap-2 overflow-hidden">
+                        {Array.from({ length: 5 }).map((_, i) => (
+                            <Skeleton key={i} className="h-8 w-20 rounded-xl bg-white/[0.05] shrink-0" />
+                        ))}
+                    </div>
+                </div>
+                <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-7">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                        <div key={i} className="rounded-2xl border border-white/[0.08] bg-white/[0.03] overflow-hidden">
+                            <Skeleton className="aspect-[16/10] w-full bg-white/[0.06]" />
+                            <div className="p-4 space-y-3">
+                                <Skeleton className="h-5 w-3/4 bg-white/[0.08]" />
+                                <Skeleton className="h-3.5 w-1/2 bg-white/[0.05]" />
+                                <Skeleton className="h-10 w-full rounded-xl bg-amber-400/10" />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        ) : (
             <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden animate-fade-in-up">
                 {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
                 <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
@@ -228,57 +261,49 @@ export default function DrawPage() {
                 <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
                 <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
 
-                {/* 頂部 Header & 內嵌控制列 */}
-                <div className="relative z-10 p-4 sm:p-6 bg-black/30 border-b border-amber-300/15 flex flex-col gap-3.5">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-center justify-between gap-3 w-full sm:w-auto">
-                            <div className="flex items-center gap-3 min-w-0">
-                                <div className="w-[3px] h-8 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
-                                <div className="p-2 rounded-xl bg-white/[0.04] border border-amber-300/25 text-[#FDE68A] shrink-0">
-                                    <Trophy className="w-4 h-4 text-[#FDE68A]" />
-                                </div>
-                                <div className="space-y-0.5 min-w-0">
-                                    <div className="flex items-baseline gap-2.5">
-                                        <h2 className="text-lg sm:text-xl font-black font-headline text-white tracking-tight">
-                                            全部卡池
-                                        </h2>
-                                        <span className="text-xs font-mono text-[#FDE68A]/90 font-bold tabular-nums">
-                                            共 {displayPools.length} 款
-                                        </span>
-                                    </div>
-                                    <p className="text-xs text-slate-400 hidden sm:block">實體現貨即時抽取 · 盲盒刺激感 × 一番賞即時機率</p>
-                                </div>
-                            </div>
+                {/* 頂部 Header & 內嵌精品控制艙 */}
+                <div className="relative z-10 p-4 sm:p-6 bg-gradient-to-b from-black/45 via-black/30 to-black/20 border-b border-amber-300/15 flex flex-col gap-4 overflow-hidden">
+                    {/* 頂部克制香檳金環境聚光 */}
+                    <div className="absolute -top-16 left-0 w-[26rem] h-40 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.11)_0%,transparent_70%)] pointer-events-none" />
 
-                            {/* 右側當前運動類型名稱徽章 */}
-                            <div
-                                className={cn(
-                                    "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black whitespace-nowrap shrink-0 border transition-colors",
-                                    selectedCategoryTab !== 'all'
-                                        ? "bg-amber-400/[0.14] border-amber-300/50 text-[#FDE68A]"
-                                        : "bg-white/[0.04] border-white/[0.1] text-slate-300"
-                                )}
-                            >
-                                {activeFilterBadge.isFav ? (
-                                    <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400/90 shrink-0" />
-                                ) : (
-                                    <SportCategoryIcon category={activeFilterBadge.sportKey || 'other'} className="w-3.5 h-3.5 shrink-0" />
-                                )}
-                                <span>{activeFilterBadge.label}</span>
+                    {/* 第一列：精品標題區 ＋ 搜尋與排序控制 */}
+                    <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        {/* 左側：品牌級標題錨點 */}
+                        <div className="flex items-center gap-3.5 min-w-0">
+                            <div className="w-[3px] h-11 rounded-full bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-700 shrink-0 shadow-[0_0_12px_rgba(253,230,138,0.45)]" />
+                            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-300/[0.15] via-white/[0.04] to-black/60 border border-amber-300/35 shadow-[inset_0_1px_0_rgba(253,230,138,0.35),0_8px_20px_rgba(0,0,0,0.5)] flex items-center justify-center shrink-0">
+                                <Trophy className="w-5 h-5 text-[#FDE68A]" />
+                            </div>
+                            <div className="space-y-0.5 min-w-0">
+                                <span className="text-[10px] font-mono font-bold tracking-[0.24em] text-amber-200/70 uppercase block">
+                                    GOD PACK · VAULT LOBBY
+                                </span>
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                    <h2 className="text-xl sm:text-2xl font-black font-headline tracking-tight bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
+                                        GodPack 一番賞
+                                    </h2>
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[11px] font-mono font-bold text-[#FDE68A] tabular-nums">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                        {displayPools.length} 款開放中
+                                    </span>
+                                </div>
+                                <p className="text-xs text-slate-400 hidden sm:block">
+                                    實體現貨即時抽取 · 盲盒未知驚喜 × 一番賞公開機率
+                                </p>
                             </div>
                         </div>
 
-                        {/* 搜尋欄與排序器 */}
-                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                        {/* 右側：曜石玻璃搜尋欄 ＋ 精品分段排序槽（取代原生下拉選單） */}
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
                             {/* 搜尋卡池 */}
-                            <div className="relative flex-1 sm:w-56">
-                                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <div className="relative flex-1 sm:w-56 lg:w-60">
+                                <Search className="w-3.5 h-3.5 text-amber-200/60 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                                 <input
                                     type="text"
                                     value={searchKeyword}
                                     onChange={(e) => setSearchKeyword(e.target.value)}
-                                    placeholder="搜尋卡池名稱..."
-                                    className="w-full bg-black/40 text-xs text-white pl-8 pr-7 py-2 rounded-xl border border-white/[0.08] focus:border-amber-300/55 focus:outline-none transition-colors placeholder:text-slate-500"
+                                    placeholder="搜尋卡池名稱或系列..."
+                                    className="w-full h-10 bg-black/50 text-xs text-white pl-9 pr-8 rounded-xl border border-white/[0.1] hover:border-white/[0.18] focus:border-amber-300/55 focus:outline-none shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] transition-colors placeholder:text-slate-500"
                                 />
                                 {searchKeyword && (
                                     <button
@@ -291,28 +316,38 @@ export default function DrawPage() {
                                 )}
                             </div>
 
-                            {/* 排序選擇器 */}
-                            <div className="relative shrink-0">
-                                <select 
-                                    className="appearance-none bg-black/40 text-xs font-semibold text-slate-200 pl-3 pr-7 py-2 rounded-xl border border-white/[0.08] hover:border-amber-300/45 focus:border-amber-300/65 focus:outline-none transition-colors cursor-pointer"
-                                    value={sortOption}
-                                    onChange={(e) => setSortOption(e.target.value as any)}
-                                >
-                                    <option value="latest">最新上架</option>
-                                    <option value="remaining-asc">剩餘最少（搶尾盤）</option>
-                                    <option value="price-high">點數高至低</option>
-                                    <option value="price-low">點數低至高</option>
-                                </select>
-                                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-[10px]">
-                                    ▼
-                                </div>
+                            {/* 分段排序膠囊槽 */}
+                            <div className="inline-flex items-center p-1 rounded-xl bg-black/50 border border-white/[0.09] shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] overflow-x-auto no-scrollbar shrink-0">
+                                {[
+                                    { id: 'latest', label: '最新' },
+                                    { id: 'remaining-asc', label: '搶尾盤' },
+                                    { id: 'price-high', label: '高價' },
+                                    { id: 'price-low', label: '低價' },
+                                ].map((opt) => {
+                                    const active = sortOption === opt.id;
+                                    return (
+                                        <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() => setSortOption(opt.id as any)}
+                                            className={cn(
+                                                "px-2.5 sm:px-3 h-8 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer flex-1 sm:flex-initial",
+                                                active
+                                                    ? "bg-amber-400/[0.16] text-[#FDE68A] border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.2)]"
+                                                    : "text-slate-400 hover:text-slate-100 border border-transparent"
+                                            )}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    );
+                                })}
                             </div>
                         </div>
                     </div>
 
                     {/* 追蹤卡池尾盤即時提醒條 */}
                     {snipeAlertPools.length > 0 && (
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400/[0.12] via-rose-500/[0.1] to-amber-400/[0.08] border border-amber-300/45">
+                        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400/[0.12] via-rose-500/[0.08] to-amber-400/[0.06] border border-amber-300/45">
                             <div className="flex items-center gap-2 min-w-0">
                                 <BellRing className="w-4 h-4 text-[#FDE68A] shrink-0 animate-pulse" />
                                 <p className="text-xs font-bold text-amber-100 truncate">
@@ -334,13 +369,13 @@ export default function DrawPage() {
                         </div>
                     )}
 
-                    {/* 統一分類篩選列（快速篩選 ＋ 運動主題小圖示） */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2.5 border-t border-white/[0.06]">
-                        {/* 快捷分頁槽 */}
-                        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-black/40 border border-white/[0.06] shrink-0">
+                    {/* 第二列：內嵌深槽分類導覽列（左右視覺平衡） */}
+                    <div className="relative z-10 flex items-center justify-between gap-3 p-1.5 rounded-2xl bg-black/45 border border-white/[0.08] shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]">
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
+                            {/* 全部 & 追蹤 */}
                             {[
-                                { id: 'all', label: '全部' },
-                                { id: 'favorites', label: `追蹤${trackedActivePools.length > 0 ? ` ${trackedActivePools.length}` : ''}`, isFav: true },
+                                { id: 'all', label: '全部卡池' },
+                                { id: 'favorites', label: `我的追蹤${trackedActivePools.length > 0 ? ` ${trackedActivePools.length}` : ''}`, isFav: true },
                             ].map((tab) => {
                                 const isActive = selectedCategoryTab === tab.id;
                                 return (
@@ -349,80 +384,92 @@ export default function DrawPage() {
                                         type="button"
                                         onClick={() => setSelectedCategoryTab(tab.id)}
                                         className={cn(
-                                            "px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 inline-flex items-center gap-1 tabular-nums",
+                                            "px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all cursor-pointer shrink-0 inline-flex items-center gap-1.5 tabular-nums",
                                             isActive
-                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-sm"
+                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_14px_rgba(245,158,11,0.28)]"
                                                 : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
                                         )}
                                     >
                                         {'isFav' in tab && tab.isFav && (
-                                            <Heart className={cn("w-3 h-3", isActive ? "fill-[#120d02] text-[#120d02]" : "text-rose-400 fill-rose-400/80")} />
+                                            <Heart className={cn("w-3.5 h-3.5", isActive ? "fill-[#120d02] text-[#120d02]" : "text-rose-400 fill-rose-400/80")} />
                                         )}
                                         <span>{tab.label}</span>
                                     </button>
                                 );
                             })}
-                        </div>
 
-                        {/* 分隔線 */}
-                        {!isCarouselLoading && categoriesWithCounts.length > 0 && (
-                            <span className="w-px h-5 bg-white/[0.1] mx-0.5 sm:mx-1 shrink-0" aria-hidden="true" />
-                        )}
+                            {/* 精緻分隔細線 */}
+                            {!isCarouselLoading && categoriesWithCounts.length > 0 && (
+                                <span className="w-px h-5 bg-white/[0.1] mx-1 shrink-0" aria-hidden="true" />
+                            )}
 
-                        {/* 運動 / 主題分類（手機僅顯示運動小圖示，桌機顯示圖示＋名稱） */}
-                        {!isCarouselLoading && categoriesWithCounts.length > 0 && (
-                            <div className="inline-flex items-center gap-1.5 shrink-0">
-                                {categoriesWithCounts.map((cat) => {
-                                    const isActive = selectedCategoryTab === cat.id;
-                                    const count = cat.poolCount ?? 0;
-                                    const sportKey = resolveSportCategoryKey(cat.name);
+                            {/* 運動 / 主題分類 */}
+                            {!isCarouselLoading && categoriesWithCounts.length > 0 && (
+                                <div className="inline-flex items-center gap-1 shrink-0">
+                                    {categoriesWithCounts.map((cat) => {
+                                        const isActive = selectedCategoryTab === cat.id;
+                                        const count = cat.poolCount ?? 0;
+                                        const sportKey = resolveSportCategoryKey(cat.name);
 
-                                    if (cat.linkUrl) {
+                                        if (cat.linkUrl) {
+                                            return (
+                                                <Link
+                                                    key={cat.id}
+                                                    href={cat.linkUrl}
+                                                    title={cat.name}
+                                                    aria-label={cat.name}
+                                                    className="inline-flex items-center justify-center sm:gap-1.5 w-9 h-9 sm:w-auto sm:h-auto sm:px-3 sm:py-2 rounded-xl bg-transparent hover:bg-white/[0.06] border border-transparent hover:border-white/[0.1] text-xs font-bold text-slate-300 hover:text-white whitespace-nowrap shrink-0 transition-all"
+                                                >
+                                                    <SportCategoryIcon category={sportKey} className="w-4 h-4 shrink-0" />
+                                                    <span className="hidden sm:inline">{cat.name}</span>
+                                                </Link>
+                                            );
+                                        }
+
                                         return (
-                                            <Link
+                                            <button
                                                 key={cat.id}
-                                                href={cat.linkUrl}
-                                                title={cat.name}
+                                                type="button"
+                                                title={count > 0 ? `${cat.name}（${count}）` : cat.name}
                                                 aria-label={cat.name}
-                                                className="inline-flex items-center justify-center sm:gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] hover:border-amber-300/40 text-xs font-bold text-slate-200 hover:text-white whitespace-nowrap shrink-0 transition-colors"
+                                                onClick={() => setSelectedCategoryTab(isActive ? 'all' : cat.id)}
+                                                className={cn(
+                                                    "inline-flex items-center justify-center sm:gap-1.5 w-9 h-9 sm:w-auto sm:h-auto sm:px-3 sm:py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all border cursor-pointer tabular-nums",
+                                                    isActive
+                                                        ? "bg-amber-400/[0.15] text-[#FDE68A] border-amber-300/55 shadow-[inset_0_1px_0_rgba(253,230,138,0.22)]"
+                                                        : "bg-transparent text-slate-300 border-transparent hover:bg-white/[0.05] hover:border-white/[0.08] hover:text-white"
+                                                )}
                                             >
                                                 <SportCategoryIcon category={sportKey} className="w-4 h-4 shrink-0" />
                                                 <span className="hidden sm:inline">{cat.name}</span>
-                                            </Link>
+                                                {count > 0 && (
+                                                    <span className={cn(
+                                                        "hidden sm:inline text-[10px] font-mono font-black px-1.5 py-0.2 rounded-full leading-tight",
+                                                        isActive
+                                                            ? "bg-amber-300/25 text-[#FDE68A]"
+                                                            : "bg-white/[0.07] text-slate-400"
+                                                    )}>
+                                                        {count}
+                                                    </span>
+                                                )}
+                                            </button>
                                         );
-                                    }
+                                    })}
+                                </div>
+                            )}
+                        </div>
 
-                                    return (
-                                        <button
-                                            key={cat.id}
-                                            type="button"
-                                            title={count > 0 ? `${cat.name}（${count}）` : cat.name}
-                                            aria-label={cat.name}
-                                            onClick={() => setSelectedCategoryTab(isActive ? 'all' : cat.id)}
-                                            className={cn(
-                                                "inline-flex items-center justify-center sm:gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all border cursor-pointer tabular-nums",
-                                                isActive
-                                                    ? "bg-amber-400/[0.14] text-[#FDE68A] border-amber-300/60 shadow-[inset_0_1px_0_rgba(253,230,138,0.2)]"
-                                                    : "bg-white/[0.03] text-slate-300 border-white/[0.08] hover:bg-white/[0.06] hover:border-amber-300/35 hover:text-white"
-                                            )}
-                                        >
-                                            <SportCategoryIcon category={sportKey} className="w-4 h-4 shrink-0" />
-                                            <span className="hidden sm:inline">{cat.name}</span>
-                                            {count > 0 && (
-                                                <span className={cn(
-                                                    "hidden sm:inline text-[10px] font-mono font-black px-1.5 py-0.2 rounded-full leading-tight",
-                                                    isActive
-                                                        ? "bg-amber-300/25 text-[#FDE68A]"
-                                                        : "bg-white/[0.06] text-slate-400"
-                                                )}>
-                                                    {count}
-                                                </span>
-                                            )}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
+                        {/* 右側桌機平衡資訊膠囊：目前分類總剩餘包數 */}
+                        <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.03] border border-white/[0.07] text-[11px] font-mono text-slate-400 shrink-0 tabular-nums">
+                            <Package className="w-3.5 h-3.5 text-[#FDE68A]/80" />
+                            <span>
+                                總剩餘{' '}
+                                <strong className="text-[#FDE68A] font-black">
+                                    {displayPools.reduce((sum, p) => sum + Math.max(0, Number(p.remainingPacks ?? 0)), 0).toLocaleString()}
+                                </strong>{' '}
+                                包
+                            </span>
+                        </div>
                     </div>
                 </div>
 

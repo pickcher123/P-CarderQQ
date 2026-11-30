@@ -14,6 +14,7 @@ import {
     isSameDay, 
     addMonths, 
     subMonths,
+    addDays,
     isToday,
     differenceInCalendarDays
 } from 'date-fns';
@@ -31,6 +32,7 @@ import {
     Layers,
     Share2,
     CalendarCheck,
+    CalendarPlus,
     ArrowRight,
     Globe,
     CheckCircle2,
@@ -323,10 +325,13 @@ export function UnifiedEventCalendar({
         if (!firestore) return null;
         return query(collection(firestore, 'card_exhibitions'), orderBy('date', 'asc'));
     }, [firestore]);
-    const { data: rawExhibitions } = useCollection<Exhibition>(exhQuery);
+    const { data: rawExhibitions, isLoading: isLoadingExhibitions } = useCollection<Exhibition>(exhQuery);
 
-    // 整合資料：若 Firestore 暫無資料則載入高品質精選資料庫
+    // 整合資料：僅於載入完成且 Firestore 無資料時才載入精選備援資料（避免載入瞬間閃現範例），並防呆無效日期
     const allExhibitionEvents = useMemo(() => {
+        if (isLoadingExhibitions && (!rawExhibitions || rawExhibitions.length === 0)) {
+            return [];
+        }
         const sourceList: Exhibition[] = (rawExhibitions && rawExhibitions.length > 0)
             ? rawExhibitions
             : PRESET_FALLBACK_EXHIBITIONS;
@@ -336,9 +341,12 @@ export function UnifiedEventCalendar({
         sourceList.forEach((exh) => {
             if (!exh.date?.seconds && !exh.date) return;
             const startDate = exh.date?.seconds ? new Date(exh.date.seconds * 1000) : new Date(exh.date as any);
-            const endDate = exh.endDate?.seconds 
-                ? new Date(exh.endDate.seconds * 1000) 
+            if (Number.isNaN(startDate.getTime())) return;
+
+            const rawEndDate = exh.endDate?.seconds
+                ? new Date(exh.endDate.seconds * 1000)
                 : (exh.endDate ? new Date(exh.endDate as any) : startDate);
+            const endDate = Number.isNaN(rawEndDate.getTime()) ? startDate : rawEndDate;
 
             const detectedRegion = detectGlobalRegion(exh);
 
@@ -358,7 +366,26 @@ export function UnifiedEventCalendar({
         });
 
         return events.sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
-    }, [rawExhibitions]);
+    }, [rawExhibitions, isLoadingExhibitions]);
+
+    // 產生「一鍵加入 Google 日曆」連結（全天活動結束日為 exclusive，故 endDate + 1 天）
+    const buildGoogleCalendarUrl = useCallback((ev: UnifiedCalendarExhibitionEvent) => {
+        const startStr = format(ev.startDate, 'yyyyMMdd');
+        const endStr = format(addDays(ev.endDate, 1), 'yyyyMMdd');
+        const detailsParts = [
+            ev.description?.trim(),
+            ev.officialUrl ? `官方網站：${ev.officialUrl}` : '',
+            '來源：P+Carder 玩卡人 卡展行事曆',
+        ].filter(Boolean);
+        const params = new URLSearchParams({
+            action: 'TEMPLATE',
+            text: ev.title,
+            dates: `${startStr}/${endStr}`,
+            location: ev.location || '',
+            details: detailsParts.join('\n\n'),
+        });
+        return `https://calendar.google.com/calendar/render?${params.toString()}`;
+    }, []);
 
     // 區域統計數量
     const regionCounts = useMemo(() => {
@@ -1137,7 +1164,18 @@ export function UnifiedEventCalendar({
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center gap-2 w-full md:w-auto justify-end border-t md:border-t-0 pt-2.5 md:pt-0 border-white/[0.06]">
+                                        <div className="flex items-center gap-2 w-full md:w-auto justify-end border-t md:border-t-0 pt-2.5 md:pt-0 border-white/[0.06] flex-wrap">
+                                            <a
+                                                href={buildGoogleCalendarUrl(ev)}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                onClick={(e) => e.stopPropagation()}
+                                                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#FDE68A] bg-amber-400/[0.08] border border-amber-300/30 hover:bg-amber-400/[0.16] hover:border-amber-300/55 flex items-center gap-1.5 transition-colors"
+                                                title="加入 Google 日曆提醒"
+                                            >
+                                                <CalendarPlus className="w-3.5 h-3.5 text-[#FDE68A]" />
+                                                <span>加入日曆</span>
+                                            </a>
                                             {ev.location && (
                                                 <a
                                                     href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.location)}`}
@@ -1268,11 +1306,26 @@ export function UnifiedEventCalendar({
                                     )}
 
                                     {/* 動作按鈕群 */}
-                                    <div className="flex items-center gap-2.5 pt-3 border-t border-slate-800 flex-wrap sm:flex-nowrap">
+                                    <div className="flex items-center gap-2.5 pt-3 border-t border-white/[0.08] flex-wrap">
+                                        <Button
+                                            asChild
+                                            className="flex-1 min-w-[140px] bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black rounded-xl h-11 text-xs sm:text-sm shadow-lg shadow-amber-500/15"
+                                        >
+                                            <a
+                                                href={buildGoogleCalendarUrl(activeModalEvent)}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                            >
+                                                <CalendarPlus className="w-4 h-4 mr-1.5" />
+                                                <span>加入 Google 日曆</span>
+                                            </a>
+                                        </Button>
+
                                         {activeModalEvent.location && (
                                             <Button
                                                 asChild
-                                                className="flex-1 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 text-slate-950 font-black rounded-xl h-11 text-xs sm:text-sm shadow-lg shadow-cyan-500/20"
+                                                variant="outline"
+                                                className="flex-1 min-w-[130px] border-amber-300/35 bg-white/[0.04] hover:bg-amber-400/10 text-amber-200 hover:text-[#FDE68A] font-bold rounded-xl h-11 text-xs sm:text-sm"
                                             >
                                                 <a 
                                                     href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(activeModalEvent.location)}`}

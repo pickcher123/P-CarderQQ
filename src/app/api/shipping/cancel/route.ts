@@ -62,15 +62,30 @@ export async function POST(req: Request) {
       const cardList = Array.isArray(order.cardIds) ? order.cardIds : [];
       for (const cardInfo of cardList) {
         if (!cardInfo) continue;
-        tx.set(db.collection('users').doc(uid).collection('userCards').doc(), {
+        const restoredPayload: Record<string, any> = {
           cardId: cardInfo.cardId || null,
           userId: uid,
           isFoil: Boolean(cardInfo.isFoil),
           rarity: cardInfo.rarity || 'unknown',
           category: cardInfo.category || 'all',
           restoredFromOrderId: orderId,
+          createdAt: FieldValue.serverTimestamp(),
           acquiredAt: FieldValue.serverTimestamp(),
-        });
+        };
+        if (cardInfo.name) restoredPayload.name = cardInfo.name;
+        if (cardInfo.imageUrl) restoredPayload.imageUrl = cardInfo.imageUrl;
+        if (cardInfo.backImageUrl) restoredPayload.backImageUrl = cardInfo.backImageUrl;
+        if (typeof cardInfo.sellPrice === 'number') restoredPayload.sellPrice = cardInfo.sellPrice;
+        if (cardInfo.source) restoredPayload.source = cardInfo.source;
+        if (cardInfo.tierCode) restoredPayload.tierCode = cardInfo.tierCode;
+        if (cardInfo.isHybridBlindSpMode) restoredPayload.isHybridBlindSpMode = true;
+        if (cardInfo.isPoints) {
+          restoredPayload.isPoints = true;
+          restoredPayload.points = Number(cardInfo.points || 50);
+        }
+        if (cardInfo.serialNumber) restoredPayload.serialNumber = cardInfo.serialNumber;
+
+        tx.set(db.collection('users').doc(uid).collection('userCards').doc(), restoredPayload);
       }
     });
 

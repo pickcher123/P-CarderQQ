@@ -107,15 +107,9 @@ export function MemberLevelCrown({ level, showLabel = false, className, size = '
     const IconComponent = levelInfo.icon;
     
     const sizeClasses = {
-        sm: 'w-10 h-10 border-[1.5px]',
+        sm: 'w-11 h-11 border-[1.5px]',
         md: 'w-16 h-16 sm:w-20 sm:h-20 border-2',
-        lg: 'w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 border-2 sm:border-[3px]'
-    };
-
-    const iconSizeClasses = {
-        sm: 'w-6 h-6',
-        md: 'w-10 h-10 sm:w-12 sm:h-12',
-        lg: 'w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16'
+        lg: 'w-24 h-24 sm:w-28 sm:h-28 border-2 sm:border-[3px]'
     };
 
     const isHighLevel = safeLevel === '傳奇收藏家' || safeLevel === 'P+卡神' || safeLevel === '卡牌大師' || safeLevel === '殿堂級玩家';
@@ -123,8 +117,7 @@ export function MemberLevelCrown({ level, showLabel = false, className, size = '
     return (
         <div className={cn("flex flex-col items-center gap-3", className)}>
             <div className={cn(
-                "relative flex items-center justify-center rounded-full transition-all duration-300 ring-1 ring-inset ring-white/15",
-                levelInfo.bg,
+                "relative flex items-center justify-center rounded-full bg-[#0a0f1c] transition-all duration-300 ring-1 ring-inset ring-white/15",
                 levelInfo.border,
                 levelInfo.glow,
                 sizeClasses[size],
@@ -138,11 +131,12 @@ export function MemberLevelCrown({ level, showLabel = false, className, size = '
                     )} />
                 )}
 
-                <IconComponent className={cn(
-                    "drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]",
-                    levelInfo.animate,
-                    iconSizeClasses[size]
-                )} />
+                <div className="w-full h-full rounded-full overflow-hidden">
+                    <IconComponent className={cn(
+                        "w-full h-full object-cover scale-[1.08]",
+                        levelInfo.animate
+                    )} />
+                </div>
             </div>
 
             {showLabel && (

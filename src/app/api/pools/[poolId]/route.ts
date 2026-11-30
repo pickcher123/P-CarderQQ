@@ -60,16 +60,19 @@ export async function GET(
         const unitCost = poolData.cardCosts?.[snap.id] ?? c.sellPrice ?? 0;
         const buybackPoints = poolData.spBuybackPoints?.[snap.id] ?? Math.round(unitCost * 0.8);
 
-        if (isHybrid && tierCode === 'SP' && !spRevealed) {
+        const isUndrawnSp = tierCode === 'SP' && (!spRevealed || (stockEntry?.quantity ?? 0) > 0);
+        if (isUndrawnSp) {
           prizes.push({
             id: `hidden-sp-${snap.id}`,
             tierCode: 'SP',
             displayMode: 'hidden_sp',
             isHiddenSp: true,
+            announcedValue: unitCost,
             guaranteedMarketValue: unitCost,
             buybackPoints,
+            spUnlockThresholdPct: 30,
             remainingQty: stockEntry?.quantity ?? 0,
-            // 故意不輸出 card_name / image_url / cert_number
+            // 嚴格不公開未抽出 SP 賞之 cardName / imageUrl / certNumber
           });
         } else {
           prizes.push({

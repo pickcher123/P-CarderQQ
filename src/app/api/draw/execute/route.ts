@@ -105,6 +105,33 @@ export async function POST(req: Request) {
 
             const poolData = { id: poolSnap.id, ...poolSnap.data() } as CardPool;
 
+            // 驗證全站抽卡維護開關
+            const sysData = sysSnap.exists ? (sysSnap.data() as any) : null;
+            if (sysData?.featureFlags?.isDrawEnabled === false) {
+                throw new Error('抽卡系統維護升級中，請稍後再試。');
+            }
+
+            // 驗證卡池上架狀態、預定開賣時間與結束時間（防止繞過前端倒數提前抽卡）
+            if (poolData.isActive === false) {
+                throw new Error('此卡池目前暫停開放或已下架。');
+            }
+            const toEpochMs = (val: any): number | null => {
+                if (!val) return null;
+                if (typeof val.toMillis === 'function') return val.toMillis();
+                if (typeof val.seconds === 'number') return val.seconds * 1000;
+                const d = new Date(val);
+                return Number.isNaN(d.getTime()) ? null : d.getTime();
+            };
+            const nowMs = Date.now();
+            const startsAtMs = toEpochMs((poolData as any).startsAt);
+            if (startsAtMs && nowMs < startsAtMs) {
+                throw new Error('此卡池尚未到達預定開賣時間，請待倒數結束後再試。');
+            }
+            const expiresAtMs = toEpochMs((poolData as any).expiresAt);
+            if (expiresAtMs && nowMs > expiresAtMs) {
+                throw new Error('此卡池已超過開放時間。');
+            }
+
             // 預先讀取卡池關聯的所有實體卡片主檔（供原子鎖定 isSold 與完整資訊寫入）
             const txCardsMap = new Map<string, Card>();
             const existingAllCardIds = new Set<string>();
@@ -161,6 +188,27 @@ export async function POST(req: Request) {
                 if (rawDiff < LOCK_DURATION) {
                     const remaining = Math.min(LOCK_DURATION, Math.max(1, LOCK_DURATION - Math.max(0, rawDiff)));
                     throw new Error(`開獎保護中：其他玩家正在開獎，請稍等 ${remaining} 秒。`);
+                }
+            }
+
+            // 驗證 VIP 會員等級門檻（與前端 member-level-crown 統一 7 階門檻）
+            const minLevelName = (poolData as any).minLevel as string | undefined;
+            if (minLevelName && minLevelName !== '新手收藏家') {
+                const LEVEL_THRESHOLDS: Record<string, number> = {
+                    '新手收藏家': 0,
+                    '進階收藏家': 15000,
+                    '資深收藏家': 50000,
+                    '卡牌大師': 100000,
+                    '殿堂級玩家': 500000,
+                    '傳奇收藏家': 1000000,
+                    'P+卡神': 2000000,
+                };
+                const requiredThreshold = LEVEL_THRESHOLDS[minLevelName];
+                if (typeof requiredThreshold === 'number' && requiredThreshold > 0) {
+                    const userThreshold = LEVEL_THRESHOLDS[String(userData?.userLevel || '新手收藏家')] ?? 0;
+                    if (userThreshold < requiredThreshold) {
+                        throw new Error(`此卡池限等級【${minLevelName}】以上會員抽取。`);
+                    }
                 }
             }
 
@@ -292,6 +340,14 @@ export async function POST(req: Request) {
                 claimLastPrize = true;
             }
 
+            // 計算卡池限時點數加倍倍率（pointMultiplier）
+            const rawMultiplier = Number((poolData as any).pointMultiplier || 1);
+            const multiplierExpiresAtMs = toEpochMs((poolData as any).pointMultiplierExpiresAt);
+            const effectivePointMultiplier =
+                Number.isFinite(rawMultiplier) && rawMultiplier > 1 && (!multiplierExpiresAtMs || nowMs < multiplierExpiresAtMs)
+                    ? rawMultiplier
+                    : 1;
+
             // 寫入收藏庫與原子鎖定已抽出實體卡
             const drawSource = useEventTicketMode ? 'event_ticket_draw' : (effectiveUseTicket ? 'promo_ticket_draw' : 'draw');
             const soldCardIdsToLock = new Set<string>();
@@ -301,6 +357,12 @@ export async function POST(req: Request) {
                 const serialNumber = `${crypto.randomInt(1000, 10000)}`;
                 const isPointOrRandom = prize.type === 'points' || Boolean(prize.isPoints) || Boolean(prize.name?.includes('隨機球員'));
                 const rawId = String(prize.id || '');
+                const boostedPoints = isPointOrRandom
+                    ? Math.round(Number(prize.points || 50) * effectivePointMultiplier)
+                    : 0;
+                if (isPointOrRandom && effectivePointMultiplier > 1) {
+                    prize.points = boostedPoints;
+                }
 
                 const cardPayload: any = isPointOrRandom
                     ? {
@@ -311,7 +373,7 @@ export async function POST(req: Request) {
                         rarity: prize.rarity || 'common',
                         isFoil: false,
                         isPoints: true,
-                        points: Number(prize.points || 50),
+                        points: boostedPoints,
                         source: drawSource,
                         poolId,
                         poolName: poolData.name || '',

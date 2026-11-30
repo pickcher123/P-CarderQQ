@@ -12,7 +12,7 @@ import {
   NavGroupBreakIcon, 
   NavCollectionIcon 
 } from "@/components/icons";
-import { Trophy, Calendar, Gift } from "lucide-react";
+import { Trophy, Calendar, Gift, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SystemConfig } from '@/types/system';
 import { useFeatureFlags } from '@/hooks/use-feature-flags';
@@ -113,6 +113,15 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
       href: '/collection', 
       label: '收藏庫', 
       icon: NavCollectionIcon, 
+      activeColor: "text-[#FDE68A]", 
+      activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
+      dotColor: "bg-[#FDE68A]" 
+    },
+    { 
+      id: 'profile',
+      href: '/profile', 
+      label: '會員中心', 
+      icon: User, 
       activeColor: "text-[#FDE68A]", 
       activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
       dotColor: "bg-[#FDE68A]" 

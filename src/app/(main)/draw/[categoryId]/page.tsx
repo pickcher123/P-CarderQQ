@@ -37,6 +37,9 @@ interface CardPool {
   remainingPacks?: number;
   categoryId?: string;
   order?: number;
+  isActive?: boolean;
+  startsAt?: { seconds: number; nanoseconds: number };
+  expiresAt?: { seconds: number; nanoseconds: number };
 }
 
 interface DrawCategory {
@@ -91,10 +94,22 @@ export default function DrawCategoryPage() {
     // 按需批次載入此分類卡池實際使用的卡片（與 /draw 共用記憶體快取），取代原本整座 allCards 下載
     const allCardsMap = usePoolCardsMap(firestore, rawPools);
 
-    // 過濾與排序邏輯
+    // 過濾與排序邏輯（與 /draw 主大廳一致：排除下架、過期、售罄，保留預定開賣倒數卡池）
     const filteredPools = useMemo(() => {
         if (!rawPools) return [];
-        let pools = [...rawPools];
+        const now = Math.floor(Date.now() / 1000);
+        const getSafeRemaining = (p: any): number => {
+            if (typeof p.remainingPacks === 'number' && Number.isFinite(p.remainingPacks)) return p.remainingPacks;
+            const cSum = (p.cards || []).reduce((s: number, c: any) => s + Math.max(0, Number(c?.quantity || 0)), 0);
+            const ptSum = (p.pointPrizes || []).reduce((s: number, pt: any) => s + Math.max(0, Number(pt?.quantity || 0)), 0);
+            return cSum + ptSum;
+        };
+        let pools = rawPools.filter((p) => {
+            if (p.isActive === false) return false;
+            if (getSafeRemaining(p) <= 0) return false;
+            if (p.expiresAt && typeof p.expiresAt.seconds === 'number' && p.expiresAt.seconds <= now) return false;
+            return true;
+        });
         
         if (searchTerm.trim()) {
             const term = searchTerm.toLowerCase();

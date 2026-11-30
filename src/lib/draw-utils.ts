@@ -192,6 +192,34 @@ export function drawKujiTickets(
     const ticket = currentTickets[ticketIdx];
     if (ticket.isDrawn) continue;
 
+    // SP 賞嚴格鎖定規則：卡池需抽過 30% 總包數後，SP 賞才可被抽出
+    const totalTicketsCount = Math.max(1, Number(poolData.totalPacks || currentTickets.length || 1));
+    const drawnSoFarCount = currentTickets.filter(t => t.isDrawn).length;
+    const kujiProgressPct = (drawnSoFarCount / totalTicketsCount) * 100;
+    const isTicketSp = Boolean(ticket.cardId && poolData.cardTiers?.[ticket.cardId] === 'SP');
+
+    if (kujiProgressPct < 30 && isTicketSp) {
+      const swapCandidates = currentTickets.filter(
+        (t) =>
+          !t.isDrawn &&
+          t.number !== ticket.number &&
+          (!t.cardId || poolData.cardTiers?.[t.cardId] !== 'SP')
+      );
+      if (swapCandidates.length > 0) {
+        const swapTarget = swapCandidates[secureRandomInt(swapCandidates.length)];
+        const tempCardId = ticket.cardId;
+        const tempPointPrizeId = ticket.pointPrizeId;
+        if (swapTarget.cardId) ticket.cardId = swapTarget.cardId;
+        else delete ticket.cardId;
+        if (swapTarget.pointPrizeId) ticket.pointPrizeId = swapTarget.pointPrizeId;
+        else delete ticket.pointPrizeId;
+        if (tempCardId) swapTarget.cardId = tempCardId;
+        else delete swapTarget.cardId;
+        if (tempPointPrizeId) swapTarget.pointPrizeId = tempPointPrizeId;
+        else delete swapTarget.pointPrizeId;
+      }
+    }
+
     // 標記抽中
     ticket.isDrawn = true;
 
@@ -212,6 +240,7 @@ export function drawKujiTickets(
       const resolvedCategory = (cardDetails?.category && cardDetails.category !== '抽賞' && cardDetails.category !== 'all')
         ? cardDetails.category
         : '一般';
+      const resolvedTier = (poolData.cardTiers?.[ticket.cardId] as HybridTierCode | undefined);
 
       drawn.push({
         id: cardDetails?.id || ticket.cardId,
@@ -225,6 +254,8 @@ export function drawKujiTickets(
         sellPrice: cardDetails?.sellPrice || 0,
         type: 'card',
         ticketNumber: ticket.number,
+        ...(resolvedTier ? { tierCode: resolvedTier } : {}),
+        ...(resolvedTier === 'SP' ? { isHiddenSp: true } : {}),
       } as any);
     } else if (ticket.pointPrizeId) {
       const pointEntry = updatedPointPrizes.find(p => p.prizeId === ticket.pointPrizeId);
@@ -342,12 +373,26 @@ export function drawFromPool(
       return { prize: p, q, rarity, weight };
     });
 
-    // 店家保護機制：當啟用時，卡池已抽進度未達門檻（預設 30%）前不出大獎（若非大獎已抽完則放行防死池）
-    const totalPoolPacks = Math.max(1, Number(poolData.totalPacks || poolData.remainingPacks || 100));
+    // 1) 嚴格 SP 賞規則：卡池抽過 30% 總包數後，SP 賞才會被抽出（不依賴店家保護開關，永遠生效）
     const currentRemaining =
       cardEntries.reduce((s, e) => s + e.q, 0) + pointEntries.reduce((s, e) => s + e.q, 0);
+    const totalPoolPacks = Math.max(1, Number(poolData.totalPacks || poolData.remainingPacks || 0), currentRemaining);
     const drawnSoFar = Math.max(0, totalPoolPacks - currentRemaining);
     const progressPct = (drawnSoFar / totalPoolPacks) * 100;
+
+    if (!isTrial && progressPct < 30) {
+      const isSpCard = (cardId: string) => poolData.cardTiers?.[cardId] === 'SP';
+      const nonSpWeight =
+        cardEntries.reduce((s, e) => s + (isSpCard(e.card.cardId) ? 0 : e.weight), 0) +
+        pointEntries.reduce((s, e) => s + e.weight, 0);
+      if (nonSpWeight > 0) {
+        cardEntries.forEach((e) => {
+          if (isSpCard(e.card.cardId)) e.weight = 0;
+        });
+      }
+    }
+
+    // 2) 店家保護機制：當啟用時，卡池已抽進度未達門檻（預設 30%）前不出大獎（若非大獎已抽完則放行防死池）
     const minProgressPct = storeProtection?.poolMinProgressPct ?? 30;
     const shouldSuppressTopHits = !isTrial && Boolean(storeProtection?.enabled) && progressPct < minProgressPct;
 

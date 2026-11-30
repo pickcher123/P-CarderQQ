@@ -284,5 +284,10 @@ service cloud.firestore {
       allow read: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid) || isVerifiedAdmin();
       allow write: if isVerifiedAdmin();
     }
+
+    match /dailyMissions/{missionId} {
+      allow read: if true;
+      allow write: if isVerifiedAdmin();
+    }
   }
 }

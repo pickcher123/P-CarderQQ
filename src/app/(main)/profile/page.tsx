@@ -40,9 +40,18 @@ import {
     Copy,
     Check,
     Plus,
-    ExternalLink
+    ExternalLink,
+    Flame,
+    Share2,
+    Search,
+    MapPin,
+    Mail,
+    ChevronDown,
+    ChevronUp,
+    RotateCcw
 } from 'lucide-react';
 import { PPlusIcon, DiamondIcon } from "@/components/icons";
+import { computeAchievementMetrics, evaluateAchievements, type AchievementIconKey } from "@/lib/achievements-catalog";
 import { RefinedPoints } from "@/components/ui/refined-points";
 import { PurchasePointsDialog } from "@/components/purchase-points-dialog";
 import { useIsAdmin } from "@/hooks/use-is-admin";
@@ -178,121 +187,345 @@ function StatCard({ label, value, icon: Icon, color }: { label: string, value: n
     );
 }
 
-function LeaderboardDialog({ children }: { children: React.ReactNode }) {
-    const [open, setOpen] = useState(false);
-    const [topUsers, setTopUsers] = useState<any[]>([]);
-    const [isLoading, setIsLoading] = useState(false);
+interface LeaderboardEntry {
+    id: string;
+    username: string;
+    userLevel: string;
+    totalSpent: number;
+    achievementPoints: number;
+    claimedAchievementsCount: number;
+}
 
-    // 打開排行榜時透過安全公開 API 讀取 Top 10（不直接查詢受保護的 users 集合，一般會員也能正常顯示）
+function LeaderboardDialog({
+    children,
+    currentUser,
+    currentUserAP,
+    isUserAdmin,
+}: {
+    children: React.ReactNode;
+    currentUser?: { id: string; username: string; userLevel: string; totalSpent: number; claimedCount: number } | null;
+    currentUserAP?: number;
+    isUserAdmin?: boolean;
+}) {
+    const firestore = useFirestore();
+    const [open, setOpen] = useState(false);
+    const [activeBoard, setActiveBoard] = useState<'spending' | 'achievements'>('spending');
+    const [spendingRanking, setSpendingRanking] = useState<LeaderboardEntry[]>([]);
+    const [achievementRanking, setAchievementRanking] = useState<LeaderboardEntry[]>([]);
+    const [myRanks, setMyRanks] = useState<{ spending: number | null; achievement: number | null }>({ spending: null, achievement: null });
+    const [isLoading, setIsLoading] = useState(false);
+    const [loadError, setLoadError] = useState<string | null>(null);
+
+    const fetchLeaderboard = useCallback(async (forceRefresh = false) => {
+        setIsLoading(true);
+        setLoadError(null);
+        try {
+            const params = new URLSearchParams();
+            if (currentUser?.id) params.set('uid', currentUser.id);
+            if (forceRefresh) params.set('refresh', '1');
+
+            const res = await fetch(`/api/leaderboard?${params.toString()}`);
+            const data = await res.json().catch(() => ({}));
+
+            let spendList: LeaderboardEntry[] = Array.isArray(data?.spendingRanking) ? data.spendingRanking : [];
+            let achList: LeaderboardEntry[] = Array.isArray(data?.achievementRanking) ? data.achievementRanking : [];
+
+            // 本地開發未配置 Firebase Admin 金鑰時，管理員自動改由 Firestore 客戶端回退讀取，一般會員至少顯示本人紀錄
+            if (spendList.length === 0 && firestore && isUserAdmin) {
+                try {
+                    const snap = await getDocs(query(collection(firestore, 'users'), limit(100)));
+                    const entries: LeaderboardEntry[] = snap.docs.map((d) => {
+                        const u = d.data() || {};
+                        return {
+                            id: d.id,
+                            username: String(u.username || u.displayName || '匿名收藏家'),
+                            userLevel: String(u.userLevel || '新手收藏家'),
+                            totalSpent: Math.max(0, Number(u.totalSpent) || 0),
+                            achievementPoints: Math.max(0, Number(u.achievementPoints) || 0),
+                            claimedAchievementsCount: Array.isArray(u.claimedAchievements) ? u.claimedAchievements.length : 0,
+                        };
+                    });
+                    spendList = [...entries].sort((a, b) => b.totalSpent - a.totalSpent).slice(0, 20);
+                    achList = [...entries].sort((a, b) => {
+                        if (b.achievementPoints !== a.achievementPoints) return b.achievementPoints - a.achievementPoints;
+                        return b.totalSpent - a.totalSpent;
+                    }).slice(0, 20);
+                } catch {
+                    // ignore client fallback errors
+                }
+            }
+
+            // 若本人有最新前端 AP，同步寫入（含未進前 20 時補入重排）以避免首次同步延遲
+            if (currentUser?.id && typeof currentUserAP === 'number') {
+                const existsInAch = achList.some((u) => u.id === currentUser.id);
+                const mergedAch = existsInAch
+                    ? achList.map((u) =>
+                        u.id === currentUser.id
+                            ? {
+                                ...u,
+                                achievementPoints: Math.max(u.achievementPoints, currentUserAP),
+                                claimedAchievementsCount: Math.max(u.claimedAchievementsCount, currentUser.claimedCount),
+                            }
+                            : u
+                    )
+                    : [
+                        ...achList,
+                        {
+                            id: currentUser.id,
+                            username: currentUser.username,
+                            userLevel: currentUser.userLevel,
+                            totalSpent: currentUser.totalSpent,
+                            achievementPoints: currentUserAP,
+                            claimedAchievementsCount: currentUser.claimedCount,
+                        },
+                    ];
+
+                achList = mergedAch
+                    .sort((a, b) => {
+                        if (b.achievementPoints !== a.achievementPoints) return b.achievementPoints - a.achievementPoints;
+                        if (b.claimedAchievementsCount !== a.claimedAchievementsCount) {
+                            return b.claimedAchievementsCount - a.claimedAchievementsCount;
+                        }
+                        return b.totalSpent - a.totalSpent;
+                    })
+                    .slice(0, 20);
+            }
+
+            setSpendingRanking(spendList);
+            setAchievementRanking(achList);
+
+            const spendRank = currentUser?.id ? (spendList.findIndex((u) => u.id === currentUser.id) + 1 || data?.myRanks?.spending || null) : null;
+            const achRank = currentUser?.id ? (achList.findIndex((u) => u.id === currentUser.id) + 1 || data?.myRanks?.achievement || null) : null;
+            setMyRanks({ spending: spendRank, achievement: achRank });
+        } catch {
+            setLoadError('排行榜暫時無法載入，請稍後重試。');
+        } finally {
+            setIsLoading(false);
+        }
+    }, [currentUser, currentUserAP, firestore, isUserAdmin]);
+
     useEffect(() => {
         if (!open) return;
-        let cancelled = false;
-        setIsLoading(true);
-        fetch('/api/leaderboard')
-            .then((r) => r.json())
-            .then((data) => {
-                if (!cancelled && Array.isArray(data?.users)) {
-                    setTopUsers(data.users);
-                }
-            })
-            .catch(() => {})
-            .finally(() => {
-                if (!cancelled) setIsLoading(false);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [open]);
+        fetchLeaderboard(false);
+    }, [open, fetchLeaderboard]);
 
-    const rankColors = ["text-[#FDE68A]", "text-slate-300", "text-amber-600"];
+    const currentList = activeBoard === 'spending' ? spendingRanking : achievementRanking;
+    const topThree = currentList.slice(0, 3);
+    const restList = currentList.slice(3);
+    const podiumOrder = [
+        topThree[1] ? { entry: topThree[1], rank: 2 } : null,
+        topThree[0] ? { entry: topThree[0], rank: 1 } : null,
+        topThree[2] ? { entry: topThree[2], rank: 3 } : null,
+    ].filter(Boolean) as Array<{ entry: LeaderboardEntry; rank: 1 | 2 | 3 }>;
+
+    const renderScore = (u: LeaderboardEntry) => {
+        if (activeBoard === 'spending') {
+            return (
+                <span className="inline-flex items-center gap-1 font-mono tabular-nums font-black text-white">
+                    <span>{(u.totalSpent || 0).toLocaleString()}</span>
+                    <DiamondIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                </span>
+            );
+        }
+        return (
+            <span className="inline-flex items-center gap-1 font-mono tabular-nums font-black text-[#FDE68A]">
+                <Star className="w-3.5 h-3.5 fill-amber-300 text-amber-300 shrink-0" />
+                <span>{(u.achievementPoints || 0).toLocaleString()}</span>
+                <span className="text-[10px] font-bold text-amber-200/75">AP</span>
+            </span>
+        );
+    };
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>{children}</DialogTrigger>
-            <DialogContent className="w-[calc(100vw-24px)] sm:w-full max-w-2xl max-h-[88dvh] overflow-hidden rounded-2xl bg-[#0a0f1c]/95 backdrop-blur-2xl border border-white/[0.1] border-t-amber-300/65 p-0 gap-0 flex flex-col shadow-[0_24px_64px_rgba(0,0,0,0.85)] text-white">
-                <DialogHeader className="p-6 pb-4 bg-white/[0.02] border-b border-white/[0.08]">
-                    <div className="flex items-center gap-3">
-                        <div className="w-[3px] h-8 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
-                        <div>
-                            <DialogTitle className="flex items-center gap-2 text-xl font-black font-headline tracking-wider text-white">
-                                <Trophy className="h-5 w-5 text-[#FDE68A]" />
-                                榮耀排行榜殿堂
-                            </DialogTitle>
-                            <DialogDescription className="text-slate-400 text-xs mt-0.5">紀錄頂尖藏家的卓越功勳。</DialogDescription>
+            <DialogContent className="w-[calc(100vw-24px)] sm:w-full max-w-2xl max-h-[88dvh] overflow-hidden rounded-2xl bg-[#0a0f1c]/95 backdrop-blur-2xl border border-amber-300/25 border-t-2 border-t-amber-300/70 p-0 gap-0 flex flex-col shadow-[0_24px_64px_rgba(0,0,0,0.88)] text-white">
+                <DialogHeader className="p-5 sm:p-6 pb-4 bg-black/40 border-b border-white/[0.08] shrink-0">
+                    <div className="flex items-center justify-between gap-3 pr-8">
+                        <div className="flex items-center gap-3">
+                            <div className="w-[3px] h-8 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
+                            <div className="text-left">
+                                <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl font-black font-headline tracking-wider text-white">
+                                    <Trophy className="h-5 w-5 text-[#FDE68A]" />
+                                    榮耀排行榜殿堂
+                                </DialogTitle>
+                                <DialogDescription className="text-slate-400 text-xs mt-0.5">
+                                    全站 Top 20 頂尖藏家即時榜單
+                                </DialogDescription>
+                            </div>
                         </div>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={isLoading}
+                            onClick={() => fetchLeaderboard(true)}
+                            className="h-8 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs text-slate-300 hover:text-[#FDE68A] cursor-pointer shrink-0"
+                            title="重新整理榜單"
+                        >
+                            <RefreshCw className={cn('w-3.5 h-3.5 mr-1', isLoading && 'animate-spin')} />
+                            更新
+                        </Button>
                     </div>
                 </DialogHeader>
 
-                <Tabs defaultValue="spending" className="flex-1 flex flex-col overflow-hidden">
-                    <TabsList className="grid w-full grid-cols-2 h-12 bg-black/40 rounded-none border-b border-white/[0.08] p-1">
-                        <TabsTrigger value="spending" className="rounded-lg data-[state=active]:bg-amber-400/[0.12] data-[state=active]:text-[#FDE68A] data-[state=active]:border data-[state=active]:border-amber-300/35 text-slate-400 font-bold text-xs transition-colors">
+                <Tabs
+                    value={activeBoard}
+                    onValueChange={(v) => setActiveBoard(v as 'spending' | 'achievements')}
+                    className="flex-1 flex flex-col overflow-hidden min-h-0"
+                >
+                    <TabsList className="grid w-full grid-cols-2 h-12 bg-black/40 rounded-none border-b border-white/[0.08] p-1 shrink-0">
+                        <TabsTrigger value="spending" className="rounded-lg data-[state=active]:bg-amber-400/[0.14] data-[state=active]:text-[#FDE68A] data-[state=active]:border data-[state=active]:border-amber-300/40 text-slate-400 font-bold text-xs transition-colors cursor-pointer">
                             <Gem className="mr-1.5 h-3.5 w-3.5 text-cyan-300" /> 消費實力榜
                         </TabsTrigger>
-                        <TabsTrigger value="achievements" className="rounded-lg data-[state=active]:bg-amber-400/[0.12] data-[state=active]:text-[#FDE68A] data-[state=active]:border data-[state=active]:border-amber-300/35 text-slate-400 font-bold text-xs transition-colors">
-                            <MedalIcon className="mr-1.5 h-3.5 w-3.5 text-amber-300" /> 成就榮譽榜
+                        <TabsTrigger value="achievements" className="rounded-lg data-[state=active]:bg-amber-400/[0.14] data-[state=active]:text-[#FDE68A] data-[state=active]:border data-[state=active]:border-amber-300/40 text-slate-400 font-bold text-xs transition-colors cursor-pointer">
+                            <MedalIcon className="mr-1.5 h-3.5 w-3.5 text-[#FDE68A]" /> 成就榮譽榜
                         </TabsTrigger>
                     </TabsList>
 
-                    <TabsContent value="spending" className="flex-1 overflow-hidden mt-0 p-0">
-                        <ScrollArea className="h-[420px]">
-                            <div className="p-4 sm:p-5 space-y-2.5">
-                                {isLoading ? Array.from({length: 5}).map((_, i) => <Skeleton key={i} className="h-14 w-full rounded-xl bg-white/[0.04]" />) :
-                                topUsers?.map((u, i) => (
-                                    <div key={u.id} className={cn(
-                                        "flex items-center justify-between p-3.5 rounded-xl border transition-colors group",
-                                        i === 0 ? "bg-amber-400/[0.08] border-amber-300/35" : "bg-white/[0.03] border-white/[0.08] hover:bg-white/[0.05]"
-                                    )}>
-                                        <div className="flex items-center gap-3 overflow-hidden flex-1">
-                                            <div className="w-7 flex justify-center font-mono tabular-nums font-black text-base">
-                                                {i < 3 ? <Trophy className={cn("h-5 w-5", rankColors[i])} /> : <span className="text-slate-500">{i + 1}</span>}
-                                            </div>
-                                            <MemberLevelCrown level={u.userLevel} size="sm" />
-                                            <div className="overflow-hidden">
-                                                <p className="font-bold text-sm text-white group-hover:text-[#FDE68A] transition-colors truncate">{u.username}</p>
-                                                <Badge variant="outline" className="text-[9px] h-4 border-white/10 text-slate-400 font-bold">{u.userLevel}</Badge>
-                                            </div>
-                                        </div>
-                                        <div className="text-right shrink-0 flex items-center gap-1.5 font-mono tabular-nums font-black text-sm sm:text-base text-white">
-                                            <span>{(u.totalSpent || 0).toLocaleString()}</span>
-                                            <DiamondIcon className="w-3.5 h-3.5 text-cyan-300" />
-                                        </div>
-                                    </div>
+                    <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 min-h-0">
+                        {isLoading ? (
+                            <div className="space-y-3">
+                                <div className="grid grid-cols-3 gap-2.5">
+                                    <Skeleton className="h-32 rounded-2xl bg-white/[0.04]" />
+                                    <Skeleton className="h-36 rounded-2xl bg-amber-400/[0.06]" />
+                                    <Skeleton className="h-32 rounded-2xl bg-white/[0.04]" />
+                                </div>
+                                {Array.from({ length: 4 }).map((_, i) => (
+                                    <Skeleton key={i} className="h-14 w-full rounded-xl bg-white/[0.04]" />
                                 ))}
                             </div>
-                        </ScrollArea>
-                    </TabsContent>
+                        ) : loadError ? (
+                            <div className="py-12 text-center space-y-3">
+                                <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
+                                <p className="text-sm font-bold text-slate-300">{loadError}</p>
+                                <Button size="sm" variant="outline" onClick={() => fetchLeaderboard(true)} className="rounded-xl border-amber-300/40 text-[#FDE68A]">
+                                    重新載入
+                                </Button>
+                            </div>
+                        ) : currentList.length === 0 ? (
+                            <div className="py-14 text-center space-y-2.5">
+                                <Trophy className="w-10 h-10 text-slate-600 mx-auto" />
+                                <p className="text-sm font-bold text-slate-300">目前暫無上榜紀錄</p>
+                                <p className="text-xs text-slate-500">抽卡、拼卡或領取成就獎勵後即可角逐全站榮耀榜！</p>
+                            </div>
+                        ) : (
+                            <>
+                                {/* 前三名頒獎台 Podium */}
+                                {podiumOrder.length > 0 && (
+                                    <div className="grid grid-cols-3 gap-2 sm:gap-3 items-end pt-2">
+                                        {podiumOrder.map(({ entry, rank }) => {
+                                            const isFirst = rank === 1;
+                                            const isMe = currentUser?.id === entry.id;
+                                            return (
+                                                <div
+                                                    key={entry.id}
+                                                    className={cn(
+                                                        'relative rounded-2xl p-3 sm:p-3.5 border flex flex-col items-center text-center gap-2 transition-colors',
+                                                        isFirst
+                                                            ? 'bg-gradient-to-b from-amber-400/[0.15] via-[#0a0f1c] to-[#0a0f1c] border-amber-300/55 shadow-[0_12px_32px_rgba(245,158,11,0.16)] pb-4'
+                                                            : rank === 2
+                                                              ? 'bg-white/[0.04] border-slate-300/25'
+                                                              : 'bg-white/[0.03] border-amber-600/30'
+                                                    )}
+                                                >
+                                                    <span
+                                                        className={cn(
+                                                            'px-2 py-0.5 rounded-full text-[10px] font-mono font-black border',
+                                                            isFirst
+                                                                ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent'
+                                                                : rank === 2
+                                                                  ? 'bg-slate-300/15 text-slate-200 border-slate-300/30'
+                                                                  : 'bg-amber-700/25 text-amber-300 border-amber-500/35'
+                                                        )}
+                                                    >
+                                                        NO.{rank}
+                                                    </span>
+                                                    <MemberLevelCrown level={entry.userLevel} size={isFirst ? 'md' : 'sm'} />
+                                                    <div className="min-w-0 w-full space-y-0.5">
+                                                        <p className="text-xs sm:text-sm font-black text-white truncate">
+                                                            {entry.username}
+                                                            {isMe && <span className="ml-1 text-[10px] text-[#FDE68A]">(我)</span>}
+                                                        </p>
+                                                        <p className="text-[10px] text-slate-400 truncate">{entry.userLevel}</p>
+                                                    </div>
+                                                    <div className="text-xs sm:text-sm">{renderScore(entry)}</div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
 
-                    <TabsContent value="achievements" className="flex-1 overflow-hidden mt-0 p-0">
-                        <ScrollArea className="h-[420px]">
-                            <div className="p-4 sm:p-5 space-y-2.5">
-                                {isLoading ? Array.from({length: 5}).map((_, i) => <Skeleton key={i} className="h-14 w-full rounded-xl bg-white/[0.04]" />) :
-                                topUsers?.map((u, i) => (
-                                    <div key={u.id} className={cn(
-                                        "flex items-center justify-between p-3.5 rounded-xl border transition-colors group",
-                                        i === 0 ? "bg-amber-400/[0.08] border-amber-300/35" : "bg-white/[0.03] border-white/[0.08] hover:bg-white/[0.05]"
-                                    )}>
-                                        <div className="flex items-center gap-3 overflow-hidden flex-1">
-                                            <div className="w-7 flex justify-center font-mono tabular-nums font-black text-base">
-                                                {i < 3 ? <MedalIcon className={cn("h-5 w-5", rankColors[i])} /> : <span className="text-slate-500">{i + 1}</span>}
-                                            </div>
-                                            <MemberLevelCrown level={u.userLevel} size="sm" />
-                                            <div className="overflow-hidden">
-                                                <p className="font-bold text-sm text-white group-hover:text-[#FDE68A] transition-colors truncate">{u.username}</p>
-                                                <Badge variant="outline" className="text-[9px] h-4 border-amber-300/30 text-amber-200 font-bold">{u.userLevel}</Badge>
-                                            </div>
-                                        </div>
-                                        <div className="text-right shrink-0">
-                                            <div className="flex items-center justify-end gap-1 text-[#FDE68A] font-black font-mono tabular-nums text-base">
-                                                <Star className="w-4 h-4 fill-amber-300 text-amber-300" />
-                                                {Math.floor((u.totalSpent || 0) / 100).toLocaleString()}
-                                            </div>
-                                        </div>
+                                {/* 第 4 ~ 20 名列表 */}
+                                {restList.length > 0 && (
+                                    <div className="space-y-2">
+                                        {restList.map((u, idx) => {
+                                            const rank = idx + 4;
+                                            const isMe = currentUser?.id === u.id;
+                                            return (
+                                                <div
+                                                    key={u.id}
+                                                    className={cn(
+                                                        'flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border transition-colors',
+                                                        isMe
+                                                            ? 'bg-amber-400/[0.1] border-amber-300/45'
+                                                            : 'bg-white/[0.03] border-white/[0.08] hover:bg-white/[0.05]'
+                                                    )}
+                                                >
+                                                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                                                        <span className="w-7 text-center font-mono tabular-nums font-black text-sm text-slate-400 shrink-0">
+                                                            {rank}
+                                                        </span>
+                                                        <MemberLevelCrown level={u.userLevel} size="sm" />
+                                                        <div className="min-w-0">
+                                                            <p className="font-bold text-sm text-white truncate">
+                                                                {u.username}
+                                                                {isMe && <span className="ml-1.5 text-[10px] font-black text-[#FDE68A]">(我)</span>}
+                                                            </p>
+                                                            <span className="text-[10px] text-slate-400">{u.userLevel}</span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="shrink-0 text-sm">{renderScore(u)}</div>
+                                                </div>
+                                            );
+                                        })}
                                     </div>
-                                ))}
-                            </div>
-                        </ScrollArea>
-                    </TabsContent>
+                                )}
+                            </>
+                        )}
+                    </div>
                 </Tabs>
+
+                {/* 底部固定：我的目前排名摘要列 */}
+                {currentUser && (
+                    <div className="px-5 py-3.5 bg-black/50 border-t border-amber-300/20 flex items-center justify-between gap-3 shrink-0">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <span className="px-2.5 py-1 rounded-lg bg-amber-400/15 border border-amber-300/40 text-xs font-mono font-black text-[#FDE68A] tabular-nums shrink-0">
+                                {(activeBoard === 'spending' ? myRanks.spending : myRanks.achievement)
+                                    ? `第 ${activeBoard === 'spending' ? myRanks.spending : myRanks.achievement} 名`
+                                    : '未進前 20'}
+                            </span>
+                            <div className="min-w-0">
+                                <p className="text-xs font-bold text-white truncate">{currentUser.username}（我的成績）</p>
+                                <p className="text-[10px] text-slate-400">{currentUser.userLevel}</p>
+                            </div>
+                        </div>
+                        <div className="text-sm shrink-0">
+                            {activeBoard === 'spending' ? (
+                                <span className="inline-flex items-center gap-1 font-mono tabular-nums font-black text-white">
+                                    <span>{currentUser.totalSpent.toLocaleString()}</span>
+                                    <DiamondIcon className="w-3.5 h-3.5 text-cyan-300" />
+                                </span>
+                            ) : (
+                                <span className="inline-flex items-center gap-1 font-mono tabular-nums font-black text-[#FDE68A]">
+                                    <Star className="w-3.5 h-3.5 fill-amber-300 text-amber-300" />
+                                    <span>{(currentUserAP ?? 0).toLocaleString()}</span>
+                                    <span className="text-[10px] text-amber-200/75">AP</span>
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                )}
             </DialogContent>
         </Dialog>
     );
@@ -302,7 +535,10 @@ function ShippingOrdersTab({ userId }: { userId: string }) {
     const firestore = useFirestore();
     const { toast } = useToast();
     const [isCancelling, setIsCancelling] = useState<string | null>(null);
+    const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
     const [copiedTrackingId, setCopiedTrackingId] = useState<string | null>(null);
+    const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+    const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'processing' | 'shipped' | 'completed' | 'cancelled'>('all');
 
     const shippingQuery = useMemoFirebase(() => {
         if (!firestore) return null;
@@ -310,7 +546,23 @@ function ShippingOrdersTab({ userId }: { userId: string }) {
     }, [firestore, userId]);
     const { data: orders, isLoading, forceRefetch } = useCollection<ShippingOrder>(shippingQuery);
     
-    const sortedOrders = useMemo(() => orders ? [...orders].sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)) : [], [orders]);
+    const sortedOrders = useMemo(
+        () => orders ? [...orders].sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)) : [],
+        [orders]
+    );
+
+    const statusCounts = useMemo(() => {
+        const counts: Record<string, number> = { all: sortedOrders.length, pending: 0, processing: 0, shipped: 0, completed: 0, cancelled: 0 };
+        sortedOrders.forEach((o) => {
+            if (o.status in counts) counts[o.status]++;
+        });
+        return counts;
+    }, [sortedOrders]);
+
+    const filteredOrders = useMemo(
+        () => statusFilter === 'all' ? sortedOrders : sortedOrders.filter((o) => o.status === statusFilter),
+        [sortedOrders, statusFilter]
+    );
 
     const handleCopyTracking = (orderId: string, tracking: string) => {
         navigator.clipboard.writeText(tracking);
@@ -330,6 +582,7 @@ function ShippingOrdersTab({ userId }: { userId: string }) {
     const handleCancelOrder = async (order: ShippingOrder) => {
         if (!userId || order.status !== 'pending') return;
         setIsCancelling(order.id);
+        setConfirmCancelId(null);
         try {
             const { getAuth } = await import('firebase/auth');
             const idToken = await getAuth().currentUser?.getIdToken();
@@ -347,208 +600,383 @@ function ShippingOrdersTab({ userId }: { userId: string }) {
             if (!res.ok || !data.success) {
                 throw new Error(data.error || '取消訂單失敗');
             }
-            toast({ title: '成功', description: '訂單已取消，鑽石與卡片已退回。' });
+            toast({ title: '訂單已取消', description: '運費與卡片已完整退回您的帳戶與收藏庫。' });
             if (forceRefetch) forceRefetch();
         } catch (e: any) {
-            toast({ variant: 'destructive', title: '錯誤', description: e?.message || '取消訂單失敗' });
+            toast({ variant: 'destructive', title: '取消失敗', description: e?.message || '取消訂單失敗' });
         } finally { setIsCancelling(null); }
+    };
+
+    const statusBadgeClass = (status: string) => {
+        switch (status) {
+            case 'pending': return 'bg-amber-400/15 text-[#FDE68A] border-amber-300/40';
+            case 'processing': return 'bg-cyan-400/15 text-cyan-300 border-cyan-300/35';
+            case 'shipped': return 'bg-emerald-400/15 text-emerald-300 border-emerald-400/35';
+            case 'completed': return 'bg-emerald-500/20 text-emerald-300 border-emerald-400/45';
+            case 'cancelled': return 'bg-rose-500/15 text-rose-300 border-rose-400/35';
+            default: return 'bg-white/[0.06] text-slate-300 border-white/[0.12]';
+        }
     };
 
     return (
         <div className="overflow-hidden">
-            <div className="bg-black/25 border-b border-white/[0.07] py-4 px-5 sm:px-6">
-                <div className="flex items-center gap-3">
-                    <div className="w-[3px] h-5 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
-                    <h2 className="text-base sm:text-lg font-bold flex items-center gap-2 text-white">
-                        <Truck className="h-4 w-4 sm:h-5 sm:w-5 text-[#FDE68A]" /> 出貨進度查詢
-                    </h2>
+            {/* 頂部標題與狀態篩選列 */}
+            <div className="bg-black/25 border-b border-white/[0.07] py-4 px-5 sm:px-6 space-y-3.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-3">
+                        <div className="w-[3px] h-5 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
+                        <div>
+                            <h2 className="text-base sm:text-lg font-bold flex items-center gap-2 text-white">
+                                <Truck className="h-4 w-4 sm:h-5 sm:w-5 text-[#FDE68A]" /> 出貨進度管理
+                            </h2>
+                            <p className="text-[11px] text-slate-400">即時追蹤實體卡片與獎品物流狀態，待處理運單可隨時申請取消退回</p>
+                        </div>
+                    </div>
+                    <Button asChild size="sm" variant="outline" className="h-8 px-3 rounded-xl border-amber-300/35 bg-amber-400/[0.08] hover:bg-amber-400/[0.16] text-[#FDE68A] text-xs font-bold self-start sm:self-auto">
+                        <Link href="/collection">
+                            <Package className="w-3.5 h-3.5 mr-1.5" /> 前往收藏庫申請出貨
+                        </Link>
+                    </Button>
+                </div>
+
+                {/* 狀態篩選膠囊 */}
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    {[
+                        { id: 'all', label: '全部' },
+                        { id: 'pending', label: '待處理' },
+                        { id: 'processing', label: '備貨中' },
+                        { id: 'shipped', label: '已出貨' },
+                        { id: 'completed', label: '已完成' },
+                        { id: 'cancelled', label: '已取消' },
+                    ].map((tab) => {
+                        const active = statusFilter === tab.id;
+                        const cnt = statusCounts[tab.id] || 0;
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setStatusFilter(tab.id as any)}
+                                className={cn(
+                                    'px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors cursor-pointer flex items-center gap-1.5 tabular-nums',
+                                    active
+                                        ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent'
+                                        : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white hover:bg-white/[0.06]'
+                                )}
+                            >
+                                <span>{tab.label}</span>
+                                <span className={cn('text-[10px] font-mono px-1.5 rounded-full', active ? 'bg-[#120d02]/15 text-[#120d02]' : 'bg-white/[0.06] text-slate-400')}>
+                                    {cnt}
+                                </span>
+                            </button>
+                        );
+                    })}
                 </div>
             </div>
-            <div>
-                {/* 手機版卡片視圖 (< md) */}
-                <div className="md:hidden divide-y divide-white/[0.06]">
-                    {isLoading ? (
-                        <div className="p-4 space-y-3">
-                            <Skeleton className="h-20 w-full rounded-xl bg-white/[0.04]" />
-                            <Skeleton className="h-20 w-full rounded-xl bg-white/[0.04]" />
-                        </div>
-                    ) : sortedOrders.length === 0 ? (
-                        <div className="h-32 flex items-center justify-center text-slate-400 text-xs">
-                            目前暫無出貨紀錄
-                        </div>
-                    ) : (
-                        sortedOrders.map(order => (
-                            <div key={order.id} className="p-4 space-y-2.5 hover:bg-white/[0.02] transition-colors">
-                                <div className="flex items-start justify-between gap-2">
+
+            {/* 訂單列表（統一響應式卡片＋明細展開，桌機與手機皆清晰易讀） */}
+            <div className="p-4 sm:p-6 space-y-3">
+                {isLoading ? (
+                    <div className="space-y-3">
+                        <Skeleton className="h-24 w-full rounded-xl bg-white/[0.04]" />
+                        <Skeleton className="h-24 w-full rounded-xl bg-white/[0.04]" />
+                    </div>
+                ) : filteredOrders.length === 0 ? (
+                    <div className="py-12 text-center rounded-xl bg-black/25 border border-white/[0.06] space-y-3">
+                        <Truck className="w-8 h-8 text-slate-600 mx-auto" />
+                        <p className="text-sm font-bold text-slate-300">
+                            {statusFilter === 'all' ? '目前尚無任何出貨紀錄' : '此狀態下暫無出貨單'}
+                        </p>
+                        <p className="text-xs text-slate-500">可前往收藏庫勾選心儀的實體球員卡申請寄送</p>
+                    </div>
+                ) : (
+                    filteredOrders.map((order) => {
+                        const rawCardList = Array.isArray((order as any).cardIds) ? (order as any).cardIds : [];
+                        const isExpanded = expandedOrderId === order.id;
+                        const feeVal = Number((order as any).fee || 0);
+
+                        return (
+                            <div
+                                key={order.id}
+                                className="rounded-xl p-4 bg-white/[0.03] border border-white/[0.08] hover:border-amber-300/25 transition-colors space-y-3"
+                            >
+                                {/* 頂部摘要列 */}
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                     <div className="space-y-1 min-w-0">
-                                        <div className="text-sm font-bold text-white">
-                                            {order.redemptionItem ? `🎁 ${order.redemptionItem}` : `${order.cardCount} 張球員卡`}
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="text-sm sm:text-base font-bold text-white">
+                                                {order.redemptionItem ? `🎁 ${order.redemptionItem}` : `實體球員卡 × ${order.cardCount} 張`}
+                                            </span>
+                                            <Badge variant="outline" className={cn('text-[10px] font-bold', statusBadgeClass(order.status))}>
+                                                {statusText[order.status] || order.status}
+                                            </Badge>
+                                            <span className="text-[10px] font-mono tabular-nums px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-slate-300">
+                                                {order.shippingMethod || '標準寄送'} · {feeVal > 0 ? `${feeVal} 💎 運費` : '免運費'}
+                                            </span>
                                         </div>
-                                        <div className="flex items-center gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
-                                            <span>{order.shippingMethod || '標準寄送'}</span>
+                                        <div className="flex items-center gap-2 text-[11px] text-slate-400 font-mono tabular-nums flex-wrap">
+                                            <span>單號 #{order.id.slice(0, 8).toUpperCase()}</span>
                                             <span>·</span>
                                             <span>{order.createdAt?.seconds ? format(new Date(order.createdAt.seconds * 1000), 'yyyy-MM-dd HH:mm') : '-'}</span>
                                         </div>
                                     </div>
-                                    <Badge variant={statusVariant[order.status] || 'default'} className="text-[10px] font-bold shrink-0">
-                                        {statusText[order.status]}
-                                    </Badge>
+
+                                    {/* 右側操作按鈕 */}
+                                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                        {rawCardList.length > 0 && (
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() => setExpandedOrderId(isExpanded ? null : order.id)}
+                                                className="h-8 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs text-slate-200 cursor-pointer"
+                                            >
+                                                <span>{isExpanded ? '收起明細' : `查看 ${rawCardList.length} 張明細`}</span>
+                                                {isExpanded ? <ChevronUp className="w-3.5 h-3.5 ml-1" /> : <ChevronDown className="w-3.5 h-3.5 ml-1" />}
+                                            </Button>
+                                        )}
+
+                                        {order.status === 'pending' && !order.redemptionItem && (
+                                            confirmCancelId === order.id ? (
+                                                <div className="inline-flex items-center gap-1.5 bg-rose-950/60 border border-rose-400/40 rounded-lg px-2 py-1">
+                                                    <span className="text-[11px] text-rose-200 font-semibold">確定取消？</span>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        onClick={() => handleCancelOrder(order)}
+                                                        disabled={!!isCancelling}
+                                                        className="h-6 px-2 text-[11px] bg-rose-500 hover:bg-rose-400 text-white font-bold rounded cursor-pointer"
+                                                    >
+                                                        {isCancelling === order.id ? '處理中' : '確認'}
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={() => setConfirmCancelId(null)}
+                                                        className="h-6 px-2 text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                                                    >
+                                                        保留
+                                                    </Button>
+                                                </div>
+                                            ) : (
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() => setConfirmCancelId(order.id)}
+                                                    disabled={!!isCancelling}
+                                                    className="h-8 px-2.5 rounded-lg text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 border border-rose-400/20 cursor-pointer"
+                                                >
+                                                    取消申請
+                                                </Button>
+                                            )
+                                        )}
+                                    </div>
                                 </div>
 
-                                {order.trackingNumber && (
-                                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-black/40 border border-white/[0.08]">
-                                        <div className="text-[11px] text-slate-300 font-mono tabular-nums truncate">
-                                            <span className="text-slate-500 mr-1.5">物流單號</span>
-                                            <span className="text-[#FDE68A]">{order.trackingNumber}</span>
-                                        </div>
-                                        <div className="flex items-center gap-2 shrink-0">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleCopyTracking(order.id, order.trackingNumber!)}
-                                                className="text-[11px] text-amber-200 hover:text-amber-100 flex items-center gap-1 cursor-pointer"
-                                            >
-                                                {copiedTrackingId === order.id ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                                                <span>{copiedTrackingId === order.id ? '已複製' : '複製'}</span>
-                                            </button>
-                                            {order.shippingMethod === '7-11' && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleTrack711(order.id, order.trackingNumber!)}
-                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-300/15 hover:bg-amber-300/25 border border-amber-300/40 text-[10px] font-bold text-[#FDE68A] cursor-pointer transition-colors"
-                                                >
-                                                    <span>查貨態</span>
-                                                    <ExternalLink className="w-2.5 h-2.5" />
-                                                </button>
-                                            )}
+                                {/* 收件資訊與物流單號列 */}
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-2.5 border-t border-white/[0.06] text-xs">
+                                    <div className="flex items-start gap-2 text-slate-300 bg-black/30 rounded-lg px-3 py-2 border border-white/[0.05]">
+                                        <MapPin className="w-3.5 h-3.5 text-[#FDE68A] shrink-0 mt-0.5" />
+                                        <div className="min-w-0 space-y-0.5">
+                                            <p className="text-[11px] text-slate-400">
+                                                收件人：<span className="text-slate-200 font-semibold">{(order as any).name || '-'}</span>
+                                                {(order as any).phone ? ` · ${(order as any).phone}` : ''}
+                                            </p>
+                                            <p className="text-[11px] text-slate-300 break-all">{(order as any).address || '尚未填寫地址'}</p>
                                         </div>
                                     </div>
-                                )}
 
-                                {order.status === 'pending' && !order.redemptionItem && (
-                                    <div className="flex justify-end pt-1">
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() => handleCancelOrder(order)}
-                                            disabled={!!isCancelling}
-                                            className="h-8 text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
-                                        >
-                                            {isCancelling === order.id ? '取消中...' : '取消申請'}
-                                        </Button>
+                                    <div className="flex items-center justify-between gap-2 bg-black/30 rounded-lg px-3 py-2 border border-white/[0.05]">
+                                        <div className="text-[11px] font-mono tabular-nums truncate">
+                                            <span className="text-slate-400 mr-1.5">物流單號</span>
+                                            {order.trackingNumber ? (
+                                                <span className="text-[#FDE68A] font-bold">{order.trackingNumber}</span>
+                                            ) : (
+                                                <span className="text-slate-500">尚未產生單號</span>
+                                            )}
+                                        </div>
+                                        {order.trackingNumber && (
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleCopyTracking(order.id, order.trackingNumber!)}
+                                                    className="text-[11px] text-amber-200 hover:text-[#FDE68A] flex items-center gap-1 cursor-pointer"
+                                                >
+                                                    {copiedTrackingId === order.id ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                                                    <span>{copiedTrackingId === order.id ? '已複製' : '複製'}</span>
+                                                </button>
+                                                {order.shippingMethod === '7-11' && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleTrack711(order.id, order.trackingNumber!)}
+                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-300/15 hover:bg-amber-300/25 border border-amber-300/40 text-[10px] font-bold text-[#FDE68A] cursor-pointer transition-colors"
+                                                    >
+                                                        <span>查 7-11 貨態</span>
+                                                        <ExternalLink className="w-2.5 h-2.5" />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* 展開卡片清單 */}
+                                {isExpanded && rawCardList.length > 0 && (
+                                    <div className="pt-2.5 border-t border-white/[0.06] space-y-1.5">
+                                        <p className="text-[11px] font-bold text-slate-400">本筆出貨包含卡片：</p>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                                            {rawCardList.map((c: any, idx: number) => (
+                                                <div key={idx} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/[0.06] text-xs">
+                                                    <span className="text-slate-200 truncate">{c?.name || `球員卡 (${String(c?.cardId || '').slice(0, 8)})`}</span>
+                                                    {c?.rarity && (
+                                                        <span className="text-[10px] font-mono text-amber-200/80 uppercase shrink-0">{c.rarity}</span>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
                                     </div>
                                 )}
                             </div>
-                        ))
-                    )}
-                </div>
-
-                {/* 桌面版表格視圖 (>= md) */}
-                <div className="hidden md:block overflow-x-auto custom-scrollbar">
-                    <Table className="min-w-full">
-                        <TableHeader className="bg-black/30">
-                            <TableRow className="border-white/[0.08]">
-                                <TableHead className="pl-6 text-slate-300">內容 / 張數</TableHead>
-                                <TableHead className="text-slate-300">寄送方式 / 物流單號</TableHead>
-                                <TableHead className="text-slate-300">申請時間</TableHead>
-                                <TableHead className="text-slate-300">狀態</TableHead>
-                                <TableHead className="text-right pr-6 text-slate-300">操作</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {isLoading ? (
-                                <TableRow><TableCell colSpan={5} className="p-6"><Skeleton className="h-10 w-full bg-white/[0.04]"/></TableCell></TableRow>
-                            ) : sortedOrders.map(order => (
-                                <TableRow key={order.id} className="border-white/[0.06] hover:bg-white/[0.03] transition-colors">
-                                    <TableCell className="pl-6 font-bold text-white">
-                                        {order.redemptionItem ? `🎁 ${order.redemptionItem}` : `${order.cardCount} 張`}
-                                    </TableCell>
-                                    <TableCell className="text-xs text-slate-300">
-                                        <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-[11px] text-slate-300">
-                                                {order.shippingMethod || '標準寄送'}
-                                            </span>
-                                            {order.trackingNumber ? (
-                                                <div className="inline-flex items-center gap-2 flex-wrap">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleCopyTracking(order.id, order.trackingNumber!)}
-                                                        className="inline-flex items-center gap-1 font-mono tabular-nums text-[11px] text-[#FDE68A] hover:underline cursor-pointer"
-                                                        title="點擊複製物流單號"
-                                                    >
-                                                        <span>{order.trackingNumber}</span>
-                                                        {copiedTrackingId === order.id ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 opacity-75" />}
-                                                    </button>
-                                                    {order.shippingMethod === '7-11' && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleTrack711(order.id, order.trackingNumber!)}
-                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-300/15 hover:bg-amber-300/25 border border-amber-300/40 text-[10px] font-bold text-[#FDE68A] cursor-pointer transition-colors"
-                                                            title="複製單號並開啟 7-11 官方貨態查詢頁"
-                                                        >
-                                                            <span>查 7-11 貨態</span>
-                                                            <ExternalLink className="w-2.5 h-2.5" />
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            ) : (
-                                                <span className="text-[11px] text-slate-500">尚未產生單號</span>
-                                            )}
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="text-xs text-slate-400 font-mono tabular-nums">
-                                        {order.createdAt?.seconds ? format(new Date(order.createdAt.seconds * 1000), 'yyyy-MM-dd HH:mm') : '-'}
-                                    </TableCell>
-                                    <TableCell>
-                                        <Badge variant={statusVariant[order.status] || 'default'} className="text-[10px] font-bold">
-                                            {statusText[order.status]}
-                                        </Badge>
-                                    </TableCell>
-                                    <TableCell className="text-right pr-6">
-                                        {order.status === 'pending' && !order.redemptionItem && (
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => handleCancelOrder(order)}
-                                                disabled={!!isCancelling}
-                                                className="text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
-                                            >
-                                                {isCancelling === order.id ? '取消中...' : '取消申請'}
-                                            </Button>
-                                        )}
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                            {!isLoading && sortedOrders.length === 0 && (
-                                <TableRow><TableCell colSpan={5} className="h-32 text-center text-slate-400">目前暫無出貨紀錄</TableCell></TableRow>
-                            )}
-                        </TableBody>
-                    </Table>
-                </div>
+                        );
+                    })
+                )}
             </div>
         </div>
     );
 }
 
 function TransactionsTab({ transactions, isLoading }: { transactions: Transaction[] | null; isLoading: boolean }) {
-    const sorted = useMemo(
-        () => transactions ? [...transactions].sort((a, b) => (b.transactionDate?.seconds || 0) - (a.transactionDate?.seconds || 0)).slice(0, 30) : [],
-        [transactions]
-    );
+    const [categoryFilter, setCategoryFilter] = useState<'all' | 'draw' | 'betting' | 'recycle' | 'reward' | 'other'>('all');
+    const [searchQuery, setSearchQuery] = useState('');
+    const [visibleLimit, setVisibleLimit] = useState(30);
+
+    const getTxCategory = (tx: Transaction): 'draw' | 'betting' | 'recycle' | 'reward' | 'other' => {
+        const sec = String(tx.section || '');
+        const typ = String(tx.transactionType || '');
+        if (sec === 'draw' || typ === 'Draw') return 'draw';
+        if (sec === 'betting' || sec === 'betting-direct') return 'betting';
+        if (typ === 'QuickSell') return 'recycle';
+        if (typ === 'Deposit' || typ === 'Reward' || typ === 'Refund' || sec === 'achievement' || sec === 'admin') return 'reward';
+        return 'other';
+    };
+
+    const getTxBadge = (cat: string) => {
+        switch (cat) {
+            case 'draw': return { label: '抽卡', cls: 'bg-amber-400/12 text-[#FDE68A] border-amber-300/35' };
+            case 'betting': return { label: '拼卡', cls: 'bg-cyan-400/10 text-cyan-200 border-cyan-300/30' };
+            case 'recycle': return { label: '轉點', cls: 'bg-emerald-400/12 text-emerald-300 border-emerald-400/30' };
+            case 'reward': return { label: '入帳/獎勵', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35' };
+            default: return { label: '其他', cls: 'bg-white/[0.06] text-slate-300 border-white/[0.12]' };
+        }
+    };
+
+    const filteredSorted = useMemo(() => {
+        if (!transactions) return [];
+        const q = searchQuery.trim().toLowerCase();
+        return [...transactions]
+            .filter((tx) => {
+                if (categoryFilter !== 'all' && getTxCategory(tx) !== categoryFilter) return false;
+                if (q) {
+                    const text = `${translateDetails(tx.details)} ${tx.section || ''} ${tx.transactionType || ''}`.toLowerCase();
+                    if (!text.includes(q)) return false;
+                }
+                return true;
+            })
+            .sort((a, b) => (b.transactionDate?.seconds || 0) - (a.transactionDate?.seconds || 0));
+    }, [transactions, categoryFilter, searchQuery]);
+
+    const visibleTx = useMemo(() => filteredSorted.slice(0, visibleLimit), [filteredSorted, visibleLimit]);
+
+    const summaryStats = useMemo(() => {
+        let diamondNet = 0;
+        let pplusNet = 0;
+        filteredSorted.forEach((tx) => {
+            const amt = Number(tx.amount || 0);
+            const cur = String(tx.currency || '');
+            if (cur === 'p-point') pplusNet += amt;
+            else if (cur !== 'free_ticket' && cur !== 'event_ticket') diamondNet += amt;
+        });
+        return { count: filteredSorted.length, diamondNet, pplusNet };
+    }, [filteredSorted]);
 
     return (
         <div className="overflow-hidden">
-            <div className="bg-black/25 border-b border-white/[0.07] py-4 px-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="flex items-center gap-3">
-                    <div className="w-[3px] h-5 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
-                    <h2 className="text-base sm:text-lg font-bold flex items-center gap-2 text-white">
-                        <History className="h-4 w-4 sm:h-5 sm:w-5 text-[#FDE68A]" /> 最近 30 筆交易明細
-                    </h2>
+            {/* 頂部標題、篩選與統計列 */}
+            <div className="bg-black/25 border-b border-white/[0.07] py-4 px-5 sm:px-6 space-y-3.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-3">
+                        <div className="w-[3px] h-5 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
+                        <div>
+                            <h2 className="text-base sm:text-lg font-bold flex items-center gap-2 text-white">
+                                <History className="h-4 w-4 sm:h-5 sm:w-5 text-[#FDE68A]" /> 帳務交易明細
+                            </h2>
+                            <p className="text-[11px] text-slate-400 tabular-nums">
+                                共篩選 <span className="text-white font-semibold">{summaryStats.count}</span> 筆 · 鑽石淨變動{' '}
+                                <span className={summaryStats.diamondNet >= 0 ? 'text-emerald-400 font-bold' : 'text-cyan-300 font-bold'}>
+                                    {summaryStats.diamondNet > 0 ? '+' : ''}{summaryStats.diamondNet.toLocaleString()}
+                                </span>{' '}
+                                · P+ 淨變動{' '}
+                                <span className={summaryStats.pplusNet >= 0 ? 'text-emerald-400 font-bold' : 'text-[#FDE68A] font-bold'}>
+                                    {summaryStats.pplusNet > 0 ? '+' : ''}{summaryStats.pplusNet.toLocaleString()}
+                                </span>
+                            </p>
+                        </div>
+                    </div>
+                    <div className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400 font-bold bg-emerald-950/40 border border-emerald-500/30 px-2.5 py-1 rounded-full self-start sm:self-auto">
+                        <Shield className="w-3.5 h-3.5 shrink-0" />
+                        <span>Provably Fair 開獎參數可查</span>
+                    </div>
                 </div>
-                <div className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400 font-bold bg-emerald-950/40 border border-emerald-500/30 px-2.5 py-1 rounded-full self-start sm:self-auto">
-                    <Shield className="w-3.5 h-3.5 shrink-0" />
-                    <span>Provably Fair 開獎參數可查</span>
+
+                {/* 篩選膠囊 + 搜尋框 */}
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                        {[
+                            { id: 'all', label: '全部' },
+                            { id: 'draw', label: '抽卡' },
+                            { id: 'betting', label: '拼卡' },
+                            { id: 'recycle', label: '轉點收入' },
+                            { id: 'reward', label: '儲值 / 獎勵' },
+                            { id: 'other', label: '出貨 / 其他' },
+                        ].map((tab) => {
+                            const active = categoryFilter === tab.id;
+                            return (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    onClick={() => {
+                                        setCategoryFilter(tab.id as any);
+                                        setVisibleLimit(30);
+                                    }}
+                                    className={cn(
+                                        'px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors cursor-pointer',
+                                        active
+                                            ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent'
+                                            : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white hover:bg-white/[0.06]'
+                                    )}
+                                >
+                                    {tab.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <div className="relative w-full md:w-56 shrink-0">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Input
+                            value={searchQuery}
+                            onChange={(e) => {
+                                setSearchQuery(e.target.value);
+                                setVisibleLimit(30);
+                            }}
+                            placeholder="搜尋卡池、卡片或備註..."
+                            className="h-9 pl-8 rounded-xl bg-black/40 border-white/[0.1] text-xs text-white placeholder:text-slate-500 focus-visible:ring-amber-300/40"
+                        />
+                    </div>
                 </div>
             </div>
+
             <div>
                 {/* 手機版卡片視圖 (< md) */}
                 <div className="md:hidden divide-y divide-white/[0.06]">
@@ -557,24 +985,31 @@ function TransactionsTab({ transactions, isLoading }: { transactions: Transactio
                             <Skeleton className="h-16 w-full rounded-xl bg-white/[0.04]" />
                             <Skeleton className="h-16 w-full rounded-xl bg-white/[0.04]" />
                         </div>
-                    ) : sorted.length === 0 ? (
+                    ) : visibleTx.length === 0 ? (
                         <div className="h-32 flex items-center justify-center text-slate-400 text-xs">
-                            目前尚無交易紀錄
+                            查無符合條件的交易紀錄
                         </div>
                     ) : (
-                        sorted.map(tx => {
+                        visibleTx.map(tx => {
+                            const cat = getTxCategory(tx);
+                            const badge = getTxBadge(cat);
                             const isGameTx = tx.section === 'betting' || tx.section === 'draw' || tx.section === 'lucky-bag' ||
                                 (tx.details && (tx.details.includes('拼卡') || tx.details.includes('抽卡') || tx.details.includes('連抽') || tx.details.includes('福袋')));
 
                             return (
                                 <div key={tx.id} className="p-3.5 space-y-2 hover:bg-white/[0.02] transition-colors">
                                     <div className="flex items-start justify-between gap-2">
-                                        <div className="space-y-0.5 flex-1 min-w-0">
+                                        <div className="space-y-1 flex-1 min-w-0">
+                                            <div className="flex items-center gap-1.5">
+                                                <span className={cn('text-[10px] font-bold px-1.5 py-0.2 rounded-full border shrink-0', badge.cls)}>
+                                                    {badge.label}
+                                                </span>
+                                                <span className="text-[10px] text-slate-500 font-mono tabular-nums">
+                                                    {tx.transactionDate?.seconds ? format(new Date(tx.transactionDate.seconds * 1000), 'yyyy-MM-dd HH:mm') : '-'}
+                                                </span>
+                                            </div>
                                             <div className="text-xs font-semibold text-slate-200 line-clamp-2 leading-relaxed">
                                                 {translateDetails(tx.details)}
-                                            </div>
-                                            <div className="text-[10px] text-slate-500 font-mono tabular-nums">
-                                                {tx.transactionDate?.seconds ? format(new Date(tx.transactionDate.seconds * 1000), 'yyyy-MM-dd HH:mm') : '-'}
                                             </div>
                                         </div>
                                         <div className={cn("font-mono tabular-nums text-sm font-black shrink-0", tx.amount > 0 ? "text-emerald-400" : "text-white")}>
@@ -605,21 +1040,29 @@ function TransactionsTab({ transactions, isLoading }: { transactions: Transactio
                     <Table className="min-w-full">
                         <TableHeader className="bg-black/30">
                             <TableRow className="border-white/[0.08]">
-                                <TableHead className="pl-6 text-slate-300">詳情內容</TableHead>
+                                <TableHead className="pl-6 w-24 text-slate-300">類型</TableHead>
+                                <TableHead className="text-slate-300">詳情內容</TableHead>
                                 <TableHead className="text-slate-300">變動金額</TableHead>
-                                <TableHead className="text-center text-slate-300">密碼學開獎參數</TableHead>
-                                <TableHead className="pr-6 text-slate-300">交易時間</TableHead>
+                                <TableHead className="text-center text-slate-300">開獎防偽</TableHead>
+                                <TableHead className="pr-6 text-right text-slate-300">交易時間</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {isLoading ? <TableRow><TableCell colSpan={4} className="p-6"><Skeleton className="h-10 w-full bg-white/[0.04]"/></TableCell></TableRow> :
-                            sorted.map(tx => {
+                            {isLoading ? <TableRow><TableCell colSpan={5} className="p-6"><Skeleton className="h-10 w-full bg-white/[0.04]"/></TableCell></TableRow> :
+                            visibleTx.map(tx => {
+                                const cat = getTxCategory(tx);
+                                const badge = getTxBadge(cat);
                                 const isGameTx = tx.section === 'betting' || tx.section === 'draw' || tx.section === 'lucky-bag' ||
                                     (tx.details && (tx.details.includes('拼卡') || tx.details.includes('抽卡') || tx.details.includes('連抽') || tx.details.includes('福袋')));
 
                                 return (
                                     <TableRow key={tx.id} className="border-white/[0.06] hover:bg-white/[0.03] transition-colors">
-                                        <TableCell className="pl-6 text-xs max-w-[300px] truncate leading-relaxed text-slate-200">
+                                        <TableCell className="pl-6">
+                                            <span className={cn('inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap', badge.cls)}>
+                                                {badge.label}
+                                            </span>
+                                        </TableCell>
+                                        <TableCell className="text-xs max-w-[340px] truncate leading-relaxed text-slate-200" title={translateDetails(tx.details)}>
                                             {translateDetails(tx.details)}
                                         </TableCell>
                                         <TableCell className={cn("font-mono tabular-nums text-sm font-black", tx.amount > 0 ? "text-emerald-400" : "text-white")}>
@@ -635,18 +1078,33 @@ function TransactionsTab({ transactions, isLoading }: { transactions: Transactio
                                                 <span className="text-[10px] text-slate-500 font-mono">-</span>
                                             )}
                                         </TableCell>
-                                        <TableCell className="text-xs text-slate-400 font-mono tabular-nums pr-6">
-                                            {tx.transactionDate?.seconds ? format(new Date(tx.transactionDate.seconds * 1000), 'MM-dd HH:mm') : '-'}
+                                        <TableCell className="text-xs text-slate-400 font-mono tabular-nums pr-6 text-right">
+                                            {tx.transactionDate?.seconds ? format(new Date(tx.transactionDate.seconds * 1000), 'yyyy-MM-dd HH:mm') : '-'}
                                         </TableCell>
                                     </TableRow>
                                 );
                             })}
-                            {!isLoading && sorted.length === 0 && (
-                                <TableRow><TableCell colSpan={4} className="h-32 text-center text-slate-400">目前尚無交易紀錄</TableCell></TableRow>
+                            {!isLoading && visibleTx.length === 0 && (
+                                <TableRow><TableCell colSpan={5} className="h-32 text-center text-slate-400">查無符合條件的交易紀錄</TableCell></TableRow>
                             )}
                         </TableBody>
                     </Table>
                 </div>
+
+                {/* 載入更多按鈕 */}
+                {!isLoading && filteredSorted.length > visibleLimit && (
+                    <div className="p-4 border-t border-white/[0.06] flex justify-center">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setVisibleLimit((prev) => prev + 30)}
+                            className="h-9 px-5 rounded-xl border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.08] text-xs font-bold text-slate-200 cursor-pointer tabular-nums"
+                        >
+                            載入更多紀錄（尚餘 {filteredSorted.length - visibleLimit} 筆）
+                        </Button>
+                    </div>
+                )}
             </div>
         </div>
     );
@@ -756,248 +1214,131 @@ export default function UnifiedMemberCenterPage() {
         };
     }, [userCards, allTransactions, userProfile]);
 
-    const achievements: InteractiveAchievement[] = useMemo(() => [
-        { 
-            id: 'first-card', 
-            title: '初次啼聲', 
-            category: '收藏', 
-            icon: Package, 
-            unlocked: (userCards?.length || 0) > 0, 
-            condition: '獲得第一張卡片',
-            current: userCards?.length || 0,
-            target: 1,
-            unit: '張',
-            points: 10,
-            rarity: 'common',
-            flavorText: '第一張收入口袋的卡牌，正是偉大收藏家生涯的基石。',
-            actionLink: '/',
-            actionText: '前往抽卡'
-        },
-        { 
-            id: 'collection-50', 
-            title: '資深館長', 
-            category: '收藏', 
-            icon: Library, 
-            unlocked: (userCards?.length || 0) >= 50, 
-            condition: '收藏達到 50 張卡片',
-            current: userCards?.length || 0,
-            target: 50,
-            unit: '張',
-            points: 30,
-            rarity: 'rare',
-            flavorText: '卡冊已漸漸充實，每一頁都記錄著滿滿的熱情與回憶。',
-            actionLink: '/collection',
-            actionText: '查看收藏庫'
-        },
-        { 
-            id: 'collector-max', 
-            title: '收藏之巔', 
-            category: '收藏', 
-            icon: Archive, 
-            unlocked: (userCards?.length || 0) >= 200, 
-            condition: '收藏達到 200 張卡片',
-            current: userCards?.length || 0,
-            target: 200,
-            unit: '張',
-            points: 100,
-            rarity: 'legendary',
-            flavorText: '藏品汗牛充棟，這是一座專屬於你的微型卡牌博物館。',
-            actionLink: '/collection',
-            actionText: '瞻仰卡冊'
-        },
-        { 
-            id: 'legend-collector', 
-            title: '傳奇見證者', 
-            category: '稀有度', 
-            icon: Crown, 
-            unlocked: stats.legends > 0, 
-            condition: '獲得 1 張傳奇卡',
-            current: stats.legends,
-            target: 1,
-            unit: '張',
-            points: 20,
-            rarity: 'rare',
-            flavorText: '金光驟閃之時，命定傳奇已烙印在卡盒之中。',
-            actionLink: '/',
-            actionText: '挑戰傳奇'
-        },
-        { 
-            id: 'lucky-star', 
-            title: '強運體質', 
-            category: '機率', 
-            icon: Sparkles, 
-            unlocked: stats.legends >= 5, 
-            condition: '獲得 5 張傳奇卡',
-            current: stats.legends,
-            target: 5,
-            unit: '張',
-            points: 50,
-            rarity: 'epic',
-            flavorText: '被幸運女神長期眷顧，五度打破機率天花板。',
-            actionLink: '/',
-            actionText: '延續歐氣'
-        },
-        { 
-            id: 'legend-20', 
-            title: '傳說級收藏家', 
-            category: '稀有度', 
-            icon: Trophy, 
-            unlocked: stats.legends >= 20, 
-            condition: '獲得 20 張傳奇卡',
-            current: stats.legends,
-            target: 20,
-            unit: '張',
-            points: 100,
-            rarity: 'legendary',
-            flavorText: '傳說已然成為常態，任何頂級藏品皆難逃你的法眼。',
-            actionLink: '/',
-            actionText: '傳奇之路'
-        },
-        { 
-            id: 'foil-lover', 
-            title: '萬中選一', 
-            category: '特殊', 
-            icon: Zap, 
-            unlocked: stats.foils > 0, 
-            condition: '獲得 1 張亮面卡',
-            current: stats.foils,
-            target: 1,
-            unit: '張',
-            points: 20,
-            rarity: 'rare',
-            flavorText: '閃耀動人的折射虹光，是卡迷心中永不褪色的浪漫。',
-            actionLink: '/',
-            actionText: '尋覓閃卡'
-        },
-        { 
-            id: 'bet-master', 
-            title: '拼卡大師', 
-            category: '拼卡', 
-            icon: Dices, 
-            unlocked: stats.bets >= 50, 
-            condition: '參與拼卡 50 次',
-            current: stats.bets,
-            target: 50,
-            unit: '次',
-            points: 30,
-            rarity: 'rare',
-            flavorText: '在勝負毫釐之間遊刃有餘，掌握拼卡桌上的絕對節奏。',
-            actionLink: '/bet',
-            actionText: '參與拼卡'
-        },
-        { 
-            id: 'bet-legend', 
-            title: '拼卡之神', 
-            category: '拼卡', 
-            icon: Dices, 
-            unlocked: stats.bets >= 200, 
-            condition: '參與拼卡 200 次',
-            current: stats.bets,
-            target: 200,
-            unit: '次',
-            points: 100,
-            rarity: 'legendary',
-            flavorText: '拼卡桌上的不敗神話，每一次出牌都令全場屏息。',
-            actionLink: '/bet',
-            actionText: '封神之戰'
-        },
-        { 
-            id: 'lucky-bag-pro', 
-            title: '福袋達人', 
-            category: '活動', 
-            icon: Ticket, 
-            unlocked: stats.luckyBags >= 10, 
-            condition: '購買福袋 10 次',
-            current: stats.luckyBags,
-            target: 10,
-            unit: '次',
-            points: 30,
-            rarity: 'rare',
-            flavorText: '拆開未知驚喜的瞬間，正是收藏最令人心跳加速的魔法。',
-            actionLink: '/lucky-bags',
-            actionText: '搶購福袋'
-        },
-        { 
-            id: 'break-pioneer', 
-            title: '團拆先鋒', 
-            category: '活動', 
-            icon: Users2, 
-            unlocked: stats.groupBreaks >= 5, 
-            condition: '參與團拆 5 次',
-            current: stats.groupBreaks,
-            target: 5,
-            unit: '次',
-            points: 30,
-            rarity: 'rare',
-            flavorText: '與志同道合的卡友一同開箱，同享揭曉名卡的震撼與狂歡。',
-            actionLink: '/group-break',
-            actionText: '加入團拆'
-        },
-        { 
-            id: 'sell-king', 
-            title: '快速轉點王', 
-            category: '管理', 
-            icon: RefreshCw, 
-            unlocked: stats.quickSells >= 10, 
-            condition: '使用快速轉點 10 次',
-            current: stats.quickSells,
-            target: 10,
-            unit: '次',
-            points: 20,
-            rarity: 'common',
-            flavorText: '靈活調度手頭資源，將暫不需要的卡片瞬間轉化為新戰力。',
-            actionLink: '/collection',
-            actionText: '資產管理'
-        },
-        { 
-            id: 'wealthy', 
-            title: '點數大亨', 
-            category: '資產', 
-            icon: Gem, 
-            unlocked: (userProfile?.points || 0) >= 50000, 
-            condition: '持有 50,000 以上鑽石',
-            current: userProfile?.points || 0,
-            target: 50000,
-            unit: '💎',
-            points: 50,
-            rarity: 'epic',
-            flavorText: '深不見底的晶鑽儲備，足以在任何大型展覽現場縱橫捭闔。',
-            actionLink: '/shop',
-            actionText: '儲值鑽石'
-        },
-        { 
-            id: 'super-draw', 
-            title: '十連狂熱', 
-            category: '抽卡', 
-            icon: Zap, 
-            unlocked: stats.draws >= 1000, 
-            condition: '累計抽卡 1000 次',
-            current: stats.draws,
-            target: 1000,
-            unit: '次',
-            points: 100,
-            rarity: 'legendary',
-            flavorText: '千次抽卡淬煉出的鋼鐵意志，是全站最堅定的信仰者。',
-            actionLink: '/',
-            actionText: '十連連抽'
-        },
-        { 
-            id: 'p-plus-pro', 
-            title: '紅利狂人', 
-            category: '資產', 
-            icon: PPlusIcon, 
-            unlocked: (userProfile?.totalBonusEarned || 0) >= 1000000, 
-            condition: '累計獲得紅利破百萬',
-            current: userProfile?.totalBonusEarned || 0,
-            target: 1000000,
-            unit: '點',
-            points: 100,
-            rarity: 'legendary',
-            flavorText: '百萬紅利點數入帳，這是對尊榮會員最崇高的敬意。',
-            actionLink: '/profile',
-            actionText: '檢視回饋'
-        },
-    ], [userCards, stats, userProfile]);
+    const achievementIconMap: Record<AchievementIconKey, React.ElementType> = useMemo(() => ({
+        package: Package,
+        library: Library,
+        archive: Archive,
+        crown: Crown,
+        sparkles: Sparkles,
+        trophy: Trophy,
+        zap: Zap,
+        dices: Dices,
+        ticket: Ticket,
+        users: Users2,
+        refresh: RefreshCw,
+        gem: Gem,
+        pplus: PPlusIcon,
+        flame: Flame,
+        award: Award,
+        share: Share2,
+    }), []);
+
+    const achievements: InteractiveAchievement[] = useMemo(() => {
+        const metrics = computeAchievementMetrics({
+            userProfile,
+            userCards: userCards || [],
+            transactions: allTransactions || [],
+        });
+        return evaluateAchievements(metrics).map((item) => ({
+            ...item,
+            icon: achievementIconMap[item.iconKey] || Trophy,
+        }));
+    }, [userCards, allTransactions, userProfile, achievementIconMap]);
+
+    const claimedAchievementIds: string[] = useMemo(
+        () => (Array.isArray((userProfile as any)?.claimedAchievements) ? (userProfile as any).claimedAchievements : []),
+        [userProfile]
+    );
+
+    const unclaimedAchievementCount = useMemo(() => {
+        const claimedSet = new Set(claimedAchievementIds);
+        return achievements.filter((a) => a.unlocked && !claimedSet.has(a.id)).length;
+    }, [achievements, claimedAchievementIds]);
+
+    const currentUnlockedAP = useMemo(
+        () => achievements.filter((a) => a.unlocked).reduce((sum, a) => sum + a.points, 0),
+        [achievements]
+    );
+
+    // 自動將已達成的成就積分 (AP) 同步寫入 Firestore，確保全站成就榮譽榜即時上榜
+    useEffect(() => {
+        if (!userProfileRef || !userProfile || currentUnlockedAP <= 0) return;
+        const storedAP = Number((userProfile as any).achievementPoints || 0);
+        if (currentUnlockedAP > storedAP) {
+            updateDoc(userProfileRef, { achievementPoints: currentUnlockedAP }).catch(() => {});
+        }
+    }, [userProfileRef, userProfile, currentUnlockedAP]);
+
+    const handleClaimAchievement = useCallback(async (achievementId: string): Promise<boolean> => {
+        if (!user) return false;
+        try {
+            const idToken = await user.getIdToken();
+            const res = await fetch('/api/achievements/claim', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({ achievementId }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || '領取成就獎勵失敗');
+            }
+            toast({
+                title: '成就獎勵已入帳！',
+                description: `成功領取 +${Number(data.totalRewardPPoints || 0).toLocaleString()} P+ 紅利點數。`,
+            });
+            return true;
+        } catch (err: any) {
+            toast({
+                variant: 'destructive',
+                title: '領取失敗',
+                description: err?.message || '請稍後再試。',
+            });
+            return false;
+        }
+    }, [user, toast]);
+
+    const handleClaimAllAchievements = useCallback(async (): Promise<boolean> => {
+        if (!user) return false;
+        try {
+            const idToken = await user.getIdToken();
+            const res = await fetch('/api/achievements/claim', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({ claimAll: true }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || '一鍵領取失敗');
+            }
+            toast({
+                title: `已領取 ${Array.isArray(data.claimedIds) ? data.claimedIds.length : 1} 項成就獎勵！`,
+                description: `共入帳 +${Number(data.totalRewardPPoints || 0).toLocaleString()} P+ 紅利點數！`,
+            });
+            return true;
+        } catch (err: any) {
+            toast({
+                variant: 'destructive',
+                title: '領取失敗',
+                description: err?.message || '請稍後再試。',
+            });
+            return false;
+        }
+    }, [user, toast]);
+
+    const handleUpdateShowcaseAchievements = useCallback(async (ids: string[]) => {
+        if (!userProfileRef) return;
+        try {
+            await updateDoc(userProfileRef, { showcaseAchievements: ids.slice(0, 3) });
+        } catch {
+            // fallback: localStorage already persisted
+        }
+    }, [userProfileRef]);
 
     const currentLevelBenefits = [
         { free: false, rate: 0 },   // 新手
@@ -1154,60 +1495,24 @@ export default function UnifiedMemberCenterPage() {
                             </div>
                         </div>
 
-                        {/* 右側：資產銘牌與快捷動作 */}
-                        <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full lg:w-auto">
-                            {/* 雙幣資產銘牌 */}
-                            <div className="grid grid-cols-2 divide-x divide-amber-200/[0.09] bg-black/45 border border-amber-300/20 rounded-xl py-2.5 px-2 shadow-[inset_0_1px_0_rgba(253,230,138,0.1)]">
-                                <div className="px-3 flex items-center gap-2.5">
-                                    <DiamondIcon className="w-4 h-4 shrink-0" />
-                                    <div>
-                                        <div className="text-[10px] text-cyan-200/80 font-medium leading-none mb-1">鑽石餘額</div>
-                                        <RefinedPoints
-                                            value={userProfile?.points ?? 0}
-                                            currency="diamond"
-                                            size="lg"
-                                            animate
-                                            variant="luxury"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="px-3 flex items-center gap-2.5">
-                                    <PPlusIcon className="w-4 h-4 shrink-0" />
-                                    <div>
-                                        <div className="text-[10px] text-[#FDE68A]/85 font-medium leading-none mb-1">紅利 P+</div>
-                                        <RefinedPoints
-                                            value={userProfile?.bonusPoints ?? 0}
-                                            currency="pplus"
-                                            size="lg"
-                                            animate
-                                            variant="luxury"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* 快捷按鈕列 */}
-                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                                <PurchasePointsDialog>
-                                    <Button size="sm" className="h-9 px-3.5 text-xs font-black rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-[0_6px_16px_rgba(245,158,11,0.25)] active:scale-[0.98] transition-[transform,filter] cursor-pointer">
-                                        <Plus className="w-3.5 h-3.5 mr-1 stroke-[2.5]" />
-                                        儲值鑽石
-                                    </Button>
-                                </PurchasePointsDialog>
-                                <Button asChild size="sm" variant="ghost" className="h-9 px-3 text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] rounded-xl transition-colors">
-                                    <Link href="/collection">
-                                        <Library className="w-3.5 h-3.5 text-[#FDE68A] mr-1.5" />
-                                        收藏庫
-                                    </Link>
+                        {/* 右側：榮耀排行榜入口 */}
+                        <div className="flex items-center shrink-0">
+                            <LeaderboardDialog
+                                currentUser={{
+                                    id: userProfile.id,
+                                    username: userProfile.username || '收藏家',
+                                    userLevel: userProfile.userLevel || '新手收藏家',
+                                    totalSpent: Number(userProfile.totalSpent || 0),
+                                    claimedCount: claimedAchievementIds.length,
+                                }}
+                                currentUserAP={achievements.filter((a) => a.unlocked).reduce((sum, a) => sum + a.points, 0)}
+                                isUserAdmin={isUserAdmin}
+                            >
+                                <Button size="sm" variant="ghost" className="h-9 px-3.5 text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-amber-300/40 rounded-xl transition-colors cursor-pointer" title="榮耀排行榜">
+                                    <ListOrdered className="w-3.5 h-3.5 text-[#FDE68A] mr-1.5" />
+                                    排行榜
                                 </Button>
-                                <LeaderboardDialog>
-                                    <Button size="sm" variant="ghost" className="h-9 px-3 text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] rounded-xl transition-colors cursor-pointer" title="榮耀排行榜">
-                                        <ListOrdered className="w-3.5 h-3.5 text-[#FDE68A] mr-1.5" />
-                                        排行榜
-                                    </Button>
-                                </LeaderboardDialog>
-                            </div>
+                            </LeaderboardDialog>
                         </div>
                     </div>
                 </div>
@@ -1267,6 +1572,11 @@ export default function UnifiedMemberCenterPage() {
                             <TabsTrigger value="achievements" className="rounded-lg data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] data-[state=active]:font-black text-slate-400 hover:text-white font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer">
                                 <MedalIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
                                 <span className="truncate">榮譽成就</span>
+                                {unclaimedAchievementCount > 0 && (
+                                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black font-mono tabular-nums flex items-center justify-center">
+                                        {unclaimedAchievementCount}
+                                    </span>
+                                )}
                             </TabsTrigger>
                             <TabsTrigger value="profile" className="rounded-lg data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] data-[state=active]:font-black text-slate-400 hover:text-white font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer">
                                 <UserIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
@@ -1299,102 +1609,160 @@ export default function UnifiedMemberCenterPage() {
                         <InteractiveAchievementWall
                             achievements={achievements}
                             username={userProfile?.username || '收藏家'}
+                            claimedIds={claimedAchievementIds}
+                            initialShowcaseIds={(userProfile as any)?.showcaseAchievements}
+                            onClaim={handleClaimAchievement}
+                            onClaimAll={handleClaimAllAchievements}
+                            onUpdateShowcase={handleUpdateShowcaseAchievements}
                         />
                     </TabsContent>
 
                     {/* 分頁 3: 個人資料修改 */}
                     <TabsContent value="profile" className="mt-0 animate-in fade-in duration-300">
-                        <div className="bg-black/25 border-b border-white/[0.07] py-4 px-5 sm:px-6">
-                            <div className="flex items-center gap-3">
-                                <div className="w-[3px] h-5 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
-                                <div>
-                                    <h2 className="text-base sm:text-lg font-bold flex items-center gap-2 text-white">
-                                        <UserIcon className="h-4 w-4 sm:h-5 sm:w-5 text-[#FDE68A]" /> 個人資料與收件設定
-                                    </h2>
-                                    <p className="text-slate-400 text-xs mt-0.5">
-                                        請務必提供正確的收件資訊，以確保卡片能準確寄送至您的手中。
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
+                        {(() => {
+                            const isShippingReady = Boolean(realName.trim() && phone.trim() && address.trim());
+                            const isDirty =
+                                username !== (userProfile.username || '') ||
+                                realName !== (userProfile.realName || '') ||
+                                phone !== (userProfile.phone || '') ||
+                                address !== (userProfile.address || '');
 
-                        <div className="p-5 sm:p-7 space-y-6">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                        <Label htmlFor="username" className="text-xs font-bold text-slate-300 tracking-wider">會員名稱</Label>
-                                        {userProfile.hasChangedUsername && (
-                                            <span className="text-[10px] text-rose-400 font-bold flex items-center gap-1">
-                                                <AlertCircle className="w-3 h-3" /> 已修改
-                                            </span>
-                                        )}
+                            return (
+                                <>
+                                    <div className="bg-black/25 border-b border-white/[0.07] py-4 px-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-[3px] h-5 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
+                                            <div>
+                                                <h2 className="text-base sm:text-lg font-bold flex items-center gap-2 text-white">
+                                                    <UserIcon className="h-4 w-4 sm:h-5 sm:w-5 text-[#FDE68A]" /> 個人資料與收件設定
+                                                </h2>
+                                                <p className="text-slate-400 text-xs mt-0.5">
+                                                    填妥預設收件資訊，於收藏庫或獎品拼卡申請出貨時將自動帶入。
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <span
+                                            className={cn(
+                                                'inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border self-start sm:self-auto',
+                                                isShippingReady
+                                                    ? 'bg-emerald-950/40 border-emerald-500/35 text-emerald-400'
+                                                    : 'bg-amber-400/10 border-amber-300/35 text-[#FDE68A]'
+                                            )}
+                                        >
+                                            {isShippingReady ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+                                            <span>{isShippingReady ? '收件資料已完整' : '尚有收件欄位待補齊'}</span>
+                                        </span>
                                     </div>
-                                    <Input 
-                                        id="username" 
-                                        value={username} 
-                                        onChange={(e) => setUsername(e.target.value)} 
-                                        disabled={userProfile.hasChangedUsername}
-                                        className={cn(
-                                            "h-11 bg-black/40 border-white/[0.1] rounded-xl transition-colors font-bold text-white",
-                                            userProfile.hasChangedUsername ? "opacity-50 cursor-not-allowed" : "focus:border-amber-300/60"
-                                        )} 
-                                        placeholder="請輸入 2-12 位會員名稱"
-                                    />
-                                    {!userProfile.hasChangedUsername ? (
-                                        <p className="text-[11px] text-amber-200/90 font-medium bg-amber-400/[0.08] p-2.5 rounded-xl border border-amber-300/25">
-                                            <Sparkles className="w-3.5 h-3.5 inline mr-1 text-[#FDE68A]" /> 
-                                            注意：會員名稱限修改 <span className="text-[#FDE68A] font-bold">一次</span>，長度限定為 <span className="text-[#FDE68A] font-bold">2 ~ 12</span> 個字。
-                                        </p>
-                                    ) : (
-                                        <p className="text-[11px] text-slate-400">您已使用過更名機會。</p>
-                                    )}
-                                </div>
-                                <div className="space-y-2">
-                                    <Label htmlFor="realName" className="text-xs font-bold text-slate-300 tracking-wider">收件姓名 (真實姓名)</Label>
-                                    <Input id="realName" value={realName} onChange={(e) => setRealName(e.target.value)} placeholder="用於物流核對身份" className="h-11 bg-black/40 border-white/[0.1] rounded-xl focus:border-amber-300/60 transition-colors text-white" />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label htmlFor="phone" className="text-xs font-bold text-slate-300 tracking-wider">聯絡電話</Label>
-                                    <Input id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-11 bg-black/40 border-white/[0.1] rounded-xl focus:border-amber-300/60 transition-colors text-white" />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label htmlFor="address" className="text-xs font-bold text-slate-300 tracking-wider">預設收件地址 / 7-11 門市</Label>
-                                    <Input id="address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="例如：7-11 台北門市" className="h-11 bg-black/40 border-white/[0.1] rounded-xl focus:border-amber-300/60 transition-colors text-white" />
-                                </div>
-                            </div>
-                            
-                            <div className="pt-4 border-t border-white/[0.06] space-y-2.5">
-                                <div className="flex items-center gap-2 text-slate-400">
-                                    <Shield className="w-4 h-4 text-[#FDE68A]" />
-                                    <span className="text-[11px] font-bold tracking-wider">帳戶安全標籤 (UID)</span>
-                                </div>
-                                <div className="flex items-center justify-between gap-3 p-3 bg-black/40 rounded-xl border border-white/[0.08]">
-                                    <code className="text-xs font-mono text-slate-200 break-all">{userProfile.id}</code>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={handleCopyUid}
-                                        className="h-8 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs text-[#FDE68A] shrink-0 cursor-pointer"
-                                    >
-                                        {isCopiedUid ? <Check className="w-3.5 h-3.5 text-emerald-400 mr-1" /> : <Copy className="w-3.5 h-3.5 mr-1" />}
-                                        {isCopiedUid ? '已複製' : '複製'}
-                                    </Button>
-                                </div>
-                            </div>
 
-                            <Button
-                                onClick={handleSaveChanges}
-                                disabled={isSaving}
-                                className="w-full sm:w-auto h-11 px-8 font-black text-sm rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] active:scale-[0.98] transition-[transform,filter] cursor-pointer"
-                            >
-                                {isSaving ? (
-                                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> 儲存中...</>
-                                ) : (
-                                    <><CheckCircle2 className="mr-2 h-4 w-4" /> 儲存變更內容</>
-                                )}
-                            </Button>
-                        </div>
+                                    <div className="p-5 sm:p-7 space-y-6">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between">
+                                                    <Label htmlFor="username" className="text-xs font-bold text-slate-300 tracking-wider">會員名稱</Label>
+                                                    {userProfile.hasChangedUsername && (
+                                                        <span className="text-[10px] text-rose-400 font-bold flex items-center gap-1">
+                                                            <AlertCircle className="w-3 h-3" /> 已修改
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <Input 
+                                                    id="username" 
+                                                    value={username} 
+                                                    onChange={(e) => setUsername(e.target.value)} 
+                                                    disabled={userProfile.hasChangedUsername}
+                                                    className={cn(
+                                                        "h-11 bg-black/40 border-white/[0.1] rounded-xl transition-colors font-bold text-white",
+                                                        userProfile.hasChangedUsername ? "opacity-50 cursor-not-allowed" : "focus:border-amber-300/60"
+                                                    )} 
+                                                    placeholder="請輸入 2-12 位會員名稱"
+                                                />
+                                                {!userProfile.hasChangedUsername ? (
+                                                    <p className="text-[11px] text-amber-200/90 font-medium bg-amber-400/[0.08] p-2.5 rounded-xl border border-amber-300/25">
+                                                        <Sparkles className="w-3.5 h-3.5 inline mr-1 text-[#FDE68A]" /> 
+                                                        注意：會員名稱限修改 <span className="text-[#FDE68A] font-bold">一次</span>，長度限定為 <span className="text-[#FDE68A] font-bold">2 ~ 12</span> 個字。
+                                                    </p>
+                                                ) : (
+                                                    <p className="text-[11px] text-slate-400">您已使用過更名機會。</p>
+                                                )}
+                                            </div>
+                                            <div className="space-y-2">
+                                                <Label htmlFor="realName" className="text-xs font-bold text-slate-300 tracking-wider">收件姓名 (真實姓名)</Label>
+                                                <Input id="realName" value={realName} onChange={(e) => setRealName(e.target.value)} placeholder="用於超商取貨與物流核對身份" className="h-11 bg-black/40 border-white/[0.1] rounded-xl focus:border-amber-300/60 transition-colors text-white" />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <Label htmlFor="phone" className="text-xs font-bold text-slate-300 tracking-wider">聯絡電話</Label>
+                                                <Input id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="例如：0912345678" className="h-11 bg-black/40 border-white/[0.1] rounded-xl focus:border-amber-300/60 transition-colors text-white font-mono tabular-nums" />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <Label htmlFor="address" className="text-xs font-bold text-slate-300 tracking-wider">預設收件地址 / 7-11 門市</Label>
+                                                <Input id="address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="例如：7-11 台北門市 或完整寄送地址" className="h-11 bg-black/40 border-white/[0.1] rounded-xl focus:border-amber-300/60 transition-colors text-white" />
+                                            </div>
+                                        </div>
+
+                                        {/* 帳戶識別資訊卡（綁定信箱 + 安全 UID） */}
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-4 border-t border-white/[0.06]">
+                                            <div className="p-3.5 bg-black/40 rounded-xl border border-white/[0.08] space-y-1.5">
+                                                <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
+                                                    <Mail className="w-3.5 h-3.5 text-[#FDE68A]" />
+                                                    <span>綁定登入信箱</span>
+                                                </div>
+                                                <p className="text-xs font-mono text-slate-200 truncate">{user?.email || userProfile.email || '未綁定'}</p>
+                                            </div>
+
+                                            <div className="p-3.5 bg-black/40 rounded-xl border border-white/[0.08] flex items-center justify-between gap-3">
+                                                <div className="min-w-0 space-y-1">
+                                                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
+                                                        <Shield className="w-3.5 h-3.5 text-[#FDE68A]" />
+                                                        <span>帳戶安全標籤 (UID)</span>
+                                                    </div>
+                                                    <code className="text-xs font-mono text-slate-200 block truncate">{userProfile.id}</code>
+                                                </div>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={handleCopyUid}
+                                                    className="h-8 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs text-[#FDE68A] shrink-0 cursor-pointer"
+                                                >
+                                                    {isCopiedUid ? <Check className="w-3.5 h-3.5 text-emerald-400 mr-1" /> : <Copy className="w-3.5 h-3.5 mr-1" />}
+                                                    {isCopiedUid ? '已複製' : '複製'}
+                                                </Button>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-3 pt-1">
+                                            <Button
+                                                onClick={handleSaveChanges}
+                                                disabled={isSaving || !isDirty}
+                                                className="w-full sm:w-auto h-11 px-8 font-black text-sm rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] active:scale-[0.98] transition-[transform,filter] cursor-pointer disabled:opacity-45"
+                                            >
+                                                {isSaving ? (
+                                                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> 儲存中...</>
+                                                ) : (
+                                                    <><CheckCircle2 className="mr-2 h-4 w-4" /> 儲存變更內容</>
+                                                )}
+                                            </Button>
+
+                                            {isDirty && !isSaving && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    onClick={() => {
+                                                        setUsername(userProfile.username || '');
+                                                        setRealName(userProfile.realName || '');
+                                                        setPhone(userProfile.phone || '');
+                                                        setAddress(userProfile.address || '');
+                                                    }}
+                                                    className="h-11 px-4 rounded-xl border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.08] text-xs font-bold text-slate-300 cursor-pointer"
+                                                >
+                                                    <RotateCcw className="w-3.5 h-3.5 mr-1.5" /> 還原修改
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </>
+                            );
+                        })()}
                     </TabsContent>
 
                     {/* 分頁 4: 交易帳務明細 */}

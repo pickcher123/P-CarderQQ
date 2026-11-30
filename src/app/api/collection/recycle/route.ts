@@ -8,19 +8,20 @@ export const dynamic = 'force-dynamic';
 
 const LEVEL_REBATE_RATES: Record<string, number> = {
   '新手收藏家': 0,
-  '進階收藏家': 2,
-  '資深收藏家': 3,
-  '卡牌大師': 5,
-  '殿堂級玩家': 7,
-  '傳奇收藏家': 9,
-  'P+卡神': 12,
+  '進階收藏家': 1,
+  '資深收藏家': 1.5,
+  '卡牌大師': 2,
+  '殿堂級玩家': 4,
+  '傳奇收藏家': 5,
+  'P+卡神': 10,
 };
 
 function isRandomPlayerCardData(cardData: any, masterCard: any): boolean {
   const name = String(cardData?.name || masterCard?.name || '');
   const cardId = String(cardData?.cardId || '');
   const rarity = String(cardData?.rarity || '').toLowerCase();
-  if (cardId === 'random-player-card' || cardId.startsWith('random_')) return true;
+  if (Boolean(cardData?.isPoints)) return true;
+  if (cardId === 'random-player-card' || cardId.startsWith('random-player-') || cardId.startsWith('random_')) return true;
   if (name.includes('隨機球員')) return true;
   if (!masterCard && rarity === 'common' && cardData?.source === 'draw' && !cardData?.tierCode) {
     return name.includes('普') || name.includes('特');
@@ -74,7 +75,13 @@ export async function POST(req: Request) {
       const autoRelistBetting = sysData.bettingAutoRelistOnBuyBack !== false;
       const bonusMultiplier = getBonusMultiplier(sysData.bonusEvent, 'recycling');
       const userLevel = String(userData.userLevel || '新手收藏家');
-      const rebateRatePct = LEVEL_REBATE_RATES[userLevel] ?? 0;
+      const customLevelBenefit = Array.isArray(sysData.levelBenefits)
+        ? sysData.levelBenefits.find((b: any) => b?.level === userLevel)
+        : null;
+      const rebateRatePct =
+        typeof customLevelBenefit?.rebateRate === 'number'
+          ? customLevelBenefit.rebateRate
+          : (LEVEL_REBATE_RATES[userLevel] ?? 0);
 
       // 1. 取得要回收的 userCards 文件
       let targetUserCardSnaps: FirebaseFirestore.DocumentSnapshot[] = [];
@@ -97,7 +104,14 @@ export async function POST(req: Request) {
         new Set(
           targetUserCardSnaps
             .map((s) => s.data()?.cardId)
-            .filter((cid): cid is string => typeof cid === 'string' && cid.trim().length > 0 && cid !== 'random-player-card')
+            .filter(
+              (cid): cid is string =>
+                typeof cid === 'string' &&
+                cid.trim().length > 0 &&
+                cid !== 'random-player-card' &&
+                !cid.startsWith('random-player-') &&
+                !cid.startsWith('random_')
+            )
         )
       );
       const masterCardMap = new Map<string, any>();

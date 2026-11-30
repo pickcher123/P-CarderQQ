@@ -84,7 +84,7 @@ export default function Home() {
 
   const poolsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
-    return query(collection(firestore, 'cardPools'), orderBy('createdAt', 'desc'), limit(4));
+    return query(collection(firestore, 'cardPools'), orderBy('createdAt', 'desc'), limit(16));
   }, [firestore]);
 
   const categoriesQuery = useMemoFirebase(() => {
@@ -113,7 +113,23 @@ export default function Home() {
     }).slice(0, 10);
   }, [newsItems]);
 
-  const { data: featuredPools, isLoading: isLoadingPools } = useCollection<CardPool>(poolsQuery);
+  const { data: rawFeaturedPools, isLoading: isLoadingPools } = useCollection<CardPool>(poolsQuery);
+  const featuredPools = useMemo(() => {
+    if (!rawFeaturedPools) return [];
+    const now = Math.floor(Date.now() / 1000);
+    return rawFeaturedPools
+      .filter((p: any) => {
+        if (p.isActive === false) return false;
+        const rem = typeof p.remainingPacks === 'number' && Number.isFinite(p.remainingPacks)
+          ? p.remainingPacks
+          : ((p.cards || []).reduce((s: number, c: any) => s + Math.max(0, Number(c?.quantity || 0)), 0) +
+             (p.pointPrizes || []).reduce((s: number, pt: any) => s + Math.max(0, Number(pt?.quantity || 0)), 0));
+        if (rem <= 0) return false;
+        if (p.expiresAt && typeof p.expiresAt.seconds === 'number' && p.expiresAt.seconds <= now) return false;
+        return true;
+      })
+      .slice(0, 4);
+  }, [rawFeaturedPools]);
   const { data: categories } = useCollection<{ id: string; name: string; imageUrl?: string; linkUrl?: string; order?: number }>(categoriesQuery);
   const { data: drawCategories } = useCollection<{ id: string; name: string }>(drawCategoriesQuery);
 

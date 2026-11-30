@@ -769,7 +769,21 @@ export default function CollectionPage() {
             name: shippingName.trim(),
             phone: shippingPhone.trim(),
             email: user.email || userProfile?.email || '',
-            cardIds: cardsToShip.map(c => ({ cardId: c.cardId, rarity: c.rarity, category: c.category, isFoil: c.isFoil })),
+            cardIds: cardsToShip.map(c => ({
+                cardId: c.cardId,
+                name: c.name || '典藏球員卡',
+                imageUrl: c.imageUrl || '',
+                backImageUrl: (c as any).backImageUrl || '',
+                sellPrice: Number(c.sellPrice || 0),
+                rarity: c.rarity || 'common',
+                category: c.category || 'all',
+                isFoil: Boolean(c.isFoil),
+                ...(c.source ? { source: c.source } : {}),
+                ...(c.tierCode ? { tierCode: c.tierCode } : {}),
+                ...(c.isHybridBlindSpMode ? { isHybridBlindSpMode: true } : {}),
+                ...(c.isPoints ? { isPoints: true, points: Number(c.points || 50) } : {}),
+                ...((c as any).serialNumber ? { serialNumber: (c as any).serialNumber } : {}),
+            })),
             cardCount: selectedCardIds.size,
             address: finalAddress,
             ...(shippingMethod === '7-11' ? { storeId: cleanStoreId || null, storeName: cleanStoreName || null } : {}),
@@ -2306,7 +2320,7 @@ export default function CollectionPage() {
                             <div className="flex items-center justify-between text-[11px] font-sans font-bold text-slate-400 pt-1 border-t border-white/[0.06]">
                               <span>會員回饋 ({buyback.rebateRatePct}%)</span>
                               <span className="text-[#FDE68A] font-mono tabular-nums">
-                                +{buyback.pPoints.toLocaleString()} P幣
+                                +{buyback.pPoints.toLocaleString()} P+
                               </span>
                             </div>
                           )}
