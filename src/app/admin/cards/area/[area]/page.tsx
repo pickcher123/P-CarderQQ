@@ -875,7 +875,11 @@ export default function CardAreaManagementPage() {
   };
 
   const handleSaveCard = async () => {
-    if (!firestore || !currentCard.name || isSavingCard) return;
+    if (!firestore || isSavingCard) return;
+    if (!currentCard.name?.trim()) {
+      toast({ variant: "destructive", title: "請輸入卡片名稱", description: "卡片名稱不可為空白。" });
+      return;
+    }
     setIsSavingCard(true);
     try {
         let imageUrl = currentCard.imageUrl || '';
@@ -967,7 +971,10 @@ export default function CardAreaManagementPage() {
     if (!firestore || !card.id) return;
     try { 
         const newSold = !card.isSold;
-        const updateData: any = { isSold: newSold };
+        const updateData: any = {
+            isSold: newSold,
+            status: newSold ? 'sold' : 'available',
+        };
         if (!newSold) updateData.isRecycled = false;
         await updateDoc(doc(firestore, 'allCards', card.id), updateData); 
         toast({ title: '狀態已更新' }); 
@@ -1776,6 +1783,10 @@ export default function CardAreaManagementPage() {
                                                     size="icon" 
                                                     className="h-9 w-9 rounded-xl hover:bg-slate-100" 
                                                     onClick={() => { 
+                                                        setSelectedFile(null);
+                                                        setSelectedBackFile(null);
+                                                        setUploadProgress(null);
+                                                        setBackUploadProgress(null);
                                                         setCurrentCard(card); 
                                                         setPreviewUrl(card.imageUrl); 
                                                         setBackPreviewUrl(card.backImageUrl || null); 
@@ -1815,7 +1826,18 @@ export default function CardAreaManagementPage() {
         </Tabs>
 
         {/* Edit / Create Dialog */}
-        <Dialog open={isCardDialogOpen} onOpenChange={setIsCardDialogOpen}>
+        <Dialog
+            open={isCardDialogOpen}
+            onOpenChange={(open) => {
+                setIsCardDialogOpen(open);
+                if (!open) {
+                    setSelectedFile(null);
+                    setSelectedBackFile(null);
+                    setUploadProgress(null);
+                    setBackUploadProgress(null);
+                }
+            }}
+        >
             <DialogContent className="light sm:max-w-xl bg-white border-none shadow-2xl p-6 sm:p-8 rounded-[2.5rem] text-slate-900 overflow-hidden flex flex-col max-h-[90dvh]">
                 <DialogHeader className="mb-3 space-y-2 shrink-0 pr-10">
                     <DialogTitle className="text-2xl font-black tracking-tight flex flex-wrap items-center justify-between gap-3">
@@ -1854,8 +1876,8 @@ export default function CardAreaManagementPage() {
                         );
                     })()}
                 </DialogHeader>
-                <ScrollArea className="flex-1 min-h-0 pr-4">
-                    <div className="grid gap-8 py-4">
+                <div className="flex-1 min-h-0 overflow-y-auto pr-2">
+                    <div className="grid gap-6 py-2">
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             <div className="space-y-2 sm:col-span-2">
                                 <Label className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em]">卡片名稱</Label>
@@ -2005,7 +2027,7 @@ export default function CardAreaManagementPage() {
                             </div>
                         </div>
                     </div>
-                </ScrollArea>
+                </div>
                 <DialogFooter className="mt-4 pt-3 border-t border-slate-100 shrink-0">
                     <Button onClick={handleSaveCard} disabled={isSavingCard || !currentCard.name} className="w-full h-12 rounded-2xl font-black bg-slate-900 text-white text-base shadow-xl hover:bg-slate-800 transition-all">
                         {isSavingCard ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />儲存中...</> : '儲存資產並同步資料庫'}

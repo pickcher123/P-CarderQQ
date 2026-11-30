@@ -76,7 +76,7 @@ export default function CardsAdminAreaListPage() {
     const firestore = useFirestore();
 
     const { data: allCards, isLoading: isLoadingCards } = useRequest<CardData[]>(useMemoFirebase(() => firestore ? collection(firestore, 'allCards') : null, [firestore]));
-    const { data: cardPools } = useRequest<{cards?: {cardId: string}[]}[]>(useMemoFirebase(() => firestore ? collection(firestore, 'cardPools') : null, [firestore]));
+    const { data: cardPools } = useRequest<{cards?: {cardId: string}[], lastPrizeCardId?: string}[]>(useMemoFirebase(() => firestore ? collection(firestore, 'cardPools') : null, [firestore]));
     const { data: bettingItems } = useRequest<{allCardIds: string[]}[]>(useMemoFirebase(() => firestore ? collection(firestore, 'betting-items') : null, [firestore]));
     const { data: luckBags } = useRequest<{prizes?: any, otherPrizes?: {cardId: string}[]}[]>(useMemoFirebase(() => firestore ? collection(firestore, 'luckBags') : null, [firestore]));
 
@@ -85,9 +85,14 @@ export default function CardsAdminAreaListPage() {
         const allCardIdSet = new Set(allCards.map(c => c.id));
 
         const drawIds = new Set<string>();
-        cardPools?.forEach(p => p.cards?.forEach(c => {
-            if (allCardIdSet.has(c.cardId)) drawIds.add(c.cardId);
-        }));
+        cardPools?.forEach(p => {
+            p.cards?.forEach(c => {
+                if (allCardIdSet.has(c.cardId)) drawIds.add(c.cardId);
+            });
+            if (p.lastPrizeCardId && allCardIdSet.has(p.lastPrizeCardId)) {
+                drawIds.add(p.lastPrizeCardId);
+            }
+        });
 
         const bettingIds = new Set<string>();
         bettingItems?.forEach(i => i.allCardIds?.forEach(id => {
