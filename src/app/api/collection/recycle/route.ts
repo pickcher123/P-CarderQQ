@@ -120,6 +120,9 @@ export async function POST(req: Request) {
         if (uc.source === 'group-break') {
           continue; // 團拆限定卡不可轉點
         }
+        if (uc.isRecycled || uc.redeemedAsPoints || uc.status === 'recycled') {
+          continue; // 已回收卡片不可重複轉點
+        }
 
         const master = uc.cardId ? masterCardMap.get(uc.cardId) : null;
         const isRandom = isRandomPlayerCardData(uc, master);
@@ -157,7 +160,7 @@ export async function POST(req: Request) {
         // 刪除該張 userCard
         tx.delete(ucSnap.ref);
 
-        // 更新 allCards 狀態（或拼卡自動重新上架）
+        // 更新 allCards 狀態：買回後自動釋放為可自由調用，並保留買回記錄
         if (uc.cardId && master) {
           const isBettingCard =
             uc.source === 'betting' ||
@@ -168,6 +171,13 @@ export async function POST(req: Request) {
             tx.update(db.collection('allCards').doc(uc.cardId), {
               isSold: false,
               isRecycled: false,
+              status: 'available',
+              soldVia: FieldValue.delete(),
+              buybackCount: FieldValue.increment(1),
+              lastBuybackAt: FieldValue.serverTimestamp(),
+              lastBuybackBy: uid,
+              lastBuybackSource: 'betting-relist',
+              lastBuybackDiamonds: cardDiamonds,
             });
             for (const itemDoc of bettingItemDocs) {
               const itemData = itemDoc.data();
@@ -179,9 +189,32 @@ export async function POST(req: Request) {
             }
           } else {
             tx.update(db.collection('allCards').doc(uc.cardId), {
-              isSold: true,
-              isRecycled: true,
+              isSold: false,
+              isRecycled: false,
+              status: 'available',
+              soldVia: FieldValue.delete(),
+              buybackCount: FieldValue.increment(1),
+              lastBuybackAt: FieldValue.serverTimestamp(),
+              lastBuybackBy: uid,
+              lastBuybackSource: uc.source || 'draw',
+              lastBuybackDiamonds: cardDiamonds,
             });
+            // 若為拼卡但關閉自動重上架，從拼卡清單中移除佔用，使其回到自由調用庫存
+            if (isBettingCard) {
+              for (const itemDoc of bettingItemDocs) {
+                const itemData = itemDoc.data();
+                const updates: Record<string, any> = {};
+                if (Array.isArray(itemData?.allCardIds) && itemData.allCardIds.includes(uc.cardId)) {
+                  updates.allCardIds = FieldValue.arrayRemove(uc.cardId);
+                }
+                if (Array.isArray(itemData?.soldCardIds) && itemData.soldCardIds.includes(uc.cardId)) {
+                  updates.soldCardIds = FieldValue.arrayRemove(uc.cardId);
+                }
+                if (Object.keys(updates).length > 0) {
+                  tx.update(itemDoc.ref, updates);
+                }
+              }
+            }
           }
         }
       }

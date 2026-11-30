@@ -56,15 +56,42 @@ export async function redeemSpBuybackAction(
         throw new Error('無效的回收點數設定，請聯繫客服。');
       }
 
-      transaction.update(userCardRef, {
-        isRecycled: true,
-        redeemedAsPoints: true,
-        status: 'recycled',
-        recycledAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
+      // 先讀取 allCards 主檔確認存在（Firestore Transaction 規範：所有 reads 必須在 writes 之前）
+      const masterCardId = typeof cardData.cardId === 'string' ? cardData.cardId.trim() : '';
+      const masterCardRef = masterCardId ? adminDb.collection('allCards').doc(masterCardId) : null;
+      const masterCardSnap = masterCardRef ? await transaction.get(masterCardRef) : null;
+
+      // 刪除已回收的 userCard，避免殘留於收藏庫中
+      transaction.delete(userCardRef);
+
+      // 若對應主檔存在，將卡片釋放回後台自由調用庫存並記錄被買回
+      if (masterCardRef && masterCardSnap?.exists) {
+        transaction.update(masterCardRef, {
+          isSold: false,
+          isRecycled: false,
+          status: 'available',
+          soldVia: admin.firestore.FieldValue.delete(),
+          buybackCount: admin.firestore.FieldValue.increment(1),
+          lastBuybackAt: admin.firestore.FieldValue.serverTimestamp(),
+          lastBuybackBy: userId,
+          lastBuybackSource: 'sp-buyback',
+          lastBuybackDiamonds: buybackPoints,
+        });
+      }
 
       transaction.update(userRef, {
         points: admin.firestore.FieldValue.increment(buybackPoints),
+      });
+
+      const txRef = adminDb.collection('transactions').doc();
+      transaction.set(txRef, {
+        userId,
+        transactionType: 'QuickSell',
+        currency: 'diamond',
+        amount: buybackPoints,
+        details: `SP 保底回收 (獲得鑽石)。卡片內容: [${String(cardData.name || 'SP 賞球員卡')}]`,
+        transactionDate: admin.firestore.FieldValue.serverTimestamp(),
+        section: 'admin',
       });
 
       return { buybackPoints };

@@ -57,6 +57,11 @@ interface CardData {
     source?: string;
     isSold?: boolean;
     isRecycled?: boolean;
+    status?: string;
+    buybackCount?: number;
+    lastBuybackAt?: any;
+    lastBuybackSource?: string;
+    lastBuybackDiamonds?: number;
     dailyLimit?: number;
     minLevel?: string;
     createdAt?: any;
@@ -364,15 +369,33 @@ export default function CardAreaManagementPage() {
     const map = new Map<string, { type: string, name: string }>();
     
     cardPools?.forEach((p: any) => {
-        p.cards?.forEach((c: any) => map.set(c.cardId, { type: 'cardPool', name: p.name || '卡池' }));
-        if (p.lastPrizeCardId) map.set(p.lastPrizeCardId, { type: 'cardPool', name: (p.name || '卡池') + ' (最後賞)' });
+        p.cards?.forEach((c: any) => {
+            if (c?.cardId && (c.quantity ?? 0) > 0) {
+                map.set(c.cardId, { type: 'cardPool', name: p.name || '卡池' });
+            }
+        });
+        p.kujiTickets?.forEach((t: any) => {
+            if (t?.cardId && !t.isDrawn) {
+                map.set(t.cardId, { type: 'cardPool', name: p.name || '卡池' });
+            }
+        });
+        const isLastPrizeClaimed = Boolean(p.lastPrizeClaimed || (p.remainingPacks !== undefined && p.remainingPacks <= 0 && (p.totalPacks ?? 0) > 0));
+        if (p.lastPrizeCardId && !isLastPrizeClaimed) {
+            map.set(p.lastPrizeCardId, { type: 'cardPool', name: (p.name || '卡池') + ' (最後賞)' });
+        }
     });
 
     bettingItems?.forEach((item: any) => {
-        item.allCardIds?.forEach((id: string) => map.set(id, { type: 'betting', name: item.id || '競猜' }));
+        const soldSet = new Set<string>(Array.isArray(item.soldCardIds) ? item.soldCardIds : []);
+        item.allCardIds?.forEach((id: string) => {
+            if (!soldSet.has(id)) {
+                map.set(id, { type: 'betting', name: item.id || '競猜' });
+            }
+        });
     });
 
     luckBags?.forEach((bag: any) => {
+        if (bag.status === '已開獎') return;
         if (bag.prizes?.first) map.set(bag.prizes.first, { type: 'luckyBag', name: bag.name || '福袋' });
         if (bag.prizes?.second) map.set(bag.prizes.second, { type: 'luckyBag', name: bag.name || '福袋' });
         if (bag.prizes?.third) map.set(bag.prizes.third, { type: 'luckyBag', name: bag.name || '福袋' });
@@ -441,7 +464,8 @@ export default function CardAreaManagementPage() {
   const hasSyncedDrawnRef = useRef(false);
   useEffect(() => {
     if (!firestore || !allCards || drawnInPoolsIds.size === 0 || hasSyncedDrawnRef.current) return;
-    const toSync = allCards.filter(c => c.id && drawnInPoolsIds.has(c.id) && !c.isSold);
+    // 若卡片曾被買回釋放（status === 'available' 或 buybackCount > 0），不可被舊卡池紀錄覆寫回已抽出
+    const toSync = allCards.filter(c => c.id && drawnInPoolsIds.has(c.id) && !c.isSold && c.status !== 'available' && !(c.buybackCount && c.buybackCount > 0));
     hasSyncedDrawnRef.current = true;
     if (toSync.length === 0) return;
 
@@ -459,7 +483,7 @@ export default function CardAreaManagementPage() {
   const areaRawCards = useMemo(() => {
     if (!allCards) return [];
     let cards = allCards.map(c =>
-      c.id && drawnInPoolsIds.has(c.id) && !c.isSold
+      c.id && drawnInPoolsIds.has(c.id) && !c.isSold && c.status !== 'available' && !(c.buybackCount && c.buybackCount > 0)
         ? { ...c, isSold: true }
         : c
     );
@@ -505,11 +529,12 @@ export default function CardAreaManagementPage() {
     let sold = 0;
     let recycled = 0;
     areaRawCards.forEach(c => {
-      if (c.isRecycled) {
+      if (c.isRecycled || (c.buybackCount ?? 0) > 0) {
         recycled++;
-      } else if (c.isSold) {
+      }
+      if (c.isSold && !c.isRecycled) {
         sold++;
-      } else {
+      } else if (!c.isSold && !c.isRecycled) {
         active++;
       }
     });
@@ -555,7 +580,7 @@ export default function CardAreaManagementPage() {
     } else if (activeTab === 'sold') {
         cards = cards.filter(c => c.isSold && !c.isRecycled);
     } else if (activeTab === 'recycled') {
-        cards = cards.filter(c => c.isRecycled);
+        cards = cards.filter(c => c.isRecycled || (c.buybackCount ?? 0) > 0);
     }
     // activeTab === 'all' 則保留全部卡片！
 
@@ -1384,8 +1409,8 @@ export default function CardAreaManagementPage() {
                     </Badge>
                 </TabsTrigger>
                 <TabsTrigger value="recycled" className="rounded-xl px-5 sm:px-6 font-black text-xs data-[state=active]:bg-white data-[state=active]:shadow-md flex items-center gap-1.5">
-                    已回收 (轉點)
-                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-slate-100 text-slate-600 font-code font-bold">
+                    已買回紀錄
+                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-amber-50 text-amber-700 font-code font-bold">
                         {areaStatusCounts.recycled}
                     </Badge>
                 </TabsTrigger>
@@ -1487,11 +1512,18 @@ export default function CardAreaManagementPage() {
                                                         </div>
                                                     </div>
                                                     <div>
-                                                        {card.inventoryCode && (
-                                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 font-mono text-[10px] font-black mb-1">
-                                                                {card.inventoryCode}
-                                                            </span>
-                                                        )}
+                                                        <div className="flex flex-wrap items-center gap-1 mb-1">
+                                                            {card.inventoryCode && (
+                                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 font-mono text-[10px] font-black">
+                                                                    {card.inventoryCode}
+                                                                </span>
+                                                            )}
+                                                            {(card.buybackCount ?? 0) > 0 && (
+                                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[9px] font-black tabular-nums">
+                                                                    已買回 ×{card.buybackCount}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                         <p className="font-black text-xs text-slate-900 truncate" title={card.name}>{card.name}</p>
                                                         <div className="flex items-center justify-between mt-1 text-[11px]">
                                                             <span className="font-code font-bold text-slate-700">{card.sellPrice?.toLocaleString()} 💎</span>
@@ -1709,13 +1741,26 @@ export default function CardAreaManagementPage() {
                                                 </div>
                                             </TableCell>
                                             <TableCell onClick={(e) => e.stopPropagation()}>
-                                                <div className="flex items-center space-x-3">
-                                                    <Switch checked={card.isSold} onCheckedChange={() => handleToggleSold(card)} />
-                                                    <Label className={cn("text-[10px] font-black uppercase tracking-tighter", 
-                                                        card.isRecycled ? "text-amber-600" : (card.isSold ? "text-rose-600" : "text-emerald-600")
-                                                    )}>
-                                                        {card.isRecycled ? "已回收" : (card.isSold ? "已抽出" : "在庫中")}
-                                                    </Label>
+                                                <div className="flex flex-col gap-1">
+                                                    <div className="flex items-center space-x-3">
+                                                        <Switch checked={card.isSold} onCheckedChange={() => handleToggleSold(card)} />
+                                                        <Label className={cn("text-[10px] font-black uppercase tracking-tighter", 
+                                                            card.isRecycled ? "text-amber-600" : (card.isSold ? "text-rose-600" : "text-emerald-600")
+                                                        )}>
+                                                            {card.isRecycled ? "已回收" : (card.isSold ? "已抽出" : "在庫中")}
+                                                        </Label>
+                                                    </div>
+                                                    {(card.buybackCount ?? 0) > 0 && (
+                                                        <span
+                                                            className="inline-flex items-center w-fit px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-black tabular-nums"
+                                                            title={(() => {
+                                                                const d = parseCardDate(card.lastBuybackAt);
+                                                                return d ? `最近買回：${format(d, 'yyyy-MM-dd HH:mm')}` : '曾被玩家買回並釋放回庫存';
+                                                            })()}
+                                                        >
+                                                            已買回 ×{card.buybackCount}
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </TableCell>
                                             <TableCell className="font-code font-black text-slate-900 text-lg">

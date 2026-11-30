@@ -125,15 +125,17 @@ export default function BettingCategoryDetailPage() {
   const globallyAssignedCardIds = useMemo(() => {
     const ids = new Set<string>();
     allCardPools?.forEach(p => {
-        p.cards?.forEach((c: any) => { if (c?.cardId) ids.add(c.cardId); });
-        p.kujiTickets?.forEach((t: any) => { if (t?.cardId) ids.add(t.cardId); });
-        if (p.lastPrizeCardId) ids.add(p.lastPrizeCardId);
+        p.cards?.forEach((c: any) => { if (c?.cardId && (c.quantity ?? 0) > 0) ids.add(c.cardId); });
+        p.kujiTickets?.forEach((t: any) => { if (t?.cardId && !t.isDrawn) ids.add(t.cardId); });
+        const isLastPrizeClaimed = Boolean(p.lastPrizeClaimed || (p.remainingPacks !== undefined && p.remainingPacks <= 0 && (p.totalPacks ?? 0) > 0));
+        if (p.lastPrizeCardId && !isLastPrizeClaimed) ids.add(p.lastPrizeCardId);
     });
     allBettingItems?.forEach(item => {
-        item.allCardIds?.forEach((id: string) => ids.add(id));
-        item.soldCardIds?.forEach((id: string) => ids.add(id));
+        const soldSet = new Set<string>(Array.isArray(item.soldCardIds) ? item.soldCardIds : []);
+        item.allCardIds?.forEach((id: string) => { if (!soldSet.has(id)) ids.add(id); });
     });
     luckBags?.forEach(bag => {
+        if (bag.status === '已開獎') return;
         if (bag.prizes?.first) ids.add(bag.prizes.first);
         if (bag.prizes?.second) ids.add(bag.prizes.second);
         if (bag.prizes?.third) ids.add(bag.prizes.third);

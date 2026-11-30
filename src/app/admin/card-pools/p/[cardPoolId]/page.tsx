@@ -221,35 +221,42 @@ export default function CardPoolDetailPage() {
     allCardPools?.forEach(p => {
       p.cards?.forEach(c => {
         if (!c?.cardId) return;
-        assignedIds.add(c.cardId);
-        if ((c.quantity ?? 0) <= 0) {
+        if ((c.quantity ?? 0) > 0) {
+          assignedIds.add(c.cardId);
+        } else {
           drawnIds.add(c.cardId);
         }
       });
       p.kujiTickets?.forEach((t: any) => {
         if (!t?.cardId) return;
-        assignedIds.add(t.cardId);
-        if (t.isDrawn) {
+        if (!t.isDrawn) {
+          assignedIds.add(t.cardId);
+        } else {
           drawnIds.add(t.cardId);
         }
       });
       if (p.lastPrizeCardId) {
-        assignedIds.add(p.lastPrizeCardId);
-        if ((p as any).lastPrizeClaimed || (p.remainingPacks !== undefined && p.remainingPacks <= 0 && (p.totalPacks ?? 0) > 0)) {
+        const isClaimed = Boolean((p as any).lastPrizeClaimed || (p.remainingPacks !== undefined && p.remainingPacks <= 0 && (p.totalPacks ?? 0) > 0));
+        if (!isClaimed) {
+          assignedIds.add(p.lastPrizeCardId);
+        } else {
           drawnIds.add(p.lastPrizeCardId);
         }
       }
     });
 
     bettingItems?.forEach(item => {
-      item.allCardIds?.forEach((id: string) => assignedIds.add(id));
+      const soldSet = new Set<string>(Array.isArray(item.soldCardIds) ? item.soldCardIds : []);
+      item.allCardIds?.forEach((id: string) => {
+        if (!soldSet.has(id)) assignedIds.add(id);
+      });
       item.soldCardIds?.forEach((id: string) => {
-        assignedIds.add(id);
         drawnIds.add(id);
       });
     });
 
     luckBags?.forEach(bag => {
+      if (bag.status === '已開獎') return;
       if (bag.prizes?.first) assignedIds.add(bag.prizes.first);
       if (bag.prizes?.second) assignedIds.add(bag.prizes.second);
       if (bag.prizes?.third) assignedIds.add(bag.prizes.third);
@@ -265,7 +272,9 @@ export default function CardPoolDetailPage() {
   const hasSyncedHistoricalSoldRef = useRef(false);
   useEffect(() => {
     if (!firestore || !allCards || historicallyDrawnCardIds.size === 0 || hasSyncedHistoricalSoldRef.current) return;
-    const unsyncedDrawnCards = allCards.filter(c => historicallyDrawnCardIds.has(c.id) && !c.isSold);
+    const unsyncedDrawnCards = allCards.filter(
+      c => historicallyDrawnCardIds.has(c.id) && !c.isSold && (c as any).status !== 'available' && !((c as any).buybackCount > 0)
+    );
     hasSyncedHistoricalSoldRef.current = true;
     if (unsyncedDrawnCards.length === 0) return;
 
@@ -456,16 +465,19 @@ export default function CardPoolDetailPage() {
   // 可加入卡池的卡片清單（嚴格排除已抽出、已售出、已回收、或已綁定任何卡池/活動之實體卡）
   const availableCardsToAdd = useMemo(() => {
     if (!allCards) return [];
-    const available = allCards.filter(card => 
-      !card.isSold && 
-      !card.isRecycled &&
-      card.status !== 'sold' &&
-      !historicallyDrawnCardIds.has(card.id) &&
-      !globallyAssignedCardIds.has(card.id) &&
-      !cardsInPoolIds.has(card.id) &&
-      card.id !== poolDetails.lastPrizeCardId &&
-      card.source !== 'group-break'
-    );
+    const available = allCards.filter(card => {
+      const isReleasedByBuyback = (card as any).status === 'available' || ((card as any).buybackCount ?? 0) > 0;
+      return (
+        !card.isSold && 
+        !card.isRecycled &&
+        card.status !== 'sold' &&
+        (isReleasedByBuyback || !historicallyDrawnCardIds.has(card.id)) &&
+        !globallyAssignedCardIds.has(card.id) &&
+        !cardsInPoolIds.has(card.id) &&
+        card.id !== poolDetails.lastPrizeCardId &&
+        card.source !== 'group-break'
+      );
+    });
 
     let filtered = available;
     if (addCardCategoryFilter !== '全部') {

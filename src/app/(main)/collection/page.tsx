@@ -258,7 +258,9 @@ export default function CollectionPage() {
   
   const mergedCards: MergedCard[] = useMemo(() => {
     if (!userCards) return [];
-    return userCards.map(userCard => {
+    return userCards
+      .filter(userCard => !(userCard as any).isRecycled && !(userCard as any).redeemedAsPoints && (userCard as any).status !== 'recycled')
+      .map(userCard => {
       const isExplicitRandomId = Boolean(userCard.cardId?.startsWith('random-player-'));
       const cardDetails = !isExplicitRandomId && userCard.cardId ? cardMap.get(userCard.cardId) : undefined;
 
