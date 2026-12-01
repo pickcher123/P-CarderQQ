@@ -256,8 +256,9 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                 const totalCost = selectedSpots.size * (luckBag.price || 0);
                 const userRef = doc(firestore, 'users', user.uid);
                 const uSnap = await transaction.get(userRef);
+                if (!uSnap.exists()) throw new Error("找不到會員帳號資料，請重新登入後再試。");
                 const userData = uSnap.data() as UserProfile;
-                const walletBalance = currency === 'diamond' ? userData.points : userData.bonusPoints;
+                const walletBalance = currency === 'diamond' ? Number(userData.points || 0) : Number(userData.bonusPoints || 0);
                 
                 if (walletBalance < totalCost) throw new Error(currency === 'diamond' ? "鑽石餘額不足" : "紅利 P+ 點數餘額不足");
                 
@@ -286,7 +287,7 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                 const updates: any = { [walletField]: increment(-totalCost) };
                 if (currency === 'diamond') { 
                     updates.totalSpent = increment(totalCost); 
-                    updates.userLevel = calculateLevel(userData.totalSpent + totalCost); 
+                    updates.userLevel = calculateLevel(Number(userData.totalSpent || 0) + totalCost); 
                 }
                 transaction.update(userRef, updates);
                 transaction.set(doc(collection(firestore, 'transactions')), { 

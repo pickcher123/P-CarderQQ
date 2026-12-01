@@ -565,7 +565,15 @@ export default function GroupBreakDetailPage() {
             {groupBreak.youtubeUrl && (
               <div className="pt-2 border-t border-white/10">
                 <Button asChild className="w-full h-11 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black shadow-lg shadow-red-600/20 text-xs gap-2">
-                  <Link href={groupBreak.youtubeUrl.includes('youtube.com') ? groupBreak.youtubeUrl : `https://youtube.com/watch?v=${groupBreak.youtubeUrl}`} target="_blank">
+                  <Link
+                    href={
+                      groupBreak.youtubeUrl.startsWith('http://') || groupBreak.youtubeUrl.startsWith('https://')
+                        ? groupBreak.youtubeUrl
+                        : `https://youtube.com/watch?v=${groupBreak.youtubeUrl}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     <Play className="w-4 h-4 fill-white" />
                     {groupBreak.status === 'completed' ? '點擊觀看直播檔案回顧' : '前往 YouTube 收看實況直播'}
                   </Link>
@@ -679,7 +687,7 @@ export default function GroupBreakDetailPage() {
                             "w-full py-1 px-2 rounded-lg font-code flex items-center justify-center gap-1 mt-1.5 text-xs font-black transition-colors",
                             isSelected ? "bg-emerald-400 text-slate-950" : "bg-white/5 text-emerald-300 border border-emerald-500/20"
                           )}>
-                            <span>{team.price.toLocaleString()}</span>
+                            <span>{Number(team.price || 0).toLocaleString()}</span>
                             {currency === 'diamond' ? <Gem className="w-3 h-3"/> : <PPlusIcon className="w-3 h-3" />}
                           </div>
                         )}

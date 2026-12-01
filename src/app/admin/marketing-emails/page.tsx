@@ -6,6 +6,7 @@ import { useCollection, useFirestore, useUser, useDoc, useMemoFirebase } from '@
 import { collection, query, orderBy, doc, setDoc, serverTimestamp, getDoc, addDoc } from '@/lib/audited-firestore';
 import { adminFetch } from '@/lib/admin-audit';
 import type { UserProfile } from '@/types/user-profile';
+import { userLevels } from '@/components/member-level-crown';
 import { generateMarketingEmailHtml, EmailTemplateOptions } from '@/lib/email-templates';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -172,14 +173,7 @@ const PRESET_TEMPLATES = [
   },
 ];
 
-const MEMBER_LEVELS = [
-  { id: '銅牌會員', label: '銅牌會員' },
-  { id: '銀牌會員', label: '銀牌會員' },
-  { id: '金牌會員', label: '金牌會員' },
-  { id: '白金會員', label: '白金會員' },
-  { id: '鑽石會員', label: '鑽石會員' },
-  { id: '菁英VIP', label: '菁英VIP' },
-];
+const MEMBER_LEVELS = userLevels.map(l => ({ id: l.level, label: l.level }));
 
 const QUICK_URL_PRESETS = [
   { label: '🎴 抽卡大廳', text: '立即前往狂歡抽卡', url: 'https://card-platform.app/draw' },

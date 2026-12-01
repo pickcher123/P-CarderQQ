@@ -1012,9 +1012,9 @@ function TransactionsTab({ transactions, isLoading }: { transactions: Transactio
                                                 {translateDetails(tx.details)}
                                             </div>
                                         </div>
-                                        <div className={cn("font-mono tabular-nums text-sm font-black shrink-0", tx.amount > 0 ? "text-emerald-400" : "text-white")}>
+                                        <div className={cn("font-mono tabular-nums text-sm font-black shrink-0", Number(tx.amount || 0) > 0 ? "text-emerald-400" : "text-white")}>
                                             <div className="flex items-center gap-1 justify-end">
-                                                {tx.amount > 0 ? '+' : ''}{tx.amount.toLocaleString()}
+                                                {Number(tx.amount || 0) > 0 ? '+' : ''}{Number(tx.amount || 0).toLocaleString()}
                                                 {tx.currency === 'p-point' ? <PPlusIcon className="h-3 w-3 text-amber-300" /> : <DiamondIcon className="h-3 w-3 text-cyan-300"/>}
                                             </div>
                                         </div>
@@ -1065,9 +1065,9 @@ function TransactionsTab({ transactions, isLoading }: { transactions: Transactio
                                         <TableCell className="text-xs max-w-[340px] truncate leading-relaxed text-slate-200" title={translateDetails(tx.details)}>
                                             {translateDetails(tx.details)}
                                         </TableCell>
-                                        <TableCell className={cn("font-mono tabular-nums text-sm font-black", tx.amount > 0 ? "text-emerald-400" : "text-white")}>
+                                        <TableCell className={cn("font-mono tabular-nums text-sm font-black", Number(tx.amount || 0) > 0 ? "text-emerald-400" : "text-white")}>
                                             <div className="flex items-center gap-1">
-                                                {tx.amount > 0 ? '+' : ''}{tx.amount.toLocaleString()}
+                                                {Number(tx.amount || 0) > 0 ? '+' : ''}{Number(tx.amount || 0).toLocaleString()}
                                                 {tx.currency === 'p-point' ? <PPlusIcon className="h-3.5 w-3.5 text-amber-300" /> : <DiamondIcon className="h-3.5 w-3.5 text-cyan-300"/>}
                                             </div>
                                         </TableCell>

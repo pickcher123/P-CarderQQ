@@ -6,7 +6,7 @@ import { collection, doc, serverTimestamp, increment, runTransaction, arrayUnion
 import { cn } from '@/lib/utils';
 import {
     AlertCircle, Sparkles, X, Play,
-    RotateCcw, Dices, ShieldCheck, Library
+    RotateCcw, Dices, ShieldCheck, Library, ShoppingBag, Loader2
 } from 'lucide-react';
 import { PPlusIcon, DiamondIcon } from '@/components/icons';
 import {
@@ -91,6 +91,8 @@ export function BettingGameDialog({
     const [wheelRotation, setWheelRotation] = useState(0);
     const [finalResult, setFinalResult] = useState<{ spot: number; won: boolean } | null>(null);
     const [currentRoundFairness, setCurrentRoundFairness] = useState<ProvablyFairData | null>(null);
+    const [markedSoldInSession, setMarkedSoldInSession] = useState(false);
+    const [isDirectBuying, setIsDirectBuying] = useState(false);
 
     const { user } = useUser();
     const firestore = useFirestore();
@@ -102,7 +104,22 @@ export function BettingGameDialog({
     );
     const { data: userProfile } = useDoc<UserProfile>(userProfileRef);
 
-    const isOutOfStock = Boolean(card?.isSold);
+    // 彈窗開啟時即時訂閱該張卡片主檔狀態，確保其他玩家剛抽出時立即鎖定按鈕
+    const liveCardRef = useMemoFirebase(
+        () => (firestore && card?.id && isOpen) ? doc(firestore, 'allCards', card.id) : null,
+        [firestore, card?.id, isOpen]
+    );
+    const { data: liveCardData } = useDoc<CardData>(liveCardRef);
+
+    const isOutOfStock = Boolean(
+        disabled ||
+        card?.isSold ||
+        (card as any)?.status === 'sold' ||
+        liveCardData?.isSold ||
+        (liveCardData as any)?.status === 'sold' ||
+        markedSoldInSession ||
+        finalResult?.won
+    );
 
     const diamondBalance = userProfile?.points ?? 0;
     const pplusBalance = userProfile?.bonusPoints ?? 0;
@@ -120,6 +137,12 @@ export function BettingGameDialog({
     const currentBalance = paymentCurrency === 'diamond' ? diamondBalance : pplusBalance;
     const isInsufficientFunds = currentBalance < totalPrice;
     const winProbability = selectedNumbers.length * 10;
+
+    // 直購價格：卡片原價（鑽石 = sellPrice，紅利 P+ = sellPrice * 10）
+    const directBuyDiamondPrice = Math.max(0, Number(card?.sellPrice || 0));
+    const directBuyPplusPrice = directBuyDiamondPrice * 10;
+    const directBuyPrice = paymentCurrency === 'diamond' ? directBuyDiamondPrice : directBuyPplusPrice;
+    const isDirectBuyInsufficientFunds = currentBalance < directBuyPrice;
 
     const numbers = useMemo(() => Array.from({ length: 10 }, (_, i) => i + 1), []);
 
@@ -157,6 +180,77 @@ export function BettingGameDialog({
             setSelectedNumbers([randomNum]);
         } else if (type === 'clear') {
             setSelectedNumbers([]);
+        }
+    };
+
+    const handleDirectBuy = async () => {
+        if (!user || !firestore || !card || isSpinning || isDirectBuying || isOutOfStock || directBuyDiamondPrice <= 0) return;
+
+        if (userProfile && card.minLevel && card.minLevel !== '不限' && card.minLevel !== '新手收藏家') {
+            const levelNames = userLevels.map(l => l.level);
+            const userLvl = userProfile.userLevel || '新手收藏家';
+            const userLvlIndex = levelNames.indexOf(userLvl);
+            const reqLvlIndex = levelNames.indexOf(card.minLevel);
+            if (userLvlIndex < reqLvlIndex) {
+                toast({
+                    variant: 'destructive',
+                    title: '等級權限不足',
+                    description: `本項目僅限「${card.minLevel}」以上會員購買，您目前的階級為「${userLvl}」。`,
+                });
+                return;
+            }
+        }
+
+        if (isDirectBuyInsufficientFunds) {
+            toast({
+                variant: 'destructive',
+                title: '點數餘額不足',
+                description: `直購需要 ${directBuyPrice.toLocaleString()} ${paymentCurrency === 'diamond' ? '鑽石' : 'P+ 點'}，目前僅有 ${currentBalance.toLocaleString()}`,
+            });
+            return;
+        }
+
+        setIsDirectBuying(true);
+        try {
+            const idToken = await user.getIdToken();
+            const res = await fetch('/api/bet/execute', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({
+                    mode: 'direct_buy',
+                    cardId: card.id,
+                    categoryName,
+                    paymentCurrency: paymentCurrency === 'pplus' ? 'p-point' : 'diamond',
+                }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || '直接購買失敗，請稍後再試。');
+            }
+
+            setMarkedSoldInSession(true);
+            setFinalResult({ spot: 0, won: true });
+            setCurrentRoundFairness(null);
+            toast({
+                title: '直購成功！',
+                description: `已直接購入「${card.name}」，卡片已存入您的收藏庫。`,
+            });
+        } catch (e: any) {
+            console.error('Direct buy error:', e);
+            const msg = String(e?.message || '系統連線異常，請稍後再試');
+            if (msg.includes('已售出') || msg.includes('已被其他玩家抽出') || msg.includes('已下架')) {
+                setMarkedSoldInSession(true);
+            }
+            toast({
+                title: '直購失敗',
+                description: msg,
+                variant: 'destructive',
+            });
+        } finally {
+            setIsDirectBuying(false);
         }
     };
 
@@ -251,9 +345,13 @@ export function BettingGameDialog({
             }, 5700);
         } catch (e: any) {
             console.error('Betting error:', e);
+            const msg = String(e?.message || '系統連線異常，請稍後再試');
+            if (msg.includes('已售出') || msg.includes('已被其他玩家抽出') || msg.includes('已下架')) {
+                setMarkedSoldInSession(true);
+            }
             toast({
                 title: '拼卡失敗',
-                description: e.message || '系統連線異常，請稍後再試',
+                description: msg,
                 variant: 'destructive',
             });
             setIsSpinning(false);
@@ -268,6 +366,7 @@ export function BettingGameDialog({
             setCurrentRoundFairness(null);
             setSelectedNumbers([1]);
             setSpinTransition(false);
+            setMarkedSoldInSession(false);
             if (onClose) onClose();
         }
         setIsOpen(open);
@@ -585,17 +684,19 @@ export function BettingGameDialog({
                             </div>
                         )}
 
-                        {/* 啟動轉盤按鈕 */}
+                        {/* 啟動轉盤 ＋ 直接購買按鈕列 */}
+                        <div className={cn('grid gap-2', directBuyDiamondPrice > 0 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1')}>
                         <AlertDialog>
                             <AlertDialogTrigger asChild>
                                 <button
                                     type="button"
-                                    disabled={isOutOfStock || selectedNumbers.length === 0 || isSpinning || isInsufficientFunds}
+                                    disabled={isOutOfStock || selectedNumbers.length === 0 || isSpinning || isDirectBuying || isInsufficientFunds}
                                     className={cn(
                                         'w-full h-11 rounded-xl font-bold tracking-wide flex items-center justify-center gap-2 transition-all text-sm cursor-pointer select-none',
+                                        directBuyDiamondPrice > 0 && 'sm:col-span-2',
                                         isOutOfStock || isInsufficientFunds
                                             ? 'bg-rose-950/40 border border-rose-500/30 text-rose-300 cursor-not-allowed'
-                                            : selectedNumbers.length > 0 && !isSpinning
+                                            : selectedNumbers.length > 0 && !isSpinning && !isDirectBuying
                                             ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-[0_8px_22px_rgba(245,158,11,0.28)]'
                                             : 'bg-white/[0.04] text-slate-500 border border-white/[0.08] cursor-not-allowed'
                                     )}
@@ -648,6 +749,71 @@ export function BettingGameDialog({
                                 </AlertDialogFooter>
                             </AlertDialogContent>
                         </AlertDialog>
+
+                        {directBuyDiamondPrice > 0 && (
+                            <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                    <button
+                                        type="button"
+                                        disabled={isOutOfStock || isSpinning || isDirectBuying || isDirectBuyInsufficientFunds}
+                                        className={cn(
+                                            'w-full h-11 px-3 rounded-xl font-bold tracking-wide flex items-center justify-center gap-1.5 transition-all text-xs sm:text-sm cursor-pointer select-none border tabular-nums',
+                                            isOutOfStock || isDirectBuyInsufficientFunds
+                                                ? 'bg-white/[0.03] border-white/[0.08] text-slate-500 cursor-not-allowed'
+                                                : 'bg-white/[0.04] hover:bg-amber-400/15 border-amber-300/45 hover:border-amber-300/80 text-[#FDE68A]'
+                                        )}
+                                    >
+                                        {isDirectBuying ? (
+                                            <><Loader2 className="w-4 h-4 animate-spin" /> 購買中...</>
+                                        ) : isOutOfStock ? (
+                                            <span>已售出</span>
+                                        ) : isDirectBuyInsufficientFunds ? (
+                                            <span className="truncate">直購餘額不足</span>
+                                        ) : (
+                                            <>
+                                                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                                                <span className="truncate">直購 {directBuyPrice.toLocaleString()} {paymentCurrency === 'pplus' ? 'P+' : '💎'}</span>
+                                            </>
+                                        )}
+                                    </button>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent className="rounded-2xl bg-[#0a0f1c] border border-white/[0.12] text-slate-100 max-w-md shadow-2xl">
+                                    <AlertDialogHeader>
+                                        <AlertDialogTitle className="font-bold text-white text-base">
+                                            確認直接購買此球員卡
+                                        </AlertDialogTitle>
+                                    </AlertDialogHeader>
+                                    <div className="p-4 rounded-xl border border-white/[0.08] bg-black/35 text-xs text-slate-300 space-y-2.5">
+                                        <div className="flex justify-between border-b border-white/[0.06] pb-2">
+                                            <span className="text-slate-400">目標球員卡</span>
+                                            <span className="font-semibold text-white truncate max-w-[200px]">{card.name}</span>
+                                        </div>
+                                        <div className="flex justify-between border-b border-white/[0.06] pb-2">
+                                            <span className="text-slate-400">取得方式</span>
+                                            <span className="font-bold text-emerald-400">100% 直接入手 · 立即入庫</span>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <span className="text-slate-400">本次消耗</span>
+                                            <span className="font-mono font-bold text-[#FDE68A] tabular-nums">
+                                                {directBuyPrice.toLocaleString()} {paymentCurrency === 'pplus' ? '紅利 P+ 點' : '鑽石'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <AlertDialogFooter className="gap-2">
+                                        <AlertDialogCancel className="h-9 rounded-lg font-medium bg-white/[0.05] text-slate-300 border-white/[0.1] hover:bg-white/[0.1]">
+                                            取消
+                                        </AlertDialogCancel>
+                                        <AlertDialogAction
+                                            onClick={handleDirectBuy}
+                                            className="h-9 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black border-none"
+                                        >
+                                            確認直購
+                                        </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                </AlertDialogContent>
+                            </AlertDialog>
+                        )}
+                        </div>
                         <p className="text-[11px] text-amber-200/80 text-center font-medium pt-0.5">
                             ※ 實際獎品以「圖片」為主，敘述可能錯誤。
                         </p>

@@ -84,8 +84,12 @@ export default function LuckyBagPage() {
             }
         };
 
-        if (!isLoadingBag && !isLoadingCards && rawLuckBag) {
-            fetchExtraData();
+        if (!isLoadingBag && !isLoadingCards) {
+            if (rawLuckBag) {
+                fetchExtraData();
+            } else {
+                setIsLoading(false);
+            }
         }
     }, [rawLuckBag, cardsMap, firestore, isLoadingBag, isLoadingCards]);
 

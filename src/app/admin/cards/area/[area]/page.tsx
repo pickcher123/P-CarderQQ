@@ -159,7 +159,7 @@ function BulkUploadDialog({ area, onComplete }: { area: string, onComplete: (cou
                         const uploadTask = uploadBytesResumable(storageRef, file);
                         imageUrl = await new Promise<string>((resolve, reject) => {
                             uploadTask.on('state_changed', null, reject, () => {
-                                getDownloadURL(uploadTask.snapshot.ref).then(resolve);
+                                getDownloadURL(uploadTask.snapshot.ref).then(resolve).catch(reject);
                             });
                         });
                     } catch (storageErr) {
@@ -589,7 +589,7 @@ export default function CardAreaManagementPage() {
     if (searchTerm.trim()) {
         const kw = searchTerm.trim().toLowerCase();
         cards = cards.filter(c => {
-            if (c.name.toLowerCase().includes(kw)) return true;
+            if ((c.name || '').toLowerCase().includes(kw)) return true;
             if (c.inventoryCode && c.inventoryCode.toLowerCase().includes(kw)) return true;
             const creator = resolveCardCreator(c);
             if (creator && (creator.name.toLowerCase().includes(kw) || creator.email.toLowerCase().includes(kw))) {
@@ -655,33 +655,33 @@ export default function CardAreaManagementPage() {
             const da = parseCardDate(a.createdAt)?.getTime() || 0;
             const db = parseCardDate(b.createdAt)?.getTime() || 0;
             if (da !== db) return db - da; // Newest first
-            return a.name.localeCompare(b.name);
+            return (a.name || '').localeCompare(b.name || '');
         }
         if (sortBy === 'date-asc') {
             const da = parseCardDate(a.createdAt)?.getTime() || Infinity;
             const db = parseCardDate(b.createdAt)?.getTime() || Infinity;
             if (da !== db) return da - db; // Oldest first
-            return a.name.localeCompare(b.name);
+            return (a.name || '').localeCompare(b.name || '');
         }
         if (sortBy === 'inventory-asc') {
             const codeA = a.inventoryCode?.trim() || '';
             const codeB = b.inventoryCode?.trim() || '';
             if (Boolean(codeA) !== Boolean(codeB)) return codeA ? -1 : 1;
             const cmp = codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
-            return cmp !== 0 ? cmp : a.name.localeCompare(b.name, 'zh-Hant');
+            return cmp !== 0 ? cmp : (a.name || '').localeCompare(b.name || '', 'zh-Hant');
         }
         if (sortBy === 'inventory-desc') {
             const codeA = a.inventoryCode?.trim() || '';
             const codeB = b.inventoryCode?.trim() || '';
             if (Boolean(codeA) !== Boolean(codeB)) return codeA ? -1 : 1;
             const cmp = codeB.localeCompare(codeA, undefined, { numeric: true, sensitivity: 'base' });
-            return cmp !== 0 ? cmp : a.name.localeCompare(b.name, 'zh-Hant');
+            return cmp !== 0 ? cmp : (a.name || '').localeCompare(b.name || '', 'zh-Hant');
         }
         if (sortBy === 'name-asc') {
-            return a.name.localeCompare(b.name, 'zh-Hant');
+            return (a.name || '').localeCompare(b.name || '', 'zh-Hant');
         }
         if (sortBy === 'name-desc') {
-            return b.name.localeCompare(a.name, 'zh-Hant');
+            return (b.name || '').localeCompare(a.name || '', 'zh-Hant');
         }
         if (sortBy === 'category-asc') {
             const catDiff = (a.category || '').localeCompare(b.category || '', 'zh-Hant');
@@ -849,11 +849,17 @@ export default function CardAreaManagementPage() {
       );
       if (side === 'front') {
         setSelectedFile(file);
-        setPreviewUrl(objectUrl);
+        setPreviewUrl(prev => {
+          if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+          return objectUrl;
+        });
         setCurrentCard((prev) => ({ ...prev, orientation }));
       } else {
         setSelectedBackFile(file);
-        setBackPreviewUrl(objectUrl);
+        setBackPreviewUrl(prev => {
+          if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+          return objectUrl;
+        });
       }
       toast({
         title: `${side === 'front' ? '正面' : '背面'}圖片已${deltaDeg > 0 ? '右轉' : '左轉'} 90°`,
@@ -890,7 +896,7 @@ export default function CardAreaManagementPage() {
                     const storageRef = ref(storage, `P-Carder/cards/${uuidv4()}`);
                     const uploadTask = uploadBytesResumable(storageRef, selectedFile);
                     imageUrl = await new Promise((resolve, reject) => {
-                        uploadTask.on('state_changed', (s) => setUploadProgress((s.bytesTransferred / s.totalBytes) * 100), reject, () => getDownloadURL(uploadTask.snapshot.ref).then(resolve));
+                        uploadTask.on('state_changed', (s) => setUploadProgress((s.bytesTransferred / s.totalBytes) * 100), reject, () => getDownloadURL(uploadTask.snapshot.ref).then(resolve).catch(reject));
                     });
                 } catch (storageErr) {
                     console.warn('Storage save card failed, falling back to dataUrl:', storageErr);
@@ -911,7 +917,7 @@ export default function CardAreaManagementPage() {
                     const backStorageRef = ref(storage, `P-Carder/cards/${uuidv4()}-back`);
                     const backUploadTask = uploadBytesResumable(backStorageRef, selectedBackFile);
                     backImageUrl = await new Promise((resolve, reject) => {
-                        backUploadTask.on('state_changed', (s) => setBackUploadProgress((s.bytesTransferred / s.totalBytes) * 100), reject, () => getDownloadURL(backUploadTask.snapshot.ref).then(resolve));
+                        backUploadTask.on('state_changed', (s) => setBackUploadProgress((s.bytesTransferred / s.totalBytes) * 100), reject, () => getDownloadURL(backUploadTask.snapshot.ref).then(resolve).catch(reject));
                     });
                 } catch (storageErr) {
                     console.warn('Storage save back card failed, falling back to dataUrl:', storageErr);

@@ -120,10 +120,18 @@ export default function OrdersAdminPage() {
       const monthStart = startOfMonth(selectedDate);
       const monthEnd = endOfMonth(selectedDate);
       
+      const toSafeDate = (val: any): Date | null => {
+          if (!val) return null;
+          if (typeof val?.toDate === 'function') return val.toDate();
+          if (typeof val?.seconds === 'number') return new Date(val.seconds * 1000);
+          const d = new Date(val);
+          return Number.isNaN(d.getTime()) ? null : d;
+      };
+
       return transactions
         .filter(tx => {
-            if (!tx.transactionDate) return false;
-            const txDate = new Date(tx.transactionDate.seconds * 1000);
+            const txDate = toSafeDate(tx.transactionDate);
+            if (!txDate) return false;
             const isInMonth = txDate >= monthStart && txDate <= monthEnd;
             if (!isInMonth) return false;
 
@@ -140,7 +148,7 @@ export default function OrdersAdminPage() {
 
             return true;
         })
-        .sort((a,b) => b.transactionDate.seconds - a.transactionDate.seconds);
+        .sort((a,b) => (toSafeDate(b.transactionDate)?.getTime() || 0) - (toSafeDate(a.transactionDate)?.getTime() || 0));
   }, [transactions, currentYear, currentMonth, activeTab, searchTerm, userMap]);
 
   const filteredStats = useMemo(() => {
@@ -265,17 +273,26 @@ export default function OrdersAdminPage() {
                                  tx.section === 'shipping' ? '出貨物流' : tx.section || '-'}
                             </Badge>
                         </TableCell>
-                        <TableCell className={cn("font-code font-black text-base", tx.amount > 0 ? 'text-emerald-600' : 'text-slate-900')}>
+                        <TableCell className={cn("font-code font-black text-base", Number(tx.amount || 0) > 0 ? 'text-emerald-600' : 'text-slate-900')}>
                             <div className="flex items-center gap-1.5">
-                                {tx.amount > 0 ? '+' : ''}{tx.amount.toLocaleString()} 
-                                {tx.currency === 'p-point' ? <PPlusIcon className="h-4 w-4" /> : <Gem className={cn("h-4 w-4", tx.amount < 0 ? "text-cyan-600" : "text-emerald-600")} />}
+                                {Number(tx.amount || 0) > 0 ? '+' : ''}{Number(tx.amount || 0).toLocaleString()} 
+                                {tx.currency === 'p-point' ? <PPlusIcon className="h-4 w-4" /> : <Gem className={cn("h-4 w-4", Number(tx.amount || 0) < 0 ? "text-cyan-600" : "text-emerald-600")} />}
                             </div>
                         </TableCell>
                         <TableCell className="text-xs font-bold text-slate-600 max-w-[300px] leading-relaxed">
                             {translateDetails(tx.details)}
                         </TableCell>
                         <TableCell className="text-right pr-8 text-[10px] font-code font-bold text-slate-400">
-                            {tx.transactionDate ? format(new Date(tx.transactionDate.seconds * 1000), 'yyyy-MM-dd HH:mm') : 'N/A'}
+                            {(() => {
+                                const d = tx.transactionDate
+                                    ? (typeof (tx.transactionDate as any)?.toDate === 'function'
+                                        ? (tx.transactionDate as any).toDate()
+                                        : typeof (tx.transactionDate as any)?.seconds === 'number'
+                                            ? new Date((tx.transactionDate as any).seconds * 1000)
+                                            : new Date(tx.transactionDate as any))
+                                    : null;
+                                return d && !Number.isNaN(d.getTime()) ? format(d, 'yyyy-MM-dd HH:mm') : 'N/A';
+                            })()}
                         </TableCell>
                     </TableRow>
                     ))}

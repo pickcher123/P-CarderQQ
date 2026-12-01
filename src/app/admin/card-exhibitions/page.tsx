@@ -59,6 +59,14 @@ type DateFilterType = 'all' | 'ongoing' | 'upcoming' | 'this_month' | 'ended';
 type RegionFilterType = 'all' | 'taiwan' | 'asia' | 'usa';
 type SortOrderType = 'date_asc' | 'date_desc' | 'created_desc';
 
+function parseExhDate(val: any): Date | null {
+    if (!val) return null;
+    if (typeof val?.toDate === 'function') return val.toDate();
+    if (typeof val?.seconds === 'number') return new Date(val.seconds * 1000);
+    const d = new Date(val);
+    return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function getExhibitionStatus(exh: any): { 
     status: 'ongoing' | 'upcoming' | 'ended'; 
     label: string; 
@@ -483,7 +491,8 @@ export default function CardExhibitionsAdmin() {
 
     // 觸發單筆刪除確認視窗
     const handleRequestDelete = (exh: any) => {
-        const startStr = exh.date ? format(new Date(exh.date.seconds * 1000), 'yyyy/MM/dd', { locale: zhTW }) : '';
+        const d = parseExhDate(exh.date);
+        const startStr = d ? format(d, 'yyyy/MM/dd', { locale: zhTW }) : '';
         setDeletingExhibition({
             id: exh.id,
             title: exh.title || '未命名卡展',
@@ -537,11 +546,15 @@ export default function CardExhibitionsAdmin() {
 
         setIsBatchDeleting(true);
         try {
-            const batch = writeBatch(firestore);
-            endedItems.forEach(item => {
-                batch.delete(doc(firestore, 'card_exhibitions', item.id));
-            });
-            await batch.commit();
+            const CHUNK_SIZE = 450;
+            for (let i = 0; i < endedItems.length; i += CHUNK_SIZE) {
+                const chunk = endedItems.slice(i, i + CHUNK_SIZE);
+                const batch = writeBatch(firestore);
+                chunk.forEach(item => {
+                    batch.delete(doc(firestore, 'card_exhibitions', item.id));
+                });
+                await batch.commit();
+            }
             toast({
                 title: '清理完成',
                 description: `已成功批次刪除 ${endedItems.length} 場過期歷史卡展。`
@@ -566,8 +579,10 @@ export default function CardExhibitionsAdmin() {
         const [editTime, setEditTime] = useState(exh.time || '');
         const [editDescription, setEditDescription] = useState(exh.description || '');
         const [editImageUrl, setEditImageUrl] = useState(exh.imageUrl || '');
-        const [editStartDate, setEditStartDate] = useState(exh.date ? format(new Date(exh.date.seconds * 1000), 'yyyy-MM-dd') : '');
-        const [editEndDate, setEditEndDate] = useState(exh.endDate ? format(new Date(exh.endDate.seconds * 1000), 'yyyy-MM-dd') : '');
+        const parsedStart = parseExhDate(exh.date);
+        const parsedEnd = parseExhDate(exh.endDate);
+        const [editStartDate, setEditStartDate] = useState(parsedStart ? format(parsedStart, 'yyyy-MM-dd') : '');
+        const [editEndDate, setEditEndDate] = useState(parsedEnd ? format(parsedEnd, 'yyyy-MM-dd') : '');
         const [editRegion, setEditRegion] = useState<'taiwan' | 'asia' | 'usa'>(exh.region || detectExhibitionRegion(exh.location));
 
         const statusInfo = getExhibitionStatus(exh);
@@ -697,9 +712,9 @@ export default function CardExhibitionsAdmin() {
             );
         }
 
-        const startDateStr = exh.date ? format(new Date(exh.date.seconds * 1000), 'yyyy/MM/dd (E)', { locale: zhTW }) : '';
-        const endDateStr = exh.endDate ? format(new Date(exh.endDate.seconds * 1000), 'yyyy/MM/dd (E)', { locale: zhTW }) : '';
-        const isMultiDay = exh.endDate && exh.date && format(new Date(exh.date.seconds * 1000), 'yyyyMMdd') !== format(new Date(exh.endDate.seconds * 1000), 'yyyyMMdd');
+        const startDateStr = parsedStart ? format(parsedStart, 'yyyy/MM/dd (E)', { locale: zhTW }) : '';
+        const endDateStr = parsedEnd ? format(parsedEnd, 'yyyy/MM/dd (E)', { locale: zhTW }) : '';
+        const isMultiDay = Boolean(parsedEnd && parsedStart && format(parsedStart, 'yyyyMMdd') !== format(parsedEnd, 'yyyyMMdd'));
 
         return (
             <Card key={exh.id} className={cn(

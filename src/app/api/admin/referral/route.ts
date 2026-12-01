@@ -75,18 +75,27 @@ export async function POST(req: Request) {
       }
 
       const cleanCode = String(code).trim().toUpperCase();
+      if (!/^[A-Z0-9_-]{1,64}$/.test(cleanCode)) {
+        return NextResponse.json({ success: false, error: '推薦碼代號僅限英數字、底線與連字號（最多 64 字元）' }, { status: 400 });
+      }
       const codeRef = db.collection('referralCodes').doc(cleanCode);
       const existing = await codeRef.get();
       if (existing.exists) {
         return NextResponse.json({ success: false, error: '此推薦碼代號已存在' }, { status: 400 });
       }
 
+      const parseNonNegInt = (val: unknown, fallback: number) => {
+        if (val === undefined || val === null || val === '') return fallback;
+        const n = Number(val);
+        return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
+      };
+
       await codeRef.set({
         code: cleanCode,
         campaignName: campaignName.trim(),
-        referrerBonusPoints: Number(referrerBonusPoints) || 0,
-        refereeBonusPoints: Number(refereeBonusPoints) || 50,
-        freeDrawTickets: Number(freeDrawTickets) || 1,
+        referrerBonusPoints: parseNonNegInt(referrerBonusPoints, 0),
+        refereeBonusPoints: parseNonNegInt(refereeBonusPoints, 50),
+        freeDrawTickets: parseNonNegInt(freeDrawTickets, 1),
         isActive: true,
         usageCount: 0,
         createdAt: FieldValue.serverTimestamp(),

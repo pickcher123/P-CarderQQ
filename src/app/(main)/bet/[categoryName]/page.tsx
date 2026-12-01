@@ -214,7 +214,13 @@ export default function BettingCategoryPage() {
     const router = useRouter();
     const params = useParams();
     const categoryName = params.categoryName as string;
-    const decodedCategory = decodeURIComponent(categoryName || '');
+    const decodedCategory = useMemo(() => {
+        try {
+            return decodeURIComponent(categoryName || '');
+        } catch {
+            return categoryName || '';
+        }
+    }, [categoryName]);
     
     const [searchTerm, setSearchTerm] = useState('');
     const [filterTab, setFilterTab] = useState<'all' | 'available' | 'featured'>('all');
@@ -630,9 +636,12 @@ export default function BettingCategoryPage() {
                             <p className="text-[11px] text-[#FDE68A] font-bold uppercase tracking-wider">
                                 點擊卡片可 3D 翻轉查看背面
                             </p>
-                            <BettingGameDialog card={previewCard} categoryName={categoryName} disabled={previewCard.isSold}>
-                                <Button className="w-full h-10 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black cursor-pointer">
-                                    立即進入此卡拼卡
+                            <BettingGameDialog card={previewCard} categoryName={categoryName} disabled={soldCardIds.has(previewCard.id) || previewCard.isSold}>
+                                <Button
+                                    disabled={soldCardIds.has(previewCard.id) || previewCard.isSold}
+                                    className="w-full h-10 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black cursor-pointer disabled:opacity-50"
+                                >
+                                    {soldCardIds.has(previewCard.id) || previewCard.isSold ? '此卡片已被玩家抽出' : '立即進入此卡拼卡'}
                                 </Button>
                             </BettingGameDialog>
                         </div>

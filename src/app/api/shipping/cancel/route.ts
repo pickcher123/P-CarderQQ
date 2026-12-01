@@ -38,10 +38,30 @@ export async function POST(req: Request) {
         throw new Error('此出貨單已進入處理流程或已取消，無法再次取消。');
       }
 
+      const refundBonusPoints = Number(order.refundBonusPoints || 0);
+      if (order.redemptionItem && refundBonusPoints <= 0) {
+        throw new Error('此紅利獎品兌換訂單無法自助取消，請聯繫官方客服協助處理。');
+      }
+
       tx.update(orderRef, {
         status: 'cancelled',
         cancelledAt: FieldValue.serverTimestamp(),
       });
+
+      if (refundBonusPoints > 0) {
+        tx.update(db.collection('users').doc(uid), {
+          bonusPoints: FieldValue.increment(refundBonusPoints),
+        });
+        tx.set(db.collection('transactions').doc(), {
+          userId: uid,
+          transactionType: 'Refund',
+          section: 'shipping',
+          currency: 'p-point',
+          amount: refundBonusPoints,
+          details: `取消獎品兌換單 ${orderId} 退還紅利 P+ (${order.redemptionItem || ''})`,
+          transactionDate: FieldValue.serverTimestamp(),
+        });
+      }
 
       const fee = Number(order.fee || 0);
       if (fee > 0) {

@@ -58,7 +58,7 @@ export default function DepositsAdminPage() {
     } else if (filter === 'admin') {
       filtered = filtered.filter(tx => tx.section === 'admin');
     }
-    return filtered.sort((a, b) => b.transactionDate.seconds - a.transactionDate.seconds);
+    return filtered.sort((a, b) => (b.transactionDate?.seconds || 0) - (a.transactionDate?.seconds || 0));
   }, [deposits, filter]);
 
   const isLoading = isLoadingDeposits || isLoadingUsers;
@@ -123,12 +123,12 @@ export default function DepositsAdminPage() {
                         "flex items-center justify-center gap-1.5 font-black font-code text-base",
                         tx.currency === 'p-point' ? "text-amber-600" : "text-emerald-600"
                     )}>
-                        {tx.amount > 0 ? '+' : ''}{tx.amount.toLocaleString()} 
+                        {Number(tx.amount || 0) > 0 ? '+' : ''}{Number(tx.amount || 0).toLocaleString()} 
                         {tx.currency === 'p-point' ? <PPlusIcon className="h-4 w-4" /> : <Gem className="h-4 w-4" />}
                     </div>
                 </TableCell>
                 <TableCell className="font-mono text-[10px] font-bold text-slate-400">{tx.id}</TableCell>
-                <TableCell className="text-right pr-8 font-code text-xs text-slate-500 font-bold">{tx.transactionDate ? format(new Date(tx.transactionDate.seconds * 1000), 'yyyy-MM-dd HH:mm') : 'N/A'}</TableCell>
+                <TableCell className="text-right pr-8 font-code text-xs text-slate-500 font-bold">{typeof tx.transactionDate?.seconds === 'number' && Number.isFinite(tx.transactionDate.seconds) ? format(new Date(tx.transactionDate.seconds * 1000), 'yyyy-MM-dd HH:mm') : 'N/A'}</TableCell>
               </TableRow>
             ))}
           </TableBody>

@@ -511,33 +511,49 @@ export default function CollectionPage() {
   };
 
   const handleQuickSellRandomCount = async (count: number) => {
-    if (count <= 0 || !user || randomPlayerCards.length === 0) return;
+    if (isProcessing || count <= 0 || !user || randomPlayerCards.length === 0) return;
     const actualCount = Math.min(count, randomPlayerCards.length);
     setIsProcessing(true);
     setConvertingOverlay({ count: actualCount, label: '普／特卡快速買回' });
     try {
       const idToken = await user.getIdToken();
-      const res = await fetch('/api/collection/recycle', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({ mode: 'random_count', count: actualCount }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || '處理請求時發生錯誤。');
+      let remaining = actualCount;
+      let totalSold = 0;
+      let totalDiamonds = 0;
+      const allSoldIds: string[] = [];
+
+      while (remaining > 0) {
+        const batchCount = Math.min(remaining, 100);
+        const res = await fetch('/api/collection/recycle', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ mode: 'random_count', count: batchCount }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || '處理請求時發生錯誤。');
+        }
+        const soldNow = Number(data.count || 0);
+        totalSold += soldNow;
+        totalDiamonds += Number(data.diamonds || 0);
+        if (Array.isArray(data.soldUserCardIds)) {
+          allSoldIds.push(...data.soldUserCardIds);
+        }
+        remaining -= batchCount;
+        if (soldNow < batchCount) break;
       }
 
       toast({
         title: "普特卡轉點成功！",
-        description: `已成功將 ${data.count} 張普特卡買回，獲得 +${Number(data.diamonds || 0).toLocaleString()} 鑽石！`,
+        description: `已成功將 ${totalSold} 張普特卡買回，獲得 +${totalDiamonds.toLocaleString()} 鑽石！`,
       });
       setIsRandomSellDialogOpen(false);
       setSelectedCardIds(prev => {
         const next = new Set(prev);
-        (data.soldUserCardIds || []).forEach((id: string) => next.delete(id));
+        allSoldIds.forEach((id: string) => next.delete(id));
         return next;
       });
       if (forceRefetch) forceRefetch();
@@ -622,7 +638,7 @@ export default function CollectionPage() {
   }, [mergedCards, selectedCardIds, bonusMultiplier, isBonusActive, memberLevelInfo]);
 
   const handleQuickSell = async () => {
-    if (selectedCardIds.size === 0 || !user) return;
+    if (isProcessing || selectedCardIds.size === 0 || !user) return;
     const cardsToSell = mergedCards.filter(c => selectedCardIds.has(c.id) && c.source !== 'group-break');
     if (cardsToSell.length === 0) {
         toast({ variant: "destructive", title: "轉點失敗", description: "所選項目均為團拆限定，無法進行轉點。" });
@@ -632,23 +648,32 @@ export default function CollectionPage() {
     setConvertingOverlay({ count: cardsToSell.length, label: '卡片資產轉點結算' });
     try {
       const idToken = await user.getIdToken();
-      const res = await fetch('/api/collection/recycle', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          mode: 'selected',
-          userCardIds: cardsToSell.map(c => c.id),
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || '處理請求時發生錯誤。');
+      let totalDiamonds = 0;
+      let totalPPoints = 0;
+      const allIds = cardsToSell.map(c => c.id);
+
+      for (let i = 0; i < allIds.length; i += 100) {
+        const chunkIds = allIds.slice(i, i + 100);
+        const res = await fetch('/api/collection/recycle', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            mode: 'selected',
+            userCardIds: chunkIds,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || '處理請求時發生錯誤。');
+        }
+        totalDiamonds += Number(data.diamonds || 0);
+        totalPPoints += Number(data.pPoints || 0);
       }
 
-      toast({ title: "快速轉點成功！", description: `已將卡片資產轉換為 ${Number(data.diamonds || 0).toLocaleString()} 💎 與 ${Number(data.pPoints || 0).toLocaleString()} P點。` });
+      toast({ title: "快速轉點成功！", description: `已將卡片資產轉換為 ${totalDiamonds.toLocaleString()} 💎 與 ${totalPPoints.toLocaleString()} P點。` });
       setSelectedCardIds(new Set());
       if (forceRefetch) forceRefetch();
     } catch (e: any) {
@@ -714,6 +739,7 @@ export default function CollectionPage() {
   };
 
   const handleShipping = async () => {
+    if (isProcessing) return;
     let cleanStoreId = shippingStoreId.replace(/\D/g, '').trim();
     let cleanStoreName = shippingStoreName.trim();
 
@@ -726,45 +752,51 @@ export default function CollectionPage() {
         toast({ variant: 'destructive', title: '門市店號格式錯誤', description: '7-11 門市店號應為 6 碼數字（例如：960096）。' });
         return;
       }
+    }
+
+    const cardsToShip = mergedCards.filter(c => selectedCardIds.has(c.id));
+    if (cardsToShip.length === 0 || !user || !firestore || !shippingName.trim() || !shippingPhone.trim()) {
+        toast({ variant: 'destructive', title: '錯誤', description: '所有收件資訊與出貨卡片皆為必填。'});
+        return;
+    }
+
+    setIsProcessing(true);
+    const fee = (shippingMethod === '面交自取' || hasFreeShipping) ? 0 : SHIPPING_FEE;
+    try {
       // 若客人只輸入門市名稱忘了填店號（或只輸入店號未填名稱），送出前自動向 7-11 官方資料庫補抓一次
-      if ((!cleanStoreId && cleanStoreName) || (cleanStoreId && !cleanStoreName)) {
+      if (shippingMethod === '7-11' && ((!cleanStoreId && cleanStoreName) || (cleanStoreId && !cleanStoreName))) {
         const autoMatched = await handleLookup711Store(cleanStoreId || cleanStoreName, true);
         if (autoMatched) {
           cleanStoreId = autoMatched.storeId;
           cleanStoreName = autoMatched.storeName;
         }
       }
-    }
 
-    const finalAddress =
-      shippingMethod === '面交自取'
-        ? `${PICKUP_ADDRESS} (自取)`
-        : shippingMethod === '7-11'
-          ? cleanStoreId && cleanStoreName
-            ? `7-11 ${cleanStoreName} (店號 ${cleanStoreId})`
-            : cleanStoreId
-              ? `7-11 店號 ${cleanStoreId}`
-              : `7-11 ${cleanStoreName}`
-          : shippingAddress.trim();
+      const finalAddress =
+        shippingMethod === '面交自取'
+          ? `${PICKUP_ADDRESS} (自取)`
+          : shippingMethod === '7-11'
+            ? cleanStoreId && cleanStoreName
+              ? `7-11 ${cleanStoreName} (店號 ${cleanStoreId})`
+              : cleanStoreId
+                ? `7-11 店號 ${cleanStoreId}`
+                : `7-11 ${cleanStoreName}`
+            : shippingAddress.trim();
 
-    if (selectedCardIds.size === 0 || !user || !firestore || !finalAddress || !shippingName.trim() || !shippingPhone.trim()) {
+      if (!finalAddress) {
         toast({ variant: 'destructive', title: '錯誤', description: '所有收件資訊皆為必填。'});
         return;
-    }
-    setIsProcessing(true);
-    const fee = (shippingMethod === '面交自取' || hasFreeShipping) ? 0 : SHIPPING_FEE;
-    try {
+      }
+
         const userRef = doc(firestore, 'users', user.uid);
         const userSnap = await getDoc(userRef);
         if (fee > 0 && (userSnap.data()?.points || 0) < fee) {
             toast({ variant: "destructive", title: "點數不足", description: `出貨手續費需要 ${fee} 點數。` });
-            setIsProcessing(false);
             return;
         }
-        const batch = writeBatch(firestore);
-        const cardsToShip = mergedCards.filter(c => selectedCardIds.has(c.id));
+        const firstBatch = writeBatch(firestore);
         const shippingOrderRef = doc(collection(firestore, 'shippingOrders'));
-        batch.set(shippingOrderRef, {
+        firstBatch.set(shippingOrderRef, {
             userId: user.uid,
             name: shippingName.trim(),
             phone: shippingPhone.trim(),
@@ -784,7 +816,7 @@ export default function CollectionPage() {
                 ...(c.isPoints ? { isPoints: true, points: Number(c.points || 50) } : {}),
                 ...((c as any).serialNumber ? { serialNumber: (c as any).serialNumber } : {}),
             })),
-            cardCount: selectedCardIds.size,
+            cardCount: cardsToShip.length,
             address: finalAddress,
             ...(shippingMethod === '7-11' ? { storeId: cleanStoreId || null, storeName: cleanStoreName || null } : {}),
             shippingMethod,
@@ -792,14 +824,27 @@ export default function CollectionPage() {
             createdAt: serverTimestamp(),
             fee,
         });
-        for (const card of cardsToShip) batch.delete(doc(firestore, 'users', user.uid, 'userCards', card.id));
         if (fee > 0) {
-            batch.set(doc(collection(firestore, 'transactions')), {
+            firstBatch.set(doc(collection(firestore, 'transactions')), {
                 userId: user.uid, transactionType: 'Purchase', section: 'shipping', amount: -fee, details: `運單手續費 (${cardsToShip.length}張)`, transactionDate: serverTimestamp(),
             });
-            batch.update(userRef, { points: increment(-fee) });
+            firstBatch.update(userRef, { points: increment(-fee) });
         }
-        await batch.commit();
+        const firstDeleteSlice = cardsToShip.slice(0, 450);
+        for (const card of firstDeleteSlice) {
+            firstBatch.delete(doc(firestore, 'users', user.uid, 'userCards', card.id));
+        }
+        await firstBatch.commit();
+
+        for (let i = 450; i < cardsToShip.length; i += 450) {
+            const extraBatch = writeBatch(firestore);
+            const slice = cardsToShip.slice(i, i + 450);
+            for (const card of slice) {
+                extraBatch.delete(doc(firestore, 'users', user.uid, 'userCards', card.id));
+            }
+            await extraBatch.commit();
+        }
+
         toast({ title: "出貨請求已提交！", description: "我們將盡快為您備貨出貨，請至會員中心追蹤物流進度。" });
         setSelectedCardIds(new Set());
         if(forceRefetch) forceRefetch();

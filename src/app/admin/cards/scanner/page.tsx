@@ -257,7 +257,10 @@ export default function CardScannerProPage() {
     }
 
     const url = URL.createObjectURL(file);
-    setFrontImageSrc(url);
+    setFrontImageSrc((prev) => {
+      if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+      return url;
+    });
     // 預設一個標準框
     const initialBox: CropBox = {
       id: uuidv4(),
@@ -315,7 +318,10 @@ export default function CardScannerProPage() {
     }
 
     const url = URL.createObjectURL(file);
-    setBackImageSrc(url);
+    setBackImageSrc((prev) => {
+      if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+      return url;
+    });
 
     // 預設將正面的框複製到背面
     if (frontBoxes.length > 0) {

@@ -1306,7 +1306,8 @@ export default function AdminDashboardPage() {
                             defaultValue={systemConfig?.storeProtection?.poolMinProgressPct ?? 30}
                             onBlur={async (e) => {
                               if (!firestore) return;
-                              const val = Math.max(0, Math.min(90, Number(e.target.value || 30)));
+                              const parsed = Number(e.target.value || 30);
+                              const val = Number.isFinite(parsed) ? Math.max(0, Math.min(90, parsed)) : 30;
                               await setDoc(
                                 doc(firestore, 'systemConfig', 'main'),
                                 {
@@ -1338,7 +1339,8 @@ export default function AdminDashboardPage() {
                             defaultValue={systemConfig?.storeProtection?.bettingMinSpin ?? 3}
                             onBlur={async (e) => {
                               if (!firestore) return;
-                              const val = Math.max(1, Math.min(20, Number(e.target.value || 3)));
+                              const parsed = Number(e.target.value || 3);
+                              const val = Number.isFinite(parsed) ? Math.max(1, Math.min(20, parsed)) : 3;
                               await setDoc(
                                 doc(firestore, 'systemConfig', 'main'),
                                 {

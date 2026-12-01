@@ -161,8 +161,8 @@ export async function POST(req: Request) {
     // === 3. 兌換隱藏／VIP 序號 ===
     if (action === 'redeem_code') {
       const code = String(body.code || '').trim().toUpperCase();
-      if (!code) {
-        return NextResponse.json({ success: false, error: '請輸入兌換碼' }, { status: 400 });
+      if (!code || code.includes('/')) {
+        return NextResponse.json({ success: false, error: '請輸入有效的兌換碼' }, { status: 400 });
       }
 
       // 同時支援內建伺服器序號與 Firestore `promoCodes/{code}` 動態序號

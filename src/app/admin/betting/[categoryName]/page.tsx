@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useCollection, useFirestore, useMemoFirebase, useStorage, useDoc } from '@/firebase';
 import { collection, doc, updateDoc, arrayUnion, arrayRemove, setDoc, writeBatch, getDoc } from '@/lib/audited-firestore';
@@ -145,7 +145,7 @@ export default function BettingCategoryDetailPage() {
   }, [allCardPools, allBettingItems, luckBags]);
 
   // 同步分類名稱
-  useMemo(() => {
+  useEffect(() => {
     if (categoryDetails && currentCategoryName === '') {
         setCurrentCategoryName(categoryDetails.name);
     }
@@ -174,14 +174,14 @@ export default function BettingCategoryDetailPage() {
       filtered = available.filter(card => card.category === addCardCategoryFilter);
     }
     if (addCardSearchTerm.trim()) {
-      filtered = filtered.filter(card => card.name.toLowerCase().includes(addCardSearchTerm.toLowerCase()));
+      filtered = filtered.filter(card => (card.name || '').toLowerCase().includes(addCardSearchTerm.toLowerCase()));
     }
 
     filtered.sort((a, b) => {
       const da = a.createdAt ? new Date(typeof a.createdAt === 'string' ? a.createdAt : a.createdAt?.seconds ? a.createdAt.seconds * 1000 : a.createdAt).getTime() : 0;
       const db = b.createdAt ? new Date(typeof b.createdAt === 'string' ? b.createdAt : b.createdAt?.seconds ? b.createdAt.seconds * 1000 : b.createdAt).getTime() : 0;
       if (da !== db) return db - da;
-      return a.name.localeCompare(b.name);
+      return (a.name || '').localeCompare(b.name || '');
     });
     
     return { rawCardsInBet, availableCardsToAdd: filtered, soldCardIds: soldIds };
@@ -234,8 +234,8 @@ export default function BettingCategoryDetailPage() {
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
       result = result.filter(c => 
-        c.name.toLowerCase().includes(q) || 
-        c.id.toLowerCase().includes(q)
+        (c.name || '').toLowerCase().includes(q) || 
+        (c.id || '').toLowerCase().includes(q)
       );
     }
 
@@ -248,7 +248,7 @@ export default function BettingCategoryDetailPage() {
         return (a.sellPrice || 0) - (b.sellPrice || 0);
       }
       if (sortBy === 'name-asc') {
-        return a.name.localeCompare(b.name);
+        return (a.name || '').localeCompare(b.name || '');
       }
       return 0;
     });

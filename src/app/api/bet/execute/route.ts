@@ -153,7 +153,10 @@ export async function POST(req: Request) {
             address: shipAddress,
             cardCount: 1,
             cardIds: [],
+            orderType: 'prize_direct_buy',
+            itemId,
             redemptionItem: itemName,
+            refundBonusPoints: itemPoints,
             status: 'pending',
             shippingMethod: '7-11',
             createdAt: FieldValue.serverTimestamp(),
@@ -273,7 +276,14 @@ export async function POST(req: Request) {
 
     // === 球員卡拼卡 / 球員卡直購模式 ===
     const cardId = typeof body.cardId === 'string' ? body.cardId.trim() : '';
-    const categoryName = typeof body.categoryName === 'string' ? decodeURIComponent(body.categoryName.trim()) : '';
+    let categoryName = '';
+    if (typeof body.categoryName === 'string') {
+      try {
+        categoryName = decodeURIComponent(body.categoryName.trim());
+      } catch {
+        categoryName = body.categoryName.trim();
+      }
+    }
 
     if (!cardId) {
       return NextResponse.json({ success: false, error: '缺少卡片 ID。' }, { status: 400 });
@@ -298,11 +308,13 @@ export async function POST(req: Request) {
       const cardRef = db.collection('allCards').doc(cardId);
       const userRef = db.collection('users').doc(uid);
       const sysConfigRef = db.collection('systemConfig').doc('main');
+      const bettingItemsQuery = db.collection('betting-items').where('allCardIds', 'array-contains', cardId);
 
-      const [cardSnap, userSnap, sysSnap] = await Promise.all([
+      const [cardSnap, userSnap, sysSnap, bettingItemsSnap] = await Promise.all([
         tx.get(cardRef),
         tx.get(userRef),
         tx.get(sysConfigRef),
+        tx.get(bettingItemsQuery),
       ]);
 
       if (!cardSnap.exists) {
@@ -397,13 +409,10 @@ export async function POST(req: Request) {
           lockedAt: null,
         });
 
-        const targetCat = cardData.category || categoryName;
-        if (targetCat && targetCat !== 'all') {
-          tx.set(
-            db.collection('betting-items').doc(targetCat),
-            { soldCardIds: FieldValue.arrayUnion(cardId) },
-            { merge: true }
-          );
+        if (!bettingItemsSnap.empty) {
+          bettingItemsSnap.docs.forEach((bDoc) => {
+            tx.update(bDoc.ref, { soldCardIds: FieldValue.arrayUnion(cardId) });
+          });
         }
 
         tx.set(db.collection('transactions').doc(), {
@@ -516,13 +525,10 @@ export async function POST(req: Request) {
         cardUpdates.soldBy = uid;
         cardUpdates.soldAt = FieldValue.serverTimestamp();
 
-        const targetCat = cardData.category || categoryName;
-        if (targetCat && targetCat !== 'all') {
-          tx.set(
-            db.collection('betting-items').doc(targetCat),
-            { soldCardIds: FieldValue.arrayUnion(cardId) },
-            { merge: true }
-          );
+        if (!bettingItemsSnap.empty) {
+          bettingItemsSnap.docs.forEach((bDoc) => {
+            tx.update(bDoc.ref, { soldCardIds: FieldValue.arrayUnion(cardId) });
+          });
         }
       }
 

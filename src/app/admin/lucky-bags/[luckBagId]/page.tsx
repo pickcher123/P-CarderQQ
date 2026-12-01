@@ -400,7 +400,15 @@ export default function LuckBagDetailPage() {
     setIsDistributing(true);
     
     try {
-        const batch = writeBatch(firestore);
+        let batch = writeBatch(firestore);
+        let opsInBatch = 0;
+        const flushBatchIfNeeded = async () => {
+            if (opsInBatch >= 450) {
+                await batch.commit();
+                batch = writeBatch(firestore);
+                opsInBatch = 0;
+            }
+        };
 
         const purchasesSnapshot = await getDocs(query(collection(firestore, 'luckBags', luckBagId, 'luckBagPurchases')));
         const currentPurchases = purchasesSnapshot.docs.map(doc => doc.data() as LuckBagPurchase);
@@ -429,6 +437,7 @@ export default function LuckBagDetailPage() {
                         source: 'lucky-bag',
                         breakTitle: `福袋: ${luckBag.name}`
                     });
+                    opsInBatch++;
                     
                     const winnerUsername = userMap.get(winnerId) || '幸運玩家';
                     batch.set(doc(collection(firestore, 'announcements')), {
@@ -440,8 +449,10 @@ export default function LuckBagDetailPage() {
                         timestamp: serverTimestamp(),
                         section: luckBag.name
                     });
+                    opsInBatch++;
                     
                     batch.update(doc(firestore, 'allCards', cardId), { isSold: true });
+                    opsInBatch++;
 
                     const txRef = doc(collection(firestore, 'transactions'));
                     batch.set(txRef, {
@@ -453,6 +464,8 @@ export default function LuckBagDetailPage() {
                         details: `獲得福袋大獎 (${{first: '頭獎', second: '貳獎', third: '叁獎'}[level]}): ${prizeCard.name}`,
                         transactionDate: serverTimestamp(),
                     });
+                    opsInBatch++;
+                    await flushBatchIfNeeded();
                 }
             }
         }
@@ -480,7 +493,9 @@ export default function LuckBagDetailPage() {
                                 source: 'lucky-bag',
                                 breakTitle: `福袋: ${luckBag.name}`
                             });
+                            opsInBatch++;
                             batch.update(doc(firestore, 'allCards', otherPrize.cardId!), { isSold: true });
+                            opsInBatch++;
                             const txRef = doc(collection(firestore, 'transactions'));
                             batch.set(txRef, {
                                 userId: winnerId,
@@ -491,6 +506,8 @@ export default function LuckBagDetailPage() {
                                 details: `獲得福袋獎項: ${cardInfo.name}`,
                                 transactionDate: serverTimestamp(),
                             });
+                            opsInBatch++;
+                            await flushBatchIfNeeded();
                          }
                      } else if (otherPrize.type === 'points') {
                          // Handle points distribution
@@ -498,6 +515,7 @@ export default function LuckBagDetailPage() {
                          batch.update(userRef, {
                              points: increment(otherPrize.points || 0)
                          });
+                         opsInBatch++;
                          const txRef = doc(collection(firestore, 'transactions'));
                          batch.set(txRef, {
                              userId: winnerId,
@@ -508,6 +526,8 @@ export default function LuckBagDetailPage() {
                              details: `獲得福袋獎項: ${otherPrize.points} 點數`,
                              transactionDate: serverTimestamp(),
                          });
+                         opsInBatch++;
+                         await flushBatchIfNeeded();
                      }
                 }
             }
@@ -647,7 +667,7 @@ export default function LuckBagDetailPage() {
       const da = a.createdAt ? new Date(typeof a.createdAt === 'string' ? a.createdAt : a.createdAt?.seconds ? a.createdAt.seconds * 1000 : a.createdAt).getTime() : 0;
       const db = b.createdAt ? new Date(typeof b.createdAt === 'string' ? b.createdAt : b.createdAt?.seconds ? b.createdAt.seconds * 1000 : b.createdAt).getTime() : 0;
       if (da !== db) return db - da;
-      return a.name.localeCompare(b.name);
+      return (a.name || '').localeCompare(b.name || '');
     });
   }, [allCards, globallyAssignedCardIds, luckBag, selectedPrizeLevel]);
 

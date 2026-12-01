@@ -445,7 +445,7 @@ export default function Home() {
                                                         <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
                                                             <span className="text-amber-300/90">{item.category || '官方公告'}</span>
                                                             <span aria-hidden="true">·</span>
-                                                            <span className="font-code">{item.createdAt ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd') : '---'}</span>
+                                                            <span className="font-code">{typeof item.createdAt?.seconds === 'number' && Number.isFinite(item.createdAt.seconds) ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd') : '---'}</span>
                                                         </div>
 
                                                         <h3 className="font-headline font-bold text-base sm:text-lg text-white group-hover:text-amber-200 transition-colors line-clamp-2 leading-snug text-left">
@@ -479,7 +479,7 @@ export default function Home() {
                                                           <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
                                                               <span className="text-amber-300/90">{item.category || '官方公告'}</span>
                                                               <span aria-hidden="true">·</span>
-                                                              <span className="font-code">{item.createdAt ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd') : '---'}</span>
+                                                              <span className="font-code">{typeof item.createdAt?.seconds === 'number' && Number.isFinite(item.createdAt.seconds) ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd') : '---'}</span>
                                                           </div>
                                                           {item.isPinned && (
                                                               <span className="bg-amber-400/15 text-amber-300 border border-amber-400/30 font-semibold text-[10px] px-2 py-0.5 rounded">
@@ -655,7 +655,7 @@ export default function Home() {
                 </div>
                 <div className="flex items-center gap-1.5 text-slate-400 text-xs font-mono tabular-nums">
                   <Calendar className="h-3.5 w-3.5 text-[#FDE68A]" />
-                  <span>{selectedNews?.createdAt ? format(new Date(selectedNews.createdAt.seconds * 1000), 'yyyy-MM-dd HH:mm') : '---'}</span>
+                  <span>{typeof selectedNews?.createdAt?.seconds === 'number' && Number.isFinite(selectedNews.createdAt.seconds) ? format(new Date(selectedNews.createdAt.seconds * 1000), 'yyyy-MM-dd HH:mm') : '---'}</span>
                 </div>
               </div>
 

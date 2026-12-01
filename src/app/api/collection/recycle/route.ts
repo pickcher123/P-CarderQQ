@@ -45,13 +45,13 @@ export async function POST(req: Request) {
     const requestedIds: string[] = Array.isArray(body.userCardIds)
       ? Array.from(new Set(body.userCardIds.filter((id: any) => typeof id === 'string' && id.trim()).map((id: string) => id.trim())))
       : [];
-    const requestedCount = Math.max(0, Math.min(200, Math.floor(Number(body.count || 0))));
+    const requestedCount = Math.max(0, Math.min(100, Math.floor(Number(body.count || 0))));
 
     if (mode === 'selected' && requestedIds.length === 0) {
       return NextResponse.json({ success: false, error: '請先選擇要轉點的卡片。' }, { status: 400 });
     }
-    if (mode === 'selected' && requestedIds.length > 200) {
-      return NextResponse.json({ success: false, error: '單次最多可轉點 200 張卡片。' }, { status: 400 });
+    if (mode === 'selected' && requestedIds.length > 100) {
+      return NextResponse.json({ success: false, error: '單次最多可轉點 100 張卡片。' }, { status: 400 });
     }
     if (mode === 'random_count' && requestedCount <= 0) {
       return NextResponse.json({ success: false, error: '請輸入正確的普特卡轉點數量。' }, { status: 400 });
@@ -144,7 +144,10 @@ export async function POST(req: Request) {
         let cardDiamonds = 0;
         let cardPPoints = 0;
 
-        if (isRandom) {
+        if (Boolean(uc.isPoints) && Number(uc.points || 0) > 50) {
+          cardDiamonds = Math.round(Number(uc.points));
+          cardPPoints = 0;
+        } else if (isRandom) {
           cardDiamonds = 40;
           cardPPoints = 0;
         } else {

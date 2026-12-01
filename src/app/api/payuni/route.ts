@@ -1,7 +1,7 @@
 // src/app/api/payuni/route.ts
 import { NextResponse, type NextRequest } from 'next/server';
 import crypto from 'crypto';
-import { adminDb } from '@/firebase/admin';
+import { getAdminDb } from '@/firebase/admin';
 import admin from 'firebase-admin';
 import { verifyUserRequest } from '@/lib/server-auth';
 
@@ -58,32 +58,42 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid or missing order details' }, { status: 400 });
     }
     
+    const returnUrl = process.env.PAYUNI_RETURN_URL || `${appUrl}/payment/result`;
+    const notifyUrl = process.env.PAYUNI_NOTIFY_URL || `${appUrl}/api/payuni/notify`;
+    if (!/^https?:\/\//i.test(returnUrl) || !/^https?:\/\//i.test(notifyUrl)) {
+      console.error('PAYUNi Create Order: Invalid ReturnURL or NotifyURL', { returnUrl, notifyUrl });
+      return NextResponse.json({ error: 'Payment callback URL is not properly configured' }, { status: 500 });
+    }
+
+    const db = getAdminDb();
+    if (!db) {
+      return NextResponse.json({ error: 'Database unavailable, please try again later' }, { status: 503 });
+    }
+
     const timestamp = String(Math.floor(Date.now() / 1000));
     const randomSuffix = crypto.randomBytes(4).toString('hex');
     const merTradeNo = `pcarder_${timestamp}_${randomSuffix}`;
 
     // Create a pending transaction record
-    if (adminDb) {
-        const transactionRef = adminDb.collection('transactions').doc(merTradeNo);
-        await transactionRef.set({
-          userId: userId,
-          transactionType: 'Deposit',
-          section: 'deposit',
-          amount: amt,
-          status: 'pending',
-          details: `PAYUNi deposit initiated - ${orderDetails.prodDesc}`,
-          createdAt: admin.firestore.FieldValue.serverTimestamp(),
-          transactionDate: admin.firestore.FieldValue.serverTimestamp(),
-        });
-    }
+    const transactionRef = db.collection('transactions').doc(merTradeNo);
+    await transactionRef.set({
+      userId: userId,
+      transactionType: 'Deposit',
+      section: 'deposit',
+      amount: amt,
+      status: 'pending',
+      details: `PAYUNi deposit initiated - ${orderDetails.prodDesc}`,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      transactionDate: admin.firestore.FieldValue.serverTimestamp(),
+    });
 
     const tradeInfoPayload: Record<string, any> = {
         MerID: merchantId,
         MerTradeNo: merTradeNo,
         TradeAmt: amt,
         Timestamp: timestamp,
-        ReturnURL: process.env.PAYUNI_RETURN_URL || `${appUrl}/payment/result`,
-        NotifyURL: process.env.PAYUNI_NOTIFY_URL || `${appUrl}/api/payuni/notify`,
+        ReturnURL: returnUrl,
+        NotifyURL: notifyUrl,
         UsrMail: orderDetails.email,
         ProdDesc: orderDetails.prodDesc,
     };

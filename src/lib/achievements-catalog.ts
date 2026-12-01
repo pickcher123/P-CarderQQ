@@ -428,7 +428,7 @@ export function computeAchievementMetrics(input: {
     diamonds: Number(userProfile.points || 0),
     totalSpent: Number(userProfile.totalSpent || 0),
     bonusHeld: Math.max(Number(userProfile.bonusPoints || 0), Number(userProfile.totalBonusEarned || 0)),
-    referralCount: Number(userProfile.referralCount || 0),
+    referralCount: Math.max(Number(userProfile.referralCount || 0), Number((userProfile as any).inviteCount || 0)),
   };
 }
 

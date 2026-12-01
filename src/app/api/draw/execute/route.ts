@@ -76,7 +76,13 @@ export async function POST(req: Request) {
         const useTicketMode = Boolean(body.useTicketMode);
         const useEventTicketMode = Boolean(body.useEventTicketMode);
         const numbersToDraw: number[] | undefined = Array.isArray(body.numbersToDraw)
-            ? body.numbersToDraw.map((n: any) => Number(n)).filter((n: number) => Number.isInteger(n) && n > 0)
+            ? Array.from(
+                new Set<number>(
+                    body.numbersToDraw
+                        .map((n: any) => Number(n))
+                        .filter((n: number) => Number.isInteger(n) && n > 0)
+                )
+              ).slice(0, 100)
             : undefined;
 
         if (!poolId) {
@@ -217,8 +223,10 @@ export async function POST(req: Request) {
                 throw new Error(`此卡池為專屬活動卡池，僅限使用管理員派發之【${poolData.eventTicketName || '專屬活動抽卡券'}】！`);
             }
 
+            const isKujiPool = !!(poolData.enablePickNumber || (poolData.kujiTickets && poolData.kujiTickets.length > 0));
+            const effectiveNumbersToDraw = isKujiPool && numbersToDraw && numbersToDraw.length > 0 ? numbersToDraw : undefined;
             const effectiveUseTicket = !useEventTicketMode && useTicketMode;
-            const actualDrawCount = effectiveUseTicket ? 1 : (numbersToDraw && numbersToDraw.length > 0 ? numbersToDraw.length : count);
+            const actualDrawCount = effectiveUseTicket ? 1 : (effectiveNumbersToDraw ? effectiveNumbersToDraw.length : count);
 
             // 檢查卡池剩餘庫存包數
             if (poolData.remainingPacks !== undefined && poolData.remainingPacks !== null) {
@@ -281,25 +289,27 @@ export async function POST(req: Request) {
             }
 
             // 進行伺服器端抽卡計算（核心防作弊）
-            const isKujiPool = !!(poolData.enablePickNumber || (poolData.kujiTickets && poolData.kujiTickets.length > 0));
             let drawn: any[] = [];
             let updatedCards: any[] = [];
             let updatedPointPrizes: any[] = [];
             let updatedTickets: any[] | undefined = undefined;
 
-            if (isKujiPool || (numbersToDraw && numbersToDraw.length > 0)) {
-                if (poolData.kujiTickets && poolData.kujiTickets.length > 0 && numbersToDraw && numbersToDraw.length > 0) {
-                    for (const num of numbersToDraw) {
+            if (isKujiPool) {
+                if (poolData.kujiTickets && poolData.kujiTickets.length > 0 && effectiveNumbersToDraw && effectiveNumbersToDraw.length > 0) {
+                    for (const num of effectiveNumbersToDraw) {
                         const found = poolData.kujiTickets.find((t: any) => t.number === num);
                         if (!found) throw new Error(`號碼 #${num} 不存在於此卡池中。`);
                         if (found.isDrawn) throw new Error(`號碼 #${num} 剛剛已被其他玩家抽走，請重新挑選其他號碼！`);
                     }
                 }
-                const kujiRes = drawKujiTickets(poolData, numbersToDraw, actualDrawCount, txCardsMap);
+                const kujiRes = drawKujiTickets(poolData, effectiveNumbersToDraw, actualDrawCount, txCardsMap);
                 drawn = kujiRes.drawn;
                 updatedCards = kujiRes.updatedCards;
                 updatedPointPrizes = kujiRes.updatedPointPrizes;
                 updatedTickets = kujiRes.updatedTickets;
+                if (effectiveNumbersToDraw && drawn.length !== effectiveNumbersToDraw.length) {
+                    throw new Error('部分指定號碼已無法抽取，請重新選號後再試！');
+                }
             } else {
                 const storeProtection = sysSnap.exists ? (sysSnap.data() as any)?.storeProtection : undefined;
                 const normalRes = drawFromPool(poolData, actualDrawCount, txCardsMap, false, storeProtection);
@@ -310,6 +320,9 @@ export async function POST(req: Request) {
 
             if (drawn.length === 0) {
                 throw new Error('卡池目前已無獎項可供抽取。');
+            }
+            if (drawn.length < actualDrawCount) {
+                throw new Error(`卡池目前可抽取獎項不足（僅剩 ${drawn.length} 份），請減少抽數後再試。`);
             }
 
             const packsConsumed = drawn.length;
@@ -463,6 +476,27 @@ export async function POST(req: Request) {
                 updateFields.bonusPoints = Math.max(0, balance - cost) + totalEarlyBirdPPoints;
             } else {
                 updateFields.points = Math.max(0, balance - cost);
+                if (cost > 0) {
+                    const nextSpent = Number(userData.totalSpent || 0) + cost;
+                    updateFields.totalSpent = nextSpent;
+                    const defaultLevels = [
+                        { level: '新手收藏家', threshold: 0 },
+                        { level: '進階收藏家', threshold: 15000 },
+                        { level: '資深收藏家', threshold: 50000 },
+                        { level: '卡牌大師', threshold: 100000 },
+                        { level: '殿堂級玩家', threshold: 500000 },
+                        { level: '傳奇收藏家', threshold: 1000000 },
+                        { level: 'P+卡神', threshold: 2000000 },
+                    ];
+                    const sysBenefits = sysSnap.exists ? (sysSnap.data() as any)?.levelBenefits : undefined;
+                    const validNames = defaultLevels.map((l) => l.level);
+                    const levels = Array.isArray(sysBenefits) && sysBenefits.length > 0 ? sysBenefits : defaultLevels;
+                    const matchedLevel = [...levels]
+                        .filter((l: any) => validNames.includes(l.level))
+                        .sort((a: any, b: any) => Number(b.threshold || 0) - Number(a.threshold || 0))
+                        .find((l: any) => nextSpent >= Number(l.threshold || 0));
+                    updateFields.userLevel = matchedLevel ? matchedLevel.level : defaultLevels[0].level;
+                }
                 if (totalEarlyBirdPPoints > 0) {
                     updateFields.bonusPoints = Number(userData.bonusPoints || 0) + totalEarlyBirdPPoints;
                 }

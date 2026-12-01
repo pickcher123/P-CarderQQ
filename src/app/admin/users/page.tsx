@@ -184,7 +184,13 @@ function UserDetailsDialog({ user }: { user: UserProfile }) {
                                                 <div className="flex justify-between border-b border-slate-100 pb-2">
                                                     <span className="text-slate-500 font-black uppercase text-[9px]">最近登入</span>
                                                     <span className="font-code font-bold text-slate-700">
-                                                        {toSafeDate((user as any).lastLoginAt) ? format(toSafeDate((user as any).lastLoginAt)!, 'yyyy-MM-dd HH:mm') : ((user as any).lastLoginTime ? (user as any).lastLoginTime.slice(0, 16).replace('T', ' ') : '無紀錄')}
+                                                        {toSafeDate((user as any).lastLoginAt)
+                                                            ? format(toSafeDate((user as any).lastLoginAt)!, 'yyyy-MM-dd HH:mm')
+                                                            : toSafeDate((user as any).lastLoginTime)
+                                                                ? format(toSafeDate((user as any).lastLoginTime)!, 'yyyy-MM-dd HH:mm')
+                                                                : (typeof (user as any).lastLoginTime === 'string'
+                                                                    ? (user as any).lastLoginTime.slice(0, 16).replace('T', ' ')
+                                                                    : '無紀錄')}
                                                     </span>
                                                 </div>
                                                 <div className="text-left"><p className="text-slate-500 text-[9px] font-black uppercase mb-1">UID</p><p className="font-mono text-[10px] font-bold break-all bg-slate-50 p-2 rounded border border-slate-100">{user.id}</p></div>
@@ -270,8 +276,8 @@ function UserDetailsDialog({ user }: { user: UserProfile }) {
                                                         sortedTransactions.map(tx => (
                                                             <TableRow key={tx.id} className="hover:bg-slate-50 border-b-slate-100">
                                                                 <TableCell className="text-xs font-bold text-slate-700 pl-6">{translateDetails(tx.details)}</TableCell>
-                                                                <TableCell className={cn("font-code font-black text-sm", tx.amount > 0 ? "text-emerald-700" : "text-slate-900")}>
-                                                                    {tx.amount > 0 ? '+' : ''}{tx.amount.toLocaleString()}
+                                                                <TableCell className={cn("font-code font-black text-sm", Number(tx.amount || 0) > 0 ? "text-emerald-700" : "text-slate-900")}>
+                                                                    {Number(tx.amount || 0) > 0 ? '+' : ''}{Number(tx.amount || 0).toLocaleString()}
                                                                     {tx.currency === 'free-ticket' ? '🎟️張' : tx.currency === 'p-point' ? 'P' : '💎'}
                                                                 </TableCell>
                                                                 <TableCell className="text-[10px] text-slate-500 font-bold text-right pr-6">
@@ -1351,7 +1357,15 @@ export default function UsersAdminPage() {
     try {
       let count = 0;
       const allModuleIds = PERMISSION_ITEMS.map(p => p.id);
-      const batch = writeBatch(firestore);
+      let batch = writeBatch(firestore);
+      let opsInBatch = 0;
+      const flushBatchIfNeeded = async () => {
+        if (opsInBatch >= 450) {
+          await batch.commit();
+          batch = writeBatch(firestore);
+          opsInBatch = 0;
+        }
+      };
 
       // 全庫掃描：不受分頁 50 筆限制
       const [usersSnap, adminsSnap] = await Promise.all([
@@ -1367,7 +1381,7 @@ export default function UsersAdminPage() {
       });
 
       // 1. 先處理 admins 集合中的所有紀錄，確保全部擁有小寫 email 鍵值與完整 admin 標記（保留既有自訂模組權限）
-      adminsSnap.forEach(d => {
+      for (const d of adminsSnap.docs) {
         const data = d.data();
         const emailFromData = (data.email || (d.id.includes('@') ? d.id : '')).toLowerCase().trim();
         const customPermissions = Array.isArray(data.permissions) ? data.permissions : allModuleIds;
@@ -1381,11 +1395,13 @@ export default function UsersAdminPage() {
             permissions: customPermissions,
             updatedAt: serverTimestamp()
           }, { merge: true });
+          opsInBatch++;
+          await flushBatchIfNeeded();
         }
-      });
+      }
 
       // 2. 遍歷全站使用者，凡符合信箱或 UID 或標記為管理員者，同步管理員身分並保留自訂權限
-      usersSnap.forEach(uDoc => {
+      for (const uDoc of usersSnap.docs) {
         const u = uDoc.data();
         const cleanEmail = u.email?.toLowerCase()?.trim() || '';
         const matchingAdminDoc = adminsSnap.docs.find(ad => ad.id === uDoc.id || ad.id.toLowerCase() === cleanEmail || ad.data()?.email?.toLowerCase()?.trim() === cleanEmail);
@@ -1412,6 +1428,7 @@ export default function UsersAdminPage() {
             permissions: effectiveUserPermissions,
             updatedAt: serverTimestamp()
           }, { merge: true });
+          opsInBatch++;
 
           batch.set(adminDocRef, {
             uid: uDoc.id,
@@ -1422,6 +1439,7 @@ export default function UsersAdminPage() {
             permissions: effectiveUserPermissions,
             updatedAt: serverTimestamp()
           }, { merge: true });
+          opsInBatch++;
 
           if (cleanEmail) {
             batch.set(doc(firestore, 'admins', cleanEmail), {
@@ -1433,13 +1451,17 @@ export default function UsersAdminPage() {
               permissions: effectiveUserPermissions,
               updatedAt: serverTimestamp()
             }, { merge: true });
+            opsInBatch++;
           }
 
           count++;
+          await flushBatchIfNeeded();
         }
-      });
+      }
 
-      await batch.commit();
+      if (opsInBatch > 0) {
+        await batch.commit();
+      }
       toast({
         title: '✅ 全體管理員權限已修復同步',
         description: `已為全系統 ${count} 位管理員補齊全部 25 個後台模組授權並同步至安全清冊！`

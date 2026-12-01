@@ -590,21 +590,32 @@ export default function ShippingAdminPage() {
             });
         }
         
-        // 3. 退還卡片資產
-        for (const cardInfo of orderToCancel.cardIds) {
+        // 3. 退還卡片資產 (分批避免超過 Firestore 500 筆上限)
+        const cardIdsList = Array.isArray(orderToCancel.cardIds) ? orderToCancel.cardIds : [];
+        let opsInBatch = 1 + ((orderToCancel.fee || 0) > 0 ? 2 : 0);
+        let currentBatch = batch;
+
+        for (const cardInfo of cardIdsList) {
+            if (!cardInfo?.cardId) continue;
+            if (opsInBatch >= 450) {
+                await currentBatch.commit();
+                currentBatch = writeBatch(firestore);
+                opsInBatch = 0;
+            }
             const newUserCardRef = doc(collection(firestore, 'users', orderToCancel.userId, 'userCards'));
-            batch.set(newUserCardRef, { 
+            currentBatch.set(newUserCardRef, { 
                 cardId: cardInfo.cardId, 
                 userId: orderToCancel.userId, 
-                isFoil: cardInfo.isFoil, 
-                rarity: cardInfo.rarity, 
-                category: cardInfo.category,
+                isFoil: Boolean(cardInfo.isFoil), 
+                rarity: cardInfo.rarity || 'common', 
+                category: cardInfo.category || '其他',
                 returnedFrom: orderToCancel.id,
                 returnedAt: serverTimestamp()
             });
+            opsInBatch++;
         }
         
-        await batch.commit();
+        await currentBatch.commit();
         toast({ title: '成功', description: '訂單已取消，資產已退還給會員。' });
         if (forceRefetch) forceRefetch();
     } catch (e) {
@@ -749,7 +760,7 @@ export default function ShippingAdminPage() {
                                             <Input 
                                                 value={currentTracking}
                                                 onChange={(e) => setTrackingNumbers(prev => ({ ...prev, [order.id]: e.target.value }))}
-                                                onBlur={() => updateDoc(doc(firestore!, 'shippingOrders', order.id), { trackingNumber: trackingNumbers[order.id] })}
+                                                onBlur={() => updateDoc(doc(firestore!, 'shippingOrders', order.id), { trackingNumber: trackingNumbers[order.id] ?? order.trackingNumber ?? '' })}
                                                 placeholder="輸入交貨便單號"
                                                 className="h-9 w-36 bg-slate-50 border-slate-200 text-xs font-bold font-mono tabular-nums text-slate-900"
                                                 disabled={order.status === 'cancelled'}
@@ -771,7 +782,7 @@ export default function ShippingAdminPage() {
                                     </TableCell>
                                     <TableCell className="text-right pr-8">
                                         <Select 
-                                            defaultValue={order.status} 
+                                            value={order.status} 
                                             onValueChange={(v) => handleStatusChange(order, v)}
                                             disabled={order.status === 'cancelled'}
                                         >

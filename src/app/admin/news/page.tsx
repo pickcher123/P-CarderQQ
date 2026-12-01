@@ -317,7 +317,17 @@ export default function NewsAdminPage() {
                     </TableCell>
                     <TableCell>
                         <p className="font-bold text-slate-900">{item.title}</p>
-                        <p className="text-[10px] text-slate-400 font-code">{item.createdAt ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd HH:mm') : '-'}</p>
+                        <p className="text-[10px] text-slate-400 font-code">
+                            {(() => {
+                                if (!item.createdAt) return '-';
+                                const d = typeof (item.createdAt as any)?.toDate === 'function'
+                                    ? (item.createdAt as any).toDate()
+                                    : typeof (item.createdAt as any)?.seconds === 'number'
+                                        ? new Date((item.createdAt as any).seconds * 1000)
+                                        : new Date(item.createdAt as any);
+                                return Number.isNaN(d.getTime()) ? '-' : format(d, 'yyyy-MM-dd HH:mm');
+                            })()}
+                        </p>
                     </TableCell>
                     <TableCell><Badge variant="outline" className="text-[10px] font-black border-slate-200 text-slate-500 uppercase">{item.category}</Badge></TableCell>
                     <TableCell className="text-center">

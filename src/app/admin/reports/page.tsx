@@ -218,6 +218,13 @@ export default function ReportsPage() {
         }
 
         const activePlayerIds = new Set<string>();
+        const toSafeDate = (val: any): Date | null => {
+            if (!val) return null;
+            if (typeof val?.toDate === 'function') return val.toDate();
+            if (typeof val?.seconds === 'number') return new Date(val.seconds * 1000);
+            const d = new Date(val);
+            return Number.isNaN(d.getTime()) ? null : d;
+        };
 
         if (agentFilter === 'all') {
             // 全站數據報表
@@ -226,10 +233,11 @@ export default function ReportsPage() {
             let totalIssuedValue = 0;
 
             allTransactions?.forEach(tx => {
-                if (tx.transactionType === 'Deposit' && tx.section === 'deposit' && tx.status === 'completed') {
-                    totalIncome += tx.amount;
-                    const txDate = new Date(tx.transactionDate.seconds * 1000);
-                    dailyIncome[txDate.getDate().toString()] += tx.amount;
+                const txDate = toSafeDate(tx.transactionDate);
+                if (tx.transactionType === 'Deposit' && tx.section === 'deposit' && tx.status === 'completed' && txDate) {
+                    const amt = Number(tx.amount || 0);
+                    totalIncome += amt;
+                    dailyIncome[txDate.getDate().toString()] += amt;
                 }
                 if (tx.amount < 0 && ['draw', 'lucky-bag', 'betting', 'arena', 'group-break', 'shipping'].includes(tx.section || '')) {
                     totalConsumption += Math.abs(tx.amount);
@@ -297,42 +305,46 @@ export default function ReportsPage() {
             const productMap: Record<string, { id: string; name: string; type: '卡池' | '福袋'; price: number; salesCount: number; totalRevenue: number }> = {};
 
             filteredDraws.forEach(d => {
-                const dDate = new Date(d.drawnAt.seconds * 1000);
+                const dDate = toSafeDate(d.drawnAt);
+                if (!dDate) return;
                 const dayStr = dDate.getDate().toString();
                 const cost = d.cost || 0;
-                dailyIncome[dayStr] += cost;
+                dailyIncome[dayStr] = (dailyIncome[dayStr] || 0) + cost;
                 totalAgentRevenue += cost;
                 totalPacks += (d.count || 1);
                 if (d.userId) activePlayerIds.add(d.userId);
 
-                const pool = cardPoolMap.get(d.poolId);
-                const name = pool?.name || `卡池 [${d.poolId.slice(0, 6)}]`;
+                const pId = String(d.poolId || 'unknown');
+                const pool = cardPoolMap.get(pId);
+                const name = pool?.name || `卡池 [${pId.slice(0, 6)}]`;
                 const price = pool?.price || (d.count > 0 ? Math.round(cost / d.count) : cost);
 
-                if (!productMap[d.poolId]) {
-                    productMap[d.poolId] = { id: d.poolId, name, type: '卡池', price, salesCount: 0, totalRevenue: 0 };
+                if (!productMap[pId]) {
+                    productMap[pId] = { id: pId, name, type: '卡池', price, salesCount: 0, totalRevenue: 0 };
                 }
-                productMap[d.poolId].salesCount += (d.count || 1);
-                productMap[d.poolId].totalRevenue += cost;
+                productMap[pId].salesCount += (d.count || 1);
+                productMap[pId].totalRevenue += cost;
             });
 
             filteredPurchases.forEach(p => {
-                const pDate = new Date(p.purchasedAt.seconds * 1000);
+                const pDate = toSafeDate(p.purchasedAt);
+                if (!pDate) return;
                 const dayStr = pDate.getDate().toString();
-                const bag = luckBagMap.get(p.luckBagId);
+                const bagId = String(p.luckBagId || 'unknown');
+                const bag = luckBagMap.get(bagId);
                 const price = bag?.price || 0;
-                dailyIncome[dayStr] += price;
+                dailyIncome[dayStr] = (dailyIncome[dayStr] || 0) + price;
                 totalAgentRevenue += price;
                 totalPacks += 1;
                 if (p.userId) activePlayerIds.add(p.userId);
 
-                const name = bag?.name || `福袋 [${p.luckBagId.slice(0, 6)}]`;
+                const name = bag?.name || `福袋 [${bagId.slice(0, 6)}]`;
 
-                if (!productMap[p.luckBagId]) {
-                    productMap[p.luckBagId] = { id: p.luckBagId, name, type: '福袋', price, salesCount: 0, totalRevenue: 0 };
+                if (!productMap[bagId]) {
+                    productMap[bagId] = { id: bagId, name, type: '福袋', price, salesCount: 0, totalRevenue: 0 };
                 }
-                productMap[p.luckBagId].salesCount += 1;
-                productMap[p.luckBagId].totalRevenue += price;
+                productMap[bagId].salesCount += 1;
+                productMap[bagId].totalRevenue += price;
             });
 
             const productList = Object.values(productMap).sort((a, b) => b.totalRevenue - a.totalRevenue);
@@ -357,13 +369,22 @@ export default function ReportsPage() {
         if (!allTransactions && agentFilter === 'all') return;
         const header = ["ID", "日期", "項目種類", "金額/消耗", "狀態"];
         const rows = agentFilter === 'all' 
-            ? (allTransactions || []).map(tx => [
-                tx.id,
-                new Date(tx.transactionDate.seconds * 1000).toLocaleString(),
-                tx.section || tx.transactionType,
-                tx.amount,
-                tx.status
-            ])
+            ? (allTransactions || []).map(tx => {
+                const d = tx.transactionDate
+                    ? (typeof (tx.transactionDate as any)?.toDate === 'function'
+                        ? (tx.transactionDate as any).toDate()
+                        : typeof (tx.transactionDate as any)?.seconds === 'number'
+                            ? new Date((tx.transactionDate as any).seconds * 1000)
+                            : new Date(tx.transactionDate as any))
+                    : null;
+                return [
+                    tx.id,
+                    d && !Number.isNaN(d.getTime()) ? d.toLocaleString() : 'N/A',
+                    tx.section || tx.transactionType,
+                    tx.amount ?? 0,
+                    tx.status
+                ];
+            })
             : setProductList.map(p => [
                 p.id,
                 `${currentYear}-${parseInt(currentMonth) + 1}`,

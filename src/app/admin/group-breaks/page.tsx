@@ -597,7 +597,15 @@ export default function GroupBreaksAdminPage() {
                     {b.breakType === 'spot' ? `$${b.pricePerSpot}` : '按隊伍'}
                   </TableCell>
                   <TableCell className="text-slate-500 text-xs font-medium">
-                    {b.createdAt ? format(b.createdAt.seconds * 1000, 'yyyy-MM-dd') : 'N/A'}
+                    {(() => {
+                      if (!b.createdAt) return 'N/A';
+                      const d = typeof (b.createdAt as any)?.toDate === 'function'
+                        ? (b.createdAt as any).toDate()
+                        : typeof (b.createdAt as any)?.seconds === 'number'
+                          ? new Date((b.createdAt as any).seconds * 1000)
+                          : new Date(b.createdAt as any);
+                      return Number.isNaN(d.getTime()) ? 'N/A' : format(d, 'yyyy-MM-dd');
+                    })()}
                   </TableCell>
                   <TableCell>
                     <Select

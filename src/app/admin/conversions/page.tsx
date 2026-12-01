@@ -29,7 +29,7 @@ const months = Array.from({ length: 12 }, (_, i) => ({ value: i, label: `${i + 1
 
 function parseQuickSellDetails(details?: string) {
     if (!details) return { count: '?', names: '-' };
-    const countMatch = details.match(/快速轉點 (\d+) 張卡片/);
+    const countMatch = details.match(/(?:快速轉點|普特卡批量轉點)\s*(\d+)\s*張/);
     const namesMatch = details.match(/卡片內容: \[(.*)\]/);
     
     return {
@@ -72,7 +72,7 @@ export default function ConversionsAdminPage() {
       
       return transactions
         .filter(tx => {
-            if (!tx.transactionDate) return false;
+            if (typeof tx.transactionDate?.seconds !== 'number' || !Number.isFinite(tx.transactionDate.seconds)) return false;
             const txDate = new Date(tx.transactionDate.seconds * 1000);
             const inDateRange = txDate >= monthStart && txDate <= monthEnd;
             if (!inDateRange) return false;
@@ -86,14 +86,21 @@ export default function ConversionsAdminPage() {
             }
             return true;
         })
-        .sort((a,b) => b.transactionDate.seconds - a.transactionDate.seconds);
+        .sort((a, b) => (b.transactionDate?.seconds || 0) - (a.transactionDate?.seconds || 0));
   }, [transactions, currentYear, currentMonth, searchTerm, userMap]);
 
   const stats = useMemo(() => {
+      const seenBatchKeys = new Set<string>();
       return filteredTransactions.reduce((acc, tx) => {
-          if (tx.currency === 'p-point') acc.pPoints += tx.amount;
-          else acc.diamonds += tx.amount;
-          acc.totalCards += parseInt(parseQuickSellDetails(tx.details).count) || 0;
+          const amt = Number(tx.amount || 0);
+          if (tx.currency === 'p-point') acc.pPoints += amt;
+          else acc.diamonds += amt;
+          const parsed = parseQuickSellDetails(tx.details);
+          const batchKey = `${tx.userId || ''}_${tx.transactionDate?.seconds || 0}_${parsed.count}_${parsed.names}`;
+          if (!seenBatchKeys.has(batchKey)) {
+              seenBatchKeys.add(batchKey);
+              acc.totalCards += parseInt(parsed.count, 10) || 0;
+          }
           return acc;
       }, { diamonds: 0, pPoints: 0, totalCards: 0 });
   }, [filteredTransactions]);
@@ -225,7 +232,7 @@ export default function ConversionsAdminPage() {
                                     </div>
                                     <div className="overflow-hidden">
                                         <p className="text-xs font-black text-slate-900 truncate max-w-[130px]">{userMap[tx.userId] || '未知會員'}</p>
-                                        <p className="text-[10px] font-mono text-slate-400 truncate">{tx.userId.slice(0, 10)}...</p>
+                                        <p className="text-[10px] font-mono text-slate-400 truncate">{(tx.userId || '').slice(0, 10)}...</p>
                                     </div>
                                 </div>
                             </TableCell>
@@ -237,7 +244,7 @@ export default function ConversionsAdminPage() {
                                     "flex items-center font-code font-black text-xs",
                                     tx.currency === 'p-point' ? "text-amber-600" : "text-emerald-600"
                                 )}>
-                                    +{tx.amount.toLocaleString()} 
+                                    +{Number(tx.amount || 0).toLocaleString()} 
                                     {tx.currency === 'p-point' ? <PPlusIcon className="h-3 w-3 ml-1" /> : <Gem className="h-3 w-3 ml-1 text-cyan-600" />}
                                 </div>
                             </TableCell>
@@ -245,7 +252,7 @@ export default function ConversionsAdminPage() {
                                 <p className="text-xs font-medium text-slate-600 truncate">{names}</p>
                             </TableCell>
                             <TableCell className="text-right pr-6 text-[11px] font-mono font-bold text-slate-400">
-                                {tx.transactionDate ? format(new Date(tx.transactionDate.seconds * 1000), 'yyyy-MM-dd HH:mm') : '-'}
+                                {typeof tx.transactionDate?.seconds === 'number' && Number.isFinite(tx.transactionDate.seconds) ? format(new Date(tx.transactionDate.seconds * 1000), 'yyyy-MM-dd HH:mm') : '-'}
                             </TableCell>
                         </TableRow>
                     );

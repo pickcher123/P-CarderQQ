@@ -153,6 +153,14 @@ export async function settlePredictionEvent(
   }
 
   const eventData = eventDoc.data()!;
+  if (eventData.status === 'finished' || eventData.status === 'settling') {
+    return {
+      settled: false,
+      eventId,
+      matchName: eventData.matchName,
+      reason: eventData.status === 'finished' ? '此賽事已完成結算，無須重複執行。' : '此賽事正在結算中，請稍候再試。',
+    };
+  }
   let winningOptions = options?.winningOptions;
   let actualScore = options?.actualScore;
   let explanation = options?.explanation;
@@ -194,100 +202,133 @@ export async function settlePredictionEvent(
     explanation = explanation || aiResult.explanation;
   }
 
+  // 以原子交易搶佔 settling 鎖，防止 Cron 與管理員併發重複派獎
+  const previousStatus = eventData.status || 'open';
+  const acquiredLock = await db.runTransaction(async (tx) => {
+    const freshSnap = await tx.get(eventRef);
+    if (!freshSnap.exists) return false;
+    const freshStatus = freshSnap.data()?.status;
+    if (freshStatus === 'finished' || freshStatus === 'settling') {
+      return false;
+    }
+    tx.update(eventRef, { status: 'settling' });
+    return true;
+  });
+
+  if (!acquiredLock) {
+    return {
+      settled: false,
+      eventId,
+      matchName: eventData.matchName,
+      reason: '此賽事已完成結算或正由其他程序結算中，已略過重複執行。',
+    };
+  }
+
   const rewardPerWinner = Number(eventData.reward) || 100;
 
-  // 查詢下注該賽事的所有玩家紀錄
-  const userPredsSnapshot = await db
-    .collection('userPredictions')
-    .where('eventId', '==', eventId)
-    .get();
-
-  const totalPredictions = userPredsSnapshot.size;
+  let totalPredictions = 0;
   let winnersCount = 0;
   let totalPayout = 0;
-
-  // 取得批次寫入物件
-  // Firestore 單一 batch 上限 500 個 operation，分批處理
-  const BATCH_SIZE = 450;
-  const userPredDocs = userPredsSnapshot.docs;
   const now = admin.firestore.FieldValue.serverTimestamp();
 
-  for (let i = 0; i < userPredDocs.length; i += BATCH_SIZE) {
-    const currentChunk = userPredDocs.slice(i, i + BATCH_SIZE);
-    const batch = db.batch();
+  try {
+    // 查詢下注該賽事的所有玩家紀錄
+    const userPredsSnapshot = await db
+      .collection('userPredictions')
+      .where('eventId', '==', eventId)
+      .get();
 
-    for (const predDoc of currentChunk) {
-      const pred = predDoc.data();
-      const userChoice = pred.option;
-      const isWinner = winningOptions.includes(userChoice);
+    totalPredictions = userPredsSnapshot.size;
 
-      // 檢查是否已經派發過獎勵 (避免重複派發)
-      const alreadySettledAsWinner = pred.status === 'settled' && pred.isWinner === true;
+    // Firestore 單一 batch 上限 500 個 operation，每位中獎者寫入 3 筆操作，因此每批最多 150 人（<= 450 ops）
+    const BATCH_SIZE = 150;
+    const userPredDocs = userPredsSnapshot.docs;
 
-      if (isWinner) {
-        winnersCount++;
-        if (!alreadySettledAsWinner) {
-          totalPayout += rewardPerWinner;
+    for (let i = 0; i < userPredDocs.length; i += BATCH_SIZE) {
+      const currentChunk = userPredDocs.slice(i, i + BATCH_SIZE);
+      const batch = db.batch();
 
-          // 1. 更新使用者 bonusPoints
-          const userRef = db.collection('users').doc(pred.userId);
-          batch.update(userRef, {
-            bonusPoints: admin.firestore.FieldValue.increment(rewardPerWinner),
-          });
+      for (const predDoc of currentChunk) {
+        const pred = predDoc.data();
+        const userChoice = pred.option;
+        const isWinner = winningOptions.includes(userChoice);
 
-          // 2. 寫入交易紀錄 transactions
-          const txRef = db.collection('transactions').doc();
-          batch.set(txRef, {
-            userId: pred.userId,
-            transactionType: 'Reward',
-            section: 'predictions',
-            currency: 'p-point',
-            amount: rewardPerWinner,
-            details: `賽事預測猜中派獎：【${eventData.matchName || ''}】預測「${userChoice}」勝出`,
-            eventId,
-            predictionId: predDoc.id,
-            transactionDate: now,
-            createdAt: now,
-          });
+        // 檢查是否已經派發過獎勵 (避免重複派發)
+        const alreadySettledAsWinner = pred.status === 'settled' && pred.isWinner === true;
 
-          // 3. 更新 userPrediction 狀態為已結算中獎
+        if (isWinner) {
+          winnersCount++;
+          if (!alreadySettledAsWinner && pred.userId) {
+            totalPayout += rewardPerWinner;
+
+            // 1. 更新使用者 bonusPoints（使用 set merge 避免已刪除帳號導致整批回滾）
+            const userRef = db.collection('users').doc(pred.userId);
+            batch.set(
+              userRef,
+              {
+                bonusPoints: admin.firestore.FieldValue.increment(rewardPerWinner),
+              },
+              { merge: true }
+            );
+
+            // 2. 寫入交易紀錄 transactions
+            const txRef = db.collection('transactions').doc();
+            batch.set(txRef, {
+              userId: pred.userId,
+              transactionType: 'Reward',
+              section: 'predictions',
+              currency: 'p-point',
+              amount: rewardPerWinner,
+              details: `賽事預測猜中派獎：【${eventData.matchName || ''}】預測「${userChoice}」勝出`,
+              eventId,
+              predictionId: predDoc.id,
+              transactionDate: now,
+              createdAt: now,
+            });
+
+            // 3. 更新 userPrediction 狀態為已結算中獎
+            batch.update(predDoc.ref, {
+              status: 'settled',
+              isWinner: true,
+              payoutAmount: rewardPerWinner,
+              settledAt: now,
+            });
+          }
+        } else if (pred.status !== 'settled') {
+          // 未中獎玩家
           batch.update(predDoc.ref, {
             status: 'settled',
-            isWinner: true,
-            payoutAmount: rewardPerWinner,
+            isWinner: false,
+            payoutAmount: 0,
             settledAt: now,
           });
         }
-      } else {
-        // 未中獎玩家
-        batch.update(predDoc.ref, {
-          status: 'settled',
-          isWinner: false,
-          payoutAmount: 0,
-          settledAt: now,
-        });
       }
+
+      await batch.commit();
     }
 
-    await batch.commit();
+    // 更新主賽事狀態為已開獎 finished
+    await eventRef.update({
+      status: 'finished',
+      winningOptions,
+      winningOption: winningOptions.join(', '),
+      actualScore: actualScore || '',
+      settlementNote: explanation || '',
+      settledAt: now,
+      settledBy: options?.settledBy || 'admin',
+      payoutSummary: {
+        totalPredictions,
+        winnersCount,
+        totalPayout,
+        rewardPerWinner,
+      },
+    });
+  } catch (err) {
+    // 結算過程異常時復原狀態鎖，避免賽事永久卡在 settling
+    await eventRef.update({ status: previousStatus }).catch(() => {});
+    throw err;
   }
-
-  // 更新主賽事狀態為已開獎 finished
-  await eventRef.update({
-    status: 'finished',
-    winningOptions,
-    winningOption: winningOptions.join(', '),
-    actualScore: actualScore || '',
-    settlementNote: explanation || '',
-    settledAt: now,
-    settledBy: options?.settledBy || 'admin',
-    payoutSummary: {
-      totalPredictions,
-      winnersCount,
-      totalPayout,
-      rewardPerWinner,
-    },
-  });
 
   return {
     settled: true,

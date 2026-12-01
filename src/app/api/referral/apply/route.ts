@@ -54,7 +54,7 @@ export async function POST(req: Request) {
     let isOfficialCode = false;
     let officialCampaignName = '';
 
-    if (referrerSnap.empty) {
+    if (referrerSnap.empty && !cleanCode.includes('/')) {
       const customCodeDoc = await db.collection('referralCodes').doc(cleanCode).get();
       if (customCodeDoc.exists && customCodeDoc.data()?.isActive !== false) {
         const customData = customCodeDoc.data()!;

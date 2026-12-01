@@ -153,16 +153,30 @@ export default function AgentsAdminPage() {
         return map;
     }, [agents]);
 
+    const [isAddingAgent, setIsAddingAgent] = useState(false);
+
     const handleAddAgent = async () => {
-        if (!firestore || !newAgentName.trim()) return;
-        await addDoc(collection(firestore, 'agents'), { name: newAgentName.trim() });
-        setNewAgentName('');
-        setIsAddDialogOpen(false);
+        if (!firestore || !newAgentName.trim() || isAddingAgent) return;
+        setIsAddingAgent(true);
+        try {
+            await addDoc(collection(firestore, 'agents'), { name: newAgentName.trim() });
+            setNewAgentName('');
+            setIsAddDialogOpen(false);
+        } catch (e) {
+            console.error('新增業務失敗:', e);
+        } finally {
+            setIsAddingAgent(false);
+        }
     };
 
     const handleDeleteAgent = async (id: string) => {
         if (!firestore) return;
-        await deleteDoc(doc(firestore, 'agents', id));
+        if (typeof window !== 'undefined' && !window.confirm('確定要刪除此業務紀錄嗎？')) return;
+        try {
+            await deleteDoc(doc(firestore, 'agents', id));
+        } catch (e) {
+            console.error('刪除業務失敗:', e);
+        }
     };
 
     const toggleAgentExpand = (agentId: string) => {
@@ -256,10 +270,11 @@ export default function AgentsAdminPage() {
             const poolInfo = cardPoolMap.get(d.poolId);
             const setId = d.poolId || 'unknown_pool';
             const setName = poolInfo?.name || `卡池 [${setId.slice(0, 6)}]`;
-            const unitPrice = poolInfo?.price || (d.count > 0 ? Math.round(d.cost / d.count) : d.cost);
+            const rawCost = Number(d.cost) || 0;
+            const count = Number(d.count) || 1;
+            const unitPrice = Number(poolInfo?.price) || (count > 0 ? Math.round(rawCost / count) : rawCost);
             const currency = poolInfo?.currency || 'diamond';
-            const count = d.count || 1;
-            const amount = d.cost || (unitPrice * count);
+            const amount = rawCost || (unitPrice * count);
 
             stats[aId].totalPacksCount += count;
             stats[aId].totalRevenue += amount;
@@ -519,7 +534,7 @@ export default function AgentsAdminPage() {
                                     >
                                         <div className="flex items-center gap-3">
                                             <div className="w-10 h-10 rounded-full bg-slate-900 text-white font-black text-base flex items-center justify-center shadow-sm">
-                                                {agent.agentName.slice(0, 1)}
+                                                {(agent.agentName || '業').slice(0, 1)}
                                             </div>
                                             <div>
                                                 <div className="flex items-center gap-2">

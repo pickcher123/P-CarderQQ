@@ -77,10 +77,18 @@ export async function POST(req: Request) {
         settledBy: 'admin-manual',
       });
 
+      if (!settleRes.settled) {
+        return NextResponse.json({
+          success: false,
+          settleResult: settleRes,
+          error: settleRes.reason || '賽事尚未符合結算條件。',
+        });
+      }
+
       return NextResponse.json({
         success: true,
         settleResult: settleRes,
-        message: `結算完成！共有 ${settleRes.winnersCount} 位玩家命中勝出，共派發 +${settleRes.totalPayout} P+ 點數！`,
+        message: `結算完成！共有 ${settleRes.winnersCount ?? 0} 位玩家命中勝出，共派發 +${settleRes.totalPayout ?? 0} P+ 點數！`,
       });
     }
 

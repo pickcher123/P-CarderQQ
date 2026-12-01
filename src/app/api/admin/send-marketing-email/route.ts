@@ -161,33 +161,47 @@ export async function POST(req: NextRequest) {
             });
           }
         } else if (targetType === 'user_levels' && targetLevels.length > 0) {
-          snapshot = await usersRef.where('userLevel', 'in', targetLevels).limit(1000).get();
-          snapshot.forEach((docSnap) => {
-            const data = docSnap.data();
-            if (data.email && typeof data.email === 'string' && data.email.includes('@')) {
-              recipients.push({
-                email: data.email.trim(),
-                username: data.username || data.realName || '親愛的會員',
-                points: data.points || 0,
-                userLevel: data.userLevel || '一般會員',
-                userId: docSnap.id,
-              });
-            }
-          });
+          const seenUserIds = new Set<string>();
+          for (let i = 0; i < targetLevels.length; i += 30) {
+            const chunk = targetLevels.slice(i, i + 30);
+            const chunkSnap = await usersRef.where('userLevel', 'in', chunk).limit(1000).get();
+            chunkSnap.forEach((docSnap) => {
+              if (seenUserIds.has(docSnap.id) || recipients.length >= 1000) return;
+              seenUserIds.add(docSnap.id);
+              const data = docSnap.data();
+              if (data.email && typeof data.email === 'string' && data.email.includes('@')) {
+                recipients.push({
+                  email: data.email.trim(),
+                  username: data.username || data.realName || '親愛的會員',
+                  points: data.points || 0,
+                  userLevel: data.userLevel || '一般會員',
+                  userId: docSnap.id,
+                });
+              }
+            });
+            if (recipients.length >= 1000) break;
+          }
         } else if (targetType === 'user_tags' && targetTags.length > 0) {
-          snapshot = await usersRef.where('tags', 'array-contains-any', targetTags).limit(1000).get();
-          snapshot.forEach((docSnap) => {
-            const data = docSnap.data();
-            if (data.email && typeof data.email === 'string' && data.email.includes('@')) {
-              recipients.push({
-                email: data.email.trim(),
-                username: data.username || data.realName || '親愛的會員',
-                points: data.points || 0,
-                userLevel: data.userLevel || '一般會員',
-                userId: docSnap.id,
-              });
-            }
-          });
+          const seenUserIds = new Set<string>();
+          for (let i = 0; i < targetTags.length; i += 30) {
+            const chunk = targetTags.slice(i, i + 30);
+            const chunkSnap = await usersRef.where('tags', 'array-contains-any', chunk).limit(1000).get();
+            chunkSnap.forEach((docSnap) => {
+              if (seenUserIds.has(docSnap.id) || recipients.length >= 1000) return;
+              seenUserIds.add(docSnap.id);
+              const data = docSnap.data();
+              if (data.email && typeof data.email === 'string' && data.email.includes('@')) {
+                recipients.push({
+                  email: data.email.trim(),
+                  username: data.username || data.realName || '親愛的會員',
+                  points: data.points || 0,
+                  userLevel: data.userLevel || '一般會員',
+                  userId: docSnap.id,
+                });
+              }
+            });
+            if (recipients.length >= 1000) break;
+          }
         }
       }
     }

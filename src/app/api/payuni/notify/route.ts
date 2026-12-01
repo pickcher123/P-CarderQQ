@@ -2,7 +2,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import crypto from 'crypto';
 import querystring from 'node:querystring';
-import { adminDb } from '@/firebase/admin';
+import { getAdminDb } from '@/firebase/admin';
 import admin from 'firebase-admin';
 import { getBonusMultiplier, isBonusEventActive } from '@/lib/bonus-event';
 
@@ -35,8 +35,10 @@ export async function POST(req: NextRequest) {
     const hashKey = process.env.PAYUNI_HASH_KEY;
     const hashIV = process.env.PAYUNI_HASH_IV;
 
-    if (!hashKey || !hashIV || !adminDb) {
-        return NextResponse.json({ status: 'success' });
+    const db = getAdminDb();
+    if (!hashKey || !hashIV || !db) {
+        console.error('PAYUNi Notify: Missing credentials or database unavailable');
+        return NextResponse.json({ status: 'error', message: 'Service unavailable' }, { status: 500 });
     }
 
     // 驗證 PAYUNi SHA256 HashInfo 簽章（防偽造通知）
@@ -68,8 +70,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ status: 'success' });
     }
 
-    await adminDb.runTransaction(async (t: any) => {
-        const transactionRef = adminDb.collection('transactions').doc(ourTradeId);
+    await db.runTransaction(async (t: any) => {
+        const transactionRef = db.collection('transactions').doc(ourTradeId);
         const transactionDoc = await t.get(transactionRef);
 
         if (!transactionDoc.exists || transactionDoc.data()?.status === 'completed') return;
@@ -83,11 +85,11 @@ export async function POST(req: NextRequest) {
 
         const userId = transactionDoc.data()?.userId;
         if (!userId) return;
-        const userRef = adminDb.collection('users').doc(userId);
+        const userRef = db.collection('users').doc(userId);
         
         let multiplier = 1;
         try {
-          const sysDoc = await t.get(adminDb.collection('systemConfig').doc('main'));
+          const sysDoc = await t.get(db.collection('systemConfig').doc('main'));
           const bonusEvent = sysDoc.data()?.bonusEvent;
           multiplier = getBonusMultiplier(bonusEvent, 'purchase');
         } catch (e) {
@@ -115,6 +117,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ status: 'success' });
   } catch (error) {
     console.error("PAYUNi Notify Error:", error);
-    return NextResponse.json({ status: 'success' });
+    return NextResponse.json({ status: 'error', message: 'Internal processing error' }, { status: 500 });
   }
 }

@@ -170,6 +170,7 @@ export default function RewardsAdminPage() {
 
   const handleRedeemEdit = (item: RedemptionItem) => {
     setCurrentRedeem(item);
+    setRedeemFile(null);
     setRedeemPreview(item.imageUrl);
     setIsRedeemEditMode(true);
     setIsRedeemDialogOpen(true);
@@ -179,7 +180,10 @@ export default function RewardsAdminPage() {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
       setRedeemFile(file);
-      setRedeemPreview(URL.createObjectURL(file));
+      setRedeemPreview(prev => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(file);
+      });
     }
   };
 
@@ -193,17 +197,18 @@ export default function RewardsAdminPage() {
             const fileRef = ref(storage, `P-Carder/redemptions/${uuidv4()}`);
             const uploadTask = uploadBytesResumable(fileRef, redeemFile);
             finalUrl = await new Promise((resolve, reject) => {
-                uploadTask.on('state_changed', (s) => setRedeemUploadProgress((s.bytesTransferred / s.totalBytes) * 100), reject, () => getDownloadURL(uploadTask.snapshot.ref).then(resolve));
+                uploadTask.on('state_changed', (s) => setRedeemUploadProgress((s.bytesTransferred / s.totalBytes) * 100), reject, () => getDownloadURL(uploadTask.snapshot.ref).then(resolve).catch(reject));
             });
         }
-        const data = { ...currentRedeem, imageUrl: finalUrl, points: Number(currentRedeem.points), order: Number(currentRedeem.order || 0) };
+        const data = { ...currentRedeem, imageUrl: finalUrl, points: Number(currentRedeem.points || 0), order: Number(currentRedeem.order || 0) };
         if (isRedeemEditMode && currentRedeem.id) await updateDoc(doc(firestore, 'redemptionItems', currentRedeem.id), data);
         else await addDoc(collection(firestore, 'redemptionItems'), data);
+        setRedeemFile(null);
         setIsRedeemDialogOpen(false); setRedeemUploadProgress(null);
         toast({ title: '成功' });
     } catch (e) {
         console.error(e);
-        toast({ variant: "destructive" });
+        toast({ variant: "destructive", title: "儲存失敗", description: "請稍後再試。" });
     } finally { setIsProcessing(false); }
   };
 
@@ -390,7 +395,7 @@ export default function RewardsAdminPage() {
 
         <TabsContent value="levels">
             <Card className="border-slate-200 shadow-sm bg-white">
-                <CardHeader className="flex flex-row justify-between items-center"><CardTitle className="text-lg flex items-center gap-2"><Trophy className="h-5 w-5 text-slate-400" /> 等級權益矩陣</CardTitle><Button onClick={async () => { setIsProcessing(true); try { await setDoc(systemConfigRef!, { levelBenefits }, { merge: true }); toast({title:'已更新'}); } catch(e){} finally {setIsProcessing(false);}}} disabled={isProcessing} className="bg-slate-900 text-white font-bold h-10 px-6">確認更新</Button></CardHeader>
+                <CardHeader className="flex flex-row justify-between items-center"><CardTitle className="text-lg flex items-center gap-2"><Trophy className="h-5 w-5 text-slate-400" /> 等級權益矩陣</CardTitle><Button onClick={async () => { if (!systemConfigRef) return; setIsProcessing(true); try { await setDoc(systemConfigRef, { levelBenefits }, { merge: true }); toast({title:'已更新'}); } catch(e){ console.error(e); toast({ variant: 'destructive', title: '更新失敗', description: '請稍後再試。' }); } finally {setIsProcessing(false);}}} disabled={isProcessing} className="bg-slate-900 text-white font-bold h-10 px-6">確認更新</Button></CardHeader>
                 <CardContent className="p-0">
                     <Table>
                         <TableHeader className="bg-slate-50"><TableRow><TableHead className="pl-8">等級名稱</TableHead><TableHead>門檻 (💎)</TableHead><TableHead>免運</TableHead><TableHead className="pr-8">回饋 (%)</TableHead></TableRow></TableHeader>
@@ -423,7 +428,7 @@ export default function RewardsAdminPage() {
                                 <TableCell className="font-code font-bold text-amber-600">
                                     <div className="flex items-center gap-1.5">
                                         <PPlusIcon className="w-3.5 h-3.5" />
-                                        {item.points.toLocaleString()} P
+                                        {(item.points ?? 0).toLocaleString()} P
                                     </div>
                                 </TableCell>
                                 <TableCell><Switch checked={item.isActive} onCheckedChange={() => updateDoc(doc(firestore!, 'redemptionItems', item.id), { isActive: !item.isActive })} /></TableCell>

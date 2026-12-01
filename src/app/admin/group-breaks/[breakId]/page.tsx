@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Image from 'next/image';
 import { useParams, useRouter } from 'next/navigation';
 import { useDoc, useCollection, useFirestore, useMemoFirebase, useStorage } from '@/firebase';
@@ -98,6 +98,16 @@ function DrawControl({ groupBreak, groupBreakRef, getBuyerName, forceRefetch }: 
     const [isDrawing, setIsDrawing] = useState(false);
     const [drawProgress, setDrawProgress] = useState(0);
     const [rollingTeam, setRollingTeam] = useState<string>('');
+    const drawIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (drawIntervalRef.current) {
+                clearInterval(drawIntervalRef.current);
+                drawIntervalRef.current = null;
+            }
+        };
+    }, []);
 
     const isTeamBreak = groupBreak.breakType === 'team';
     const totalItems = isTeamBreak ? (groupBreak.teams?.length || 0) : (groupBreak.totalSpots || 0);
@@ -117,11 +127,18 @@ function DrawControl({ groupBreak, groupBreakRef, getBuyerName, forceRefetch }: 
             ? (groupBreak.teams?.map(t => t.name) || []) 
             : Array.from({ length: totalItems }, (_, i) => `位置 #${i + 1}`);
 
+        if (drawIntervalRef.current) {
+            clearInterval(drawIntervalRef.current);
+            drawIntervalRef.current = null;
+        }
         let progress = 0;
-        const interval = setInterval(() => {
+        drawIntervalRef.current = setInterval(() => {
             progress += 4;
             if (progress >= 100) {
-                clearInterval(interval);
+                if (drawIntervalRef.current) {
+                    clearInterval(drawIntervalRef.current);
+                    drawIntervalRef.current = null;
+                }
                 setDrawProgress(100);
                 finalizeDraw();
             } else {
@@ -501,7 +518,7 @@ function PrizeAssignment({ groupBreak, groupBreakRef }: { groupBreak: GroupBreak
                                             {w.cardId ? (
                                                 <div className="flex items-center gap-2">
                                                     <div className="relative w-8 h-11 border border-white/10 rounded overflow-hidden">
-                                                        <Image src={w.cardImageUrl!} alt={w.cardName!} fill className="object-cover" />
+                                                        <Image src={w.cardImageUrl || '/placeholder.png'} alt={w.cardName || '獎品圖片'} fill className="object-cover" />
                                                     </div>
                                                     <span className="text-xs font-medium text-green-400 truncate max-w-[120px]">{w.cardName}</span>
                                                 </div>
@@ -512,8 +529,8 @@ function PrizeAssignment({ groupBreak, groupBreakRef }: { groupBreak: GroupBreak
                                             )}
                                         </TableCell>
                                         <TableCell className="text-right pr-6">
-                                            <Button size="sm" variant={w.cardId ? "outline" : "default"} onClick={() => handleOpenPrizeDialog(w)}>
-                                                {w.cardId ? '更換獎品' : '派發獎品'}
+                                            <Button size="sm" variant={w.cardId ? "outline" : "default"} disabled={w.userId === 'system'} onClick={() => handleOpenPrizeDialog(w)}>
+                                                {w.userId === 'system' ? '流局未售' : w.cardId ? '更換獎品' : '派發獎品'}
                                             </Button>
                                         </TableCell>
                                     </TableRow>

@@ -385,8 +385,8 @@ export default function CardPoolDetailPage() {
   const filteredCardsInPool = useMemo(() => {
     return cardsInPool.filter(card => {
       const matchesSearch = !poolCardSearch.trim() || 
-        card.name.toLowerCase().includes(poolCardSearch.toLowerCase()) ||
-        card.category.toLowerCase().includes(poolCardSearch.toLowerCase());
+        (card.name || '').toLowerCase().includes(poolCardSearch.toLowerCase()) ||
+        (card.category || '').toLowerCase().includes(poolCardSearch.toLowerCase());
       
       const currentRarity = poolDetails.cardRarities?.[card.id] || 'common';
       const matchesRarity = poolRarityFilter === 'all' || currentRarity === poolRarityFilter;
@@ -488,7 +488,7 @@ export default function CardPoolDetailPage() {
       filtered = filtered.filter(card => card.category === addCardCategoryFilter);
     }
     if (addCardSearchTerm.trim()) {
-      filtered = filtered.filter(card => card.name.toLowerCase().includes(addCardSearchTerm.toLowerCase()));
+      filtered = filtered.filter(card => (card.name || '').toLowerCase().includes(addCardSearchTerm.toLowerCase()));
     }
 
     const minP = addCardMinPrice.trim() !== '' ? Number(addCardMinPrice) : null;
@@ -522,7 +522,7 @@ export default function CardPoolDetailPage() {
       const da = getCreatedTime(a);
       const db = getCreatedTime(b);
       if (da !== db) return db - da;
-      return a.name.localeCompare(b.name);
+      return (a.name || '').localeCompare(b.name || '');
     });
 
     return filtered;
@@ -1308,7 +1308,7 @@ export default function CardPoolDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button 
             variant="ghost" 
-            onClick={() => router.push(`/admin/card-pools/c/${cardPool.categoryId}`)} 
+            onClick={() => router.push(cardPool.categoryId ? `/admin/card-pools/c/${cardPool.categoryId}` : '/admin/card-pools')} 
             className="text-slate-700 font-bold hover:bg-slate-100 rounded-xl px-3 h-9"
           >
             <ArrowLeft className="mr-2 h-4 w-4" />

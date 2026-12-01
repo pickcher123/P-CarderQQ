@@ -369,7 +369,7 @@ export default function OpenPackPage() {
         });
 
         return () => unsub();
-    }, [firestore, poolId, user]);
+    }, [firestore, poolId, user, isTrialParam]);
 
     // 按需批次載入此卡池實際使用的卡片（與首頁／抽卡大廳共用記憶體快取，從大廳進來 0 Reads！）
     const currentPoolList = useMemo(() => (cardPool ? [cardPool] : null), [cardPool]);
