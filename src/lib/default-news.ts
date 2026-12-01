@@ -13,14 +13,77 @@ export interface NewsItem {
 
 export const OFFICIAL_NEWS_LIST: NewsItem[] = [
   {
-    id: "official-v90-release",
-    title: "✨【重磅更新】P+Carder 公測版 9.0 全新登場！暗黑曜石 × 香檳金全站一體化美學 · 全新金屬標誌 · 橫卡智慧適配",
+    id: "official-v95-release",
+    title: "✨【重磅更新】P+Carder 公測版 9.5 上線！導航橫移轉場 · 拼卡同頁下滑體驗 · 30% 最後賞提醒 · 圖文玩法指南",
     category: "版本更新",
     type: "image",
-    imageUrl: "/version_9_0_release.jpg",
+    imageUrl: "/version_9_5_release.jpg",
     isPinned: true,
     isMarquee: true,
     createdAt: { seconds: Math.floor(Date.now() / 1000) },
+    content: `<div class="space-y-5 text-slate-200">
+  <div class="p-4 sm:p-5 rounded-2xl bg-[#0a0f1c] border border-amber-300/45 text-amber-100 shadow-lg">
+    <div class="flex items-center gap-2 mb-2">
+      <span class="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-xs font-black uppercase tracking-wider">VERSION 9.5</span>
+      <span class="text-xs text-[#FDE68A] font-mono font-bold">UX FLOW &amp; SYSTEM UPGRADE</span>
+    </div>
+    <h3 class="text-lg sm:text-xl font-black text-white mb-2">🚀 P+Carder 公測版 9.5 體驗全面進化！</h3>
+    <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+      本次 9.5 版本針對<strong>操作流暢度、卡池賞別視覺節奏、買回再調用機制與圖文導覽</strong>進行全方位精修，讓抽卡、拼卡、行事曆與典藏管理更加直覺順暢。
+    </p>
+  </div>
+
+  <div class="space-y-3">
+    <h4 class="text-base font-black text-[#FDE68A]">本次 9.5 版本四大核心升級</h4>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm">
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-amber-300/35 space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">1. 導航橫移滑動轉場 ＋ 拼卡同頁直達</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          頂部主導航列新增依頁籤方向橫移滑動的頁面轉場效果；拼卡專區點選運動主題後直接平滑下滑至主題卡片區立即開拼，告別額外跳頁的中斷感。
+        </p>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">2. 一番賞順序優化 ＋ 30% 最後賞搶包提醒</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          GodPack 一番賞調整為「金包（A）→ 黑金包（SP）→ 銀包（B）→ 銅包（C）→ 星光包（D）」，並將最後賞移至壓軸位置，當卡池剩餘 ≤ 30% 時自動顯示倒數搶包衝刺提醒。
+        </p>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">3. 圖文並茂玩法百科 ＋ 24H 恆溫防潮承諾</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          「常見問題」三大核心機制與 Provably Fair 公開公平驗證全面升級為 3D 質感圖文卡片；「關於我們」精簡為純淨滑動字卡，全站實體保存說明統一升級為 24H 恆溫防潮環境。
+        </p>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">4. 手機端排版精修 ＋ 買回庫存循環升級</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          放大手機版左上角品牌 Logo 並優化抽卡、卡展行事曆、典藏庫與會員中心按鈕平行排版；買回與 SP 保底回收機制全面升級為即時入庫循環並保留買回次數紀錄。
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="p-3.5 rounded-xl bg-white/[0.03] border border-amber-300/30 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <span class="text-slate-300">想查看完整的版本演進紀錄與細項更新？</span>
+    <a href="/changelog" class="inline-flex items-center gap-1 text-[#FDE68A] hover:text-amber-200 font-bold underline shrink-0">
+      前往更新日誌 &rarr;
+    </a>
+  </div>
+</div>`
+  },
+  {
+    id: "official-v90-release",
+    title: "👑【歷史更新】P+Carder 公測版 9.0 全新登場！暗黑曜石 × 香檳金全站一體化美學 · 全新金屬標誌 · 橫卡智慧適配",
+    category: "版本更新",
+    type: "image",
+    imageUrl: "/version_9_0_release.jpg",
+    isPinned: false,
+    isMarquee: false,
+    createdAt: { seconds: Math.floor(Date.now() / 1000) - 86400 * 3 },
     content: `<div class="space-y-5 text-slate-200">
   <div class="p-4 sm:p-5 rounded-2xl bg-[#0a0f1c] border border-amber-300/45 text-amber-100 shadow-lg">
     <div class="flex items-center gap-2 mb-2">
