@@ -424,18 +424,65 @@ export async function POST(req: Request) {
                 });
             });
 
+            // 計算「開套破冰加碼 P+ 紅利」：在 SP 解鎖門檻前抽卡，每抽額外贈送管理員設定之 P+ 紅利
+            const spUnlockPct =
+                typeof (poolData as any).spUnlockProgressPct === 'number' && Number.isFinite((poolData as any).spUnlockProgressPct)
+                    ? Math.max(0, Math.min(50, (poolData as any).spUnlockProgressPct))
+                    : 20;
+            const earlyBirdBonusPerPack = Math.max(0, Math.round(Number((poolData as any).spEarlyBirdBonusPPoints || 0)));
+            const totalPacksForEarlyBird = Math.max(1, Number(poolData.totalPacks || poolData.remainingPacks || 100));
+            const prevRemainingForEarlyBird = typeof poolData.remainingPacks === 'number' && Number.isFinite(poolData.remainingPacks)
+                ? poolData.remainingPacks
+                : totalPacksForEarlyBird;
+            const drawnBeforeThisPull = Math.max(0, totalPacksForEarlyBird - prevRemainingForEarlyBird);
+
+            let earlyBirdEligiblePacks = 0;
+            if (spUnlockPct > 0 && earlyBirdBonusPerPack > 0) {
+                for (let stepIdx = 0; stepIdx < packsConsumed; stepIdx++) {
+                    const progressBeforePack = ((drawnBeforeThisPull + stepIdx) / totalPacksForEarlyBird) * 100;
+                    if (progressBeforePack < spUnlockPct) {
+                        earlyBirdEligiblePacks++;
+                    }
+                }
+            }
+            const totalEarlyBirdPPoints = earlyBirdEligiblePacks * earlyBirdBonusPerPack;
+
             // 扣除使用者資產（已在原子交易內讀取最新餘額，直接寫入精確數值避免任何 FieldValue 序列化風險）
             const updateFields: any = {};
             if (useEventTicketMode) {
                 updateFields[`eventPoolTickets.${poolId}`] = Math.max(0, currentEventTickets - actualDrawCount);
+                if (totalEarlyBirdPPoints > 0) {
+                    updateFields.bonusPoints = Number(userData.bonusPoints || 0) + totalEarlyBirdPPoints;
+                }
             } else if (effectiveUseTicket) {
                 updateFields.freeDrawTickets = Math.max(0, tickets - 1);
+                if (totalEarlyBirdPPoints > 0) {
+                    updateFields.bonusPoints = Number(userData.bonusPoints || 0) + totalEarlyBirdPPoints;
+                }
             } else if (poolData.currency === 'p-point') {
-                updateFields.bonusPoints = Math.max(0, balance - cost);
+                updateFields.bonusPoints = Math.max(0, balance - cost) + totalEarlyBirdPPoints;
             } else {
                 updateFields.points = Math.max(0, balance - cost);
+                if (totalEarlyBirdPPoints > 0) {
+                    updateFields.bonusPoints = Number(userData.bonusPoints || 0) + totalEarlyBirdPPoints;
+                }
             }
             transaction.update(userDocRef, cleanFirestoreData(updateFields));
+
+            if (totalEarlyBirdPPoints > 0) {
+                transaction.set(adminDb.collection('transactions').doc(), cleanFirestoreData({
+                    userId: uid,
+                    transactionType: 'Reward',
+                    section: 'draw',
+                    currency: 'p-point',
+                    amount: totalEarlyBirdPPoints,
+                    details: `【開套破冰加碼】在卡池 [${poolData.name}] 推進 SP 解鎖進度 (${earlyBirdEligiblePacks} 抽) 額外獲贈 +${totalEarlyBirdPPoints.toLocaleString()} P+`,
+                    poolId,
+                    poolName: poolData.name || '',
+                    serverVerified: true,
+                    transactionDate: FieldValue.serverTimestamp(),
+                }));
+            }
 
             // 更新卡池庫存與 120 秒保護鎖（從更新後的實際庫存重算，同步自動修復異常欄位）
             const computedRemainingFromItems =

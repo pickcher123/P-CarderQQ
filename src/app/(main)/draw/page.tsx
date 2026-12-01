@@ -210,11 +210,6 @@ export default function DrawPage() {
     <div className="container pt-3 sm:pt-6 md:pt-8 pb-36 sm:pb-40 md:pb-24 relative overflow-hidden px-3 sm:px-4 md:px-8 max-w-7xl mx-auto">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[500px] bg-gradient-to-b from-amber-500/10 via-cyan-500/5 to-transparent blur-[120px] pointer-events-none" />
         
-        {/* 傳奇大獎牆區塊 */}
-        <div className="mb-3 sm:mb-4">
-            <HallOfFameMarquee />
-        </div>
-
         {/* 全部卡池專區（一體化暗黑曜石 × 香檳金展櫃） */}
         {finalIsLoading ? (
             <div className="relative rounded-2xl border border-amber-300/20 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
@@ -275,9 +270,6 @@ export default function DrawPage() {
                                 <Trophy className="w-5 h-5 text-[#FDE68A]" />
                             </div>
                             <div className="space-y-0.5 min-w-0">
-                                <span className="text-[10px] font-mono font-bold tracking-[0.24em] text-amber-200/70 uppercase block">
-                                    GOD PACK · VAULT LOBBY
-                                </span>
                                 <div className="flex items-center gap-2.5 flex-wrap">
                                     <h2 className="text-xl sm:text-2xl font-black font-headline tracking-tight bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
                                         GodPack 一番賞
@@ -474,7 +466,10 @@ export default function DrawPage() {
                 </div>
 
                 {/* 內嵌卡池展示艙 */}
-                <div className="relative z-10 p-4 sm:p-6 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.04),transparent_70%)]">
+                <div className="relative z-10 p-4 sm:p-6 space-y-4 sm:space-y-5 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.04),transparent_70%)]">
+                    {/* 內嵌傳奇中獎跑馬燈（自然融入分類列與卡池卡片之間） */}
+                    <HallOfFameMarquee />
+
                 {displayPools.length > 0 ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-7 max-w-md sm:max-w-none mx-auto">
                         {displayPools.map((pool) => (

@@ -129,6 +129,8 @@ interface CardPool {
   cardCosts?: Record<string, number>;
   cardCertNumbers?: Record<string, string>;
   spBuybackPoints?: Record<string, number>;
+  spUnlockProgressPct?: number;
+  spEarlyBirdBonusPPoints?: number;
   lastPrizeCost?: number;
   totalTicketsCount?: number;
   kujiTickets?: any[];
@@ -342,6 +344,8 @@ export default function CardPoolDetailPage() {
         cardCosts: cardPool.cardCosts || {},
         cardCertNumbers: cardPool.cardCertNumbers || {},
         spBuybackPoints: cardPool.spBuybackPoints || {},
+        spUnlockProgressPct: cardPool.spUnlockProgressPct ?? 20,
+        spEarlyBirdBonusPPoints: cardPool.spEarlyBirdBonusPPoints ?? 0,
         lastPrizeCost: cardPool.lastPrizeCost ?? 9000,
         totalTicketsCount: cardPool.totalTicketsCount || safeRemaining || 80,
         kujiTickets: cardPool.kujiTickets || [],
@@ -1994,6 +1998,103 @@ export default function CardPoolDetailPage() {
                       handleUpdatePoolDetails('hasProtection', checked);
                     }}
                   />
+                </div>
+
+                {/* SP 封印解鎖門檻 & 前段破冰 P+ 紅利加碼設定 */}
+                <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-3">
+                  <div className="space-y-0.5">
+                    <Label className="text-xs font-black text-amber-950 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-600" /> SP 封印解鎖門檻 &amp; 開套破冰加碼
+                    </Label>
+                    <p className="text-[10px] text-amber-800/90 leading-relaxed">
+                      設定卡池推進多少百分比後解除 SP 封印（0% = 第 1 抽即有機會出），並可設定前段破冰期間每抽額外贈送 P+ 紅利吸引開套。
+                    </p>
+                  </div>
+
+                  {/* 快速門檻選擇 + 自訂 % */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-slate-700">SP 解鎖進度門檻 (0% ~ 50%)</span>
+                      <span className="text-[11px] font-mono font-black text-amber-800 tabular-nums">
+                        {poolDetails.spUnlockProgressPct ?? 20}%
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {[
+                        { val: 0, label: '0% 無門檻' },
+                        { val: 15, label: '15%' },
+                        { val: 20, label: '20% 推薦' },
+                        { val: 30, label: '30%' },
+                      ].map((preset) => {
+                        const isSelected = (poolDetails.spUnlockProgressPct ?? 20) === preset.val;
+                        return (
+                          <button
+                            key={preset.val}
+                            type="button"
+                            onClick={() => {
+                              setPoolDetails({ ...poolDetails, spUnlockProgressPct: preset.val });
+                              handleUpdatePoolDetails('spUnlockProgressPct', preset.val);
+                            }}
+                            className={cn(
+                              'px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer',
+                              isSelected
+                                ? 'bg-amber-600 text-white border-amber-600'
+                                : 'bg-white text-slate-700 border-slate-200 hover:border-amber-400'
+                            )}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                      <Input
+                        type="number"
+                        min={0}
+                        max={50}
+                        value={poolDetails.spUnlockProgressPct ?? 20}
+                        onChange={(e) => {
+                          const v = Math.max(0, Math.min(50, Number(e.target.value) || 0));
+                          setPoolDetails({ ...poolDetails, spUnlockProgressPct: v });
+                        }}
+                        onBlur={(e) => {
+                          const v = Math.max(0, Math.min(50, Number(e.target.value) || 0));
+                          setPoolDetails({ ...poolDetails, spUnlockProgressPct: v });
+                          handleUpdatePoolDetails('spUnlockProgressPct', v);
+                        }}
+                        className="w-16 h-7 text-xs font-mono font-bold text-center bg-white border-slate-200"
+                      />
+                    </div>
+                  </div>
+
+                  {/* 破冰階段每抽加碼 P+ 紅利 */}
+                  <div className="space-y-1.5 pt-2 border-t border-amber-200/70">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-700">破冰期間每抽加碼 P+ 紅利</span>
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          type="number"
+                          min={0}
+                          step={10}
+                          value={poolDetails.spEarlyBirdBonusPPoints ?? 0}
+                          onChange={(e) => {
+                            const v = Math.max(0, Math.round(Number(e.target.value) || 0));
+                            setPoolDetails({ ...poolDetails, spEarlyBirdBonusPPoints: v });
+                          }}
+                          onBlur={(e) => {
+                            const v = Math.max(0, Math.round(Number(e.target.value) || 0));
+                            setPoolDetails({ ...poolDetails, spEarlyBirdBonusPPoints: v });
+                            handleUpdatePoolDetails('spEarlyBirdBonusPPoints', v);
+                          }}
+                          className="w-20 h-7 text-xs font-mono font-bold text-right bg-white border-slate-200"
+                        />
+                        <span className="text-[11px] font-bold text-amber-800">P+ / 抽</span>
+                      </div>
+                    </div>
+                    {(poolDetails.spUnlockProgressPct ?? 20) > 0 && (poolDetails.spEarlyBirdBonusPPoints ?? 0) > 0 && (
+                      <p className="text-[10px] font-mono text-amber-800 bg-white/80 rounded-lg px-2.5 py-1.5 border border-amber-200/60 tabular-nums">
+                        試算：前 {Math.ceil((poolDetails.totalPacks || 100) * ((poolDetails.spUnlockProgressPct ?? 20) / 100))} 抽破冰期，每抽加碼 +{poolDetails.spEarlyBirdBonusPPoints} P+，合計最多派發 {(Math.ceil((poolDetails.totalPacks || 100) * ((poolDetails.spUnlockProgressPct ?? 20) / 100)) * (poolDetails.spEarlyBirdBonusPPoints ?? 0)).toLocaleString()} P+ 紅利。
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-50/70 border border-emerald-100">

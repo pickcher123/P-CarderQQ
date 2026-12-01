@@ -60,6 +60,10 @@ export async function GET(
         const unitCost = poolData.cardCosts?.[snap.id] ?? c.sellPrice ?? 0;
         const buybackPoints = poolData.spBuybackPoints?.[snap.id] ?? Math.round(unitCost * 0.8);
 
+        const spUnlockThresholdPct =
+          typeof poolData.spUnlockProgressPct === 'number' && Number.isFinite(poolData.spUnlockProgressPct)
+            ? Math.max(0, Math.min(50, poolData.spUnlockProgressPct))
+            : 20;
         const isUndrawnSp = tierCode === 'SP' && (!spRevealed || (stockEntry?.quantity ?? 0) > 0);
         if (isUndrawnSp) {
           prizes.push({
@@ -70,7 +74,8 @@ export async function GET(
             announcedValue: unitCost,
             guaranteedMarketValue: unitCost,
             buybackPoints,
-            spUnlockThresholdPct: 30,
+            spUnlockThresholdPct,
+            spEarlyBirdBonusPPoints: Math.max(0, Number(poolData.spEarlyBirdBonusPPoints || 0)),
             remainingQty: stockEntry?.quantity ?? 0,
             // 嚴格不公開未抽出 SP 賞之 cardName / imageUrl / certNumber
           });

@@ -192,13 +192,17 @@ export function drawKujiTickets(
     const ticket = currentTickets[ticketIdx];
     if (ticket.isDrawn) continue;
 
-    // SP 賞嚴格鎖定規則：卡池需抽過 30% 總包數後，SP 賞才可被抽出
+    // SP 賞可配置解鎖門檻（預設 20%，後台可調整 0% ~ 50%；設為 0% 代表第 1 抽即有機會開出）
+    const spUnlockThresholdPct =
+      typeof poolData.spUnlockProgressPct === 'number' && Number.isFinite(poolData.spUnlockProgressPct)
+        ? Math.max(0, Math.min(50, poolData.spUnlockProgressPct))
+        : 20;
     const totalTicketsCount = Math.max(1, Number(poolData.totalPacks || currentTickets.length || 1));
     const drawnSoFarCount = currentTickets.filter(t => t.isDrawn).length;
     const kujiProgressPct = (drawnSoFarCount / totalTicketsCount) * 100;
     const isTicketSp = Boolean(ticket.cardId && poolData.cardTiers?.[ticket.cardId] === 'SP');
 
-    if (kujiProgressPct < 30 && isTicketSp) {
+    if (spUnlockThresholdPct > 0 && kujiProgressPct < spUnlockThresholdPct && isTicketSp) {
       const swapCandidates = currentTickets.filter(
         (t) =>
           !t.isDrawn &&
@@ -373,14 +377,18 @@ export function drawFromPool(
       return { prize: p, q, rarity, weight };
     });
 
-    // 1) 嚴格 SP 賞規則：卡池抽過 30% 總包數後，SP 賞才會被抽出（不依賴店家保護開關，永遠生效）
+    // 1) SP 賞可配置解鎖門檻（預設 20%，後台可調整 0% ~ 50%；設為 0% 代表開套第 1 抽即可出）
     const currentRemaining =
       cardEntries.reduce((s, e) => s + e.q, 0) + pointEntries.reduce((s, e) => s + e.q, 0);
     const totalPoolPacks = Math.max(1, Number(poolData.totalPacks || poolData.remainingPacks || 0), currentRemaining);
     const drawnSoFar = Math.max(0, totalPoolPacks - currentRemaining);
     const progressPct = (drawnSoFar / totalPoolPacks) * 100;
+    const spUnlockThresholdPct =
+      typeof poolData.spUnlockProgressPct === 'number' && Number.isFinite(poolData.spUnlockProgressPct)
+        ? Math.max(0, Math.min(50, poolData.spUnlockProgressPct))
+        : 20;
 
-    if (!isTrial && progressPct < 30) {
+    if (!isTrial && spUnlockThresholdPct > 0 && progressPct < spUnlockThresholdPct) {
       const isSpCard = (cardId: string) => poolData.cardTiers?.[cardId] === 'SP';
       const nonSpWeight =
         cardEntries.reduce((s, e) => s + (isSpCard(e.card.cardId) ? 0 : e.weight), 0) +

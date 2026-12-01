@@ -83,7 +83,7 @@ const pointPrizeStyles: Record<Rarity, { text: string, bg: string, border: strin
 };
 
 interface CardData { id: string; name: string; imageUrl: string; backImageUrl?: string; imageHint: string; isSold?: boolean; category?: string; }
-interface CardPool { id: string; name: string; description: string; price?: number; price3Draws?: number; price10Draws?: number; totalPacks?: number; remainingPacks?: number; hasProtection?: boolean; isFeatured?: boolean; currency?: 'diamond' | 'p-point'; cardRarities?: { [cardId: string]: Rarity }; cards?: { cardId: string; quantity: number }[]; pointPrizes?: { prizeId: string; points: number; quantity: number; rarity: Rarity; name?: string; tierCode?: 'C' | 'D' }[]; lastPrizeCardId?: string; imageUrl?: string; startsAt?: { seconds: number; nanoseconds: number; }; expiresAt?: { seconds: number; nanoseconds: number; }; pointMultiplier?: number; pointMultiplierExpiresAt?: { seconds: number; nanoseconds: number; }; lockedBy?: string; lockedAt?: { seconds: number; nanoseconds: number; }; categoryId?: string; dailyLimit?: number; minLevel?: string; isAdult?: boolean; allowFreeDraw?: boolean; isEventPool?: boolean; exclusiveTicketOnly?: boolean; eventTicketName?: string; eventRules?: string; eventMaxDrawsPerUser?: number; isBlindBoxMode?: boolean; isHybridBlindSpMode?: boolean; spRevealed?: boolean; snipeAlertThreshold?: number; cardTiers?: Record<string, HybridTierCode>; cardCosts?: Record<string, number>; cardCertNumbers?: Record<string, string>; spBuybackPoints?: Record<string, number>; }
+interface CardPool { id: string; name: string; description: string; price?: number; price3Draws?: number; price10Draws?: number; totalPacks?: number; remainingPacks?: number; hasProtection?: boolean; isFeatured?: boolean; currency?: 'diamond' | 'p-point'; cardRarities?: { [cardId: string]: Rarity }; cards?: { cardId: string; quantity: number }[]; pointPrizes?: { prizeId: string; points: number; quantity: number; rarity: Rarity; name?: string; tierCode?: 'C' | 'D' }[]; lastPrizeCardId?: string; imageUrl?: string; startsAt?: { seconds: number; nanoseconds: number; }; expiresAt?: { seconds: number; nanoseconds: number; }; pointMultiplier?: number; pointMultiplierExpiresAt?: { seconds: number; nanoseconds: number; }; lockedBy?: string; lockedAt?: { seconds: number; nanoseconds: number; }; categoryId?: string; dailyLimit?: number; minLevel?: string; isAdult?: boolean; allowFreeDraw?: boolean; isEventPool?: boolean; exclusiveTicketOnly?: boolean; eventTicketName?: string; eventRules?: string; eventMaxDrawsPerUser?: number; isBlindBoxMode?: boolean; isHybridBlindSpMode?: boolean; spRevealed?: boolean; snipeAlertThreshold?: number; cardTiers?: Record<string, HybridTierCode>; cardCosts?: Record<string, number>; cardCertNumbers?: Record<string, string>; spBuybackPoints?: Record<string, number>; spUnlockProgressPct?: number; spEarlyBirdBonusPPoints?: number; }
 const LOCK_DURATION = 120;
 
 export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { pool: CardPool, allCardsMap: Map<string, CardData>, userProfile: any, categoryName?: string }) {
@@ -1518,6 +1518,28 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                     </div>
                 )}
 
+                {/* 🔥 開套破冰加碼提示條（SP 封印尚未解封且後台有設定破冰 P+ 回饋時自動顯示，消除開套觀望） */}
+                {(() => {
+                    const spUnlockPct = typeof pool.spUnlockProgressPct === 'number' && Number.isFinite(pool.spUnlockProgressPct)
+                        ? Math.max(0, Math.min(50, pool.spUnlockProgressPct))
+                        : 20;
+                    const earlyBirdPPoints = Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0));
+                    const drawnPct = Math.min(100, Math.max(0, Math.round(((totalPacks - remainingPacks) / Math.max(1, totalPacks)) * 100)));
+                    const showEarlyBird = remainingPacks > 0 && spUnlockPct > 0 && earlyBirdPPoints > 0 && drawnPct < spUnlockPct;
+                    if (!showEarlyBird) return null;
+                    return (
+                        <div className="mb-2 px-2.5 py-1.5 rounded-xl bg-amber-400/[0.1] border border-amber-300/40 flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums">
+                            <span className="text-[#FDE68A] flex items-center gap-1.5 min-w-0 truncate">
+                                <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#FDE68A]" />
+                                <span className="truncate">開套破冰加碼 · 每抽送 +{earlyBirdPPoints.toLocaleString()} P+</span>
+                            </span>
+                            <span className="text-[10px] font-mono text-amber-200/85 shrink-0">
+                                {drawnPct}%/{spUnlockPct}%
+                            </span>
+                        </div>
+                    );
+                })()}
+
                 {/* 📢 卡池即時狀態說明提示條 (當卡池處於保護、售罄、尚未開放等狀態時，清晰告知客人，文字穩定不閃爍) */}
                 {(poolStatus.disabled || poolStatus.status === 'locked-by-me') && poolStatus.message && (
                     <div className={cn(
@@ -1903,17 +1925,23 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                     })}
                                 </div>
 
-                                {/* 黑金包 SP 賞專屬隱藏與 30% 解鎖規則提示條 */}
-                                <div className="rounded-xl bg-black/45 border border-amber-300/35 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2 min-w-0">
+                                {/* 黑金包 SP 賞專屬隱藏與集氣解鎖規則提示條 */}
+                                <div className="rounded-xl bg-black/45 border border-amber-300/35 px-3 py-2.5 flex flex-col gap-1.5">
+                                    <div className="flex items-center gap-2 flex-wrap">
                                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[10px] font-black text-[#FDE68A] shrink-0">
                                             <Sparkles className="w-3 h-3" />
-                                            SP 賞專屬規則
+                                            SP 神秘封印寶庫
                                         </span>
                                         <span className="text-[11px] text-slate-200 leading-snug">
-                                            <strong className="text-[#FDE68A]">嚴格不公開卡名與卡圖</strong>，僅公告大獎價值；卡池累計抽過 <strong className="text-[#FDE68A] font-mono tabular-nums">30%</strong> 後解鎖開抽。
+                                            <strong className="text-white">A 賞大獎第 1 抽即有機會一發入魂！</strong>
+                                            全池集氣推進至解鎖門檻（預設 <strong className="text-[#FDE68A] font-mono tabular-nums">{typeof pool.spUnlockProgressPct === 'number' ? pool.spUnlockProgressPct : 20}%</strong>）後，額外解除 <strong className="text-[#FDE68A]">黑金包 SP 神秘封印</strong>（不公開卡圖，僅公告大獎價值）。
                                         </span>
                                     </div>
+                                    {(pool.spEarlyBirdBonusPPoints ?? 0) > 0 && (
+                                        <p className="text-[10.5px] text-emerald-300 font-semibold">
+                                            🔥 開套破冰加碼：封印解除前每抽再額外贈送 <span className="font-mono font-black text-[#FDE68A] tabular-nums">+{Number(pool.spEarlyBirdBonusPPoints).toLocaleString()} P+</span> 紅利！
+                                        </p>
+                                    )}
                                 </div>
                             </div>
 
@@ -1934,18 +1962,18 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                     {/* 雙軌融合示意視覺 */}
                                     <div className="p-2.5 rounded-lg bg-black/40 border border-white/[0.06] grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 h-[74px]">
                                         <div className="rounded-lg bg-white/[0.04] border border-amber-300/30 p-1.5 text-center">
-                                            <div className="text-[10px] font-black text-[#FDE68A]">盲盒撕包</div>
-                                            <div className="text-[9px] text-slate-400 mt-0.5">SP 隱藏只報價值</div>
+                                            <div className="text-[10px] font-black text-[#FDE68A]">盲盒驚喜</div>
+                                            <div className="text-[9px] text-slate-400 mt-0.5">SP 集氣解封加碼</div>
                                         </div>
                                         <span className="text-xs font-black text-amber-300">×</span>
                                         <div className="rounded-lg bg-white/[0.04] border border-white/[0.1] p-1.5 text-center">
                                             <div className="text-[10px] font-black text-white">一番賞明池</div>
-                                            <div className="text-[9px] text-slate-400 mt-0.5">剩餘與機率公開</div>
+                                            <div className="text-[9px] text-slate-400 mt-0.5">開套即可拚 A 賞</div>
                                         </div>
                                     </div>
 
                                     <p className="text-[11px] text-slate-300 leading-snug">
-                                        結合「盲盒開包未知心跳感」與「一番賞公開剩餘機制」：A～D 賞即時標示剩餘數與機率，黑金包 SP 賞僅公告價值，並於卡池抽過 30% 後正式解鎖開出！
+                                        結合「盲盒開包未知心跳感」與「一番賞公開剩餘機制」：開套第 1 抽即有機會抱走 A 賞明卡，推進進度更可解鎖高價神秘 SP 封印與破冰紅利加碼！
                                     </p>
                                 </div>
 
@@ -2335,8 +2363,12 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                                 {prizes.map((c: any) => {
                                                     const isMaskedSp = Boolean(tierCode === 'SP' && c.type !== 'points' && (!pool.spRevealed || (c.quantity ?? 0) > 0));
                                                     const spMarketValue = Number(pool.cardCosts?.[c.id] ?? c.sellPrice ?? 0);
+                                                    const spUnlockPct = typeof pool.spUnlockProgressPct === 'number' && Number.isFinite(pool.spUnlockProgressPct)
+                                                        ? Math.max(0, Math.min(50, pool.spUnlockProgressPct))
+                                                        : 20;
+                                                    const earlyBirdPPoints = Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0));
                                                     const drawnProgressPct = Math.min(100, Math.max(0, Math.round(((totalPacks - remainingPacks) / Math.max(1, totalPacks)) * 100)));
-                                                    const isSpUnlocked = drawnProgressPct >= 30;
+                                                    const isSpUnlocked = spUnlockPct === 0 || drawnProgressPct >= spUnlockPct;
 
                                                     if (isMaskedSp) {
                                                         return (
@@ -2344,10 +2376,16 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                                                 key={`hidden-sp-${c.id}`}
                                                                 className="relative flex flex-col items-center p-2.5 rounded-xl border border-amber-300/55 bg-[#0a0f1c] shadow-[0_0_20px_rgba(253,230,138,0.12)]"
                                                             >
-                                                                <div className="w-full aspect-[2.5/3.5] mb-2 rounded-lg bg-black/50 border border-amber-300/35 flex flex-col items-center justify-center p-2 relative overflow-hidden">
-                                                                    <BlindBoxVisual tier="SP" size="md" />
-                                                                    <span className="mt-1.5 text-[9px] font-mono font-bold tracking-widest text-amber-200/80 uppercase">
-                                                                        SECRET SP
+                                                                <div className="w-full aspect-[2.5/3.5] mb-2 rounded-lg bg-[#0a0f1c] border border-amber-300/45 overflow-hidden relative shadow-[0_10px_28px_rgba(0,0,0,0.75)]">
+                                                                    <img
+                                                                        src="/secret_sp_card.jpg"
+                                                                        alt="神秘隱藏 SP 大獎"
+                                                                        className="w-full h-full object-cover scale-[1.02] select-none"
+                                                                        draggable={false}
+                                                                    />
+                                                                    <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/75 via-black/25 to-transparent pointer-events-none" />
+                                                                    <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/70 border border-amber-300/50 text-[9px] font-mono font-black tracking-wider text-[#FDE68A] backdrop-blur-sm">
+                                                                        {isSpUnlocked ? 'SP 解封' : 'SP 封印'}
                                                                     </span>
                                                                 </div>
                                                                 <p className="text-[11px] font-black text-[#FDE68A] text-center">神秘隱藏 SP 大獎</p>
@@ -2359,11 +2397,16 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                                                         "mt-1.5 px-2 py-0.5 rounded-full text-[9.5px] font-bold font-mono tabular-nums border text-center",
                                                                         isSpUnlocked
                                                                             ? "bg-amber-400/15 border-amber-300/45 text-[#FDE68A]"
-                                                                            : "bg-white/[0.04] border-white/[0.1] text-slate-400"
+                                                                            : "bg-white/[0.04] border-white/[0.1] text-slate-300"
                                                                     )}
                                                                 >
-                                                                    {isSpUnlocked ? '已過 30% · SP 解鎖開抽' : `抽過 30% 解鎖 (${drawnProgressPct}%)`}
+                                                                    {isSpUnlocked ? '封印已解除 · 隨時開出' : `集氣解封 ${drawnProgressPct}% / ${spUnlockPct}%`}
                                                                 </span>
+                                                                {!isSpUnlocked && earlyBirdPPoints > 0 && (
+                                                                    <span className="mt-1 text-[9.5px] font-bold text-emerald-400 font-mono tabular-nums text-center">
+                                                                        🔥 破冰期每抽再送 +{earlyBirdPPoints} P+
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                         );
                                                     }
@@ -2437,8 +2480,12 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                                 const prizeTier = pool.cardTiers?.[c.id];
                                                 const isMaskedSp = Boolean(prizeTier === 'SP' && c.type !== 'points' && (!pool.spRevealed || (c.quantity ?? 0) > 0));
                                                 const spMarketValue = Number(pool.cardCosts?.[c.id] ?? c.sellPrice ?? 0);
+                                                const spUnlockPct = typeof pool.spUnlockProgressPct === 'number' && Number.isFinite(pool.spUnlockProgressPct)
+                                                    ? Math.max(0, Math.min(50, pool.spUnlockProgressPct))
+                                                    : 20;
+                                                const earlyBirdPPoints = Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0));
                                                 const drawnProgressPct = Math.min(100, Math.max(0, Math.round(((totalPacks - remainingPacks) / Math.max(1, totalPacks)) * 100)));
-                                                const isSpUnlocked = drawnProgressPct >= 30;
+                                                const isSpUnlocked = spUnlockPct === 0 || drawnProgressPct >= spUnlockPct;
 
                                                 if (isMaskedSp) {
                                                     return (
@@ -2446,10 +2493,16 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                                             key={`hidden-sp-${c.id}`}
                                                             className="relative flex flex-col items-center p-2.5 rounded-xl border border-amber-300/55 bg-[#0a0f1c] shadow-[0_0_20px_rgba(253,230,138,0.12)]"
                                                         >
-                                                            <div className="w-full aspect-[2.5/3.5] mb-2 rounded-lg bg-black/50 border border-amber-300/35 flex flex-col items-center justify-center p-2 relative overflow-hidden">
-                                                                <BlindBoxVisual tier="SP" size="md" />
-                                                                <span className="mt-1.5 text-[9px] font-mono font-bold tracking-widest text-amber-200/80 uppercase">
-                                                                    SECRET SP
+                                                            <div className="w-full aspect-[2.5/3.5] mb-2 rounded-lg bg-[#0a0f1c] border border-amber-300/45 overflow-hidden relative shadow-[0_10px_28px_rgba(0,0,0,0.75)]">
+                                                                <img
+                                                                    src="/secret_sp_card.jpg"
+                                                                    alt="神秘隱藏 SP 大獎"
+                                                                    className="w-full h-full object-cover scale-[1.02] select-none"
+                                                                    draggable={false}
+                                                                />
+                                                                <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/75 via-black/25 to-transparent pointer-events-none" />
+                                                                <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/70 border border-amber-300/50 text-[9px] font-mono font-black tracking-wider text-[#FDE68A] backdrop-blur-sm">
+                                                                    {isSpUnlocked ? 'SP 解封' : 'SP 封印'}
                                                                 </span>
                                                             </div>
                                                             <p className="text-[11px] font-black text-[#FDE68A] text-center">神秘隱藏 SP 大獎</p>
@@ -2461,11 +2514,16 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                                                     "mt-1.5 px-2 py-0.5 rounded-full text-[9.5px] font-bold font-mono tabular-nums border text-center",
                                                                     isSpUnlocked
                                                                         ? "bg-amber-400/15 border-amber-300/45 text-[#FDE68A]"
-                                                                        : "bg-white/[0.04] border-white/[0.1] text-slate-400"
+                                                                        : "bg-white/[0.04] border-white/[0.1] text-slate-300"
                                                                 )}
                                                             >
-                                                                {isSpUnlocked ? '已過 30% · SP 解鎖開抽' : `抽過 30% 解鎖 (${drawnProgressPct}%)`}
+                                                                {isSpUnlocked ? '封印已解除 · 隨時開出' : `集氣解封 ${drawnProgressPct}% / ${spUnlockPct}%`}
                                                             </span>
+                                                            {!isSpUnlocked && earlyBirdPPoints > 0 && (
+                                                                <span className="mt-1 text-[9.5px] font-bold text-emerald-400 font-mono tabular-nums text-center">
+                                                                    🔥 破冰期每抽再送 +{earlyBirdPPoints} P+
+                                                                </span>
+                                                            )}
                                                         </div>
                                                     );
                                                 }

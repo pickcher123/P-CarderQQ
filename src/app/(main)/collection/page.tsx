@@ -876,21 +876,6 @@ export default function CollectionPage() {
                 </div>
 
                 <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] font-mono font-bold tracking-[0.22em] text-amber-200/75 uppercase">
-                      PRIVATE COLLECTOR VAULT
-                    </span>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400/15 via-amber-300/10 to-amber-500/15 border border-amber-300/40 text-[10px] font-black text-[#FDE68A] tracking-wide shadow-[inset_0_1px_0_rgba(253,230,138,0.2)]">
-                      <Sparkles className="w-2.5 h-2.5 text-amber-300" />
-                      <span>{memberLevelInfo.level}</span>
-                      {memberLevelInfo.rebateRate > 0 && (
-                        <span className="text-amber-200/80 font-mono tabular-nums pl-1 border-l border-amber-300/30">
-                          +{memberLevelInfo.rebateRate}% 回饋
-                        </span>
-                      )}
-                    </span>
-                  </div>
-
                   <h1 className="font-headline text-2xl sm:text-[32px] font-black tracking-wide leading-tight flex items-center gap-2">
                     <span className="text-white">我的卡牌</span>
                     <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent drop-shadow-[0_2px_12px_rgba(253,230,138,0.2)]">
