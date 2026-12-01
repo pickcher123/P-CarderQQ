@@ -2047,11 +2047,15 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                     </div>
                                 </div>
                             </div>
+
+                            <p className="text-[11px] text-amber-200/90 bg-white/[0.03] border border-amber-300/25 px-3 py-2 rounded-xl font-bold">
+                                ※ 實際獎品以「圖片」為主，敘述可能錯誤。
+                            </p>
                         </div>
 
                         {/* Footer */}
                         <div className="px-4 sm:px-5 py-3.5 bg-black/40 border-t border-white/[0.08] flex items-center justify-between gap-3">
-                            <span className="text-[10px] text-slate-400 hidden sm:inline">所有實體卡皆為現貨入庫 · 開包結果公開可驗證</span>
+                            <span className="text-[10px] text-slate-400 hidden sm:inline">所有實體卡皆為現貨入庫 · 實際獎品以圖片為主</span>
                             <Button
                                 type="button"
                                 onClick={() => setIsGodPackRulesOpen(false)}
@@ -2615,6 +2619,9 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                     </div>
                                 </div>
                             )}
+                            <p className="text-[11px] text-amber-200/80 text-center pt-1 font-medium">
+                                ※ 實際獎品以「圖片」為主，敘述可能錯誤。
+                            </p>
                         </div>
                     </div>
                 </div>,

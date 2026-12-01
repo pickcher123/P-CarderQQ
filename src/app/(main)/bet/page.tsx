@@ -441,6 +441,9 @@ export default function BetLandingPage() {
                                                 <p className="text-xs text-slate-400 leading-relaxed">卡片中獎即刻存入卡庫，實體獎品中獎直接填單免費寄送到府。</p>
                                             </div>
                                         </div>
+                                        <p className="text-xs text-amber-200/90 bg-white/[0.03] border border-amber-300/25 px-3.5 py-2.5 rounded-xl font-bold">
+                                            ※ 實際獎品以「圖片」為主，敘述可能錯誤。
+                                        </p>
                                     </div>
                                 </DialogContent>
                             </Dialog>

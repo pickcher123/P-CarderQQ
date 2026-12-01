@@ -184,6 +184,10 @@ export default function DrawCategoryPage() {
                                         <span className="text-[#FDE68A] font-black font-code text-base shrink-0">03.</span>
                                         <span>具備 120 秒防衝撞鎖定保護，確保開獎過程不被干擾。</span>
                                     </p>
+                                    <p className="flex items-start gap-3">
+                                        <span className="text-[#FDE68A] font-black font-code text-base shrink-0">04.</span>
+                                        <span className="text-amber-200/90 font-bold">實際獎品以「圖片」為主，敘述可能錯誤。</span>
+                                    </p>
                                 </div>
                             </div>
                         </DialogContent>

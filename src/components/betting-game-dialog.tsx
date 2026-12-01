@@ -648,6 +648,9 @@ export function BettingGameDialog({
                                 </AlertDialogFooter>
                             </AlertDialogContent>
                         </AlertDialog>
+                        <p className="text-[11px] text-amber-200/80 text-center font-medium pt-0.5">
+                            ※ 實際獎品以「圖片」為主，敘述可能錯誤。
+                        </p>
                         </div>
                     </div>
                 </div>
