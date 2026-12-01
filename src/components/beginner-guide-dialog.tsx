@@ -221,7 +221,7 @@ export function BeginnerGuideDialog({
                   {[
                     {
                       icon: ShieldCheck,
-                      title: '100% 實體現貨 · 恆溫金庫保管',
+                      title: '100% 實體現貨 · 24H 恆溫防潮保管',
                       desc: '先有實體庫存才上架，抽中即入數位收藏庫，隨時申請 7-11 超商、掛號郵寄或門市自取。',
                     },
                     {

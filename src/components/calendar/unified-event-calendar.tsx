@@ -555,10 +555,15 @@ export function UnifiedEventCalendar({
     return (
         <div className="w-full space-y-5 sm:space-y-7">
 
-            {/* ========================================================================= */}
-            {/* 區塊一（一體化）：卡展行事曆抬頭 × 台灣巡迴焦點 × 國際大展                 */}
-            {/* ========================================================================= */}
-            {(headerSlot || hasSpotlight) && (
+            {/* 獨立標題列（置於焦點卡展展櫃外部上方） */}
+            {headerSlot && (
+                <div>
+                    {headerSlot}
+                </div>
+            )}
+
+            {/* 台灣巡迴焦點 × 國際大展 展示艙 */}
+            {hasSpotlight && (
                 <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
                     {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
                     <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
@@ -569,16 +574,8 @@ export function UnifiedEventCalendar({
                     <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
                     <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
 
-                    {/* 上半部：行事曆標題列 */}
-                    {headerSlot && (
-                        <div className={cn(hasSpotlight && "border-b border-amber-300/15")}>
-                            {headerSlot}
-                        </div>
-                    )}
-
-                    {/* 下半部：台灣焦點 × 國際大展 內嵌展示艙 */}
-                    {hasSpotlight && (
-                        <div className="relative z-10 bg-black/25 p-3.5 sm:p-5">
+                    {/* 台灣焦點 × 國際大展 內嵌展示艙 */}
+                    <div className="relative z-10 bg-black/25 p-3.5 sm:p-5">
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
                     
                     {/* 卡片 1: 台灣焦點卡展 */}
@@ -750,7 +747,6 @@ export function UnifiedEventCalendar({
 
                             </div>
                         </div>
-                    )}
                 </div>
             )}
 

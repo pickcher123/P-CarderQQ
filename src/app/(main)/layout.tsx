@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { motion, useReducedMotion } from "framer-motion";
 import { Header } from "@/components/layout/header";
@@ -21,6 +21,13 @@ const FloatingLineButton = dynamic(() => import("@/components/floating-line-butt
 const InstallPWAButton = dynamic(() => import("@/components/install-pwa-button").then(m => m.InstallPWAButton), { ssr: false });
 const MaintenanceScreen = dynamic(() => import("@/components/maintenance-screen").then(m => m.MaintenanceScreen), { ssr: false });
 
+const NAV_ROUTE_ORDER = ['/draw', '/bet', '/lucky-bags', '/group-break', '/exhibitions', '/collection', '/profile'];
+
+function getNavRouteIndex(path: string): number {
+  if (path === '/') return 0;
+  return NAV_ROUTE_ORDER.findIndex((prefix) => path.startsWith(prefix));
+}
+
 export default function MainLayout({
   children,
 }: Readonly<{
@@ -28,6 +35,17 @@ export default function MainLayout({
 }>) {
   const shouldReduceMotion = useReducedMotion();
   const pathname = usePathname();
+  const prevPathnameRef = useRef(pathname);
+  const prevNavIdx = getNavRouteIndex(prevPathnameRef.current);
+  const nextNavIdx = getNavRouteIndex(pathname);
+  const slideDirection =
+    prevPathnameRef.current !== pathname && prevNavIdx !== -1 && nextNavIdx !== -1 && prevNavIdx !== nextNavIdx
+      ? (nextNavIdx > prevNavIdx ? 1 : -1)
+      : 0;
+
+  useEffect(() => {
+    prevPathnameRef.current = pathname;
+  }, [pathname]);
   const { isAdmin, isLoading: isAuthLoading } = useIsAdmin();
   const { systemConfig } = useSystemConfig();
   const { isFeatureEnabled } = useFeatureFlags(systemConfig);
@@ -139,9 +157,15 @@ export default function MainLayout({
           {isMarqueeVisible && <NewsMarquee isDrawing={isDrawing} />}
           <motion.main 
             key={pathname}
-            initial={{ opacity: 0, y: shouldReduceMotion ? 0 : 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+            initial={
+              shouldReduceMotion
+                ? { opacity: 0 }
+                : slideDirection !== 0
+                  ? { opacity: 0.25, x: slideDirection * 64 }
+                  : { opacity: 0, y: 6 }
+            }
+            animate={{ opacity: 1, x: 0, y: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             className="flex-1 pb-[calc(8.5rem+env(safe-area-inset-bottom))] sm:pb-40 md:pb-16 overflow-x-clip max-w-full w-full"
           >
             {children}

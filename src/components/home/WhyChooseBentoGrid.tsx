@@ -34,7 +34,7 @@ const PILLAR_ITEMS: PillarCardItem[] = [
     num: '01',
     tag: 'IN-STOCK VAULT',
     title: '100% 實體現貨在庫',
-    subtitle: '恆溫防潮保險庫建檔封存，絕不先賣後買',
+    subtitle: '24H 恆溫防潮環境建檔封存，絕不先賣後買',
     image: '/images/why-choose/vault-stock.jpg',
     href: '/draw',
     actionLabel: '逛逛現貨卡池',

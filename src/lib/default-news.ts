@@ -29,7 +29,7 @@ export const OFFICIAL_NEWS_LIST: NewsItem[] = [
     </div>
     <h3 class="text-lg sm:text-xl font-black text-white mb-2">👑 P+Carder 公測版 9.0 尊榮一體化美學正式上線！</h3>
     <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-      本次 9.0 旗艦改版全面落地<strong>「暗黑曜石 × 香檳金精雕一體化展櫃」</strong>設計系統，換上全新金屬香檳金 <strong>P+CARDER</strong> 品牌標誌，並針對收藏庫、會員中心、命運轉盤、橫向球星卡展示與全站行動端版面進行深度升級，帶來前所未有的私人金庫級尊榮體驗。
+      本次 9.0 旗艦改版全面落地<strong>「暗黑曜石 × 香檳金精雕一體化展櫃」</strong>設計系統，換上全新金屬香檳金 <strong>P+CARDER</strong> 品牌標誌，並針對收藏庫、會員中心、命運轉盤、橫向球星卡展示與全站行動端版面進行深度升級，帶來前所未有的尊榮級私人收藏體驗。
     </p>
   </div>
 
@@ -40,7 +40,7 @@ export const OFFICIAL_NEWS_LIST: NewsItem[] = [
       <div class="p-3.5 rounded-xl bg-white/[0.03] border border-amber-300/35 space-y-1.5">
         <div class="text-xs font-black text-[#FDE68A]">1. 全新品牌標誌 ＋ 全站尊榮展櫃一體化</div>
         <p class="text-xs text-slate-300 leading-relaxed">
-          正式啟用金屬香檳金「P+CARDER」品牌 Logo 與「抽卡，從來不只是抽卡而已」核心標語；收藏庫升級為「私人尊榮典藏金庫」，抽卡、拼卡、團拆、卡展行事曆、最新消息、常見問題與登入畫面全數整合為一體化精雕曜石金框架構。
+          正式啟用金屬香檳金「P+CARDER」品牌 Logo 與「抽卡，從來不只是抽卡而已」核心標語；收藏庫升級為「私人尊榮數位收藏庫」，抽卡、拼卡、團拆、卡展行事曆、最新消息、常見問題與登入畫面全數整合為一體化精雕曜石金框架構。
         </p>
       </div>
 
@@ -138,7 +138,7 @@ export const OFFICIAL_NEWS_LIST: NewsItem[] = [
       <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5 md:col-span-2">
         <div class="text-xs font-black text-[#FDE68A]">5. 實體卡片庫存代碼對應 ＋ 雙面精準建檔</div>
         <p class="text-xs text-slate-300 leading-relaxed">
-          導入專屬「庫存代碼」管理與正反面 AI 獨立邊框偵測建檔流程，確保每一張上架實體卡片與線下恆溫保險庫 100% 精準對應、出貨零誤差。
+          導入專屬「庫存代碼」管理與正反面 AI 獨立邊框偵測建檔流程，確保每一張上架實體卡片與線下 24H 恆溫防潮環境 100% 精準對應、出貨零誤差。
         </p>
       </div>
     </div>
@@ -268,7 +268,7 @@ export const OFFICIAL_NEWS_LIST: NewsItem[] = [
           <span class="text-[10px] font-mono text-amber-400/80 bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-500/20">REAL VAULT</span>
         </div>
         <p class="text-xs text-slate-300 leading-relaxed">
-          全面宣告核心理念：<strong>「有在庫才會上架，絕不先賣後買」</strong>！所有上架卡片均已在席實體庫存並數位建檔，存放在 24H 恆溫恆濕防潮保險庫；出貨採用高規格防潮卡膜、強固卡磚與防震保險盒安全快遞。
+          全面宣告核心理念：<strong>「有在庫才會上架，絕不先賣後買」</strong>！所有上架卡片均已在席實體庫存並數位建檔，存放在 24H 恆溫恆濕防潮環境；出貨採用高規格防潮卡膜、強固卡磚與防震保護盒安全快遞。
         </p>
       </div>
 

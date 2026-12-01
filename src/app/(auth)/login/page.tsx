@@ -801,7 +801,7 @@ function LoginContent() {
             <span className="text-white/15">|</span>
             <span className="inline-flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5 text-[#FDE68A]" />
-              <span>24H 恆溫實體金庫</span>
+              <span>24H 恆溫防潮環境</span>
             </span>
           </div>
         </div>

@@ -25,7 +25,7 @@ export function Logo({
         alt="P+CARDER"
         width={220}
         height={48}
-        className="h-[26px] sm:h-11 md:h-12 w-auto max-w-[124px] sm:max-w-none object-contain drop-shadow-[0_2px_12px_rgba(245,158,11,0.28)] group-hover:drop-shadow-[0_2px_18px_rgba(253,230,138,0.45)] transition-all shrink-0"
+        className="h-[34px] min-[380px]:h-[38px] sm:h-11 md:h-12 w-auto max-w-[165px] sm:max-w-none object-contain drop-shadow-[0_2px_12px_rgba(245,158,11,0.28)] group-hover:drop-shadow-[0_2px_18px_rgba(253,230,138,0.45)] transition-all shrink-0"
       />
     </div>
   );

@@ -1483,8 +1483,8 @@ export default function UnifiedMemberCenterPage() {
                             </div>
                         </div>
 
-                        {/* 右側：榮耀排行榜入口（手機版同列納入 VIP 階級與榮譽成就，避免下方分頁擁擠截斷） */}
-                        <div className="flex items-center gap-2 flex-wrap shrink-0">
+                        {/* 右側：榮耀排行榜入口（手機版同列納入 VIP 階級與榮譽成就，維持單排平行對齊） */}
+                        <div className="grid grid-cols-3 gap-1.5 w-full md:w-auto md:flex md:items-center md:gap-2 shrink-0">
                             <LeaderboardDialog
                                 currentUser={{
                                     id: userProfile.id,
@@ -1496,9 +1496,9 @@ export default function UnifiedMemberCenterPage() {
                                 currentUserAP={currentUnlockedAP}
                                 isUserAdmin={isUserAdmin}
                             >
-                                <Button size="sm" variant="ghost" className="h-9 px-3 text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-amber-300/40 rounded-xl transition-colors cursor-pointer" title="榮耀排行榜">
-                                    <ListOrdered className="w-3.5 h-3.5 text-[#FDE68A] mr-1.5" />
-                                    排行榜
+                                <Button size="sm" variant="ghost" className="w-full md:w-auto h-9 px-2 sm:px-3 text-[11px] sm:text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-amber-300/40 rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center" title="榮耀排行榜">
+                                    <ListOrdered className="w-3.5 h-3.5 text-[#FDE68A] mr-1 sm:mr-1.5 shrink-0" />
+                                    <span>排行榜</span>
                                 </Button>
                             </LeaderboardDialog>
 
@@ -1508,14 +1508,14 @@ export default function UnifiedMemberCenterPage() {
                                 variant="ghost"
                                 onClick={() => setActiveTab('vip')}
                                 className={cn(
-                                    "md:hidden h-9 px-3 text-xs font-bold rounded-xl border transition-all cursor-pointer",
+                                    "md:hidden w-full h-9 px-2 sm:px-3 text-[11px] sm:text-xs font-bold rounded-xl border transition-all cursor-pointer whitespace-nowrap justify-center",
                                     activeTab === 'vip'
                                         ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent font-black shadow-sm"
                                         : "text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.09]"
                                 )}
                             >
-                                <Crown className={cn("w-3.5 h-3.5 mr-1.5", activeTab === 'vip' ? "text-[#120d02]" : "text-[#FDE68A]")} />
-                                VIP 階級
+                                <Crown className={cn("w-3.5 h-3.5 mr-1 sm:mr-1.5 shrink-0", activeTab === 'vip' ? "text-[#120d02]" : "text-[#FDE68A]")} />
+                                <span>VIP 階級</span>
                             </Button>
 
                             <Button
@@ -1524,16 +1524,16 @@ export default function UnifiedMemberCenterPage() {
                                 variant="ghost"
                                 onClick={() => setActiveTab('achievements')}
                                 className={cn(
-                                    "md:hidden h-9 px-3 text-xs font-bold rounded-xl border transition-all cursor-pointer inline-flex items-center gap-1.5",
+                                    "md:hidden w-full h-9 px-2 sm:px-3 text-[11px] sm:text-xs font-bold rounded-xl border transition-all cursor-pointer inline-flex items-center justify-center gap-1 whitespace-nowrap",
                                     activeTab === 'achievements'
                                         ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent font-black shadow-sm"
                                         : "text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.09]"
                                 )}
                             >
-                                <MedalIcon className={cn("w-3.5 h-3.5", activeTab === 'achievements' ? "text-[#120d02]" : "text-[#FDE68A]")} />
+                                <MedalIcon className={cn("w-3.5 h-3.5 shrink-0", activeTab === 'achievements' ? "text-[#120d02]" : "text-[#FDE68A]")} />
                                 <span>榮譽成就</span>
                                 {unclaimedAchievementCount > 0 && (
-                                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black font-mono tabular-nums flex items-center justify-center">
+                                    <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black font-mono tabular-nums flex items-center justify-center shrink-0">
                                         {unclaimedAchievementCount}
                                     </span>
                                 )}

@@ -829,7 +829,7 @@ export default function CollectionPage() {
   if (isUserLoading) return (
     <div className="min-h-[70vh] flex flex-col items-center justify-center gap-3 animate-fade-in-up">
         <Loader2 className="w-10 h-10 animate-spin text-[#FDE68A]" />
-        <p className="text-xs font-bold text-slate-400 tracking-wider">正在解鎖專屬典藏金庫...</p>
+        <p className="text-xs font-bold text-slate-400 tracking-wider">正在載入專屬數位收藏庫...</p>
     </div>
   );
 
@@ -875,18 +875,13 @@ export default function CollectionPage() {
                   </div>
                 </div>
 
-                <div className="space-y-1.5 min-w-0">
+                <div className="min-w-0">
                   <h1 className="font-headline text-2xl sm:text-[32px] font-black tracking-wide leading-tight flex items-center gap-2">
                     <span className="text-white">我的卡牌</span>
                     <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent drop-shadow-[0_2px_12px_rgba(253,230,138,0.2)]">
                       典藏庫
                     </span>
                   </h1>
-
-                  <p className="text-xs sm:text-[13px] text-slate-400 flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-amber-300/80 shrink-0" />
-                    <span>專屬數位金庫 · 管理典藏卡片資產、申請實體寄送或即時轉點</span>
-                  </p>
                 </div>
               </div>
 
@@ -1017,35 +1012,43 @@ export default function CollectionPage() {
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
+              </div>
 
-                {/* View Mode Toggle: Grid vs Compact */}
-                <div className="flex items-center p-1 bg-black/50 border border-white/[0.09] rounded-xl shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('grid')}
-                    title="卡磚大圖鑑賞模式"
-                    className={cn(
-                      "p-1.5 rounded-lg text-xs transition-colors cursor-pointer",
-                      viewMode === 'grid' ? "bg-amber-400/20 text-[#FDE68A] font-bold" : "text-slate-400 hover:text-white"
-                    )}
-                  >
-                    <Grid2X2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('compact')}
-                    title="密排緊湊模式（快速批量管理）"
-                    className={cn(
-                      "p-1.5 rounded-lg text-xs transition-colors cursor-pointer",
-                      viewMode === 'compact' ? "bg-amber-400/20 text-[#FDE68A] font-bold" : "text-slate-400 hover:text-white"
-                    )}
-                  >
-                    <Grid3X3 className="w-4 h-4" />
-                  </button>
-                </div>
+              {/* Category Pills & Bulk Selection Row */}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                {allCategories.length > 0 ? (
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      onClick={() => setFilterCategory(null)}
+                      className={cn(
+                        "px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer border",
+                        !filterCategory
+                          ? "bg-amber-400/15 text-[#FDE68A] border-amber-300/40"
+                          : "bg-transparent text-slate-400 hover:text-white border-transparent hover:bg-white/[0.04]"
+                      )}
+                    >
+                      全部分類
+                    </button>
+
+                    {allCategories.map(cat => (
+                      <button
+                        key={cat}
+                        onClick={() => setFilterCategory(filterCategory === cat ? null : cat)}
+                        className={cn(
+                          "px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer border",
+                          filterCategory === cat 
+                            ? "bg-amber-400/15 text-[#FDE68A] border-amber-300/40" 
+                            : "bg-transparent text-slate-400 hover:text-white border-transparent hover:bg-white/[0.04]"
+                        )}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                ) : <div />}
 
                 {/* Bulk Selection Actions */}
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2 shrink-0 ml-auto">
                   {selectedCardIds.size > 0 && (
                     <span className="text-xs text-[#FDE68A] font-bold font-code tabular-nums">
                       已選 {selectedCardIds.size} 張
@@ -1056,45 +1059,13 @@ export default function CollectionPage() {
                     size="sm"
                     onClick={handleSelectAllVisible}
                     disabled={sortedMergedCards.length === 0}
-                    className="h-9 px-3 rounded-xl text-[11px] font-bold text-slate-300 hover:text-[#FDE68A] bg-white/[0.03] hover:bg-amber-400/10 border border-white/[0.09] hover:border-amber-300/35 gap-1.5 transition-all cursor-pointer disabled:opacity-45"
+                    className="h-8 px-2.5 rounded-xl text-[11px] font-bold text-slate-300 hover:text-[#FDE68A] bg-white/[0.03] hover:bg-amber-400/10 border border-white/[0.09] hover:border-amber-300/35 gap-1.5 transition-all cursor-pointer disabled:opacity-45"
                   >
                     <CheckSquare className="w-3.5 h-3.5 text-[#FDE68A]" />
                     <span className="tabular-nums">{isAllVisibleSelected ? '取消全選' : `全選可見 (${sortedMergedCards.length})`}</span>
                   </Button>
                 </div>
               </div>
-
-              {/* Category Pills Row (only shown when categories exist) */}
-              {allCategories.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-white/[0.06]">
-                  <button
-                    onClick={() => setFilterCategory(null)}
-                    className={cn(
-                      "px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer border",
-                      !filterCategory
-                        ? "bg-amber-400/15 text-[#FDE68A] border-amber-300/40"
-                        : "bg-transparent text-slate-400 hover:text-white border-transparent hover:bg-white/[0.04]"
-                    )}
-                  >
-                    全部分類
-                  </button>
-
-                  {allCategories.map(cat => (
-                    <button
-                      key={cat}
-                      onClick={() => setFilterCategory(filterCategory === cat ? null : cat)}
-                      className={cn(
-                        "px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer border",
-                        filterCategory === cat 
-                          ? "bg-amber-400/15 text-[#FDE68A] border-amber-300/40" 
-                          : "bg-transparent text-slate-400 hover:text-white border-transparent hover:bg-white/[0.04]"
-                      )}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
 
             {/* 3. VAULT DISPLAY CHAMBER (CARDS GALLERY & EMPTY STATE) */}
@@ -1365,7 +1336,7 @@ export default function CollectionPage() {
                     <div className="w-full h-px bg-gradient-to-r from-transparent via-amber-500/30 to-transparent" />
                     <div className="absolute px-3 py-0.5 bg-[#0a0e1a] text-[10px] font-black text-amber-400 uppercase tracking-widest border border-amber-500/30 rounded-full flex items-center gap-1.5 shadow-md">
                       <Sparkles className="w-3 h-3 text-amber-400" />
-                      <span>普特卡儲備金庫 ({randomPlayerCards.length} 張)</span>
+                      <span>普特卡儲備專區 ({randomPlayerCards.length} 張)</span>
                     </div>
                   </div>
                 )}
@@ -1402,7 +1373,7 @@ export default function CollectionPage() {
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3 className="text-lg sm:text-xl font-black text-white tracking-tight">
-                            隨機球員 普/特 卡金庫
+                            隨機球員 普/特 卡專區
                           </h3>
                           <span className="font-code font-black text-amber-400 bg-amber-500/20 px-2.5 py-0.5 rounded-lg border border-amber-500/40 text-sm sm:text-base">
                             x {randomPlayerCards.length} 張
@@ -1797,7 +1768,7 @@ export default function CollectionPage() {
                   典藏庫目前尚無藏品
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-md mx-auto mb-7 leading-relaxed">
-                  立即前往【God Pack 抽卡】或【自選拼卡】，將您的首張限量評級球星卡納入專屬金庫！
+                  立即前往【God Pack 抽卡】或【自選拼卡】，將您的首張限量評級球星卡納入專屬收藏庫！
                 </p>
 
                 <div className="flex flex-wrap items-center justify-center gap-3">

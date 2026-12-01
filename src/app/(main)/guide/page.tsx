@@ -100,12 +100,6 @@ export default function BeginnerGuidePage() {
           {/* 快速捷徑列 */}
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
             <a 
-              href="#flow-example" 
-              className="px-3.5 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.08] hover:border-amber-300/45 text-xs font-bold text-slate-300 hover:text-[#FDE68A] transition-all"
-            >
-              6 步完整流程
-            </a>
-            <a 
               href="#core-questions" 
               className="px-3.5 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.08] hover:border-amber-300/45 text-xs font-bold text-slate-300 hover:text-[#FDE68A] transition-all"
             >
@@ -149,7 +143,7 @@ export default function BeginnerGuidePage() {
                 {
                   num: '03',
                   title: '現貨保護',
-                  desc: '實體現貨 24H 恆溫防潮金庫保存，附防刮保護殼',
+                  desc: '實體現貨 24H 恆溫防潮環境保存，附防刮保護殼',
                   image: '/images/guide/step-3-protect.jpg',
                 },
                 {
@@ -205,75 +199,6 @@ export default function BeginnerGuidePage() {
           </div>
         </section>
 
-        {/* ================= SECTION 1: 完整流程範例 ================= */}
-        <section id="flow-example" className="scroll-mt-20 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-white/10 pb-4">
-            <div>
-              <h2 className="text-xl sm:text-3xl font-bold font-headline text-white tracking-tight">
-                實際開箱完整流程
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                註冊 · 了解點數 · 挑選卡池 · 開獎 · 收藏庫 · 寄送或轉點
-              </p>
-            </div>
-          </div>
-
-          {/* 6 大步驟卡片 */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-            {(GUIDE_STEPS || []).map((step) => {
-              const Icon = step.icon;
-              return (
-                <div
-                  key={step.step}
-                  className="relative rounded-2xl p-5 bg-[#0a0f1c] border border-white/[0.08] hover:border-amber-300/45 shadow-[0_16px_40px_rgba(0,0,0,0.6)] transition-all group flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-xs font-bold font-code px-2.5 py-0.5 rounded-full bg-amber-400/10 text-[#FDE68A] border border-amber-300/35 tabular-nums">
-                        {step.step}
-                      </span>
-                      <span className="text-xs font-medium text-slate-400">{step.tag}</span>
-                    </div>
-
-                    <div className="flex items-center gap-3 mb-3">
-                      <div className={cn("w-10 h-10 rounded-xl bg-gradient-to-br flex items-center justify-center text-[#120d02] shadow-md shrink-0", step.color)}>
-                        <Icon className="w-5 h-5" />
-                      </div>
-                      <h3 className="text-base sm:text-lg font-bold font-headline text-white group-hover:text-[#FDE68A] transition-colors">
-                        {step.title}
-                      </h3>
-                    </div>
-
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                      {step.desc}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* 流程總結提示框 */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-[#0a0f1c] border border-amber-300/35 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-[0_20px_50px_rgba(0,0,0,0.75)]">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FDE68A] to-amber-400 text-[#120d02] flex items-center justify-center shrink-0 font-black shadow-md">
-                ✦
-              </div>
-              <div className="text-xs sm:text-sm">
-                <span className="text-[#FDE68A] font-black block">卡友至上原則：不喜歡的卡片絕對不浪費！</span>
-                <span className="text-slate-300">球員普／特卡固定 40 鑽買回，其他卡片享「8 折回收＋會員階級回饋 % 數 P 點」即時入帳！</span>
-              </div>
-            </div>
-
-            <Button asChild className="h-10 px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs shadow-md shrink-0">
-              <Link href="/draw">
-                <span>前往卡池親自體驗</span>
-                <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
-              </Link>
-            </Button>
-          </div>
-        </section>
-
         {/* ================= SECTION 2: 三大核心重點直接解答 ================= */}
         <section id="core-questions" className="scroll-mt-20 space-y-6">
           <div className="border-b border-white/10 pb-4">
@@ -292,30 +217,44 @@ export default function BeginnerGuidePage() {
                 <div
                   key={idx}
                   className={cn(
-                    "p-6 rounded-3xl bg-gradient-to-b border flex flex-col justify-between space-y-4 shadow-xl relative overflow-hidden",
+                    "group rounded-2xl bg-gradient-to-b border flex flex-col shadow-[0_16px_40px_rgba(0,0,0,0.65)] relative overflow-hidden transition-all duration-300 hover:border-amber-300/45",
                     item.bg,
                     item.border
                   )}
                 >
-                  {/* 背景微光 */}
-                  <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full blur-2xl pointer-events-none" />
+                  {/* 16:9 專屬視覺插畫 */}
+                  <div className="relative aspect-[16/9] w-full bg-[#070b14] overflow-hidden border-b border-white/[0.07]">
+                    <Image
+                      src={item.image}
+                      alt={item.title}
+                      fill
+                      sizes="(max-width: 768px) 100vw, 33vw"
+                      className="object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[#0a0f1c] to-transparent pointer-events-none" />
+                    <span className={cn(
+                      "absolute top-3 left-3 inline-flex items-center gap-1.5 text-[10.5px] font-bold px-2.5 py-1 rounded-full bg-[#0a0f1c]/85 backdrop-blur-md border border-white/15",
+                      item.accent
+                    )}>
+                      <Icon className="w-3 h-3 shrink-0" />
+                      <span>{item.badge}</span>
+                    </span>
+                  </div>
 
-                  <div className="relative z-10 space-y-3">
-                    <div className="flex items-center gap-3">
-                      <div className={cn("p-2.5 rounded-xl bg-white/10 border border-white/10 shrink-0", item.accent)}>
-                        <Icon className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <span className={cn("text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/10 border border-white/10 inline-block mb-1", item.accent)}>
-                          {item.badge}
-                        </span>
-                        <h3 className="text-lg font-bold font-headline text-white">{item.title}</h3>
-                      </div>
-                    </div>
+                  {/* 標題與重點條列 */}
+                  <div className="p-5 flex-1 flex flex-col space-y-3 relative z-10">
+                    <h3 className="text-base sm:text-lg font-black font-headline text-white group-hover:text-[#FDE68A] transition-colors">
+                      {item.title}
+                    </h3>
 
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed pt-1">
-                      {item.content}
-                    </p>
+                    <ul className="space-y-2 text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                      {item.points.map((pt, pIdx) => (
+                        <li key={pIdx} className="flex items-start gap-2">
+                          <CheckCircle2 className={cn("w-3.5 h-3.5 mt-0.5 shrink-0", item.accent)} />
+                          <span>{pt}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 </div>
               );
@@ -334,48 +273,72 @@ export default function BeginnerGuidePage() {
             </p>
           </div>
 
-          <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-emerald-950/40 via-slate-900/90 to-slate-950 border border-emerald-500/30 relative overflow-hidden space-y-6">
-            <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="p-5 sm:p-7 rounded-2xl bg-[#0a0f1c] border border-white/[0.08] border-t-2 border-t-emerald-400/50 relative overflow-hidden space-y-6 shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
+            <div className="absolute -top-16 right-0 w-72 h-40 bg-emerald-400/[0.07] rounded-full blur-3xl pointer-events-none" />
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 relative z-10">
-              <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-2">
-                <div className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs">
-                  1
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 relative z-10">
+              {[
+                {
+                  step: 'STEP 01',
+                  title: '抽前預先封存 (Commitment)',
+                  desc: '每局開始前，系統先產生隨機種子並用 SHA-256 雜湊鎖定公開。開獎後種子必須與雜湊 100% 一致，絕不可能事後偷換。',
+                  image: '/images/guide/fairness-1.jpg',
+                  badgeClass: 'text-emerald-300 border-emerald-400/35',
+                },
+                {
+                  step: 'STEP 02',
+                  title: '玩家種子共同決定 (Entropy)',
+                  desc: '運算公式混入您自訂的 Client Seed。在伺服器不知道您種子的情況下，平台在數學上完全無法預測或操控勝負。',
+                  image: '/images/guide/fairness-2.jpg',
+                  badgeClass: 'text-cyan-300 border-cyan-400/35',
+                },
+                {
+                  step: 'STEP 03',
+                  title: '公開公式隨時核驗 (Verification)',
+                  desc: '抽完後原始種子完全解密。您可隨時於「線上驗證器」或貼到 Python / Node.js 終端機重現開獎判定。',
+                  image: '/images/guide/fairness-3.jpg',
+                  badgeClass: 'text-[#FDE68A] border-amber-300/35',
+                },
+              ].map((item) => (
+                <div
+                  key={item.step}
+                  className="group rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] hover:border-amber-300/40 overflow-hidden flex flex-col transition-all duration-300"
+                >
+                  <div className="relative aspect-[16/9] w-full bg-[#070b14] overflow-hidden border-b border-white/[0.07]">
+                    <Image
+                      src={item.image}
+                      alt={item.title}
+                      fill
+                      sizes="(max-width: 768px) 100vw, 33vw"
+                      className="object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#0a0f1c] to-transparent pointer-events-none" />
+                    <span className={cn(
+                      "absolute top-2.5 left-2.5 inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#0a0f1c]/85 backdrop-blur-md border font-mono text-[10px] font-black tracking-wider",
+                      item.badgeClass
+                    )}>
+                      {item.step}
+                    </span>
+                  </div>
+                  <div className="p-4 space-y-1.5 flex-1">
+                    <div className="font-bold text-white text-sm sm:text-base group-hover:text-[#FDE68A] transition-colors">
+                      {item.title}
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      {item.desc}
+                    </p>
+                  </div>
                 </div>
-                <div className="font-bold text-white text-sm">抽前預先封存 (Commitment)</div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  每局開始前，系統先產生隨機種子並用 SHA-256 雜湊鎖定公開。開獎後種子必須與雜湊 100% 一致，絕不可能事後偷換。
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-2">
-                <div className="w-7 h-7 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold text-xs">
-                  2
-                </div>
-                <div className="font-bold text-white text-sm">玩家種子共同決定 (Entropy)</div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  運算公式混入您自訂的 Client Seed。在伺服器不知道您種子的情況下，平台在數學上完全無法預測或操控勝負！
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-2">
-                <div className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-xs">
-                  3
-                </div>
-                <div className="font-bold text-white text-sm">公開公式隨時核驗 (Verification)</div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  抽完後原始種子完全解密。您可以隨時在我們的「線上驗證器」或貼到 Python/Node.js 終端機重現開獎判定。
-                </p>
-              </div>
+              ))}
             </div>
 
-            <div className="pt-2 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 relative z-10">
+            <div className="pt-4 border-t border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4 relative z-10">
               <div className="text-xs text-slate-300">
                 想深入了解數學公式、體驗在線計算機，或複製開源離線驗證代碼？
               </div>
               <Button
                 asChild
-                className="w-full sm:w-auto bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs px-5 py-2.5 shadow-lg shadow-emerald-950/50 gap-2 shrink-0"
+                className="w-full sm:w-auto rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs px-5 h-10 shadow-md gap-2 shrink-0"
               >
                 <Link href="/fairness">
                   <ShieldCheck className="w-4 h-4" />

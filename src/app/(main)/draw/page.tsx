@@ -207,7 +207,7 @@ export default function DrawPage() {
   }
 
   return (
-    <div className="container pt-3 sm:pt-6 md:pt-8 pb-36 sm:pb-40 md:pb-24 relative overflow-hidden px-3 sm:px-4 md:px-8 max-w-7xl mx-auto">
+    <div className="container pt-6 sm:pt-8 md:pt-10 pb-36 sm:pb-40 md:pb-24 relative overflow-hidden px-3 sm:px-4 md:px-8 max-w-7xl mx-auto">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[500px] bg-gradient-to-b from-amber-500/10 via-cyan-500/5 to-transparent blur-[120px] pointer-events-none" />
         
         {/* 全部卡池專區（一體化暗黑曜石 × 香檳金展櫃） */}
@@ -246,56 +246,59 @@ export default function DrawPage() {
                 </div>
             </div>
         ) : (
-            <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden animate-fade-in-up">
-                {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
-                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
-                <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
-                <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
-                <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
-                <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
-                <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
-                <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
-
-                {/* 頂部 Header & 內嵌精品控制艙 */}
-                <div className="relative z-10 p-4 sm:p-6 bg-gradient-to-b from-black/45 via-black/30 to-black/20 border-b border-amber-300/15 flex flex-col gap-4 overflow-hidden">
-                    {/* 頂部克制香檳金環境聚光 */}
-                    <div className="absolute -top-16 left-0 w-[26rem] h-40 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.11)_0%,transparent_70%)] pointer-events-none" />
-
-                    {/* 第一列：精品標題區 ＋ 搜尋與排序控制 */}
-                    <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                        {/* 左側：品牌級標題錨點 */}
-                        <div className="flex items-center gap-3.5 min-w-0">
-                            <div className="w-[3px] h-11 rounded-full bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-700 shrink-0 shadow-[0_0_12px_rgba(253,230,138,0.45)]" />
-                            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-300/[0.15] via-white/[0.04] to-black/60 border border-amber-300/35 shadow-[inset_0_1px_0_rgba(253,230,138,0.35),0_8px_20px_rgba(0,0,0,0.5)] flex items-center justify-center shrink-0">
-                                <Trophy className="w-5 h-5 text-[#FDE68A]" />
-                            </div>
-                            <div className="space-y-0.5 min-w-0">
-                                <div className="flex items-center gap-2.5 flex-wrap">
-                                    <h2 className="text-xl sm:text-2xl font-black font-headline tracking-tight bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
-                                        GodPack 一番賞
-                                    </h2>
-                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[11px] font-mono font-bold text-[#FDE68A] tabular-nums">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                                        {displayPools.length} 款開放中
-                                    </span>
-                                </div>
-                                <p className="text-xs text-slate-400 hidden sm:block">
-                                    實體現貨即時抽取 · 盲盒未知驚喜 × 一番賞公開機率
-                                </p>
-                            </div>
+            <div className="space-y-6 sm:space-y-7 animate-fade-in-up">
+                {/* 獨立出來的品牌級主題標題區（與卡展行事曆、收藏庫統一風格與字體尺寸） */}
+                <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 px-1">
+                    <div className="relative shrink-0">
+                        <div className="absolute -inset-1 rounded-2xl bg-amber-300/20 blur-md pointer-events-none" />
+                        <div className="relative w-11 h-11 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.35),0_8px_20px_rgba(0,0,0,0.55)] flex items-center justify-center">
+                            <Trophy className="w-5 h-5 sm:w-7 sm:h-7 text-[#FDE68A] drop-shadow-[0_0_10px_rgba(253,230,138,0.4)]" />
                         </div>
+                    </div>
+                    <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                        <h1 className="text-xl sm:text-3xl font-black font-headline tracking-wide flex items-center gap-1.5">
+                            <span className="text-white">GodPack</span>
+                            <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
+                                一番賞
+                            </span>
+                        </h1>
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[11px] font-mono font-bold text-[#FDE68A] tabular-nums">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            {displayPools.length} 款開放中
+                        </span>
+                    </div>
+                </div>
 
-                        {/* 右側：曜石玻璃搜尋欄 ＋ 精品分段排序槽（取代原生下拉選單） */}
-                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
+                {/* 傳奇中獎跑馬燈（置於標題區與下方展櫃之間） */}
+                <HallOfFameMarquee />
+
+                {/* 下方一體化精品展櫃（搜尋、排序、分類與卡池） */}
+                <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
+                    {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
+                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
+                    <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
+                    <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
+                    <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
+                    <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
+                    <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
+                    <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
+
+                    {/* 內嵌精品控制艙 */}
+                    <div className="relative z-10 p-4 sm:p-6 bg-gradient-to-b from-black/45 via-black/30 to-black/20 border-b border-amber-300/15 flex flex-col gap-4 overflow-hidden">
+                        {/* 頂部克制香檳金環境聚光 */}
+                        <div className="absolute -top-16 left-0 w-[26rem] h-40 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.11)_0%,transparent_70%)] pointer-events-none" />
+
+                        {/* 搜尋與排序控制 */}
+                        <div className="relative z-10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 w-full">
                             {/* 搜尋卡池 */}
                             <div className="relative flex-1 sm:w-56 lg:w-60">
-                                <Search className="w-3.5 h-3.5 text-amber-200/60 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                <Search className="w-3.5 h-3.5 text-amber-200/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                                 <input
                                     type="text"
                                     value={searchKeyword}
                                     onChange={(e) => setSearchKeyword(e.target.value)}
                                     placeholder="搜尋卡池名稱或系列..."
-                                    className="w-full h-10 bg-black/50 text-xs text-white pl-9 pr-8 rounded-xl border border-white/[0.1] hover:border-white/[0.18] focus:border-amber-300/55 focus:outline-none shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] transition-colors placeholder:text-slate-500"
+                                    className="w-full h-9 bg-black/50 text-[11px] sm:text-xs text-white pl-8 pr-7 rounded-xl border border-white/[0.1] hover:border-white/[0.18] focus:border-amber-300/55 focus:outline-none shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] transition-colors placeholder:text-slate-500"
                                 />
                                 {searchKeyword && (
                                     <button
@@ -309,7 +312,7 @@ export default function DrawPage() {
                             </div>
 
                             {/* 分段排序膠囊槽 */}
-                            <div className="inline-flex items-center p-1 rounded-xl bg-black/50 border border-white/[0.09] shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] overflow-x-auto no-scrollbar shrink-0">
+                            <div className="grid grid-cols-4 sm:inline-flex items-center p-1 rounded-xl bg-black/50 border border-white/[0.09] shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] shrink-0">
                                 {[
                                     { id: 'latest', label: '最新' },
                                     { id: 'remaining-asc', label: '搶尾盤' },
@@ -323,7 +326,7 @@ export default function DrawPage() {
                                             type="button"
                                             onClick={() => setSortOption(opt.id as any)}
                                             className={cn(
-                                                "px-2.5 sm:px-3 h-8 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer flex-1 sm:flex-initial",
+                                                "px-2 sm:px-2.5 h-7 rounded-lg text-[10.5px] sm:text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer text-center",
                                                 active
                                                     ? "bg-amber-400/[0.16] text-[#FDE68A] border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.2)]"
                                                     : "text-slate-400 hover:text-slate-100 border border-transparent"
@@ -335,7 +338,6 @@ export default function DrawPage() {
                                 })}
                             </div>
                         </div>
-                    </div>
 
                     {/* 追蹤卡池尾盤即時提醒條 */}
                     {snipeAlertPools.length > 0 && (
@@ -361,13 +363,13 @@ export default function DrawPage() {
                         </div>
                     )}
 
-                    {/* 第二列：內嵌深槽分類導覽列（左右視覺平衡） */}
-                    <div className="relative z-10 flex items-center justify-between gap-3 p-1.5 rounded-2xl bg-black/45 border border-white/[0.08] shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]">
-                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
+                    {/* 第二列：內嵌深槽分類導覽列（無橫向捲軸，字體精簡單排呈現） */}
+                    <div className="relative z-10 flex items-center justify-between gap-2 p-1.5 rounded-2xl bg-black/45 border border-white/[0.08] shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]">
+                        <div className="flex items-center flex-wrap gap-1 min-w-0 w-full">
                             {/* 全部 & 追蹤 */}
                             {[
-                                { id: 'all', label: '全部卡池' },
-                                { id: 'favorites', label: `我的追蹤${trackedActivePools.length > 0 ? ` ${trackedActivePools.length}` : ''}`, isFav: true },
+                                { id: 'all', label: '全部卡池', shortLabel: '全部' },
+                                { id: 'favorites', label: `我的追蹤${trackedActivePools.length > 0 ? ` ${trackedActivePools.length}` : ''}`, shortLabel: `追蹤${trackedActivePools.length > 0 ? ` ${trackedActivePools.length}` : ''}`, isFav: true },
                             ].map((tab) => {
                                 const isActive = selectedCategoryTab === tab.id;
                                 return (
@@ -376,28 +378,29 @@ export default function DrawPage() {
                                         type="button"
                                         onClick={() => setSelectedCategoryTab(tab.id)}
                                         className={cn(
-                                            "px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all cursor-pointer shrink-0 inline-flex items-center gap-1.5 tabular-nums",
+                                            "px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap transition-all cursor-pointer shrink-0 inline-flex items-center gap-1 tabular-nums",
                                             isActive
                                                 ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_14px_rgba(245,158,11,0.28)]"
                                                 : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
                                         )}
                                     >
                                         {'isFav' in tab && tab.isFav && (
-                                            <Heart className={cn("w-3.5 h-3.5", isActive ? "fill-[#120d02] text-[#120d02]" : "text-rose-400 fill-rose-400/80")} />
+                                            <Heart className={cn("w-3 h-3", isActive ? "fill-[#120d02] text-[#120d02]" : "text-rose-400 fill-rose-400/80")} />
                                         )}
-                                        <span>{tab.label}</span>
+                                        <span className="sm:hidden">{tab.shortLabel}</span>
+                                        <span className="hidden sm:inline">{tab.label}</span>
                                     </button>
                                 );
                             })}
 
                             {/* 精緻分隔細線 */}
                             {!isCarouselLoading && categoriesWithCounts.length > 0 && (
-                                <span className="w-px h-5 bg-white/[0.1] mx-1 shrink-0" aria-hidden="true" />
+                                <span className="w-px h-4 bg-white/[0.1] mx-0.5 shrink-0" aria-hidden="true" />
                             )}
 
                             {/* 運動 / 主題分類 */}
                             {!isCarouselLoading && categoriesWithCounts.length > 0 && (
-                                <div className="inline-flex items-center gap-1 shrink-0">
+                                <div className="inline-flex items-center flex-wrap gap-0.5 sm:gap-1">
                                     {categoriesWithCounts.map((cat) => {
                                         const isActive = selectedCategoryTab === cat.id;
                                         const count = cat.poolCount ?? 0;
@@ -410,9 +413,9 @@ export default function DrawPage() {
                                                     href={cat.linkUrl}
                                                     title={cat.name}
                                                     aria-label={cat.name}
-                                                    className="inline-flex items-center justify-center sm:gap-1.5 w-9 h-9 sm:w-auto sm:h-auto sm:px-3 sm:py-2 rounded-xl bg-transparent hover:bg-white/[0.06] border border-transparent hover:border-white/[0.1] text-xs font-bold text-slate-300 hover:text-white whitespace-nowrap shrink-0 transition-all"
+                                                    className="inline-flex items-center justify-center sm:gap-1 w-7 h-7 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 rounded-lg bg-transparent hover:bg-white/[0.06] border border-transparent hover:border-white/[0.1] text-[11px] font-bold text-slate-300 hover:text-white whitespace-nowrap shrink-0 transition-all"
                                                 >
-                                                    <SportCategoryIcon category={sportKey} className="w-4 h-4 shrink-0" />
+                                                    <SportCategoryIcon category={sportKey} className="w-3.5 h-3.5 shrink-0" />
                                                     <span className="hidden sm:inline">{cat.name}</span>
                                                 </Link>
                                             );
@@ -426,17 +429,17 @@ export default function DrawPage() {
                                                 aria-label={cat.name}
                                                 onClick={() => setSelectedCategoryTab(isActive ? 'all' : cat.id)}
                                                 className={cn(
-                                                    "inline-flex items-center justify-center sm:gap-1.5 w-9 h-9 sm:w-auto sm:h-auto sm:px-3 sm:py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all border cursor-pointer tabular-nums",
+                                                    "inline-flex items-center justify-center sm:gap-1 w-7 h-7 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-all border cursor-pointer tabular-nums",
                                                     isActive
                                                         ? "bg-amber-400/[0.15] text-[#FDE68A] border-amber-300/55 shadow-[inset_0_1px_0_rgba(253,230,138,0.22)]"
                                                         : "bg-transparent text-slate-300 border-transparent hover:bg-white/[0.05] hover:border-white/[0.08] hover:text-white"
                                                 )}
                                             >
-                                                <SportCategoryIcon category={sportKey} className="w-4 h-4 shrink-0" />
+                                                <SportCategoryIcon category={sportKey} className="w-3.5 h-3.5 shrink-0" />
                                                 <span className="hidden sm:inline">{cat.name}</span>
                                                 {count > 0 && (
                                                     <span className={cn(
-                                                        "hidden sm:inline text-[10px] font-mono font-black px-1.5 py-0.2 rounded-full leading-tight",
+                                                        "hidden sm:inline text-[9.5px] font-mono font-black px-1.5 py-0.2 rounded-full leading-tight",
                                                         isActive
                                                             ? "bg-amber-300/25 text-[#FDE68A]"
                                                             : "bg-white/[0.07] text-slate-400"
@@ -467,9 +470,6 @@ export default function DrawPage() {
 
                 {/* 內嵌卡池展示艙 */}
                 <div className="relative z-10 p-4 sm:p-6 space-y-4 sm:space-y-5 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.04),transparent_70%)]">
-                    {/* 內嵌傳奇中獎跑馬燈（自然融入分類列與卡池卡片之間） */}
-                    <HallOfFameMarquee />
-
                 {displayPools.length > 0 ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-7 max-w-md sm:max-w-none mx-auto">
                         {displayPools.map((pool) => (
@@ -517,6 +517,7 @@ export default function DrawPage() {
                         )}
                     </div>
                 )}
+                </div>
                 </div>
             </div>
         )}

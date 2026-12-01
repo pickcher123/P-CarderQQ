@@ -30,7 +30,7 @@ export default function ExhibitionsPage() {
   }
 
   const headerContent = (
-    <div className="relative px-4 py-4 sm:px-7 sm:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 overflow-hidden">
+    <div className="relative px-1 py-1 sm:py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
       {/* 柔和香檳金與微光氛圍 */}
       <div className="absolute -top-20 left-8 w-80 h-44 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
       <div className="absolute -bottom-20 right-8 w-72 h-40 bg-[radial-gradient(ellipse_at_center,rgba(16,185,129,0.08)_0%,transparent_72%)] pointer-events-none" />
@@ -42,22 +42,13 @@ export default function ExhibitionsPage() {
             <CalendarDays className="w-5 h-5 sm:w-7 sm:h-7 text-[#FDE68A] drop-shadow-[0_0_10px_rgba(253,230,138,0.4)]" />
           </div>
         </div>
-        <div className="space-y-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-xl sm:text-3xl font-black font-headline tracking-wide flex items-center gap-1.5">
-              <span className="text-white">卡展</span>
-              <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
-                行事曆
-              </span>
-            </h1>
-            <span className="inline-flex items-center gap-1 text-[9.5px] sm:text-[10px] font-black px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/40 text-[#FDE68A]">
-              <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-              <span>全球展訊雷達</span>
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-3xl font-black font-headline tracking-wide flex items-center gap-1.5">
+            <span className="text-white">卡展</span>
+            <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
+              行事曆
             </span>
-          </div>
-          <p className="text-[11px] sm:text-sm text-slate-400 leading-snug">
-            一鍵掌握台灣巡迴、亞洲與美國大型球卡展覽日程與出攤情報
-          </p>
+          </h1>
         </div>
       </div>
 

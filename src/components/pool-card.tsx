@@ -412,7 +412,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
     const remainingPacks = safeRemainingPacks;
     const totalPacks = safeTotalPacks;
     const remainingPercent = Math.max(0, Math.min(100, Math.round((remainingPacks / totalPacks) * 100)));
-    const isLastChance = remainingPacks > 0 && remainingPercent <= 20;
+    const isLastChance = remainingPacks > 0 && remainingPercent <= 30;
 
     // 🎯 明池盲開 ＋ 隱藏 SP 模式即時統計
     const hybridStats = useMemo(() => {
@@ -1346,7 +1346,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                         {pool.isHybridBlindSpMode ? (
                             <div className="mb-2.5 bg-white/[0.03] backdrop-blur-xl rounded-xl border border-amber-300/35 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] space-y-2">
                                 <div className="grid grid-cols-5 gap-1 text-center font-mono text-[10px]">
-                                    {(['SP', 'A', 'B', 'C', 'D'] as const).map((t) => {
+                                    {(['A', 'SP', 'B', 'C', 'D'] as const).map((t) => {
                                         const count = hybridStats.counts[t];
                                         const denom = (hybridStats.counts.A + hybridStats.counts.SP + hybridStats.counts.B + hybridStats.counts.C + hybridStats.counts.D) || remainingPacks;
                                         const pct = denom > 0 ? (count / denom) * 100 : 0;
@@ -2301,30 +2301,24 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
 
                         {/* 內容區域 - 直接展示卡片與獎項名冊 */}
                         <div className="space-y-4 sm:space-y-5">
-                            {/* 最後賞 特殊區塊 (在全部或傳說賞時展示) */}
-                            {lastPrizeCard && (inventoryFilterRarity === 'all' || inventoryFilterRarity === 'legendary') && (
-                                <div 
-                                    className="relative overflow-hidden border-2 p-3 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-purple-500/10 to-slate-950 border-amber-400/60 shadow-[0_0_25px_rgba(245,158,11,0.2)] flex flex-col sm:flex-row items-center gap-3 sm:gap-5 cursor-pointer hover:scale-[1.01] transition-[transform,border-color,box-shadow] group/last"
-                                    onClick={() => setPreviewCard({ ...lastPrizeCard, rarity: 'legendary' })}
-                                >
-                                    <div className="relative z-10 w-20 sm:w-24 aspect-[2.5/3.5] rounded-xl overflow-hidden border-2 border-amber-400/60 p-0.5 bg-gradient-to-b from-slate-700/80 via-slate-800/80 to-slate-900/90 shadow-[inset_0_1px_2px_rgba(255,255,255,0.2)] shrink-0 shadow-lg group-hover/last:border-amber-300 mt-1 sm:mt-0">
-                                        <SafeImage src={lastPrizeCard.imageUrl} alt="lp" sizes="120px" fill className="object-contain p-0.5 rounded-lg relative z-10 drop-shadow-[0_4px_10px_rgba(0,0,0,0.3)]" />
-                                    </div>
-                                    <div className="text-center sm:text-left flex-1">
-                                        <span className="text-[11px] font-black text-amber-400 uppercase tracking-wider block mb-1">【最後賞】抽完最後一包即刻獲得</span>
-                                        <p className="text-[11px] text-slate-300 leading-relaxed max-w-lg">
-                                            本卡池最終限定大獎！清空此卡池剩餘存量時，將自動作為最終獎勵發放至您的收藏庫中。
-                                        </p>
-                                        <span className="inline-flex items-center gap-1 text-[10px] text-cyan-300 font-bold mt-1.5 hover:underline">
-                                            <Eye className="w-3 h-3" /> 點擊放大查看卡牌詳細資訊
+                            {/* 剩餘 <= 30% 時顯示最後賞倒數提醒 */}
+                            {lastPrizeCard && remainingPacks > 0 && remainingPercent <= 30 && (
+                                <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500/15 via-rose-500/10 to-amber-500/5 border border-amber-400/50 text-xs">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <Flame className="w-4 h-4 text-amber-400 shrink-0 animate-pulse" />
+                                        <span className="font-black text-[#FDE68A] truncate">
+                                            最後賞倒數提醒：卡池僅剩 {remainingPercent}%（{remainingPacks} 包），抽完最後一包即送最後賞！
                                         </span>
                                     </div>
+                                    <span className="text-[10px] font-mono font-bold text-amber-300 shrink-0 tabular-nums">
+                                        剩 {remainingPacks}/{totalPacks}
+                                    </span>
                                 </div>
                             )}
 
-                            {/* 各稀有度群組（GodPack 一番賞永遠完整展示全部五色卡包，點選各賞自動平滑捲動至對應區塊） */}
+                            {/* 各稀有度群組（SP 賞置於 A 賞與 B 賞之間） */}
                             {pool.isHybridBlindSpMode ? (
-                                (['SP', 'A', 'B', 'C', 'D'] as const).map((tierCode) => {
+                                (['A', 'SP', 'B', 'C', 'D'] as const).map((tierCode) => {
                                     const prizes = allPrizesInPool.filter((x: any) => {
                                         if (x.type === 'points' || x.isPoints) {
                                             const pTier = x.tierCode || (x.rarity === 'rare' ? 'C' : 'D');
@@ -2587,6 +2581,39 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                     </div>
                                 );
                             })
+                            )}
+
+                            {/* 最後賞 特殊區塊（置於所有賞別之後，剩餘 <= 30% 時加強提醒） */}
+                            {lastPrizeCard && (inventoryFilterRarity === 'all' || inventoryFilterRarity === 'legendary') && (
+                                <div 
+                                    className={cn(
+                                        "relative overflow-hidden border-2 p-3 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-purple-500/10 to-slate-950 flex flex-col sm:flex-row items-center gap-3 sm:gap-5 cursor-pointer hover:scale-[1.01] transition-[transform,border-color,box-shadow] group/last",
+                                        remainingPacks > 0 && remainingPercent <= 30
+                                            ? "border-amber-400/80 shadow-[0_0_28px_rgba(245,158,11,0.28)]"
+                                            : "border-amber-400/40 shadow-[0_0_16px_rgba(245,158,11,0.12)]"
+                                    )}
+                                    onClick={() => setPreviewCard({ ...lastPrizeCard, rarity: 'legendary' })}
+                                >
+                                    <div className="relative z-10 w-20 sm:w-24 aspect-[2.5/3.5] rounded-xl overflow-hidden border-2 border-amber-400/60 p-0.5 bg-gradient-to-b from-slate-700/80 via-slate-800/80 to-slate-900/90 shadow-[inset_0_1px_2px_rgba(255,255,255,0.2)] shrink-0 shadow-lg group-hover/last:border-amber-300 mt-1 sm:mt-0">
+                                        <SafeImage src={lastPrizeCard.imageUrl} alt="lp" sizes="120px" fill className="object-contain p-0.5 rounded-lg relative z-10 drop-shadow-[0_4px_10px_rgba(0,0,0,0.3)]" />
+                                    </div>
+                                    <div className="text-center sm:text-left flex-1">
+                                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
+                                            <span className="text-[11px] font-black text-amber-400 uppercase tracking-wider">【最後賞】抽完最後一包即刻獲得</span>
+                                            {remainingPacks > 0 && remainingPercent <= 30 && (
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-300 text-[10px] font-black tabular-nums">
+                                                    <Flame className="w-3 h-3" /> 僅剩 {remainingPercent}% · 搶包衝刺
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-[11px] text-slate-300 leading-relaxed max-w-lg">
+                                            本卡池最終限定大獎！清空此卡池剩餘存量時，將自動作為最終獎勵發放至您的收藏庫中。
+                                        </p>
+                                        <span className="inline-flex items-center gap-1 text-[10px] text-cyan-300 font-bold mt-1.5 hover:underline">
+                                            <Eye className="w-3 h-3" /> 點擊放大查看卡牌詳細資訊
+                                        </span>
+                                    </div>
+                                </div>
                             )}
                         </div>
                     </div>

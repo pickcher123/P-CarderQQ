@@ -43,8 +43,14 @@ export default function AboutPage() {
   const originImageUrl = '/images/brand-story-origin.png';
 
   const [activeTab, setActiveTab] = useState(0);
+  const [slideDir, setSlideDir] = useState<1 | -1>(1);
   const [isCopiedLine, setIsCopiedLine] = useState(false);
   const [isCopiedEmail, setIsCopiedEmail] = useState(false);
+
+  const selectTab = useCallback((nextIdx: number) => {
+    setSlideDir(nextIdx >= activeTab ? 1 : -1);
+    setActiveTab(nextIdx);
+  }, [activeTab]);
 
   // Swipe / Drag handling
   const touchStartX = useRef<number | null>(null);
@@ -95,7 +101,7 @@ export default function AboutPage() {
       title: '云希國際合法立案 · 官方專屬客服即時服務',
       icon: Building2,
       accentColor: 'text-emerald-400',
-      badgeBg: 'bg-emerald-400/15 border-emerald-400/35 text-emerald-300',
+      badgeBg: 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300',
     },
     {
       id: 'terms',
@@ -117,19 +123,19 @@ export default function AboutPage() {
     {
       icon: Award,
       title: "100% 實體現貨在庫",
-      desc: "嚴選全球官方授權球員卡與珍稀評級卡，全站卡片皆實體入庫存放於 24H 恆溫防潮金庫。",
+      desc: "嚴選全球官方授權球員卡與珍稀評級卡，全站卡片皆實體入庫存放於 24H 恆溫防潮環境。",
       color: "text-[#FDE68A] bg-amber-400/10 border-amber-300/30"
     },
     {
       icon: Truck,
-      title: "實體寄送與階級加碼回收",
-      desc: "支援專業防震宅配到府；球員普/特卡 40 鑽買回，其他卡片享「8 折回收＋會員階級回饋 % 數 P 點」。",
+      title: "實體寄送與最高 9 折即時買回",
+      desc: "支援防震宅配到府；不留的卡片可一鍵即時買回換鑽石：GodPack C/D 賞與拼卡享 9 折、其他 8 折（另贈會員階級 P 幣回饋），普/特卡固定 40 鑽秒換。",
       color: "text-emerald-400 bg-emerald-400/10 border-emerald-400/30"
     },
     {
       icon: Zap,
       title: "五大多元玩法體驗",
-      desc: "涵蓋 GodPack 五色一番賞、經典主題抽卡、1/10 幸運拼卡、直播團拆 (Group Break) 與幸運福袋。",
+      desc: "涵蓋 GodPack 五色一番賞、1/10 幸運拼卡對戰、直播團拆 (Group Break)、限量福袋與全球卡展行事曆。",
       color: "text-[#FDE68A] bg-amber-400/10 border-amber-300/30"
     }
   ];
@@ -137,12 +143,23 @@ export default function AboutPage() {
   const totalCards = cards.length;
 
   const handleNext = useCallback(() => {
+    setSlideDir(1);
     setActiveTab((prev) => (prev + 1) % totalCards);
   }, [totalCards]);
 
   const handlePrev = useCallback(() => {
+    setSlideDir(-1);
     setActiveTab((prev) => (prev - 1 + totalCards) % totalCards);
   }, [totalCards]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') handleNext();
+      else if (e.key === 'ArrowLeft') handlePrev();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleNext, handlePrev]);
 
   // Touch Swipe handlers
   const onTouchStart = (e: React.TouchEvent) => {
@@ -174,37 +191,10 @@ export default function AboutPage() {
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[560px] h-[260px] bg-amber-400/10 blur-[130px] pointer-events-none rounded-full" />
 
       {/* 頂部 Hero 簡短標題 */}
-      <div className="text-center space-y-2 relative z-10 max-w-2xl mx-auto">
+      <div className="text-center relative z-10 max-w-2xl mx-auto">
         <h1 className="font-headline text-2xl sm:text-4xl md:text-5xl font-black tracking-tight text-white">
-          關於 <span className="text-[#FDE68A]">P+CARDER</span>
+          關於 <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">P+CARDER</span>
         </h1>
-        <p className="text-slate-400 text-xs sm:text-sm font-medium">
-          熱愛球員卡的藏家榮耀殿堂 · 點選或左右滑動瀏覽字卡
-        </p>
-      </div>
-
-      {/* 橫向切換藥丸標籤列 (Tab Navigation Pills) */}
-      <div className="relative z-10 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-1 px-1 justify-start sm:justify-center">
-        {cards.map((card, idx) => {
-          const isActive = idx === activeTab;
-          const Icon = card.icon;
-          return (
-            <button
-              key={card.id}
-              type="button"
-              onClick={() => setActiveTab(idx)}
-              className={cn(
-                "px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 border cursor-pointer",
-                isActive
-                  ? "bg-gradient-to-r from-amber-400/20 to-amber-300/10 text-[#FDE68A] border-amber-300/60 shadow-sm"
-                  : "bg-white/[0.03] text-slate-400 hover:text-slate-200 border-white/[0.08] hover:border-white/[0.18]"
-              )}
-            >
-              <Icon className={cn("w-3.5 h-3.5", isActive ? card.accentColor : "text-slate-400")} />
-              <span>{card.tag}</span>
-            </button>
-          );
-        })}
       </div>
 
       {/* 字卡輪播容器 (Horizontal Slide Cards Container) */}
@@ -236,35 +226,26 @@ export default function AboutPage() {
 
         {/* 動畫切換內容卡片 */}
         <div className="w-full max-w-4xl px-2 sm:px-6">
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="wait" custom={slideDir}>
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0, x: 25 }}
+              initial={{ opacity: 0, x: slideDir * 32 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -25 }}
-              transition={{ duration: 0.25, ease: 'easeOut' }}
+              exit={{ opacity: 0, x: slideDir * -32 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
               className="w-full rounded-2xl bg-[#0a0f1c]/95 border border-white/[0.08] border-t-2 border-t-amber-300/65 p-5 sm:p-7 md:p-8 shadow-[0_24px_64px_rgba(0,0,0,0.85)] backdrop-blur-2xl relative overflow-hidden"
             >
               {/* 頂部柔和香檳金光暈 */}
               <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-16 bg-amber-400/10 blur-2xl pointer-events-none" />
 
-              {/* 卡片頂部編號與標題欄 */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/[0.08] mb-4 relative z-10">
-                <div className="flex items-center gap-2">
-                  <span className={cn("text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border shadow-sm", cards[activeTab].badgeBg)}>
-                    {cards[activeTab].tag}
-                  </span>
-                  <span className="text-[11px] text-slate-400 font-medium tabular-nums">
-                    {activeTab + 1} / {totalCards}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                  <span>左右橫移字卡</span>
-                  <div className="flex gap-1">
-                    <ChevronLeft className="w-3.5 h-3.5 text-[#FDE68A]" />
-                    <ChevronRight className="w-3.5 h-3.5 text-[#FDE68A]" />
-                  </div>
-                </div>
+              {/* 卡片頂部編號欄 */}
+              <div className="flex items-center gap-2 pb-4 border-b border-white/[0.08] mb-4 relative z-10">
+                <span className={cn("text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border shadow-sm", cards[activeTab].badgeBg)}>
+                  {cards[activeTab].tag}
+                </span>
+                <span className="text-[11px] text-slate-400 font-medium tabular-nums">
+                  {activeTab + 1} / {totalCards}
+                </span>
               </div>
 
               {/* 字卡 1：品牌起源 */}
@@ -374,14 +355,14 @@ export default function AboutPage() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     {/* 公司主體 */}
-                    <div className="p-4 rounded-2xl bg-slate-900/60 border border-white/10 space-y-2.5">
-                      <div className="flex justify-between items-center text-xs pb-1.5 border-b border-white/5">
+                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-2.5">
+                      <div className="flex justify-between items-center text-xs pb-1.5 border-b border-white/[0.07]">
                         <span className="text-slate-400">營運公司</span>
                         <span className="font-bold text-white">云希國際股份有限公司</span>
                       </div>
-                      <div className="flex justify-between items-center text-xs pb-1.5 border-b border-white/5">
+                      <div className="flex justify-between items-center text-xs pb-1.5 border-b border-white/[0.07]">
                         <span className="text-slate-400">統一編號</span>
-                        <span className="font-mono text-cyan-400 font-black">90301251</span>
+                        <span className="font-mono text-[#FDE68A] font-black tabular-nums">90301251</span>
                       </div>
                       <div className="flex justify-between items-center text-xs">
                         <span className="text-slate-400">立案狀態</span>
@@ -392,15 +373,15 @@ export default function AboutPage() {
                     </div>
 
                     {/* 客服管道 */}
-                    <div className="p-4 rounded-2xl bg-slate-900/60 border border-white/10 space-y-2.5">
-                      <div className="flex justify-between items-center text-xs pb-1.5 border-b border-white/5">
+                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-2.5">
+                      <div className="flex justify-between items-center text-xs pb-1.5 border-b border-white/[0.07]">
                         <span className="text-slate-400">官方 LINE@</span>
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono font-bold text-emerald-400">@288qqsyq</span>
                           <button
                             type="button"
                             onClick={() => copyToClipboard('@288qqsyq', 'line')}
-                            className="p-1 rounded bg-slate-800 text-slate-300 hover:text-white"
+                            className="p-1 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 hover:text-white transition-colors cursor-pointer"
                             title="複製"
                           >
                             {isCopiedLine ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
@@ -409,7 +390,7 @@ export default function AboutPage() {
                             href="https://line.me/R/ti/p/@288qqsyq"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
+                            className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 font-bold transition-colors"
                           >
                             加入
                           </a>
@@ -422,21 +403,22 @@ export default function AboutPage() {
                           <button
                             type="button"
                             onClick={() => copyToClipboard('pickcher1234@gmail.com', 'email')}
-                            className="p-1 rounded bg-slate-800 text-slate-300 hover:text-white"
+                            className="p-1 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 hover:text-white transition-colors cursor-pointer"
                             title="複製"
                           >
-                            {isCopiedEmail ? <Check className="w-3 h-3 text-cyan-400" /> : <Copy className="w-3 h-3" />}
+                            {isCopiedEmail ? <Check className="w-3 h-3 text-[#FDE68A]" /> : <Copy className="w-3 h-3" />}
                           </button>
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-3 bg-emerald-950/30 rounded-xl border border-emerald-500/20 flex items-center justify-between text-xs text-slate-300">
-                    <span>任何疑問或實體卡配送進度？隨時透過 LINE 聯繫客服。</span>
-                    <Button size="sm" asChild className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs h-8">
+                  <div className="p-3.5 bg-white/[0.03] rounded-xl border border-amber-300/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-slate-300">
+                    <span>任何疑問或實體卡配送進度？歡迎隨時透過官方 LINE@ 聯繫客服團隊。</span>
+                    <Button size="sm" asChild className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs h-8 shrink-0">
                       <a href="https://line.me/R/ti/p/@288qqsyq" target="_blank" rel="noopener noreferrer">
-                        聯繫 LINE
+                        <MessageCircle className="w-3.5 h-3.5 mr-1.5" />
+                        聯繫 LINE 客服
                       </a>
                     </Button>
                   </div>
@@ -447,20 +429,20 @@ export default function AboutPage() {
               {activeTab === 4 && (
                 <div className="space-y-4">
                   <h2 className="text-xl sm:text-2xl font-black font-headline text-white flex items-center gap-2">
-                    <ShieldCheck className="text-purple-400 h-5 w-5" />
+                    <ShieldCheck className="text-[#FDE68A] h-5 w-5" />
                     藏家權益保障與消費規範
                   </h2>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="p-3.5 rounded-2xl bg-white/5 border border-white/5 space-y-1 text-xs">
-                      <span className="font-bold text-amber-400">【數位內容退換說明】</span>
+                    <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-1 text-xs">
+                      <span className="font-bold text-[#FDE68A]">【數位內容退換說明】</span>
                       <p className="text-slate-400 leading-relaxed">
                         依據消保法第19條合理例外情事，本平台提供之數位線上抽卡與遊戲服務一經執行即完成，不適用七日鑑賞期無條件解約。
                       </p>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl bg-white/5 border border-white/5 space-y-1 text-xs">
-                      <span className="font-bold text-cyan-400">【實體商品瑕疵處理】</span>
+                    <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-1 text-xs">
+                      <span className="font-bold text-emerald-400">【實體商品瑕疵處理】</span>
                       <p className="text-slate-400 leading-relaxed">
                         兌換寄送之實體卡若有重大瑕疵，請於收到包裹7日內保留完整開箱錄影，並透過官方 LINE@ 聯繫團隊辦理換貨或補償。
                       </p>
@@ -470,31 +452,31 @@ export default function AboutPage() {
                   <div className="pt-1">
                     <Dialog>
                       <DialogTrigger asChild>
-                        <Button variant="outline" className="w-full rounded-2xl border-purple-500/30 hover:bg-purple-500/10 text-slate-200 text-xs font-bold flex items-center justify-center group h-10">
-                          <FileText className="h-4 w-4 mr-2 text-purple-400" /> 查看完整服務與隱私規範 <ChevronRight className="h-3.5 w-3.5 ml-1 group-hover:translate-x-1 transition-transform" />
+                        <Button variant="outline" className="w-full rounded-xl border-amber-300/35 bg-white/[0.03] hover:bg-amber-400/15 hover:border-amber-300/60 text-[#FDE68A] text-xs font-bold flex items-center justify-center group h-10 cursor-pointer">
+                          <FileText className="h-4 w-4 mr-2 text-[#FDE68A]" /> 查看完整服務與隱私規範 <ChevronRight className="h-3.5 w-3.5 ml-1 group-hover:translate-x-1 transition-transform" />
                         </Button>
                       </DialogTrigger>
-                      <DialogContent className="max-w-3xl bg-slate-950/95 backdrop-blur-3xl border-white/15 rounded-3xl text-slate-200">
-                        <DialogHeader>
-                          <DialogTitle className="text-xl sm:text-2xl font-black font-headline text-primary flex items-center gap-2.5">
-                            <Scale className="h-6 w-6 text-primary" /> P+CARDER 服務條款與使用者規範
+                      <DialogContent className="max-w-3xl max-h-[86dvh] flex flex-col bg-[#0a0f1c] backdrop-blur-2xl border border-amber-300/25 border-t-2 border-t-amber-300/65 rounded-2xl text-slate-200 shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
+                        <DialogHeader className="shrink-0">
+                          <DialogTitle className="text-xl sm:text-2xl font-black font-headline text-[#FDE68A] flex items-center gap-2.5">
+                            <Scale className="h-6 w-6 text-[#FDE68A]" /> P+CARDER 服務條款與使用者規範
                           </DialogTitle>
                           <DialogDescription className="text-slate-400 text-xs">
                             請詳細閱讀以下平台服務規範，以保障您的會員權益。
                           </DialogDescription>
                         </DialogHeader>
-                        <ScrollArea className="h-[60vh] pr-4 mt-2">
-                          <div className="space-y-6 text-xs sm:text-sm text-slate-300 leading-relaxed pb-6">
-                            <section className="space-y-2 bg-white/5 p-4 rounded-2xl border border-white/5">
+                        <div className="flex-1 min-h-0 overflow-y-auto pr-2 mt-2">
+                          <div className="space-y-4 text-xs sm:text-sm text-slate-300 leading-relaxed pb-4">
+                            <section className="space-y-2 bg-white/[0.03] p-4 rounded-xl border border-white/[0.08]">
                               <h4 className="font-bold text-white text-base flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-primary" /> 1. 數位內容與線上抽卡服務
+                                <span className="w-2 h-2 rounded-full bg-[#FDE68A]" /> 1. 數位內容與線上抽卡服務
                               </h4>
                               <p className="text-slate-400">
                                 本平台提供之線上抽卡、賞項兌換及拼卡競技等服務，屬於「非以有形媒介提供之數位內容」或「一經提供即為完成之線上服務」。依據《消費者保護法》第19條及《通訊交易解除權合理例外情事適用準則》第2條第5款規定，點數一經扣除並完成遊戲，服務即告完成，不適用七日鑑賞期無條件退貨。
                               </p>
                             </section>
 
-                            <section className="space-y-2 bg-white/5 p-4 rounded-2xl border border-white/5">
+                            <section className="space-y-2 bg-white/[0.03] p-4 rounded-xl border border-white/[0.08]">
                               <h4 className="font-bold text-white text-base flex items-center gap-2">
                                 <span className="w-2 h-2 rounded-full bg-emerald-400" /> 2. 實體卡片商品與品質定義
                               </h4>
@@ -507,7 +489,7 @@ export default function AboutPage() {
                               </ul>
                             </section>
 
-                            <section className="space-y-2 bg-white/5 p-4 rounded-2xl border border-white/5">
+                            <section className="space-y-2 bg-white/[0.03] p-4 rounded-xl border border-white/[0.08]">
                               <h4 className="font-bold text-white text-base flex items-center gap-2">
                                 <span className="w-2 h-2 rounded-full bg-amber-400" /> 3. 售後服務與開箱憑證
                               </h4>
@@ -516,20 +498,20 @@ export default function AboutPage() {
                               </p>
                             </section>
 
-                            <section className="space-y-2 bg-white/5 p-4 rounded-2xl border border-white/5">
+                            <section className="space-y-2 bg-white/[0.03] p-4 rounded-xl border border-white/[0.08]">
                               <h4 className="font-bold text-white text-base flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-purple-400" /> 4. 點數管理與帳號安全
+                                <span className="w-2 h-2 rounded-full bg-cyan-300" /> 4. 鑽石、紅利 P+ 點與帳號安全
                               </h4>
                               <p className="text-slate-400">
-                                平台點數 (P點) 僅限於本平台內部抽賞與購買使用，不可私下轉讓或要求兌換等值現金。若發現利用系統漏洞、惡意刷點或不正當軟體操作，本平台有權終止服務並回收相關異常資產。
+                                平台鑽石與紅利 P+ 點僅限於本平台內部抽賞、拼卡與兌換使用，不可私下轉讓或要求兌換等值現金。若發現利用系統漏洞、惡意刷點或不正當軟體操作，本平台有權終止服務並回收相關異常資產。
                               </p>
                             </section>
 
-                            <p className="pt-2 text-primary font-bold italic text-center text-xs">
-                              條款版本：2026年08月05日 最新修訂
+                            <p className="pt-2 text-[#FDE68A] font-bold italic text-center text-xs">
+                              條款版本：2026年12月01日 最新修訂
                             </p>
                           </div>
-                        </ScrollArea>
+                        </div>
                       </DialogContent>
                     </Dialog>
                   </div>
@@ -540,31 +522,22 @@ export default function AboutPage() {
         </div>
       </div>
 
-      {/* 底部指示器與提示 */}
-      <div className="flex flex-col items-center justify-center gap-2 text-center pt-1">
-        {/* 圓點指示器 */}
-        <div className="flex items-center gap-1.5">
-          {cards.map((_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => setActiveTab(idx)}
-              className={cn(
-                "h-1.5 rounded-full transition-all duration-300 cursor-pointer",
-                idx === activeTab
-                  ? "w-6 bg-cyan-400 shadow-[0_0_8px_#22d3ee]"
-                  : "w-1.5 bg-slate-700 hover:bg-slate-500"
-              )}
-              aria-label={`切換至第 ${idx + 1} 個字卡`}
-            />
-          ))}
-        </div>
-
-        <p className="text-[11px] text-cyan-400/80 font-medium tracking-widest flex items-center gap-1.5">
-          <span>&lt;</span>
-          <span>左右橫移字卡 · 無需長距離向下滑動</span>
-          <span>&gt;</span>
-        </p>
+      {/* 底部圓點指示器 */}
+      <div className="flex items-center justify-center gap-1.5 pt-1">
+        {cards.map((_, idx) => (
+          <button
+            key={idx}
+            type="button"
+            onClick={() => selectTab(idx)}
+            className={cn(
+              "h-1.5 rounded-full transition-all duration-300 cursor-pointer",
+              idx === activeTab
+                ? "w-6 bg-gradient-to-r from-[#FDE68A] to-amber-400"
+                : "w-1.5 bg-white/15 hover:bg-white/35"
+            )}
+            aria-label={`切換至第 ${idx + 1} 個字卡`}
+          />
+        ))}
       </div>
     </div>
   );
