@@ -112,6 +112,32 @@ export default function CardScannerProPage() {
   const [currentSopStep, setCurrentSopStep] = useState<number>(1);
   const [isBatchPriceChecking, setIsBatchPriceChecking] = useState<boolean>(false);
   const [isQcModalOpen, setIsQcModalOpen] = useState<boolean>(false);
+  const [isPrivateConfirmOpen, setIsPrivateConfirmOpen] = useState<boolean>(false);
+  const [privatePinInput, setPrivatePinInput] = useState<string>('');
+  const [privatePinError, setPrivatePinError] = useState<string>('');
+
+  const handleRequestPrivateVaultSave = () => {
+    setPrivatePinInput('');
+    setPrivatePinError('');
+    setIsPrivateConfirmOpen(true);
+  };
+
+  const handleConfirmPrivateVaultSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (privatePinInput.trim() !== '2242') {
+      setPrivatePinError('密碼錯誤，請重新輸入 4 位數私密密碼。');
+      setPrivatePinInput('');
+      return;
+    }
+    try {
+      sessionStorage.setItem('pcarder_private_vault_unlocked_v1', 'true');
+    } catch {}
+    setIsPrivateConfirmOpen(false);
+    setPrivatePinInput('');
+    setPrivatePinError('');
+    setCurrentSopStep(6);
+    handleSaveAllToDatabase('private');
+  };
 
   // 🌟 卡片高清放大檢視與貼紙消除前後對比狀態 (Lightbox Zoom)
   const [zoomCardIdx, setZoomCardIdx] = useState<number | null>(null);
@@ -1924,16 +1950,6 @@ export default function CardScannerProPage() {
 
                   <Button
                     size="sm"
-                    onClick={() => handleSaveAllToDatabase('private')}
-                    disabled={isSavingToDb || cards.length === 0}
-                    className="h-9 px-4 rounded-xl bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] border border-amber-300/50 font-black text-xs shadow-md gap-1.5"
-                  >
-                    {isSavingToDb ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-3.5 h-3.5 text-[#FDE68A]" />}
-                    <span>加入私人卡庫</span>
-                  </Button>
-
-                  <Button
-                    size="sm"
                     variant="outline"
                     onClick={handleDownloadZip}
                     disabled={cards.length === 0 || !frontImageSrc}
@@ -1941,6 +1957,19 @@ export default function CardScannerProPage() {
                   >
                     <Download className="w-3.5 h-3.5 text-slate-600" />
                     <span>下載 ZIP 備份檔</span>
+                  </Button>
+
+                  <div className="hidden sm:block h-6 w-px bg-slate-300 mx-1.5" aria-hidden="true" />
+
+                  <Button
+                    size="sm"
+                    onClick={handleRequestPrivateVaultSave}
+                    disabled={isSavingToDb || cards.length === 0}
+                    className="h-9 px-4 rounded-xl bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] border border-amber-300/50 font-black text-xs shadow-md gap-1.5"
+                    title="需再次確認並輸入私密密碼，避免誤觸"
+                  >
+                    {isSavingToDb ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-3.5 h-3.5 text-[#FDE68A]" />}
+                    <span>加入私人卡庫（需密碼）</span>
                   </Button>
                 </>
               )}
@@ -3302,9 +3331,20 @@ export default function CardScannerProPage() {
           </div>
 
           <DialogFooter className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-200 pt-4 mt-3">
-            <div className="flex items-center gap-1.5 text-xs text-slate-600 font-medium">
-              <CheckSquare className="w-4 h-4 text-emerald-600" />
-              <span>所有欄位確認無誤後，請點選右側「執行第 8 步一鍵入庫」</span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                onClick={() => {
+                  setIsQcModalOpen(false);
+                  handleRequestPrivateVaultSave();
+                }}
+                disabled={isSavingToDb || cards.length === 0}
+                className="h-10 px-4 rounded-xl bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] font-black text-xs shadow-md gap-1.5 border border-amber-300/50 transition-all cursor-pointer disabled:opacity-50"
+                title="與一般入庫分開，需再次確認並輸入密碼"
+              >
+                <Lock className="w-3.5 h-3.5 text-[#FDE68A]" />
+                <span>加入私人卡庫（需密碼）</span>
+              </Button>
             </div>
 
             <div className="flex items-center gap-2">
@@ -3331,22 +3371,61 @@ export default function CardScannerProPage() {
                 {isSavingToDb ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <CheckCircle2 className="w-4 h-4 text-emerald-200" />}
                 <span>確認無誤，執行一鍵入庫！</span>
               </Button>
-
-              <Button
-                type="button"
-                onClick={() => {
-                  setIsQcModalOpen(false);
-                  setCurrentSopStep(6);
-                  handleSaveAllToDatabase('private');
-                }}
-                disabled={isSavingToDb || cards.length === 0}
-                className="h-10 px-5 rounded-xl bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] font-black text-xs shadow-md gap-1.5 border border-amber-300/50 transition-all cursor-pointer disabled:opacity-50"
-              >
-                {isSavingToDb ? <Loader2 className="w-4 h-4 animate-spin text-[#FDE68A]" /> : <Lock className="w-3.5 h-3.5 text-[#FDE68A]" />}
-                <span>加入私人卡庫</span>
-              </Button>
             </div>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 🔒 加入私人卡庫防呆二次確認 + 密碼驗證視窗 */}
+      <Dialog open={isPrivateConfirmOpen} onOpenChange={(open) => { if (!open) setIsPrivateConfirmOpen(false); }}>
+        <DialogContent className="max-w-sm bg-[#0a0f1c] text-white border border-white/10 border-t-amber-300/65 rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
+          <DialogHeader className="text-center space-y-2">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-amber-400/10 border border-amber-300/40 flex items-center justify-center">
+              <Lock className="w-5 h-5 text-[#FDE68A]" />
+            </div>
+            <DialogTitle className="text-lg font-black text-white text-center">
+              確認加入私人卡庫？
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-300 text-center leading-relaxed">
+              即將把這 <strong className="text-[#FDE68A] tabular-nums">{cards.length} 張卡片</strong> 存入個人私密卡庫（完全隔離，不會進入一般資產庫或任何前台玩法）。請輸入私密密碼再次確認：
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleConfirmPrivateVaultSave} className="space-y-4 pt-2">
+            <div className="space-y-1.5">
+              <Input
+                type="password"
+                inputMode="numeric"
+                autoFocus
+                value={privatePinInput}
+                onChange={(e) => {
+                  setPrivatePinInput(e.target.value);
+                  if (privatePinError) setPrivatePinError('');
+                }}
+                placeholder="請輸入私密密碼..."
+                className="h-11 rounded-xl bg-black/40 border-white/15 focus-visible:ring-amber-300/60 text-center text-lg font-mono tracking-[0.4em] text-white"
+              />
+              {privatePinError && (
+                <p className="text-xs font-bold text-rose-400 text-center">{privatePinError}</p>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setIsPrivateConfirmOpen(false)}
+                className="flex-1 h-10 rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.06] text-xs font-bold"
+              >
+                取消返回
+              </Button>
+              <Button
+                type="submit"
+                disabled={isSavingToDb}
+                className="flex-1 h-10 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-xs"
+              >
+                確認加入私人卡庫
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
 
