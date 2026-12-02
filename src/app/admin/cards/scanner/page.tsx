@@ -42,7 +42,8 @@ import {
   ShieldCheck,
   CheckSquare,
   HelpCircle,
-  Info
+  Info,
+  Lock
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -1427,9 +1428,12 @@ export default function CardScannerProPage() {
     }
   };
 
-  // 儲存並匯入卡片庫
-  const handleSaveAllToDatabase = async () => {
+  // 儲存並匯入卡片庫（支援寫入一般卡片庫 `allCards` 或個人隔離私密卡庫 `privateVaultCards`）
+  const handleSaveAllToDatabase = async (destination: 'public' | 'private' = 'public') => {
     if (!firestore || cards.length === 0 || !frontImgRef.current) return;
+    const isPrivateVault = destination === 'private';
+    const storageFolder = isPrivateVault ? 'private-vault' : 'cards';
+    const targetCollection = isPrivateVault ? 'privateVaultCards' : 'allCards';
     setIsSavingToDb(true);
     setSaveProgress({ current: 0, total: cards.length });
 
@@ -1446,7 +1450,7 @@ export default function CardScannerProPage() {
 
         if (card.frontBlob && storage) {
           try {
-            const frontStorageRef = ref(storage, `cards/scanned_${uuidv4()}_front.jpg`);
+            const frontStorageRef = ref(storage, `${storageFolder}/scanned_${uuidv4()}_front.jpg`);
             await uploadBytes(frontStorageRef, card.frontBlob);
             frontUrl = await getDownloadURL(frontStorageRef);
           } catch (storageErr: any) {
@@ -1465,7 +1469,7 @@ export default function CardScannerProPage() {
           const frontResult = await cropImageFromSource(frontImgRef.current, card.frontCropBox);
           if (storage) {
             try {
-              const frontStorageRef = ref(storage, `cards/scanned_${uuidv4()}_front.jpg`);
+              const frontStorageRef = ref(storage, `${storageFolder}/scanned_${uuidv4()}_front.jpg`);
               await uploadBytes(frontStorageRef, frontResult.blob);
               frontUrl = await getDownloadURL(frontStorageRef);
             } catch (storageErr: any) {
@@ -1507,7 +1511,7 @@ export default function CardScannerProPage() {
             const backResult = await cropImageFromSource(backImgRef.current, card.backCropBox);
             if (storage) {
               try {
-                const backStorageRef = ref(storage, `cards/scanned_${uuidv4()}_back.jpg`);
+                const backStorageRef = ref(storage, `${storageFolder}/scanned_${uuidv4()}_back.jpg`);
                 await uploadBytes(backStorageRef, backResult.blob);
                 backUrl = await getDownloadURL(backStorageRef);
               } catch (storageErr) {
@@ -1522,8 +1526,8 @@ export default function CardScannerProPage() {
           }
         }
 
-        // 3. 寫入 Firestore `allCards`
-        await addDoc(collection(firestore, 'allCards'), {
+        // 3. 寫入 Firestore（`allCards` 或個人隔離私密集合 `privateVaultCards`）
+        await addDoc(collection(firestore, targetCollection), {
           inventoryCode: card.inventoryCode?.trim() || null,
           name: card.name,
           category: card.category,
@@ -1538,7 +1542,8 @@ export default function CardScannerProPage() {
           hasRemovedSticker: card.hasRemovedSticker || false,
           imageUrl: frontUrl,
           backImageUrl: backUrl || null,
-          source: card.targetArea || 'all',
+          source: isPrivateVault ? 'private-vault' : (card.targetArea || 'all'),
+          ...(isPrivateVault ? { isPrivateVault: true } : {}),
           description: card.description || '',
           createdAt: serverTimestamp(),
           isRecycled: false,
@@ -1548,14 +1553,16 @@ export default function CardScannerProPage() {
       }
 
       toast({
-        title: '🎉 批次匯入成功！',
-        description: usedFallbackStorage
-          ? `已成功將 ${savedCount} 張球員卡以高清直存模式安全匯入卡片資產庫！`
-          : `已成功將 ${savedCount} 張球員卡（含正面與背面）無損匯入卡片資產庫。`,
+        title: isPrivateVault ? '🔒 已加入私人卡庫！' : '🎉 批次匯入成功！',
+        description: isPrivateVault
+          ? `已將 ${savedCount} 張卡片安全收錄至「私密卡庫（個人收藏）」，完全與前台及後台玩法隔離。`
+          : usedFallbackStorage
+            ? `已成功將 ${savedCount} 張球員卡以高清直存模式安全匯入卡片資產庫！`
+            : `已成功將 ${savedCount} 張球員卡（含正面與背面）無損匯入卡片資產庫。`,
       });
 
-      // 導回卡片管理主頁
-      router.push('/admin/cards');
+      // 導回對應頁面
+      router.push(isPrivateVault ? '/admin/cards/private' : '/admin/cards');
     } catch (e: any) {
       toast({ variant: 'destructive', title: '匯入失敗', description: e.message });
     } finally {
@@ -1907,12 +1914,22 @@ export default function CardScannerProPage() {
                 <>
                   <Button
                     size="sm"
-                    onClick={handleSaveAllToDatabase}
+                    onClick={() => handleSaveAllToDatabase('public')}
                     disabled={isSavingToDb || cards.length === 0}
                     className="h-9 px-5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs shadow-md gap-1.5"
                   >
                     {isSavingToDb ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4 text-emerald-300" />}
                     <span>確認無誤，執行一鍵匯入！</span>
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    onClick={() => handleSaveAllToDatabase('private')}
+                    disabled={isSavingToDb || cards.length === 0}
+                    className="h-9 px-4 rounded-xl bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] border border-amber-300/50 font-black text-xs shadow-md gap-1.5"
+                  >
+                    {isSavingToDb ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-3.5 h-3.5 text-[#FDE68A]" />}
+                    <span>加入私人卡庫</span>
                   </Button>
 
                   <Button
@@ -3306,13 +3323,27 @@ export default function CardScannerProPage() {
                 onClick={() => {
                   setIsQcModalOpen(false);
                   setCurrentSopStep(6);
-                  handleSaveAllToDatabase();
+                  handleSaveAllToDatabase('public');
                 }}
                 disabled={isSavingToDb || cards.length === 0}
                 className="h-10 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md gap-2 border border-emerald-500 transition-all cursor-pointer disabled:opacity-50"
               >
                 {isSavingToDb ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <CheckCircle2 className="w-4 h-4 text-emerald-200" />}
                 <span>確認無誤，執行一鍵入庫！</span>
+              </Button>
+
+              <Button
+                type="button"
+                onClick={() => {
+                  setIsQcModalOpen(false);
+                  setCurrentSopStep(6);
+                  handleSaveAllToDatabase('private');
+                }}
+                disabled={isSavingToDb || cards.length === 0}
+                className="h-10 px-5 rounded-xl bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] font-black text-xs shadow-md gap-1.5 border border-amber-300/50 transition-all cursor-pointer disabled:opacity-50"
+              >
+                {isSavingToDb ? <Loader2 className="w-4 h-4 animate-spin text-[#FDE68A]" /> : <Lock className="w-3.5 h-3.5 text-[#FDE68A]" />}
+                <span>加入私人卡庫</span>
               </Button>
             </div>
           </DialogFooter>

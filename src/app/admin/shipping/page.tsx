@@ -1,6 +1,6 @@
 'use client';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, doc, updateDoc, writeBatch, serverTimestamp, increment, getDoc, setDoc, runTransaction } from '@/lib/audited-firestore';
+import { collection, doc, updateDoc, writeBatch, serverTimestamp, increment, getDoc, setDoc, runTransaction, query, where, limit } from '@/lib/audited-firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useState, useEffect, useMemo } from 'react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Gift, SearchCode, Eye, Image as ImageIcon, Loader2, MapPin, AlertTriangle, Copy, Check, Download, ExternalLink, Store, Settings, Sparkles } from 'lucide-react';
+import { Gift, SearchCode, Eye, Image as ImageIcon, Loader2, MapPin, AlertTriangle, Copy, Check, Download, ExternalLink, Store, Settings, Sparkles, Search, X, CheckSquare } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import {
     AlertDialog,
@@ -203,7 +203,18 @@ export default function ShippingAdminPage() {
       .catch(() => {});
   }, [firestore]);
 
-  const ordersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'shippingOrders') : null, [firestore]);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
+  const [isBatchUpdatingStatus, setIsBatchUpdatingStatus] = useState(false);
+
+  useEffect(() => {
+    setSelectedOrderIds(new Set());
+  }, [activeTab]);
+
+  const ordersQuery = useMemoFirebase(
+    () => (firestore ? query(collection(firestore, 'shippingOrders'), where('status', '==', activeTab), limit(300)) : null),
+    [firestore, activeTab]
+  );
   const { data: allOrders, isLoading, forceRefetch } = useCollection<ShippingOrder>(ordersQuery);
 
   // 僅按需批次載入出貨單實際用到的卡片（取代整庫監聽 allCards，節省大量 Firestore Reads）
@@ -222,8 +233,81 @@ export default function ShippingAdminPage() {
 
   const filteredOrders = useMemo(() => {
     if (!allOrders) return [];
-    return allOrders.filter(o => o.status === activeTab).sort((a,b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-  }, [allOrders, activeTab]);
+    const kw = searchTerm.trim().toLowerCase();
+    return allOrders
+      .filter(o => o.status === activeTab)
+      .filter(o => {
+        if (!kw) return true;
+        const { storeId, storeName } = parse711Info(o);
+        const tracking = trackingNumbers[o.id] || o.trackingNumber || '';
+        return (
+          (o.name || '').toLowerCase().includes(kw) ||
+          (o.phone || '').toLowerCase().includes(kw) ||
+          (o.address || '').toLowerCase().includes(kw) ||
+          (o.id || '').toLowerCase().includes(kw) ||
+          (o.redemptionItem || '').toLowerCase().includes(kw) ||
+          storeId.toLowerCase().includes(kw) ||
+          storeName.toLowerCase().includes(kw) ||
+          tracking.toLowerCase().includes(kw)
+        );
+      })
+      .sort((a,b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  }, [allOrders, activeTab, searchTerm, trackingNumbers]);
+
+  const toggleSelectOrder = (orderId: string) => {
+    setSelectedOrderIds(prev => {
+      const next = new Set(prev);
+      if (next.has(orderId)) next.delete(orderId);
+      else next.add(orderId);
+      return next;
+    });
+  };
+
+  const isAllFilteredSelected = filteredOrders.length > 0 && filteredOrders.every(o => selectedOrderIds.has(o.id));
+
+  const toggleSelectAllFiltered = () => {
+    if (isAllFilteredSelected) {
+      setSelectedOrderIds(new Set());
+    } else {
+      setSelectedOrderIds(new Set(filteredOrders.map(o => o.id)));
+    }
+  };
+
+  const handleBatchUpdateStatus = async (targetStatus: 'processing' | 'shipped') => {
+    if (!firestore || selectedOrderIds.size === 0 || isBatchUpdatingStatus) return;
+    const targetIds = filteredOrders.filter(o => selectedOrderIds.has(o.id)).map(o => o.id);
+    if (targetIds.length === 0) return;
+    const statusLabel = targetStatus === 'shipped' ? '已出貨' : '處理中';
+    if (typeof window !== 'undefined' && !window.confirm(`確定要將選取的 ${targetIds.length} 筆訂單批次標記為「${statusLabel}」嗎？`)) {
+      return;
+    }
+    setIsBatchUpdatingStatus(true);
+    try {
+      for (let i = 0; i < targetIds.length; i += 450) {
+        const batch = writeBatch(firestore);
+        const slice = targetIds.slice(i, i + 450);
+        for (const oid of slice) {
+          batch.update(doc(firestore, 'shippingOrders', oid), {
+            status: targetStatus,
+            ...(trackingNumbers[oid] ? { trackingNumber: trackingNumbers[oid].trim() } : {}),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      }
+      setSelectedOrderIds(new Set());
+      toast({
+        title: `批次更新完成（${targetIds.length} 筆）`,
+        description: `已成功將選取訂單標記為「${statusLabel}」。`,
+      });
+      if (forceRefetch) forceRefetch();
+    } catch (e: any) {
+      console.error('批次更新出貨狀態失敗:', e);
+      toast({ variant: 'destructive', title: '批次更新失敗', description: e?.message || '請稍後再試。' });
+    } finally {
+      setIsBatchUpdatingStatus(false);
+    }
+  };
 
   const sevenElevenFilteredOrders = useMemo(() => {
     return filteredOrders.filter(o => o.shippingMethod === '7-11');
@@ -699,24 +783,115 @@ export default function ShippingAdminPage() {
       </div>
 
        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as OrderStatus)} className="space-y-6">
-            <TabsList className="bg-slate-100 p-1 rounded-xl h-12 w-fit">
-                {statusTabs.map(tab => (
-                     <TabsTrigger key={tab.value} value={tab.value} className="rounded-lg px-6 font-bold text-xs">{tab.label}</TabsTrigger>
-                ))}
-            </TabsList>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <TabsList className="bg-slate-100 p-1 rounded-xl h-12 w-fit">
+                    {statusTabs.map(tab => (
+                         <TabsTrigger key={tab.value} value={tab.value} className="rounded-lg px-6 font-bold text-xs">{tab.label}</TabsTrigger>
+                    ))}
+                </TabsList>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative w-full sm:w-72">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Input
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            placeholder="搜尋姓名、手機、門市、店號或單號..."
+                            className="h-10 pl-9 pr-8 rounded-xl bg-white border-slate-200 text-xs font-medium"
+                        />
+                        {searchTerm && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchTerm('')}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                            >
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        )}
+                    </div>
+
+                    {selectedOrderIds.size > 0 && activeTab !== 'cancelled' && (
+                        <div className="flex items-center gap-1.5">
+                            {activeTab === 'pending' && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={isBatchUpdatingStatus}
+                                    onClick={() => handleBatchUpdateStatus('processing')}
+                                    className="h-10 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700 font-bold text-xs gap-1.5"
+                                >
+                                    {isBatchUpdatingStatus ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckSquare className="w-3.5 h-3.5" />}
+                                    <span className="tabular-nums">批次處理中 ({selectedOrderIds.size})</span>
+                                </Button>
+                            )}
+                            {activeTab !== 'shipped' && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={isBatchUpdatingStatus}
+                                    onClick={() => handleBatchUpdateStatus('shipped')}
+                                    className="h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 shadow-sm"
+                                >
+                                    {isBatchUpdatingStatus ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                                    <span className="tabular-nums">批次已出貨 ({selectedOrderIds.size})</span>
+                                </Button>
+                            )}
+                        </div>
+                    )}
+                </div>
+            </div>
             
             <Card className="border-slate-200 shadow-sm rounded-2xl overflow-hidden bg-white">
                 <ScrollArea className="w-full">
                     <Table className="min-w-[1000px]">
-                        <TableHeader className="bg-slate-50"><TableRow><TableHead className="pl-8">收件人</TableHead><TableHead>內容</TableHead><TableHead>寄送方式 / 門市地址</TableHead><TableHead>物流單號</TableHead><TableHead className="text-right pr-8">狀態管理</TableHead></TableRow></TableHeader>
+                        <TableHeader className="bg-slate-50">
+                            <TableRow>
+                                <TableHead className="w-12 pl-6">
+                                    {activeTab !== 'cancelled' && (
+                                        <input
+                                            type="checkbox"
+                                            aria-label="全選目前列表訂單"
+                                            checked={isAllFilteredSelected}
+                                            onChange={toggleSelectAllFiltered}
+                                            className="h-4 w-4 rounded border-slate-300 text-slate-900 accent-slate-900 cursor-pointer"
+                                        />
+                                    )}
+                                </TableHead>
+                                <TableHead>收件人</TableHead>
+                                <TableHead>內容</TableHead>
+                                <TableHead>寄送方式 / 門市地址</TableHead>
+                                <TableHead>物流單號</TableHead>
+                                <TableHead className="text-right pr-8">狀態管理</TableHead>
+                            </TableRow>
+                        </TableHeader>
                         <TableBody>
-                            {isLoading ? Array.from({length: 5}).map((_, i) => <TableRow key={i}><TableCell colSpan={5} className="p-6"><Skeleton className="h-10 w-full rounded-xl"/></TableCell></TableRow>) : 
+                            {isLoading ? Array.from({length: 5}).map((_, i) => <TableRow key={i}><TableCell colSpan={6} className="p-6"><Skeleton className="h-10 w-full rounded-xl"/></TableCell></TableRow>) : 
+                            filteredOrders.length === 0 ? (
+                                <TableRow>
+                                    <TableCell colSpan={6} className="py-14 text-center text-xs font-bold text-slate-400">
+                                        {searchTerm.trim() ? `找不到符合「${searchTerm.trim()}」的訂單。` : '此狀態目前沒有出貨訂單。'}
+                                    </TableCell>
+                                </TableRow>
+                            ) :
                             filteredOrders.map(order => {
                                 const { storeId, storeName } = parse711Info(order);
                                 const currentTracking = trackingNumbers[order.id] || '';
+                                const isChecked = selectedOrderIds.has(order.id);
                                 return (
                                 <TableRow key={order.id} className="hover:bg-slate-50 transition-colors border-slate-100">
-                                    <TableCell className="pl-8">
+                                    <TableCell className="pl-6">
+                                        {activeTab !== 'cancelled' && (
+                                            <input
+                                                type="checkbox"
+                                                aria-label={`選取訂單 ${order.name}`}
+                                                checked={isChecked}
+                                                onChange={() => toggleSelectOrder(order.id)}
+                                                className="h-4 w-4 rounded border-slate-300 text-slate-900 accent-slate-900 cursor-pointer"
+                                            />
+                                        )}
+                                    </TableCell>
+                                    <TableCell>
                                         <p className="font-bold text-slate-900">{order.name}</p>
                                         <p className="text-[10px] font-bold text-slate-400 font-mono tabular-nums">{order.phone}</p>
                                     </TableCell>

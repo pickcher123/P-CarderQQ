@@ -109,14 +109,14 @@ export default function AgentsAdminPage() {
         if (!firestore) return null;
         return query(collection(firestore, 'cardPools'));
     }, [firestore]);
-    const { data: cardPools } = useCollection<CardPoolItem>(cardPoolsQuery);
+    const { data: cardPools } = useRequest<CardPoolItem[]>(cardPoolsQuery);
 
     // 福袋集合 query
     const luckBagsQuery = useMemoFirebase(() => {
         if (!firestore) return null;
         return query(collection(firestore, 'luckBags'));
     }, [firestore]);
-    const { data: luckBags } = useCollection<LuckBagItem>(luckBagsQuery);
+    const { data: luckBags } = useRequest<LuckBagItem[]>(luckBagsQuery);
 
     // 抽卡日誌 query
     const drawLogsQuery = useMemoFirebase(() => {
@@ -130,8 +130,8 @@ export default function AgentsAdminPage() {
         return query(collectionGroup(firestore, 'luckBagPurchases'));
     }, [firestore]);
 
-    const { data: purchases, isLoading: isLoadingPurchases } = useCollection<LuckBagPurchase>(purchasesQuery);
-    const { data: drawLogs, isLoading: isLoadingDraws } = useCollection<DrawLog>(drawLogsQuery);
+    const { data: purchases, isLoading: isLoadingPurchases } = useRequest<LuckBagPurchase[]>(purchasesQuery);
+    const { data: drawLogs, isLoading: isLoadingDraws } = useRequest<DrawLog[]>(drawLogsQuery);
     const isLoading = isLoadingPurchases || isLoadingDraws;
 
     // 建立 ID 對應名稱與價格的地圖

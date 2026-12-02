@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, memo } from 'react';
 import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useUser, useFirestore, useMemoFirebase, useDoc } from "@/firebase";
 import { doc, updateDoc } from 'firebase/firestore';
@@ -15,18 +16,19 @@ import { format } from 'date-fns';
 import { CardItem } from '@/components/card-item';
 import { RandomPlayerCard } from '@/components/random-player-card';
 import { userLevels } from '@/components/member-level-crown';
-import { VerifyAgeModal } from '@/components/verify-age-modal';
-import { PromoRedeemModal } from '@/components/events/PromoRedeemModal';
 import { getEffectiveTicketCount, syncLocalPromoClaimsToFirestore } from '@/lib/promo-draw-service';
-import { KujiNumberPickerDialog } from '@/components/draw/kuji-number-picker-dialog';
 import { BlindBoxVisual } from '@/components/draw/BlindBoxVisual';
 import { HYBRID_TIER_META } from '@/lib/hybrid-pool-preset';
 import type { HybridTierCode } from '@/types/draw';
 import { useAutoMatteImage } from '@/hooks/use-auto-matte-image';
-import { BeginnerGuideDialog } from '@/components/beginner-guide-dialog';
-import { PurchasePointsDialog } from '@/components/purchase-points-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useFavoritePools } from '@/hooks/use-favorite-pools';
+
+const VerifyAgeModal = dynamic(() => import('@/components/verify-age-modal').then(m => m.VerifyAgeModal), { ssr: false });
+const PromoRedeemModal = dynamic(() => import('@/components/events/PromoRedeemModal').then(m => m.PromoRedeemModal), { ssr: false });
+const KujiNumberPickerDialog = dynamic(() => import('@/components/draw/kuji-number-picker-dialog').then(m => m.KujiNumberPickerDialog), { ssr: false });
+const BeginnerGuideDialog = dynamic(() => import('@/components/beginner-guide-dialog').then(m => m.BeginnerGuideDialog), { ssr: false });
+const PurchasePointsDialog = dynamic(() => import('@/components/purchase-points-dialog').then(m => m.PurchasePointsDialog), { ssr: false });
 
 // (Re-adding interfaces and constants as in the file)
 const RARITIES = ['legendary', 'rare', 'common'] as const;
@@ -86,7 +88,7 @@ interface CardData { id: string; name: string; imageUrl: string; backImageUrl?: 
 interface CardPool { id: string; name: string; description: string; price?: number; price3Draws?: number; price10Draws?: number; totalPacks?: number; remainingPacks?: number; hasProtection?: boolean; isFeatured?: boolean; currency?: 'diamond' | 'p-point'; cardRarities?: { [cardId: string]: Rarity }; cards?: { cardId: string; quantity: number }[]; pointPrizes?: { prizeId: string; points: number; quantity: number; rarity: Rarity; name?: string; tierCode?: 'C' | 'D' }[]; lastPrizeCardId?: string; imageUrl?: string; startsAt?: { seconds: number; nanoseconds: number; }; expiresAt?: { seconds: number; nanoseconds: number; }; pointMultiplier?: number; pointMultiplierExpiresAt?: { seconds: number; nanoseconds: number; }; lockedBy?: string; lockedAt?: { seconds: number; nanoseconds: number; }; categoryId?: string; dailyLimit?: number; minLevel?: string; isAdult?: boolean; allowFreeDraw?: boolean; isEventPool?: boolean; exclusiveTicketOnly?: boolean; eventTicketName?: string; eventRules?: string; eventMaxDrawsPerUser?: number; isBlindBoxMode?: boolean; isHybridBlindSpMode?: boolean; spRevealed?: boolean; snipeAlertThreshold?: number; cardTiers?: Record<string, HybridTierCode>; cardCosts?: Record<string, number>; cardCertNumbers?: Record<string, string>; spBuybackPoints?: Record<string, number>; spUnlockProgressPct?: number; spEarlyBirdBonusPPoints?: number; }
 const LOCK_DURATION = 120;
 
-export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { pool: CardPool, allCardsMap: Map<string, CardData>, userProfile: any, categoryName?: string }) {
+export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { pool: CardPool, allCardsMap: Map<string, CardData>, userProfile: any, categoryName?: string }) {
     const { user, isUserLoading } = useUser();
     const firestore = useFirestore();
     const router = useRouter();
@@ -248,7 +250,14 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
 
     const isAuthReady = !isUserLoading;
     const todayStr = format(new Date(), 'yyyy-MM-dd');
-    const poolStatsRef = useMemoFirebase(() => (firestore && user?.uid && pool.id) ? doc(firestore, 'users', user.uid, 'poolStats', pool.id) : null, [firestore, user?.uid, pool.id]);
+    const needsPoolStatsListener = Boolean(
+        (pool.dailyLimit && pool.dailyLimit > 0) ||
+        (pool.isEventPool && pool.eventMaxDrawsPerUser && pool.eventMaxDrawsPerUser > 0)
+    );
+    const poolStatsRef = useMemoFirebase(
+        () => (firestore && user?.uid && pool.id && needsPoolStatsListener) ? doc(firestore, 'users', user.uid, 'poolStats', pool.id) : null,
+        [firestore, user?.uid, pool.id, needsPoolStatsListener]
+    );
     const { data: poolStats, isLoading: isLoadingStats } = useDoc<any>(poolStatsRef);
 
     useEffect(() => {
@@ -2739,4 +2748,4 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
             />
         </div>
     );
-}
+});

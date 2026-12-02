@@ -56,7 +56,7 @@ import { useCardTemplatesByIds } from "@/lib/pool-cards-cache";
 import { PPlusIcon, DiamondIcon } from "@/components/icons";
 import { computeAchievementMetrics, evaluateAchievements, type AchievementIconKey } from "@/lib/achievements-catalog";
 import { RefinedPoints } from "@/components/ui/refined-points";
-import { PurchasePointsDialog } from "@/components/purchase-points-dialog";
+import dynamic from "next/dynamic";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useUser, useDoc, useFirestore, useMemoFirebase, useCollection } from "@/firebase";
 import { doc, collection, increment, query, where, limit, updateDoc, serverTimestamp, orderBy, writeBatch, getDocs } from "firebase/firestore";
@@ -64,8 +64,7 @@ import { format } from 'date-fns';
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MemberLevelCrown, userLevels } from "@/components/member-level-crown";
-import { InteractiveHonorAtlas } from "@/components/interactive-honor-atlas";
-import { InteractiveAchievementWall, InteractiveAchievement } from "@/components/interactive-achievement-wall";
+import type { InteractiveAchievement } from "@/components/interactive-achievement-wall";
 import type { UserProfile } from "@/types/user-profile";
 import type { DailyMission, UserMissionProgress } from '@/types/missions';
 import type { SystemConfig } from "@/types/system";
@@ -77,8 +76,12 @@ import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TransactionFairnessModal } from '@/components/transaction-fairness-modal';
 import type { ProvablyFairData } from '@/lib/provably-fair';
+
+const PurchasePointsDialog = dynamic(() => import("@/components/purchase-points-dialog").then(m => m.PurchasePointsDialog), { ssr: false });
+const InteractiveHonorAtlas = dynamic(() => import("@/components/interactive-honor-atlas").then(m => m.InteractiveHonorAtlas), { ssr: false });
+const InteractiveAchievementWall = dynamic(() => import("@/components/interactive-achievement-wall").then(m => m.InteractiveAchievementWall), { ssr: false });
+const TransactionFairnessModal = dynamic(() => import('@/components/transaction-fairness-modal').then(m => m.TransactionFairnessModal), { ssr: false });
 
 type OrderStatus = 'pending' | 'processing' | 'shipped' | 'cancelled';
 
@@ -1324,7 +1327,7 @@ export default function UnifiedMemberCenterPage() {
         return cachedProfileUserCardsByUid.get(user.uid) ?? null;
     }, [liveUserCards, user?.uid]);
     
-    const txQuery = useMemoFirebase(() => (firestore && user?.uid && isMounted) ? query(collection(firestore, 'transactions'), where('userId', '==', user.uid)) : null, [firestore, user, isMounted]);
+    const txQuery = useMemoFirebase(() => (firestore && user?.uid && isMounted) ? query(collection(firestore, 'transactions'), where('userId', '==', user.uid), limit(250)) : null, [firestore, user, isMounted]);
     const { data: liveTransactions, isLoading: isTxLoadingRaw } = useCollection<Transaction>(txQuery);
     const allTransactions = useMemo(() => {
         if (!user?.uid) return null;

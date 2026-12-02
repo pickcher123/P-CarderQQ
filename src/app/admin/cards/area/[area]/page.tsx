@@ -558,18 +558,23 @@ export default function CardAreaManagementPage() {
     return cards;
   }, [allCards, area, cardPools, bettingItems, luckBags, drawnInPoolsIds]);
 
-  // 區域庫存售出統計
+  // 區域庫存售出與未售出總價值統計
   const areaStatusCounts = useMemo(() => {
     let active = 0;
     let sold = 0;
+    let activeValue = 0;
     areaRawCards.forEach(c => {
       if (c.isSold) {
         sold++;
       } else {
         active++;
+        const price = Number(c.sellPrice || 0);
+        if (Number.isFinite(price) && price > 0) {
+          activeValue += price;
+        }
       }
     });
-    return { all: areaRawCards.length, active, sold };
+    return { all: areaRawCards.length, active, sold, activeValue };
   }, [areaRawCards]);
 
   // 新增管理員統計（供下拉篩選器顯示每位管理員新增幾張卡）
@@ -1129,18 +1134,25 @@ export default function CardAreaManagementPage() {
     try {
       const total = deletableSelectedCards.length;
 
-      // 1. 同步從 Firebase Storage 實體刪除雲端圖片檔案
-      for (let i = 0; i < deletableSelectedCards.length; i++) {
-        const card = deletableSelectedCards[i];
+      // 1. 同步從 Firebase Storage 受控併發刪除雲端圖片檔案（每批 10 張卡片加速清理）
+      const STORAGE_CONCURRENCY = 10;
+      for (let i = 0; i < deletableSelectedCards.length; i += STORAGE_CONCURRENCY) {
+        const chunk = deletableSelectedCards.slice(i, i + STORAGE_CONCURRENCY);
         if (storage) {
-          if (card.imageUrl && card.imageUrl.includes('firebasestorage.googleapis.com')) {
-            try { await deleteObject(ref(storage, card.imageUrl)); } catch (_) {}
+          const deleteTasks: Promise<unknown>[] = [];
+          for (const card of chunk) {
+            if (card.imageUrl && card.imageUrl.includes('firebasestorage.googleapis.com')) {
+              deleteTasks.push(deleteObject(ref(storage, card.imageUrl)).catch(() => {}));
+            }
+            if (card.backImageUrl && card.backImageUrl.includes('firebasestorage.googleapis.com')) {
+              deleteTasks.push(deleteObject(ref(storage, card.backImageUrl)).catch(() => {}));
+            }
           }
-          if (card.backImageUrl && card.backImageUrl.includes('firebasestorage.googleapis.com')) {
-            try { await deleteObject(ref(storage, card.backImageUrl)); } catch (_) {}
+          if (deleteTasks.length > 0) {
+            await Promise.allSettled(deleteTasks);
           }
         }
-        setBatchDeleteProgress(Math.round(((i + 1) / total) * 50));
+        setBatchDeleteProgress(Math.round((Math.min(i + chunk.length, total) / total) * 50));
       }
 
       // 2. 批次從 Firestore 刪除 (分批 400 筆為一個 batch 避免超過 500 筆上限)
@@ -1477,29 +1489,62 @@ export default function CardAreaManagementPage() {
             </div>
         </div>
 
-        {/* Tabs for inventory status */}
+        {/* Tabs for inventory status + Unsold total value */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-            <TabsList className="bg-slate-200/50 p-1 rounded-2xl h-12 w-fit border border-slate-200 shadow-inner flex flex-wrap gap-1">
-                <TabsTrigger value="active" className="rounded-xl px-5 sm:px-6 font-black text-xs data-[state=active]:bg-white data-[state=active]:shadow-md flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                    未售出 (在庫)
-                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-emerald-50 text-emerald-700 font-code font-bold">
-                        {areaStatusCounts.active}
-                    </Badge>
-                </TabsTrigger>
-                <TabsTrigger value="sold" className="rounded-xl px-5 sm:px-6 font-black text-xs data-[state=active]:bg-white data-[state=active]:shadow-md flex items-center gap-1.5">
-                    已售出 / 已抽出
-                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-slate-100 text-slate-700 font-code font-bold">
-                        {areaStatusCounts.sold}
-                    </Badge>
-                </TabsTrigger>
-                <TabsTrigger value="all" className="rounded-xl px-5 sm:px-6 font-black text-xs data-[state=active]:bg-white data-[state=active]:shadow-md flex items-center gap-1.5">
-                    全部資產
-                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-slate-900 text-white font-code font-bold">
-                        {areaStatusCounts.all}
-                    </Badge>
-                </TabsTrigger>
-            </TabsList>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <TabsList className="bg-slate-200/50 p-1 rounded-2xl h-12 w-fit border border-slate-200 shadow-inner flex flex-wrap gap-1">
+                    <TabsTrigger value="active" className="rounded-xl px-5 sm:px-6 font-black text-xs data-[state=active]:bg-white data-[state=active]:shadow-md flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                        未售出 (在庫)
+                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-emerald-50 text-emerald-700 font-code font-bold">
+                            {areaStatusCounts.active}
+                        </Badge>
+                    </TabsTrigger>
+                    <TabsTrigger value="sold" className="rounded-xl px-5 sm:px-6 font-black text-xs data-[state=active]:bg-white data-[state=active]:shadow-md flex items-center gap-1.5">
+                        已售出 / 已抽出
+                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-slate-100 text-slate-700 font-code font-bold">
+                            {areaStatusCounts.sold}
+                        </Badge>
+                    </TabsTrigger>
+                    <TabsTrigger value="all" className="rounded-xl px-5 sm:px-6 font-black text-xs data-[state=active]:bg-white data-[state=active]:shadow-md flex items-center gap-1.5">
+                        全部資產
+                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-slate-900 text-white font-code font-bold">
+                            {areaStatusCounts.all}
+                        </Badge>
+                    </TabsTrigger>
+                </TabsList>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-slate-900 text-white border border-amber-300/40 shadow-sm">
+                        <span className="text-[11px] font-bold text-amber-200">未售出總價值</span>
+                        <span className="text-base sm:text-lg font-black font-code text-amber-300 tabular-nums">
+                            NT$ {areaStatusCounts.activeValue.toLocaleString()}
+                        </span>
+                        <span className="text-[11px] font-bold text-slate-400 tabular-nums">
+                            ({areaStatusCounts.active.toLocaleString()} 張)
+                        </span>
+                    </div>
+                    {(dateFilter !== 'all' || creatorFilter !== 'all' || sportFilter !== '全部' || assignmentFilter !== 'all' || Boolean(searchTerm.trim())) && (() => {
+                        const filteredUnsoldValue = filteredCards.reduce((sum, c) => {
+                            if (c.isSold) return sum;
+                            const p = Number(c.sellPrice || 0);
+                            return sum + (Number.isFinite(p) && p > 0 ? p : 0);
+                        }, 0);
+                        const filteredUnsoldCount = filteredCards.filter(c => !c.isSold).length;
+                        return (
+                            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+                                <span className="text-[11px] font-bold text-emerald-700">篩選未售出</span>
+                                <span className="text-sm font-black font-code tabular-nums">
+                                    NT$ {filteredUnsoldValue.toLocaleString()}
+                                </span>
+                                <span className="text-[11px] font-bold text-emerald-700/80 tabular-nums">
+                                    ({filteredUnsoldCount} 張)
+                                </span>
+                            </div>
+                        );
+                    })()}
+                </div>
+            </div>
 
             {/* GROUPED BY DATE VIEW */}
             {isGroupedByDate ? (

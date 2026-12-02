@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { CardItem } from '@/components/card-item';
@@ -15,7 +16,12 @@ import {
 } from "@/components/ui/dialog";
 import * as VisuallyHiddenPrimitive from "@radix-ui/react-visually-hidden";
 import { Gem, Sparkles, Loader2, RotateCcw, ArrowLeft, PlayCircle, FastForward, Check, Disc3, RotateCw, Clock, ChevronsUp, X, ShieldCheck, Star, Trophy, Layers, Zap, AlertCircle, Ban, ChevronRight, Hash, Download } from 'lucide-react';
-import { PackPreview, RevealComponent, DrawResults, CelebrationVFX, CloveSummoningAnimation, KujiNumberPickerDialog, BoxOpeningStage } from '@/components/draw';
+import { PackPreview, RevealComponent, DrawResults } from '@/components/draw';
+
+const CelebrationVFX = dynamic(() => import('@/components/draw/CelebrationVFX').then(m => m.CelebrationVFX), { ssr: false });
+const CloveSummoningAnimation = dynamic(() => import('@/components/draw/CloveSummoningAnimation').then(m => m.CloveSummoningAnimation), { ssr: false });
+const KujiNumberPickerDialog = dynamic(() => import('@/components/draw/kuji-number-picker-dialog').then(m => m.KujiNumberPickerDialog), { ssr: false });
+const BoxOpeningStage = dynamic(() => import('@/components/draw/BoxOpeningStage').then(m => m.BoxOpeningStage), { ssr: false });
 import { rarityVisuals, pointPrizeRarityStyles } from '@/lib/draw-constants';
 import { drawFromPool, drawKujiTickets } from '@/lib/draw-utils';
 import { createProvablyFairRound } from '@/lib/provably-fair';

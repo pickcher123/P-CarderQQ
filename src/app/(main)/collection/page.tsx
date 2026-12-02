@@ -146,9 +146,24 @@ export default function CollectionPage() {
   const [isSearchingStore, setIsSearchingStore] = useState(false);
   const [verifiedStoreAddress, setVerifiedStoreAddress] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'all' | 'standard' | 'prizes' | 'break' | 'random'>('all');
   const [sortOption, setSortOption] = useState<'price_desc' | 'price_asc' | 'unsold' | 'latest'>('latest');
+  const [visibleStandardCount, setVisibleStandardCount] = useState<number>(36);
+  const [visibleBreakCount, setVisibleBreakCount] = useState<number>(24);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    setVisibleStandardCount(36);
+    setVisibleBreakCount(24);
+  }, [activeTab, filterCategory, debouncedSearchQuery, sortOption]);
 
   const userProfileRef = useMemoFirebase(() => {
     if (!firestore || !user?.uid) return null;
@@ -239,8 +254,8 @@ export default function CollectionPage() {
     if (activeTab !== 'all' && activeTab !== 'prizes') return [];
     if (filterCategory) return [];
     let list = [...allUnclaimedWonPrizes];
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
+    if (debouncedSearchQuery.trim()) {
+      const q = debouncedSearchQuery.toLowerCase().trim();
       list = list.filter(p =>
         p.itemName?.toLowerCase().includes(q) ||
         `#${p.winningSpot}`.includes(q)
@@ -254,7 +269,7 @@ export default function CollectionPage() {
       list.sort((a, b) => (b.wonAt?.seconds || 0) - (a.wonAt?.seconds || 0));
     }
     return list;
-  }, [allUnclaimedWonPrizes, activeTab, filterCategory, searchQuery, sortOption]);
+  }, [allUnclaimedWonPrizes, activeTab, filterCategory, debouncedSearchQuery, sortOption]);
   
   const mergedCards: MergedCard[] = useMemo(() => {
     if (!userCards) return [];
@@ -380,8 +395,8 @@ export default function CollectionPage() {
       if (filterCategory && card.category !== filterCategory) return false;
 
       // Search filter
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase().trim();
+      if (debouncedSearchQuery.trim()) {
+        const query = debouncedSearchQuery.toLowerCase().trim();
         const matchName = card.name?.toLowerCase().includes(query);
         const matchCategory = card.category?.toLowerCase().includes(query);
         const matchTeam = card.teamName?.toLowerCase().includes(query);
@@ -391,7 +406,7 @@ export default function CollectionPage() {
 
       return true;
     });
-  }, [mergedCards, activeTab, filterCategory, filterRarity, searchQuery]);
+  }, [mergedCards, activeTab, filterCategory, filterRarity, debouncedSearchQuery]);
 
   const memberLevelInfo = useMemo(() => {
     const levelName = userProfile?.userLevel || '新手收藏家';
@@ -1227,7 +1242,7 @@ export default function CollectionPage() {
                     ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6" 
                     : "grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10"
                 )}>
-                  {uniqueStandardCards.map((card, index) => {
+                  {uniqueStandardCards.slice(0, visibleStandardCount).map((card, index) => {
                     const isSelected = selectedCardIds.has(card.id);
                     const isLegendary = card.rarity === 'legendary';
                     const isRare = card.rarity === 'rare';
@@ -1330,6 +1345,28 @@ export default function CollectionPage() {
                     );
                   })}
                 </div>
+                {uniqueStandardCards.length > visibleStandardCount && (
+                  <div className="flex items-center justify-center gap-2.5 pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setVisibleStandardCount((prev) => prev + 36)}
+                      className="h-9 px-5 rounded-xl bg-white/[0.04] hover:bg-amber-400/15 border border-amber-300/35 text-[#FDE68A] font-bold text-xs tabular-nums"
+                    >
+                      載入更多（剩餘 {uniqueStandardCards.length - visibleStandardCount} 張）
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setVisibleStandardCount(uniqueStandardCards.length)}
+                      className="h-9 px-4 rounded-xl text-slate-400 hover:text-white text-xs font-bold"
+                    >
+                      顯示全部
+                    </Button>
+                  </div>
+                )}
               </motion.section>
             )}
 
@@ -1633,7 +1670,7 @@ export default function CollectionPage() {
                     ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6" 
                     : "grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10"
                 )}>
-                  {groupBreakCards.map((card, index) => {
+                  {groupBreakCards.slice(0, visibleBreakCount).map((card, index) => {
                     const isSelected = selectedCardIds.has(card.id);
                     return (
                       <motion.div
@@ -1733,6 +1770,19 @@ export default function CollectionPage() {
                     );
                   })}
                 </div>
+                {groupBreakCards.length > visibleBreakCount && (
+                  <div className="flex items-center justify-center gap-2.5 pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setVisibleBreakCount((prev) => prev + 24)}
+                      className="h-9 px-5 rounded-xl bg-white/[0.04] hover:bg-amber-400/15 border border-amber-300/35 text-[#FDE68A] font-bold text-xs tabular-nums"
+                    >
+                      載入更多團拆卡（剩餘 {groupBreakCards.length - visibleBreakCount} 張）
+                    </Button>
+                  </div>
+                )}
               </motion.section>
             )}
 

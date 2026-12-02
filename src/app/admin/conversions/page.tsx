@@ -1,5 +1,5 @@
 'use client';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useRequest, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection, query, where } from 'firebase/firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -52,10 +52,10 @@ export default function ConversionsAdminPage() {
     );
   }, [firestore]);
 
-  const { data: transactions, isLoading: isLoadingTx } = useCollection<Transaction>(conversionsQuery);
+  const { data: transactions, isLoading: isLoadingTx } = useRequest<Transaction[]>(conversionsQuery);
 
   const usersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]);
-  const { data: users, isLoading: isLoadingUsers } = useCollection<UserProfile>(usersQuery);
+  const { data: users, isLoading: isLoadingUsers } = useRequest<UserProfile[]>(usersQuery);
 
   const userMap = useMemo(() => {
       const map: Record<string, string> = {};

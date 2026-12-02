@@ -1,13 +1,15 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRequest, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection } from 'firebase/firestore';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from '@/components/ui/button';
-import { Package, Swords, Ticket, Users2, ChevronRight, Layers, CreditCard, Plus, UploadCloud } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Package, Swords, Ticket, Users2, ChevronRight, Layers, CreditCard, Plus, UploadCloud, Wallet, Lock, Unlock, KeyRound } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -15,7 +17,10 @@ import { cn } from '@/lib/utils';
 interface CardData {
     id: string;
     source?: string;
+    isSold?: boolean;
+    status?: string;
     isRecycled?: boolean;
+    sellPrice?: number;
 }
 
 const AREAS = [
@@ -71,52 +76,141 @@ const AREAS = [
     },
 ];
 
+const PRIVATE_VAULT_PIN = '2242';
+const SESSION_UNLOCK_KEY = 'pcarder_private_vault_unlocked_v1';
+
 export default function CardsAdminAreaListPage() {
     const router = useRouter();
     const firestore = useFirestore();
+    const [isPrivatePinDialogOpen, setIsPrivatePinDialogOpen] = useState(false);
+    const [privatePinInput, setPrivatePinInput] = useState('');
+    const [privatePinError, setPrivatePinError] = useState('');
+
+    const handleOpenPrivateVault = () => {
+        try {
+            if (typeof window !== 'undefined' && sessionStorage.getItem(SESSION_UNLOCK_KEY) === 'true') {
+                router.push('/admin/cards/private');
+                return;
+            }
+        } catch {}
+        setPrivatePinInput('');
+        setPrivatePinError('');
+        setIsPrivatePinDialogOpen(true);
+    };
+
+    const handleVerifyPrivatePin = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (privatePinInput.trim() === PRIVATE_VAULT_PIN) {
+            try {
+                sessionStorage.setItem(SESSION_UNLOCK_KEY, 'true');
+            } catch {}
+            setIsPrivatePinDialogOpen(false);
+            router.push('/admin/cards/private');
+        } else {
+            setPrivatePinError('密碼錯誤，請重新輸入。');
+            setPrivatePinInput('');
+        }
+    };
 
     const { data: allCards, isLoading: isLoadingCards } = useRequest<CardData[]>(useMemoFirebase(() => firestore ? collection(firestore, 'allCards') : null, [firestore]));
     const { data: cardPools } = useRequest<{cards?: {cardId: string}[], lastPrizeCardId?: string}[]>(useMemoFirebase(() => firestore ? collection(firestore, 'cardPools') : null, [firestore]));
     const { data: bettingItems } = useRequest<{allCardIds: string[]}[]>(useMemoFirebase(() => firestore ? collection(firestore, 'betting-items') : null, [firestore]));
     const { data: luckBags } = useRequest<{prizes?: any, otherPrizes?: {cardId: string}[]}[]>(useMemoFirebase(() => firestore ? collection(firestore, 'luckBags') : null, [firestore]));
 
-    const counts = useMemo(() => {
-        if (!allCards) return { draw: 0, betting: 0, 'lucky-bag': 0, 'group-break': 0, all: 0 };
-        const allCardIdSet = new Set(allCards.map(c => c.id));
+    const { counts, unsoldStats } = useMemo(() => {
+        const emptyStats = {
+            draw: { count: 0, value: 0 },
+            betting: { count: 0, value: 0 },
+            'lucky-bag': { count: 0, value: 0 },
+            'group-break': { count: 0, value: 0 },
+            all: { count: 0, value: 0 },
+        };
+        if (!allCards) {
+            return {
+                counts: { draw: 0, betting: 0, 'lucky-bag': 0, 'group-break': 0, all: 0 },
+                unsoldStats: emptyStats,
+            };
+        }
+        const cardById = new Map<string, CardData>();
+        allCards.forEach(c => cardById.set(c.id, c));
+        const isUnsold = (c: CardData) => Boolean(c.isRecycled) || (!c.isSold && c.status !== 'sold');
+        const safePrice = (c: CardData) => {
+            const p = Number(c.sellPrice || 0);
+            return Number.isFinite(p) && p > 0 ? p : 0;
+        };
 
         const drawIds = new Set<string>();
         cardPools?.forEach(p => {
             p.cards?.forEach(c => {
-                if (allCardIdSet.has(c.cardId)) drawIds.add(c.cardId);
+                if (cardById.has(c.cardId)) drawIds.add(c.cardId);
             });
-            if (p.lastPrizeCardId && allCardIdSet.has(p.lastPrizeCardId)) {
+            if (p.lastPrizeCardId && cardById.has(p.lastPrizeCardId)) {
                 drawIds.add(p.lastPrizeCardId);
             }
         });
 
         const bettingIds = new Set<string>();
         bettingItems?.forEach(i => i.allCardIds?.forEach(id => {
-            if (allCardIdSet.has(id)) bettingIds.add(id);
+            if (cardById.has(id)) bettingIds.add(id);
         }));
 
         const luckyBagIds = new Set<string>();
         luckBags?.forEach(b => {
-            if(b.prizes?.first && allCardIdSet.has(b.prizes.first)) luckyBagIds.add(b.prizes.first);
-            if(b.prizes?.second && allCardIdSet.has(b.prizes.second)) luckyBagIds.add(b.prizes.second);
-            if(b.prizes?.third && allCardIdSet.has(b.prizes.third)) luckyBagIds.add(b.prizes.third);
+            if(b.prizes?.first && cardById.has(b.prizes.first)) luckyBagIds.add(b.prizes.first);
+            if(b.prizes?.second && cardById.has(b.prizes.second)) luckyBagIds.add(b.prizes.second);
+            if(b.prizes?.third && cardById.has(b.prizes.third)) luckyBagIds.add(b.prizes.third);
             b.otherPrizes?.forEach(p => {
-                if (allCardIdSet.has(p.cardId)) luckyBagIds.add(p.cardId);
+                if (cardById.has(p.cardId)) luckyBagIds.add(p.cardId);
             });
         });
 
-        const groupBreakCount = allCards.filter(c => c.source === 'group-break').length;
+        const calcUnsoldFromIds = (ids: Set<string>) => {
+            let count = 0;
+            let value = 0;
+            ids.forEach(id => {
+                const c = cardById.get(id);
+                if (c && isUnsold(c)) {
+                    count++;
+                    value += safePrice(c);
+                }
+            });
+            return { count, value };
+        };
+
+        const groupBreakCards = allCards.filter(c => c.source === 'group-break');
+        let groupBreakUnsoldCount = 0;
+        let groupBreakUnsoldValue = 0;
+        groupBreakCards.forEach(c => {
+            if (isUnsold(c)) {
+                groupBreakUnsoldCount++;
+                groupBreakUnsoldValue += safePrice(c);
+            }
+        });
+
+        let allUnsoldCount = 0;
+        let allUnsoldValue = 0;
+        allCards.forEach(c => {
+            if (isUnsold(c)) {
+                allUnsoldCount++;
+                allUnsoldValue += safePrice(c);
+            }
+        });
 
         return {
-            draw: drawIds.size,
-            betting: bettingIds.size,
-            'lucky-bag': luckyBagIds.size,
-            'group-break': groupBreakCount,
-            all: allCards.length
+            counts: {
+                draw: drawIds.size,
+                betting: bettingIds.size,
+                'lucky-bag': luckyBagIds.size,
+                'group-break': groupBreakCards.length,
+                all: allCards.length
+            },
+            unsoldStats: {
+                draw: calcUnsoldFromIds(drawIds),
+                betting: calcUnsoldFromIds(bettingIds),
+                'lucky-bag': calcUnsoldFromIds(luckyBagIds),
+                'group-break': { count: groupBreakUnsoldCount, value: groupBreakUnsoldValue },
+                all: { count: allUnsoldCount, value: allUnsoldValue },
+            },
         };
     }, [allCards, cardPools, bettingItems, luckBags]);
 
@@ -152,10 +246,43 @@ export default function CardsAdminAreaListPage() {
                 </div>
             </div>
 
+            {/* Unsold Total Value Summary */}
+            <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-slate-800 border border-amber-300/35 p-5 sm:p-6 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-2xl bg-amber-400/15 border border-amber-300/40 flex items-center justify-center shrink-0">
+                        <Wallet className="h-6 w-6 text-amber-300" />
+                    </div>
+                    <div>
+                        <p className="text-xs font-bold text-amber-200/90 tracking-wider">未售出（在庫）卡片總價值</p>
+                        <div className="mt-1 flex items-baseline gap-2.5 flex-wrap">
+                            {isLoadingCards ? (
+                                <Skeleton className="h-8 w-40 bg-white/10" />
+                            ) : (
+                                <>
+                                    <span className="text-2xl sm:text-3xl font-black font-code text-amber-300 tabular-nums">
+                                        NT$ {unsoldStats.all.value.toLocaleString()}
+                                    </span>
+                                    <span className="text-xs font-bold text-slate-300 tabular-nums">
+                                        （共 {unsoldStats.all.count.toLocaleString()} 張未售出在庫）
+                                    </span>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                </div>
+                <Button
+                    onClick={() => router.push('/admin/cards/area/all')}
+                    className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-xl text-xs h-10 px-4 shrink-0"
+                >
+                    查看全部在庫明細
+                </Button>
+            </div>
+
             {/* Quick KPI stats */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 {AREAS.map((a) => {
                     const count = counts[a.id as keyof typeof counts];
+                    const areaUnsold = unsoldStats[a.id as keyof typeof unsoldStats];
                     return (
                         <div 
                             key={a.id} 
@@ -166,10 +293,12 @@ export default function CardsAdminAreaListPage() {
                                 <span className="text-[11px] font-black text-slate-400 uppercase tracking-wider">{a.badge}</span>
                                 <a.icon className={cn("h-4 w-4", a.color)} />
                             </div>
-                            <div className="text-2xl font-black text-slate-900 font-code">
+                            <div className="text-2xl font-black text-slate-900 font-code tabular-nums">
                                 {isLoadingCards ? <Skeleton className="h-7 w-12" /> : count.toLocaleString()}
                             </div>
-                            <p className="text-[10px] font-bold text-slate-500 mt-0.5">張卡片資產</p>
+                            <p className="text-[10px] font-bold text-slate-500 mt-0.5 tabular-nums">
+                                未售出 {areaUnsold.count.toLocaleString()} 張 · NT$ {areaUnsold.value.toLocaleString()}
+                            </p>
                         </div>
                     );
                 })}
@@ -202,15 +331,27 @@ export default function CardsAdminAreaListPage() {
                                         <p className="text-xs text-slate-500 font-medium line-clamp-2">
                                             {area.desc}
                                         </p>
-                                        <div className="pt-2 flex items-center gap-2 text-xs font-bold text-slate-700">
-                                            <span>庫存數量：</span>
-                                            {isLoadingCards ? (
-                                                <Skeleton className="h-4 w-10 inline-block" />
-                                            ) : (
-                                                <span className="font-code font-black text-slate-900">
-                                                    {counts[area.id as keyof typeof counts]} 張
-                                                </span>
-                                            )}
+                                        <div className="pt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-slate-700">
+                                            <span>
+                                                在庫未售出：
+                                                {isLoadingCards ? (
+                                                    <Skeleton className="h-4 w-10 inline-block ml-1" />
+                                                ) : (
+                                                    <span className="font-code font-black text-emerald-700 tabular-nums">
+                                                        {unsoldStats[area.id as keyof typeof unsoldStats].count.toLocaleString()} 張
+                                                    </span>
+                                                )}
+                                            </span>
+                                            <span>
+                                                未售總值：
+                                                {isLoadingCards ? (
+                                                    <Skeleton className="h-4 w-14 inline-block ml-1" />
+                                                ) : (
+                                                    <span className="font-code font-black text-amber-700 tabular-nums">
+                                                        NT$ {unsoldStats[area.id as keyof typeof unsoldStats].value.toLocaleString()}
+                                                    </span>
+                                                )}
+                                            </span>
                                         </div>
                                     </div>
                                 </div>
@@ -220,8 +361,95 @@ export default function CardsAdminAreaListPage() {
                             </CardContent>
                         </Card>
                     ))}
+
+                    {/* 第 6 格：私密卡庫（個人收藏・密碼 2242 保護・完全隔離不可調動） */}
+                    <Card
+                        onClick={handleOpenPrivateVault}
+                        className="border-amber-300/60 hover:border-amber-400 bg-gradient-to-br from-[#0a0f1c] via-[#0e1528] to-[#0a0f1c] text-white hover:shadow-lg transition-all cursor-pointer group rounded-2xl overflow-hidden"
+                    >
+                        <CardContent className="p-6 flex items-center justify-between gap-4">
+                            <div className="flex items-start gap-4">
+                                <div className="p-3.5 rounded-2xl shrink-0 transition-transform group-hover:scale-105 bg-amber-400/15 border border-amber-300/35 text-[#FDE68A]">
+                                    <Lock className="h-6 w-6" />
+                                </div>
+                                <div className="space-y-1">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <h3 className="text-base font-black text-white group-hover:text-[#FDE68A] transition-colors">
+                                            私密卡庫（個人收藏）
+                                        </h3>
+                                        <Badge className="text-[10px] font-black border border-amber-300/40 bg-amber-400/15 text-[#FDE68A]">
+                                            密碼保護
+                                        </Badge>
+                                    </div>
+                                    <p className="text-xs text-slate-300 font-medium line-clamp-2">
+                                        專屬個人私密典藏空間，獨立隔離存放，前台與後台任何玩法區域皆不可調動。
+                                    </p>
+                                    <div className="pt-2 flex items-center gap-2 text-xs font-bold text-amber-200/90">
+                                        <KeyRound className="h-3.5 w-3.5 text-[#FDE68A]" />
+                                        <span>點擊輸入密碼解鎖檢視</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="h-9 w-9 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-amber-200 group-hover:bg-amber-400/20 shrink-0 transition-colors">
+                                <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                            </div>
+                        </CardContent>
+                    </Card>
                 </div>
             </div>
+
+            {/* 私密卡庫密碼解鎖 Dialog */}
+            <Dialog open={isPrivatePinDialogOpen} onOpenChange={setIsPrivatePinDialogOpen}>
+                <DialogContent className="max-w-sm bg-[#0a0f1c] text-white border border-white/10 border-t-amber-300/65 rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
+                    <DialogHeader className="text-center space-y-2">
+                        <div className="mx-auto w-12 h-12 rounded-2xl bg-amber-400/10 border border-amber-300/35 flex items-center justify-center">
+                            <Lock className="w-5 h-5 text-[#FDE68A]" />
+                        </div>
+                        <DialogTitle className="text-lg font-black text-white text-center">
+                            解鎖私密卡庫
+                        </DialogTitle>
+                        <DialogDescription className="text-xs text-slate-400 text-center">
+                            請輸入專屬密碼以進入個人私密卡牌空間。
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleVerifyPrivatePin} className="space-y-4 pt-2">
+                        <div className="space-y-1.5">
+                            <Input
+                                type="password"
+                                inputMode="numeric"
+                                autoFocus
+                                value={privatePinInput}
+                                onChange={(e) => {
+                                    setPrivatePinInput(e.target.value);
+                                    if (privatePinError) setPrivatePinError('');
+                                }}
+                                placeholder="請輸入密碼..."
+                                className="h-11 rounded-xl bg-black/40 border-white/15 focus-visible:ring-amber-300/60 text-center text-lg font-mono tracking-[0.4em] text-white"
+                            />
+                            {privatePinError && (
+                                <p className="text-xs font-bold text-rose-400 text-center">{privatePinError}</p>
+                            )}
+                        </div>
+                        <div className="flex gap-2">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() => setIsPrivatePinDialogOpen(false)}
+                                className="flex-1 h-10 rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.06] text-xs font-bold"
+                            >
+                                取消
+                            </Button>
+                            <Button
+                                type="submit"
+                                className="flex-1 h-10 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-xs"
+                            >
+                                <Unlock className="w-3.5 h-3.5 mr-1" />
+                                確認解鎖
+                            </Button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }
