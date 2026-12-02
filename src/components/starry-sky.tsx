@@ -78,11 +78,16 @@ export function StarrySky() {
     ];
   }, []);
 
+  // 全方位輕盈流星（由各象限與角度交錯劃過，頻率克制優雅不喧賓奪主）
   const shootingStars = useMemo(() => {
     return [
-      { id: 1, top: '15%', left: '75%', delay: '0s', duration: '7s' },
-      { id: 2, top: '35%', left: '40%', delay: '4s', duration: '9s' },
-      { id: 3, top: '62%', left: '85%', delay: '2.5s', duration: '11s' },
+      { id: 1, top: '12%', left: '78%', delay: '0s', duration: '7.5s', angle: '-38deg', length: 125, dist: '-460px', tone: 'gold' },
+      { id: 2, top: '18%', left: '14%', delay: '2.2s', duration: '9.5s', angle: '-148deg', length: 115, dist: '-440px', tone: 'white' },
+      { id: 3, top: '34%', left: '88%', delay: '4.6s', duration: '8.5s', angle: '-22deg', length: 110, dist: '-480px', tone: 'gold' },
+      { id: 4, top: '48%', left: '8%', delay: '1.1s', duration: '11s', angle: '-165deg', length: 105, dist: '-430px', tone: 'gold' },
+      { id: 5, top: '66%', left: '82%', delay: '6.3s', duration: '10s', angle: '-52deg', length: 120, dist: '-420px', tone: 'white' },
+      { id: 6, top: '78%', left: '22%', delay: '3.4s', duration: '12s', angle: '142deg', length: 100, dist: '-400px', tone: 'gold' },
+      { id: 7, top: '28%', left: '52%', delay: '7.8s', duration: '9s', angle: '28deg', length: 115, dist: '-420px', tone: 'white' },
     ];
   }, []);
 
@@ -199,17 +204,28 @@ export function StarrySky() {
         </div>
       ))}
 
-      {/* 流星 */}
+      {/* 全方位流星 */}
       {shootingStars.map((meteor) => (
         <div
           key={meteor.id}
-          className="absolute w-[110px] h-[1.5px] bg-gradient-to-r from-transparent via-amber-100/85 to-transparent -rotate-45 animate-[meteor_linear_infinite]"
+          className="absolute h-[1.5px] rounded-full motion-reduce:hidden animate-[meteor_linear_infinite]"
           style={{
             top: meteor.top,
             left: meteor.left,
+            width: `${meteor.length}px`,
+            background:
+              meteor.tone === 'gold'
+                ? 'linear-gradient(90deg, rgba(254,243,199,0.95) 0%, rgba(253,230,138,0.65) 28%, rgba(253,230,138,0) 100%)'
+                : 'linear-gradient(90deg, rgba(255,255,255,0.92) 0%, rgba(186,230,253,0.55) 28%, rgba(186,230,253,0) 100%)',
+            boxShadow:
+              meteor.tone === 'gold'
+                ? '0 0 8px rgba(253,230,138,0.35)'
+                : '0 0 8px rgba(186,230,253,0.3)',
             animationDelay: meteor.delay,
             animationDuration: meteor.duration,
-            willChange: 'transform',
+            willChange: 'transform, opacity',
+            ['--meteor-angle' as any]: meteor.angle,
+            ['--meteor-dist' as any]: meteor.dist,
           }}
         />
       ))}

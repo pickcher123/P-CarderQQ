@@ -48,8 +48,11 @@ import {
     Mail,
     ChevronDown,
     ChevronUp,
-    RotateCcw
+    RotateCcw,
+    Eye
 } from 'lucide-react';
+import { SafeImage } from "@/components/safe-image";
+import { useCardTemplatesByIds } from "@/lib/pool-cards-cache";
 import { PPlusIcon, DiamondIcon } from "@/components/icons";
 import { computeAchievementMetrics, evaluateAchievements, type AchievementIconKey } from "@/lib/achievements-catalog";
 import { RefinedPoints } from "@/components/ui/refined-points";
@@ -539,6 +542,16 @@ function ShippingOrdersTab({ userId }: { userId: string }) {
     const [copiedTrackingId, setCopiedTrackingId] = useState<string | null>(null);
     const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
     const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'processing' | 'shipped' | 'completed' | 'cancelled'>('all');
+    const [previewShippedCard, setPreviewShippedCard] = useState<{
+        name: string;
+        imageUrl: string;
+        backImageUrl?: string;
+        rarity?: string;
+        tierCode?: string;
+        serialNumber?: string;
+        orderId: string;
+    } | null>(null);
+    const [showPreviewBack, setShowPreviewBack] = useState(false);
 
     const shippingQuery = useMemoFirebase(() => {
         if (!firestore) return null;
@@ -550,6 +563,21 @@ function ShippingOrdersTab({ userId }: { userId: string }) {
         () => orders ? [...orders].sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)) : [],
         [orders]
     );
+
+    // 展開訂單時自動向 allCards 補查卡片名稱與正反面圖片（舊出貨單也能完整顯示卡面！）
+    const expandedCardIds = useMemo(() => {
+        if (!expandedOrderId) return [];
+        const target = sortedOrders.find((o) => o.id === expandedOrderId);
+        const rawList = Array.isArray((target as any)?.cardIds) ? (target as any).cardIds : [];
+        return Array.from(
+            new Set<string>(
+                rawList
+                    .map((c: any) => (typeof c === 'string' ? c : c?.cardId))
+                    .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+            )
+        );
+    }, [expandedOrderId, sortedOrders]);
+    const shippedCardTemplatesMap = useCardTemplatesByIds(firestore, expandedCardIds);
 
     const statusCounts = useMemo(() => {
         const counts: Record<string, number> = { all: sortedOrders.length, pending: 0, processing: 0, shipped: 0, completed: 0, cancelled: 0 };
@@ -821,19 +849,83 @@ function ShippingOrdersTab({ userId }: { userId: string }) {
                                     </div>
                                 </div>
 
-                                {/* 展開卡片清單 */}
+                                {/* 展開卡片清單（含縮圖，點擊可放大檢視正反面大圖） */}
                                 {isExpanded && rawCardList.length > 0 && (
-                                    <div className="pt-2.5 border-t border-white/[0.06] space-y-1.5">
-                                        <p className="text-[11px] font-bold text-slate-400">本筆出貨包含卡片：</p>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
-                                            {rawCardList.map((c: any, idx: number) => (
-                                                <div key={idx} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/[0.06] text-xs">
-                                                    <span className="text-slate-200 truncate">{c?.name || `球員卡 (${String(c?.cardId || '').slice(0, 8)})`}</span>
-                                                    {c?.rarity && (
-                                                        <span className="text-[10px] font-mono text-amber-200/80 uppercase shrink-0">{c.rarity}</span>
-                                                    )}
-                                                </div>
-                                            ))}
+                                    <div className="pt-2.5 border-t border-white/[0.06] space-y-2">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <p className="text-[11px] font-bold text-slate-400">
+                                                本筆出貨包含卡片（點擊卡片可放大檢視圖片）：
+                                            </p>
+                                            <span className="text-[10px] font-mono text-amber-200/80 tabular-nums">
+                                                共 {rawCardList.length} 張
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto overscroll-contain pr-1">
+                                            {rawCardList.map((c: any, idx: number) => {
+                                                const cid = typeof c === 'string' ? c : c?.cardId;
+                                                const tpl = cid ? (shippedCardTemplatesMap.get(cid) as any) : null;
+                                                const displayName = c?.name || tpl?.name || `球員卡 (${String(cid || '').slice(0, 8)})`;
+                                                const displayImage = c?.imageUrl || tpl?.imageUrl || '';
+                                                const displayBackImage = c?.backImageUrl || tpl?.backImageUrl || '';
+                                                const displayRarity = c?.rarity || tpl?.rarity || '';
+                                                const displayTier = c?.tierCode || '';
+                                                const displaySerial = c?.serialNumber || '';
+
+                                                return (
+                                                    <button
+                                                        key={`${cid || idx}-${idx}`}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setShowPreviewBack(false);
+                                                            setPreviewShippedCard({
+                                                                name: displayName,
+                                                                imageUrl: displayImage,
+                                                                backImageUrl: displayBackImage || undefined,
+                                                                rarity: displayRarity || undefined,
+                                                                tierCode: displayTier || undefined,
+                                                                serialNumber: displaySerial || undefined,
+                                                                orderId: order.id,
+                                                            });
+                                                        }}
+                                                        className="group flex items-center gap-3 p-2 rounded-xl bg-black/40 hover:bg-amber-400/[0.08] border border-white/[0.07] hover:border-amber-300/45 text-left transition-all cursor-pointer"
+                                                    >
+                                                        <div className="relative w-11 h-14 rounded-lg overflow-hidden bg-[#070b14] border border-white/10 shrink-0 flex items-center justify-center">
+                                                            {displayImage ? (
+                                                                <SafeImage
+                                                                    src={displayImage}
+                                                                    alt={displayName}
+                                                                    fill
+                                                                    sizes="48px"
+                                                                    className="object-contain p-0.5 group-hover:scale-105 transition-transform"
+                                                                />
+                                                            ) : (
+                                                                <Package className="w-4 h-4 text-slate-600" />
+                                                            )}
+                                                        </div>
+                                                        <div className="min-w-0 flex-1 space-y-1">
+                                                            <p className="text-xs font-bold text-slate-100 group-hover:text-[#FDE68A] transition-colors line-clamp-2 leading-snug">
+                                                                {displayName}
+                                                            </p>
+                                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                                {displayTier && (
+                                                                    <span className="text-[9.5px] font-black px-1.5 py-0.2 rounded bg-amber-400/15 border border-amber-300/35 text-[#FDE68A]">
+                                                                        {displayTier} 賞
+                                                                    </span>
+                                                                )}
+                                                                {displayRarity && (
+                                                                    <span className="text-[9.5px] font-mono text-amber-200/80 uppercase">
+                                                                        {displayRarity}
+                                                                    </span>
+                                                                )}
+                                                                <span className="inline-flex items-center gap-0.5 text-[10px] text-slate-400 group-hover:text-amber-200 ml-auto">
+                                                                    <Eye className="w-3 h-3" />
+                                                                    <span>看圖</span>
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    </button>
+                                                );
+                                            })}
                                         </div>
                                     </div>
                                 )}
@@ -842,6 +934,84 @@ function ShippingOrdersTab({ userId }: { userId: string }) {
                     })
                 )}
             </div>
+
+            {/* 出貨卡片高解析預覽彈窗（支援正／背面切換） */}
+            <Dialog
+                open={Boolean(previewShippedCard)}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setPreviewShippedCard(null);
+                        setShowPreviewBack(false);
+                    }
+                }}
+            >
+                <DialogContent className="w-[calc(100vw-24px)] max-w-md rounded-2xl bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] border border-amber-300/35 shadow-[0_24px_64px_rgba(0,0,0,0.9)] text-white p-5">
+                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none" />
+                    <DialogHeader className="text-left space-y-1 pr-8">
+                        <DialogTitle className="text-sm sm:text-base font-black text-white leading-snug">
+                            {previewShippedCard?.name}
+                        </DialogTitle>
+                        <DialogDescription className="text-[11px] text-slate-400 font-mono flex items-center gap-2 flex-wrap">
+                            <span>出貨單號 #{previewShippedCard?.orderId.slice(0, 8).toUpperCase()}</span>
+                            {previewShippedCard?.serialNumber && (
+                                <>
+                                    <span>·</span>
+                                    <span>#{previewShippedCard.serialNumber}</span>
+                                </>
+                            )}
+                            {previewShippedCard?.rarity && (
+                                <span className="text-[#FDE68A] uppercase font-bold">{previewShippedCard.rarity}</span>
+                            )}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="relative w-full aspect-[3/4] max-h-[58vh] rounded-xl overflow-hidden bg-[#060912] border border-white/[0.08] flex items-center justify-center p-3">
+                        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(253,230,138,0.1),transparent_70%)] pointer-events-none" />
+                        {(showPreviewBack && previewShippedCard?.backImageUrl) || previewShippedCard?.imageUrl ? (
+                            <SafeImage
+                                src={(showPreviewBack && previewShippedCard?.backImageUrl) ? previewShippedCard.backImageUrl : (previewShippedCard?.imageUrl || '')}
+                                alt={previewShippedCard?.name || '出貨卡片'}
+                                fill
+                                sizes="(max-width: 640px) 90vw, 420px"
+                                className="object-contain p-3 relative z-10"
+                            />
+                        ) : (
+                            <div className="text-center space-y-2 text-slate-500">
+                                <Package className="w-10 h-10 mx-auto opacity-40" />
+                                <p className="text-xs">暫無此卡片圖片</p>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                        {previewShippedCard?.backImageUrl ? (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setShowPreviewBack((prev) => !prev)}
+                                className="h-9 px-3.5 rounded-xl border-amber-300/40 bg-amber-400/10 hover:bg-amber-400/20 text-[#FDE68A] text-xs font-bold gap-1.5 cursor-pointer"
+                            >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>{showPreviewBack ? '切換回正面' : '翻看卡片背面'}</span>
+                            </Button>
+                        ) : (
+                            <span className="text-[11px] text-slate-500">實體現貨核對無誤</span>
+                        )}
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                                setPreviewShippedCard(null);
+                                setShowPreviewBack(false);
+                            }}
+                            className="h-9 px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs cursor-pointer"
+                        >
+                            關閉預覽
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

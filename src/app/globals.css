@@ -240,18 +240,18 @@
 
 @keyframes meteor {
   0% {
-    transform: rotate(-45deg) translateX(0);
+    transform: rotate(var(--meteor-angle, -45deg)) translateX(0);
     opacity: 0;
   }
-  15% {
-    opacity: 1;
+  8% {
+    opacity: 0.95;
   }
-  45% {
-    transform: rotate(-45deg) translateX(-350px);
+  38% {
+    transform: rotate(var(--meteor-angle, -45deg)) translateX(var(--meteor-dist, -420px));
     opacity: 0;
   }
   100% {
-    transform: rotate(-45deg) translateX(-350px);
+    transform: rotate(var(--meteor-angle, -45deg)) translateX(var(--meteor-dist, -420px));
     opacity: 0;
   }
 }

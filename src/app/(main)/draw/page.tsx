@@ -4,7 +4,8 @@ import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { SafeImage } from '@/components/safe-image';
 import { Button } from '@/components/ui/button';
-import { Layers, Gem, Package, Disc3, Info, Sparkles, ChevronRight, Star, Trophy, Clock, Settings, Dices, Search, X, Heart, BellRing } from 'lucide-react';
+import { Layers, Gem, Package, Disc3, Info, Sparkles, ChevronRight, Star, Trophy, Clock, Settings, Dices, Search, X, Heart, BellRing, ArrowUpDown } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCollection, useFirestore, useMemoFirebase, useDoc, useUser } from "@/firebase";
 import { collection, query, orderBy, doc } from "firebase/firestore";
 import { usePoolCardsMap } from "@/lib/pool-cards-cache";
@@ -103,7 +104,7 @@ export default function DrawPage() {
       return counts;
   }, [categories, cardPools]);
 
-  const [sortOption, setSortOption] = useState<'latest' | 'remaining-asc' | 'price-high' | 'price-low'>('latest');
+  const [sortOption, setSortOption] = useState<'latest' | 'oldest' | 'remaining-asc' | 'price-high' | 'price-low'>('latest');
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<string>('all');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
 
@@ -116,6 +117,14 @@ export default function DrawPage() {
         const ptSum = (p.pointPrizes || []).reduce((s: number, pt: any) => s + Math.max(0, Number(pt?.quantity || 0)), 0);
         return cSum + ptSum;
     };
+    const getCreatedSec = (p: any): number => {
+        if (typeof p?.createdAt?.seconds === 'number') return p.createdAt.seconds;
+        if (typeof p?.createdAt === 'string') {
+            const ms = new Date(p.createdAt).getTime();
+            return Number.isNaN(ms) ? 0 : Math.floor(ms / 1000);
+        }
+        return 0;
+    };
     const pools = cardPools.filter(p => 
         getSafeRemaining(p) > 0 && 
         (!p.expiresAt || p.expiresAt.seconds > now) &&
@@ -123,10 +132,11 @@ export default function DrawPage() {
     );
     
     return pools.sort((a, b) => {
+        if (sortOption === 'oldest') return getCreatedSec(a) - getCreatedSec(b);
         if (sortOption === 'remaining-asc') return getSafeRemaining(a) - getSafeRemaining(b);
         if (sortOption === 'price-high') return (b.price ?? 0) - (a.price ?? 0);
         if (sortOption === 'price-low') return (a.price ?? 0) - (b.price ?? 0);
-        return 0;
+        return getCreatedSec(b) - getCreatedSec(a);
     });
   }, [cardPools, sortOption]);
 
@@ -288,57 +298,6 @@ export default function DrawPage() {
                         {/* 頂部克制香檳金環境聚光 */}
                         <div className="absolute -top-16 left-0 w-[26rem] h-40 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.11)_0%,transparent_70%)] pointer-events-none" />
 
-                        {/* 搜尋與排序控制 */}
-                        <div className="relative z-10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 w-full">
-                            {/* 搜尋卡池 */}
-                            <div className="relative flex-1 sm:w-56 lg:w-60">
-                                <Search className="w-3.5 h-3.5 text-amber-200/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                                <input
-                                    type="text"
-                                    value={searchKeyword}
-                                    onChange={(e) => setSearchKeyword(e.target.value)}
-                                    placeholder="搜尋卡池名稱或系列..."
-                                    className="w-full h-9 bg-black/50 text-[11px] sm:text-xs text-white pl-8 pr-7 rounded-xl border border-white/[0.1] hover:border-white/[0.18] focus:border-amber-300/55 focus:outline-none shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] transition-colors placeholder:text-slate-500"
-                                />
-                                {searchKeyword && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setSearchKeyword('')}
-                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
-                                    >
-                                        <X className="w-3.5 h-3.5" />
-                                    </button>
-                                )}
-                            </div>
-
-                            {/* 分段排序膠囊槽 */}
-                            <div className="grid grid-cols-4 sm:inline-flex items-center p-1 rounded-xl bg-black/50 border border-white/[0.09] shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)] shrink-0">
-                                {[
-                                    { id: 'latest', label: '最新' },
-                                    { id: 'remaining-asc', label: '搶尾盤' },
-                                    { id: 'price-high', label: '高價' },
-                                    { id: 'price-low', label: '低價' },
-                                ].map((opt) => {
-                                    const active = sortOption === opt.id;
-                                    return (
-                                        <button
-                                            key={opt.id}
-                                            type="button"
-                                            onClick={() => setSortOption(opt.id as any)}
-                                            className={cn(
-                                                "px-2 sm:px-2.5 h-7 rounded-lg text-[10.5px] sm:text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer text-center",
-                                                active
-                                                    ? "bg-amber-400/[0.16] text-[#FDE68A] border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.2)]"
-                                                    : "text-slate-400 hover:text-slate-100 border border-transparent"
-                                            )}
-                                        >
-                                            {opt.label}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
-
                     {/* 追蹤卡池尾盤即時提醒條 */}
                     {snipeAlertPools.length > 0 && (
                         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400/[0.12] via-rose-500/[0.08] to-amber-400/[0.06] border border-amber-300/45">
@@ -363,9 +322,9 @@ export default function DrawPage() {
                         </div>
                     )}
 
-                    {/* 第二列：內嵌深槽分類導覽列（無橫向捲軸，字體精簡單排呈現） */}
-                    <div className="relative z-10 flex items-center justify-between gap-2 p-1.5 rounded-2xl bg-black/45 border border-white/[0.08] shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]">
-                        <div className="flex items-center flex-wrap gap-1 min-w-0 w-full">
+                    {/* 單列整合控制列：分類導覽 × 搜尋卡池 × 排序下拉選單 */}
+                    <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-2 p-1.5 rounded-2xl bg-black/45 border border-white/[0.08] shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]">
+                        <div className="flex items-center flex-wrap gap-1 min-w-0 flex-1">
                             {/* 全部 & 追蹤 */}
                             {[
                                 { id: 'all', label: '全部卡池', shortLabel: '全部' },
@@ -454,16 +413,41 @@ export default function DrawPage() {
                             )}
                         </div>
 
-                        {/* 右側桌機平衡資訊膠囊：目前分類總剩餘包數 */}
-                        <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.03] border border-white/[0.07] text-[11px] font-mono text-slate-400 shrink-0 tabular-nums">
-                            <Package className="w-3.5 h-3.5 text-[#FDE68A]/80" />
-                            <span>
-                                總剩餘{' '}
-                                <strong className="text-[#FDE68A] font-black">
-                                    {displayPools.reduce((sum, p) => sum + Math.max(0, Number(p.remainingPacks ?? 0)), 0).toLocaleString()}
-                                </strong>{' '}
-                                包
-                            </span>
+                        {/* 右側：精巧搜尋框 × 排序下拉選單 */}
+                        <div className="flex items-center gap-1.5 shrink-0 w-full lg:w-auto">
+                            <div className="relative flex-1 lg:w-44 xl:w-52">
+                                <Search className="w-3.5 h-3.5 text-amber-200/60 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                <input
+                                    type="text"
+                                    value={searchKeyword}
+                                    onChange={(e) => setSearchKeyword(e.target.value)}
+                                    placeholder="搜尋卡池..."
+                                    className="w-full h-8 bg-white/[0.04] text-[11px] text-white pl-8 pr-6 rounded-xl border border-white/[0.09] hover:border-white/[0.18] focus:border-amber-300/55 focus:outline-none transition-colors placeholder:text-slate-500"
+                                />
+                                {searchKeyword && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSearchKeyword('')}
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                                    >
+                                        <X className="w-3 h-3" />
+                                    </button>
+                                )}
+                            </div>
+
+                            <Select value={sortOption} onValueChange={(v) => setSortOption(v as any)}>
+                                <SelectTrigger className="h-8 w-[108px] sm:w-[116px] rounded-xl bg-white/[0.04] hover:bg-white/[0.07] border-white/[0.09] hover:border-amber-300/40 text-[11px] font-bold text-[#FDE68A] px-2.5 gap-1 shrink-0 focus:ring-0 focus:ring-offset-0">
+                                    <ArrowUpDown className="w-3 h-3 text-amber-300/80 shrink-0" />
+                                    <SelectValue placeholder="排序" />
+                                </SelectTrigger>
+                                <SelectContent className="bg-[#0a0f1c] border-amber-300/30 text-slate-100 rounded-xl shadow-[0_16px_40px_rgba(0,0,0,0.85)]">
+                                    <SelectItem value="latest" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">最新上架</SelectItem>
+                                    <SelectItem value="oldest" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">最舊上架</SelectItem>
+                                    <SelectItem value="remaining-asc" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">搶尾盤優先</SelectItem>
+                                    <SelectItem value="price-high" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">高價優先</SelectItem>
+                                    <SelectItem value="price-low" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">低價優先</SelectItem>
+                                </SelectContent>
+                            </Select>
                         </div>
                     </div>
                 </div>
