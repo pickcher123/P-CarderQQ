@@ -470,7 +470,7 @@ export default function CardAreaManagementPage() {
 
   // 將舊版標記為 isRecycled: true 的已買回卡片，自動回歸為未售出在庫並保留已買回次數紀錄
   useEffect(() => {
-    if (!firestore || !allCards || hasMigratedRecycledRef.current) return;
+    if (!firestore || !allCards || allCards.length === 0 || hasMigratedRecycledRef.current) return;
     const legacyRecycled = allCards.filter(c => c.id && c.isRecycled);
     hasMigratedRecycledRef.current = true;
     if (legacyRecycled.length === 0) return;
@@ -488,7 +488,7 @@ export default function CardAreaManagementPage() {
   }, [firestore, allCards]);
 
   useEffect(() => {
-    if (!firestore || !allCards || drawnInPoolsIds.size === 0 || hasSyncedDrawnRef.current) return;
+    if (!firestore || !allCards || allCards.length === 0 || drawnInPoolsIds.size === 0 || hasSyncedDrawnRef.current) return;
     // 若卡片曾被買回釋放（status === 'available' 或 buybackCount > 0 或 isRecycled），不可被舊卡池紀錄覆寫回已抽出
     const toSync = allCards.filter(c => c.id && drawnInPoolsIds.has(c.id) && !c.isSold && !c.isRecycled && c.status !== 'available' && !(c.buybackCount && c.buybackCount > 0));
     hasSyncedDrawnRef.current = true;

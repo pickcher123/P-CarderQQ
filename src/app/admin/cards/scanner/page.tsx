@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
@@ -67,8 +67,8 @@ import {
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
-import { useFirestore, useStorage } from '@/firebase';
-import { collection, addDoc, serverTimestamp } from '@/lib/audited-firestore';
+import { useFirestore, useStorage, useCollection, useDoc, useMemoFirebase } from '@/firebase';
+import { collection, addDoc, doc, setDoc, deleteDoc, arrayUnion, serverTimestamp } from '@/lib/audited-firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { v4 as uuidv4 } from 'uuid';
 import { cn } from '@/lib/utils';
@@ -88,7 +88,8 @@ import {
   safeLoadImage
 } from '@/lib/card-scanner-utils';
 import { InteractiveCropOverlay } from '@/components/admin/InteractiveCropOverlay';
-import { BASKETBALL_PRESET_GROUPS, type PresetCardEntry } from '@/data/basketball-preset-cards';
+import { BASKETBALL_PRESET_GROUPS, type PresetCardEntry, type PresetCardGroup } from '@/data/basketball-preset-cards';
+import { PresetCardGroupsDialog, type ManagedPresetCardGroup } from '@/components/admin/preset-card-groups-dialog';
 import { adminFetch } from '@/lib/admin-audit';
 
 const CATEGORIES = ["籃球", "棒球", "足球", "女孩卡", "女優", "TCG", "其他"];
@@ -131,9 +132,140 @@ export default function CardScannerProPage() {
   // 統合卡片列表 (正面資訊 + 背面對應)
   const [cards, setCards] = useState<ScannedCardItem[]>([]);
 
-  // 📋 預查卡表組別快速帶入狀態（籃球 47 組預先查好卡價與庫存代碼）
+  // 📋 預查卡表組別快速帶入狀態（內建 47 組 + Firestore 自訂新增組別，支援新增與刪除）
   const [selectedPresetGroupId, setSelectedPresetGroupId] = useState<string>('');
-  const selectedPresetGroup = BASKETBALL_PRESET_GROUPS.find((g) => g.id === selectedPresetGroupId) || null;
+  const [isPresetManagerOpen, setIsPresetManagerOpen] = useState<boolean>(false);
+
+  const customPresetGroupsQuery = useMemoFirebase(
+    () => (firestore ? collection(firestore, 'presetCardGroups') : null),
+    [firestore]
+  );
+  const { data: customPresetGroupDocs } = useCollection<PresetCardGroup & { createdAt?: any }>(customPresetGroupsQuery);
+
+  const presetMetaRef = useMemoFirebase(
+    () => (firestore ? doc(firestore, 'systemConfig', 'presetCardGroupsMeta') : null),
+    [firestore]
+  );
+  const { data: presetMetaDoc } = useDoc<{ deletedIds?: string[] }>(presetMetaRef);
+
+  const deletedBuiltinIds = useMemo(() => {
+    return new Set<string>(Array.isArray(presetMetaDoc?.deletedIds) ? presetMetaDoc.deletedIds : []);
+  }, [presetMetaDoc]);
+
+  const allPresetGroups = useMemo<ManagedPresetCardGroup[]>(() => {
+    const customList: ManagedPresetCardGroup[] = (customPresetGroupDocs || [])
+      .filter((g) => g && g.id && Array.isArray(g.cards) && g.cards.length > 0)
+      .sort((a, b) => {
+        const ta = typeof a.createdAt?.seconds === 'number' ? a.createdAt.seconds : 0;
+        const tb = typeof b.createdAt?.seconds === 'number' ? b.createdAt.seconds : 0;
+        return tb - ta;
+      })
+      .map((g) => ({ ...g, isCustom: true }));
+
+    const builtinList: ManagedPresetCardGroup[] = BASKETBALL_PRESET_GROUPS
+      .filter((g) => !deletedBuiltinIds.has(g.id))
+      .map((g) => ({ ...g, isCustom: false }));
+
+    return [...customList, ...builtinList];
+  }, [customPresetGroupDocs, deletedBuiltinIds]);
+
+  const selectedPresetGroup = allPresetGroups.find((g) => g.id === selectedPresetGroupId) || null;
+
+  const handleSaveNewPresetGroups = async (newGroups: PresetCardGroup[]) => {
+    if (!firestore || newGroups.length === 0) return;
+    try {
+      await Promise.all(
+        newGroups.map((group) => {
+          const cleanPayload: Record<string, any> = {
+            id: String(group.id || `custom-${Date.now()}`).trim(),
+            groupNumber: Number.isFinite(Number(group.groupNumber)) ? Math.floor(Number(group.groupNumber)) : 1,
+            label: String(group.label || '自訂卡組').trim() || '自訂卡組',
+            category: String(group.category || '籃球').trim() || '籃球',
+            cards: (group.cards || []).map((c, idx) => ({
+              inventoryCode: String(c.inventoryCode || `${group.groupNumber || 1}-${idx + 1}`).trim(),
+              position: String(c.position || '').trim(),
+              positionIndex: Number.isInteger(Number(c.positionIndex)) ? Number(c.positionIndex) : idx + 1,
+              name: String(c.name || '').trim(),
+              clValueUsd: c.clValueUsd !== null && c.clValueUsd !== undefined && Number.isFinite(Number(c.clValueUsd)) ? Number(c.clValueUsd) : null,
+              twdPrice: c.twdPrice !== null && c.twdPrice !== undefined && Number.isFinite(Number(c.twdPrice)) ? Math.round(Number(c.twdPrice)) : null,
+              ...(c.note && String(c.note).trim() ? { note: String(c.note).trim() } : {}),
+            })),
+            createdAt: serverTimestamp(),
+          };
+          if (group.statusTag && String(group.statusTag).trim()) {
+            cleanPayload.statusTag = String(group.statusTag).trim();
+          }
+          return setDoc(doc(firestore, 'presetCardGroups', cleanPayload.id), cleanPayload);
+        })
+      );
+      if (newGroups[0]?.id) {
+        setSelectedPresetGroupId(newGroups[0].id);
+      }
+      toast({
+        title: '預查卡組新增成功',
+        description: `已匯入 ${newGroups.length} 組預查卡表（共 ${newGroups.reduce((s, g) => s + g.cards.length, 0)} 張卡片）。`,
+      });
+    } catch (err: any) {
+      console.error('儲存預查卡組失敗:', err);
+      toast({
+        variant: 'destructive',
+        title: '新增失敗',
+        description: err?.message || '寫入資料庫時發生錯誤，請稍後再試。',
+      });
+      throw err;
+    }
+  };
+
+  const handleDeletePresetGroup = async (group: ManagedPresetCardGroup) => {
+    if (!firestore) return;
+    try {
+      if (group.isCustom) {
+        await deleteDoc(doc(firestore, 'presetCardGroups', group.id));
+      } else {
+        await setDoc(
+          doc(firestore, 'systemConfig', 'presetCardGroupsMeta'),
+          { deletedIds: arrayUnion(group.id), updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+      }
+      if (selectedPresetGroupId === group.id) {
+        setSelectedPresetGroupId('');
+      }
+      toast({
+        title: '已刪除預查卡組',
+        description: `已將「${group.label}」從預查選單中移除。`,
+      });
+    } catch (err: any) {
+      console.error('刪除預查卡組失敗:', err);
+      toast({
+        variant: 'destructive',
+        title: '刪除失敗',
+        description: err?.message || '刪除時發生錯誤，請稍後再試。',
+      });
+    }
+  };
+
+  const handleRestoreBuiltinPresetGroups = async () => {
+    if (!firestore) return;
+    try {
+      await setDoc(
+        doc(firestore, 'systemConfig', 'presetCardGroupsMeta'),
+        { deletedIds: [], updatedAt: serverTimestamp() },
+        { merge: true }
+      );
+      toast({
+        title: '已還原內建卡組',
+        description: '所有原本內建的預查卡組已重新顯示於選單中。',
+      });
+    } catch (err: any) {
+      console.error('還原內建卡組失敗:', err);
+      toast({
+        variant: 'destructive',
+        title: '還原失敗',
+        description: err?.message || '請稍後再試。',
+      });
+    }
+  };
 
   const buildCardPatchFromPreset = (entry: PresetCardEntry, category: string): Partial<ScannedCardItem> => {
     const cardNumMatch = entry.name.match(/#[A-Za-z0-9-]+/);
@@ -2012,16 +2144,28 @@ export default function CardScannerProPage() {
 
               {/* 正面資訊編輯清單 (5 欄) */}
               <div className="lg:col-span-5 space-y-3">
-                {/* 📋 預查卡表組別快速帶入面板（47 組籃球卡價表，免呼叫 AI 即可對齊帶入） */}
+                {/* 📋 預查卡表組別快速帶入面板（支援新增 / AI 解析表格 / 刪除組別） */}
                 <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-50/90 via-white to-indigo-50/60 border border-amber-300/80 shadow-xs space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
                       <FileSpreadsheet className="w-3.5 h-3.5 text-amber-600" />
                       <span>預查卡表組別帶入（免 AI 查價）</span>
                     </span>
-                    <Badge variant="outline" className="text-[10px] font-mono font-bold border-amber-300 bg-amber-100/70 text-amber-900 tabular-nums">
-                      共 {BASKETBALL_PRESET_GROUPS.length} 組
-                    </Badge>
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant="outline" className="text-[10px] font-mono font-bold border-amber-300 bg-amber-100/70 text-amber-900 tabular-nums">
+                        共 {allPresetGroups.length} 組
+                      </Badge>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setIsPresetManagerOpen(true)}
+                        className="h-6 px-2 rounded-lg text-[10px] font-black bg-white hover:bg-amber-100/80 border-amber-300 text-amber-900 gap-1"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>新增 / 管理組別</span>
+                      </Button>
+                    </div>
                   </div>
 
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -2036,9 +2180,9 @@ export default function CardScannerProPage() {
                         <SelectItem value="__none__" className="text-xs text-slate-500">
                           — 不使用預查組別（手動或 AI 辨識）—
                         </SelectItem>
-                        {BASKETBALL_PRESET_GROUPS.map((g) => (
+                        {allPresetGroups.map((g) => (
                           <SelectItem key={g.id} value={g.id} className="text-xs font-medium">
-                            {g.label}（{g.cards.length} 張 · {g.cards[0]?.inventoryCode} ~ {g.cards[g.cards.length - 1]?.inventoryCode}）
+                            {g.isCustom ? '★ ' : ''}{g.label}（{g.cards.length} 張 · {g.cards[0]?.inventoryCode} ~ {g.cards[g.cards.length - 1]?.inventoryCode}）
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -2068,6 +2212,20 @@ export default function CardScannerProPage() {
                         >
                           依序帶入 #1~#{selectedPresetGroup.cards.length}
                         </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            if (typeof window !== 'undefined' && !window.confirm(`確定要刪除預查卡組「${selectedPresetGroup.label}」嗎？`)) return;
+                            handleDeletePresetGroup(selectedPresetGroup);
+                          }}
+                          className="h-7 px-2 rounded-lg bg-white hover:bg-rose-50 border-rose-200 text-rose-600 hover:text-rose-700 font-bold text-[11px] gap-1 ml-auto"
+                          title="刪除此預查卡組"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>刪除此組</span>
+                        </Button>
                       </div>
                       <p className="text-[10px] text-slate-600 leading-snug">
                         已選 <strong className="text-slate-900">{selectedPresetGroup.label}</strong>：可直接一鍵套用，或在下方每張卡片用下拉選單一張一張手動對上去。
@@ -2075,6 +2233,16 @@ export default function CardScannerProPage() {
                     </div>
                   )}
                 </div>
+
+                <PresetCardGroupsDialog
+                  open={isPresetManagerOpen}
+                  onOpenChange={setIsPresetManagerOpen}
+                  allGroups={allPresetGroups}
+                  deletedBuiltinCount={deletedBuiltinIds.size}
+                  onSaveNewGroups={handleSaveNewPresetGroups}
+                  onDeleteGroup={handleDeletePresetGroup}
+                  onRestoreBuiltinGroups={handleRestoreBuiltinPresetGroups}
+                />
 
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black text-slate-700">已辨識卡片列表 ({cards.length} 張)</span>
