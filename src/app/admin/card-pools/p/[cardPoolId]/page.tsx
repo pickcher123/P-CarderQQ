@@ -2169,6 +2169,7 @@ export default function CardPoolDetailPage() {
                 onForceConfirmChange={setForceConfirmRedHealth}
                 onApply68Preset={handleApply68Preset}
                 onPricePerPullChange={(nextPrice) => setPoolDetails((prev) => ({ ...prev, price: nextPrice }))}
+                onTotalPullsChange={(nextPulls) => setPoolDetails((prev) => ({ ...prev, totalPacks: nextPulls }))}
                 onBalancerParamsChange={handleBalancerParamsChange}
                 onAutoBalanceApply={handleAutoBalanceApply}
               />

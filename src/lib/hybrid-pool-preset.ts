@@ -307,12 +307,17 @@ export function calculateHybridPoolValuation(params: {
       }
     }
 
+    const scaledTargetQty =
+      tierCfg.code === 'SP' || tierCfg.code === 'LAST'
+        ? tierCfg.target_qty
+        : Math.max(1, Math.round(tierCfg.target_qty * (totalPulls / 100)));
+
     return {
       code: tierCfg.code,
       name: tierCfg.name,
       isPull: tierCfg.is_pull,
       qty,
-      targetQty: tierCfg.target_qty,
+      targetQty: scaledTargetQty,
       subtotal,
       avgCost,
       targetUnitCost,

@@ -495,11 +495,16 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     const topPrizesPreview = useMemo(() => {
         const availableCards: any[] = [];
         const addedCardIds = new Set<string>();
+        const isGodPackOnlyA = Boolean(pool.isHybridBlindSpMode);
 
         if (pool.cards && pool.cards.length > 0) {
             for (const c of pool.cards) {
                 if (!c.cardId) continue;
                 if (addedCardIds.has(c.cardId)) continue;
+                if (isGodPackOnlyA && pool.cardTiers?.[c.cardId] !== 'A') {
+                    addedCardIds.add(c.cardId);
+                    continue;
+                }
                 if (pool.cardTiers?.[c.cardId] === 'SP' && (!pool.spRevealed || (c.quantity ?? 0) > 0)) {
                     addedCardIds.add(c.cardId);
                     continue;
@@ -525,6 +530,10 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
         if (pool.cardRarities) {
             Object.entries(pool.cardRarities).forEach(([id, rarity]) => {
                 if (addedCardIds.has(id)) return;
+                if (isGodPackOnlyA && pool.cardTiers?.[id] !== 'A') {
+                    addedCardIds.add(id);
+                    return;
+                }
                 const qty = pool.cards?.filter(c => c.cardId === id).reduce((acc, c) => acc + (c.quantity || 0), 0) || 0;
                 if (pool.cardTiers?.[id] === 'SP' && (!pool.spRevealed || qty > 0)) {
                     addedCardIds.add(id);
@@ -545,8 +554,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
             });
         }
 
-        // 最後賞限定卡片也納入大獎陣容候選
-        if (pool.lastPrizeCardId && !addedCardIds.has(pool.lastPrizeCardId)) {
+        // 最後賞限定卡片僅於非 GodPack 一番賞模式納入輪播（GodPack 一番賞主圖只顯示 A 賞）
+        if (!isGodPackOnlyA && pool.lastPrizeCardId && !addedCardIds.has(pool.lastPrizeCardId)) {
             const lpData = allCardsMap.get(pool.lastPrizeCardId);
             if (lpData) {
                 const cardVal = (lpData as any).sellPrice ?? (lpData as any).estimatedValue ?? (lpData as any).price ?? (lpData as any).points ?? (lpData as any).value ?? 0;

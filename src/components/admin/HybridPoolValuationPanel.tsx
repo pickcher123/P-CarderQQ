@@ -38,6 +38,7 @@ interface HybridPoolValuationPanelProps {
   onForceConfirmChange: (checked: boolean) => void;
   onApply68Preset: () => void;
   onPricePerPullChange?: (price: number) => void;
+  onTotalPullsChange?: (pulls: number) => void;
   onBalancerParamsChange?: (params: { targetPayoutPct: number; cCost: number; dCost: number }) => void;
   onAutoBalanceApply: (params: {
     pricePerPull: number;
@@ -61,6 +62,7 @@ export function HybridPoolValuationPanel({
   onForceConfirmChange,
   onApply68Preset,
   onPricePerPullChange,
+  onTotalPullsChange,
   onBalancerParamsChange,
   onAutoBalanceApply,
 }: HybridPoolValuationPanelProps) {
@@ -121,6 +123,7 @@ export function HybridPoolValuationPanel({
     } else {
       const nicePulls = suggestNicePulls(autoBalanceInput, draftPrice);
       setDraftPulls(nicePulls);
+      onTotalPullsChange?.(nicePulls);
     }
   };
 
@@ -282,8 +285,14 @@ export function HybridPoolValuationPanel({
               </Label>
               <Input
                 type="number"
+                min={1}
                 value={draftPulls}
-                onChange={(e) => setDraftPulls(Math.max(heroPullQty + 1, Number(e.target.value || 100)))}
+                onChange={(e) => {
+                  const rawVal = Number(e.target.value);
+                  const nextPulls = Number.isFinite(rawVal) && rawVal > 0 ? Math.floor(rawVal) : 1;
+                  setDraftPulls(nextPulls);
+                  onTotalPullsChange?.(nextPulls);
+                }}
                 className={cn(
                   'h-9 bg-black/50 text-white font-mono text-xs',
                   lockMode === 'lock_pulls' ? 'border-amber-300/60' : 'border-white/15'
@@ -382,59 +391,38 @@ export function HybridPoolValuationPanel({
         )}
       </div>
 
-      {/* 核心財務指標卡 */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-        <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3">
-          <div className="text-[11px] text-slate-400">滿池總營收</div>
-          <div className="text-sm font-black text-white font-mono tabular-nums mt-0.5">
+      {/* 核心財務指標卡（簡化為最關鍵 4 項，變更抽數或單價即時聯動） */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3.5">
+          <div className="text-[11px] text-slate-400">滿池總營收（{totalPulls} 抽 × NT${pricePerPull.toLocaleString()}）</div>
+          <div className="text-base sm:text-lg font-black text-white font-mono tabular-nums mt-1">
             NT${valuation.totalRevenue.toLocaleString()}
           </div>
         </div>
-        <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3">
-          <div className="text-[11px] text-slate-400">實際總成本 COGS</div>
-          <div className="text-sm font-black text-[#FDE68A] font-mono tabular-nums mt-0.5">
+        <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3.5">
+          <div className="text-[11px] text-slate-400">獎品總成本</div>
+          <div className="text-base sm:text-lg font-black text-[#FDE68A] font-mono tabular-nums mt-1">
             NT${valuation.actualCogs.toLocaleString()}
           </div>
         </div>
-        <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3">
-          <div className="text-[11px] text-slate-400">實際還元率</div>
-          <div className="text-sm font-black text-white font-mono tabular-nums mt-0.5">
+        <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3.5">
+          <div className="text-[11px] text-slate-400">實際還原率（目標 {targetPayoutPct.toFixed(1)}%）</div>
+          <div className="text-base sm:text-lg font-black text-white font-mono tabular-nums mt-1">
             {valuation.actualPayoutPct.toFixed(1)}%
           </div>
         </div>
-        <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3">
-          <div className="text-[11px] text-slate-400">預估毛利（毛利率）</div>
-          <div className="text-sm font-black text-emerald-400 font-mono tabular-nums mt-0.5">
+        <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3.5">
+          <div className="text-[11px] text-slate-400">預估毛利（損益兩平 {valuation.breakevenPulls}/{totalPulls} 抽）</div>
+          <div className="text-base sm:text-lg font-black text-emerald-400 font-mono tabular-nums mt-1">
             NT${valuation.actualGrossProfit.toLocaleString()} ({valuation.actualGrossMarginPct.toFixed(1)}%)
-          </div>
-        </div>
-        <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3">
-          <div className="text-[11px] text-slate-400">損益兩平抽數</div>
-          <div className="text-sm font-black text-cyan-300 font-mono tabular-nums mt-0.5">
-            {valuation.breakevenPulls} / {totalPulls} 抽
-          </div>
-        </div>
-        <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3">
-          <div className="text-[11px] text-slate-400 flex items-center gap-1">
-            <TrendingUp className="w-3 h-3 text-amber-300" />
-            尾盤 13 抽防死池
-          </div>
-          <div
-            className={cn(
-              'text-sm font-black font-mono tabular-nums mt-0.5',
-              valuation.snipe13RoiPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
-            )}
-          >
-            {valuation.snipe13RoiPct >= 0 ? '+' : ''}
-            {valuation.snipe13RoiPct.toFixed(1)}% {valuation.snipe13RoiPct >= 0 ? '🟢' : '⚠️'}
           </div>
         </div>
       </div>
 
-      {/* 抽數總和防呆提示 */}
+      {/* 抽數總和防呆提示 + 一鍵對齊按鈕 */}
       <div
         className={cn(
-          'rounded-xl border px-3.5 py-2.5 flex items-center justify-between text-xs',
+          'rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs',
           valuation.totalPullsMatch
             ? 'bg-emerald-500/10 border-emerald-400/35 text-emerald-300'
             : 'bg-rose-500/15 border-rose-400/45 text-rose-200'
@@ -442,34 +430,46 @@ export function HybridPoolValuationPanel({
       >
         <span className="font-bold">
           {valuation.totalPullsMatch
-            ? `✅ 抽數總和檢核通過：目前所有可抽獎項合計 ${valuation.pullItemsTotalQty} 抽，等於總抽數 ${totalPulls} 抽`
-            : `⚠️ 抽數總和不符：目前可抽獎項合計 ${valuation.pullItemsTotalQty} 抽，與設定總抽數 ${totalPulls} 抽相差 ${
-                valuation.pullDiff > 0 ? `+${valuation.pullDiff}` : valuation.pullDiff
-              } 抽（發布上架已鎖定）`}
+            ? `✅ 抽數已對齊：目前可抽獎項合計 ${valuation.pullItemsTotalQty} 抽 = 設定總抽數 ${totalPulls} 抽`
+            : `⚠️ 抽數相差 ${valuation.pullDiff > 0 ? `+${valuation.pullDiff}` : valuation.pullDiff} 抽：目前已配 ${valuation.pullItemsTotalQty} 抽，設定總抽數 ${totalPulls} 抽`}
         </span>
-        <span className="font-mono tabular-nums">單抽 NT${pricePerPull.toLocaleString()}</span>
+        <div className="flex items-center gap-2">
+          {!valuation.totalPullsMatch && valuation.pullItemsTotalQty > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setDraftPulls(valuation.pullItemsTotalQty);
+                onTotalPullsChange?.(valuation.pullItemsTotalQty);
+              }}
+              className="h-7 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#120d02] font-black text-[11px] tabular-nums"
+            >
+              將總抽數改為 {valuation.pullItemsTotalQty} 抽
+            </Button>
+          )}
+          <span className="font-mono tabular-nums text-slate-300">單抽 NT${pricePerPull.toLocaleString()}</span>
+        </div>
       </div>
 
-      {/* 分級偏差檢核明細表 */}
+      {/* 簡化版獎項配比總覽表 */}
       <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-black/40">
         <table className="w-full text-xs text-left">
           <thead className="border-b border-white/[0.08] text-slate-400">
             <tr>
               <th className="py-2.5 px-3 font-bold">獎項分級</th>
-              <th className="py-2.5 px-3 font-bold text-right">數量 / 基準</th>
-              <th className="py-2.5 px-3 font-bold text-right">動態建議單價</th>
-              <th className="py-2.5 px-3 font-bold text-right">實際平均單價</th>
+              <th className="py-2.5 px-3 font-bold text-right">已配數量</th>
+              <th className="py-2.5 px-3 font-bold text-right">中獎機率</th>
+              <th className="py-2.5 px-3 font-bold text-right">平均單價</th>
               <th className="py-2.5 px-3 font-bold text-right">小計成本</th>
-              <th className="py-2.5 px-3 font-bold text-right">偏差檢核</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.06]">
             {valuation.tiers.map((tier) => {
               const meta = HYBRID_TIER_META[tier.code];
-              const devText =
-                tier.qty === 0
-                  ? '尚未配置'
-                  : `${tier.deviationPct >= 0 ? '+' : ''}${tier.deviationPct.toFixed(1)}%`;
+              const probPct =
+                tier.isPull && valuation.pullItemsTotalQty > 0
+                  ? ((tier.qty / valuation.pullItemsTotalQty) * 100).toFixed(1)
+                  : null;
 
               return (
                 <tr key={tier.code} className="hover:bg-white/[0.03]">
@@ -481,35 +481,17 @@ export function HybridPoolValuationPanel({
                       {!tier.isPull && <span className="text-[10px] text-slate-400">(贈品)</span>}
                     </div>
                   </td>
-                  <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                    <span className="font-bold text-white">{tier.qty}</span>
-                    <span className="text-slate-500"> / {tier.targetQty}</span>
+                  <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-white">
+                    {tier.qty} 張
                   </td>
                   <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-300">
-                    NT${tier.targetUnitCost.toLocaleString()}
+                    {probPct !== null ? `${probPct}%` : '最後抽贈送'}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-mono tabular-nums text-white font-bold">
+                  <td className="py-2.5 px-3 text-right font-mono tabular-nums text-white">
                     {tier.qty > 0 ? `NT$${Math.round(tier.avgCost).toLocaleString()}` : '-'}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#FDE68A]">
+                  <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#FDE68A] font-bold">
                     NT${tier.subtotal.toLocaleString()}
-                  </td>
-                  <td className="py-2.5 px-3 text-right">
-                    {tier.status === 'empty' ? (
-                      <span className="text-slate-500">未配置</span>
-                    ) : tier.status === 'green' ? (
-                      <Badge className="bg-emerald-500/15 text-emerald-300 border-emerald-400/35 font-mono tabular-nums">
-                        🟢 {devText}
-                      </Badge>
-                    ) : tier.status === 'yellow' ? (
-                      <Badge className="bg-amber-400/15 text-amber-200 border-amber-300/45 font-mono tabular-nums">
-                        🟡 {devText}
-                      </Badge>
-                    ) : (
-                      <Badge className="bg-rose-500/20 text-rose-300 border-rose-400/50 font-mono tabular-nums">
-                        🔴 {devText}
-                      </Badge>
-                    )}
                   </td>
                 </tr>
               );
