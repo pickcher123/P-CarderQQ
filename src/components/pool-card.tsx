@@ -1133,33 +1133,8 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                     willChange: 'transform',
                                     transition: 'transform 0.15s ease-out',
                                 }}
-                                className="group/card relative w-full h-[220px] xs:h-[250px] sm:h-[285px] rounded-t-2xl overflow-hidden cursor-pointer flex items-center justify-center select-none"
+                                className="group/card relative w-full h-[250px] xs:h-[280px] sm:h-[315px] overflow-visible cursor-pointer flex items-center justify-center select-none"
                             >
-                                {/* 🌟 聚光燈錐與大氣微光層 (直接透出卡池本體的黑鈦碳纖與金色電路，零背景區隔) */}
-                                <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
-                                    {/* 頂部傾瀉的暖金高質聚光燈光錐 */}
-                                    <div 
-                                        className="absolute inset-0 pointer-events-none"
-                                        style={{
-                                            background: 'conic-gradient(from 180deg at 50% -5%, transparent 155deg, rgba(245,158,11,0.15) 172deg, rgba(254,240,138,0.28) 180deg, rgba(245,158,11,0.15) 188deg, transparent 205deg)',
-                                        }}
-                                    />
-                                    {/* 頂部柔和暖金光暈 */}
-                                    <div className="absolute -top-10 left-1/2 -translate-x-1/2 w-56 h-24 bg-amber-400/20 rounded-full blur-2xl pointer-events-none" />
-                                    {/* 中央展台環境柔光 */}
-                                    <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_65%,rgba(245,158,11,0.14)_0%,transparent_65%)] pointer-events-none" />
-                                    {/* 底部柔和光影微暗過渡 (消除深死黑覆蓋，避免卡牌下半部發黑) */}
-                                    <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/20 to-transparent pointer-events-none" />
-                                </div>
-                                
-                                {/* 實體卡面雷射彩虹折射層 (純 CSS 變數動態流光，零重繪) */}
-                                <div 
-                                    className="absolute inset-0 pointer-events-none transition-opacity duration-200 z-20 mix-blend-color-dodge opacity-[var(--sheen-opacity,0)] group-hover/card:opacity-90"
-                                    style={{
-                                        background: 'radial-gradient(circle at var(--sheen-x,50%) var(--sheen-y,50%), rgba(255,255,255,0.75) 0%, rgba(255,215,0,0.45) 25%, rgba(168,85,247,0.35) 50%, rgba(34,211,238,0.25) 75%, transparent 100%)',
-                                    }}
-                                />
-
                                 {/* 前景大氣懸浮金塵光斑 (立體光束景深粒子) */}
                                 <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden">
                                     <span className="absolute top-[26%] left-[22%] w-1.5 h-1.5 rounded-full bg-amber-300 blur-[0.6px] opacity-75" />
@@ -1231,21 +1206,21 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
 
                                             {/* 🎴 主卡牌本體（自動辨識直式／橫向卡，橫向卡放寬並優雅置中） */}
                                             <div className={cn(
-                                                "absolute inset-x-0 top-6 bottom-1.5 sm:top-7 sm:bottom-2 flex flex-col items-center z-20 pointer-events-none",
-                                                isLandscape ? "justify-center px-9 sm:px-11" : "justify-end"
+                                                "absolute inset-x-0 top-1 bottom-1 sm:top-1.5 sm:bottom-1.5 flex flex-col items-center z-20 pointer-events-none",
+                                                isLandscape ? "justify-center px-8 sm:px-10" : "justify-center"
                                             )}>
-                                                <div className="relative w-full h-full max-h-[190px] xs:max-h-[215px] sm:max-h-[245px] flex items-center justify-center animate-card-levitate transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:scale-[1.04] [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:-translate-y-1.5">
+                                                <div className="relative w-full h-full max-h-[238px] xs:max-h-[268px] sm:max-h-[300px] flex items-center justify-center animate-card-levitate transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:scale-[1.04] [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:-translate-y-1.5">
                                                     <div className={cn(
                                                         "relative w-full h-full flex justify-center",
-                                                        isLandscape ? "items-center" : "items-end"
+                                                        isLandscape ? "items-center" : "items-center"
                                                     )}>
                                                         <div className={cn(
                                                             "relative w-full h-full flex justify-center transition-all duration-200",
                                                             featuredPrize.isHiddenSpShowcase
-                                                                ? "max-w-[152px] sm:max-w-[166px] aspect-[3/4] max-h-[222px] rounded-xl overflow-hidden border border-amber-300/45 bg-[#0a0f1c] shadow-[0_14px_34px_rgba(0,0,0,0.78),0_0_24px_rgba(251,191,36,0.16)] items-center"
+                                                                ? "max-w-[185px] sm:max-w-[205px] aspect-[3/4] max-h-[270px] rounded-xl overflow-hidden border border-amber-300/45 bg-[#0a0f1c] shadow-[0_14px_34px_rgba(0,0,0,0.78),0_0_24px_rgba(251,191,36,0.16)] items-center"
                                                                 : isLandscape
-                                                                    ? "overflow-visible max-w-[242px] sm:max-w-[272px] max-h-[178px] sm:max-h-[202px] items-center"
-                                                                    : "overflow-visible max-w-[168px] max-h-[234px] items-end"
+                                                                    ? "overflow-visible max-w-[265px] sm:max-w-[295px] max-h-[200px] sm:max-h-[226px] items-center"
+                                                                    : "overflow-visible max-w-[205px] sm:max-w-[225px] max-h-[236px] xs:max-h-[266px] sm:max-h-[296px] items-center"
                                                         )}>
                                                             <SafeImage 
                                                                 src={imgKey} 
@@ -1265,8 +1240,8 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                                                 className={cn(
                                                                     featuredPrize.isHiddenSpShowcase
                                                                         ? "object-cover object-center relative z-10"
-                                                                        : "object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.45)] drop-shadow-[0_0_12px_rgba(245,158,11,0.25)] relative z-10",
-                                                                    !featuredPrize.isHiddenSpShowcase && (isLandscape ? "object-center" : "object-bottom")
+                                                                        : "object-contain drop-shadow-[0_12px_24px_rgba(0,0,0,0.55)] relative z-10",
+                                                                    !featuredPrize.isHiddenSpShowcase && "object-center"
                                                                 )}
                                                             />
                                                         </div>
@@ -1322,7 +1297,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                                 e.stopPropagation();
                                                 setSelectedPrizeIndex((prev) => (prev - 1 + topPrizesPreview.length) % topPrizesPreview.length);
                                             }}
-                                            className="absolute left-2 top-1/2 -translate-y-1/2 z-40 w-8 h-8 rounded-full bg-[#0a0f1c]/85 hover:bg-amber-400/20 border border-amber-300/35 hover:border-amber-300/75 text-[#FDE68A] flex items-center justify-center backdrop-blur-md shadow-lg transition-[transform,background-color,border-color] cursor-pointer active:scale-95"
+                                            className="absolute left-0.5 sm:left-1 top-1/2 -translate-y-1/2 z-40 w-8 h-8 rounded-full bg-[#0a0f1c]/85 hover:bg-amber-400/20 border border-amber-300/35 hover:border-amber-300/75 text-[#FDE68A] flex items-center justify-center backdrop-blur-md shadow-lg transition-[transform,background-color,border-color] cursor-pointer active:scale-95"
                                         >
                                             <ChevronLeft className="w-4 h-4" />
                                         </button>
@@ -1333,7 +1308,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                                 e.stopPropagation();
                                                 setSelectedPrizeIndex((prev) => (prev + 1) % topPrizesPreview.length);
                                             }}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 z-40 w-8 h-8 rounded-full bg-[#0a0f1c]/85 hover:bg-amber-400/20 border border-amber-300/35 hover:border-amber-300/75 text-[#FDE68A] flex items-center justify-center backdrop-blur-md shadow-lg transition-[transform,background-color,border-color] cursor-pointer active:scale-95"
+                                            className="absolute right-0.5 sm:right-1 top-1/2 -translate-y-1/2 z-40 w-8 h-8 rounded-full bg-[#0a0f1c]/85 hover:bg-amber-400/20 border border-amber-300/35 hover:border-amber-300/75 text-[#FDE68A] flex items-center justify-center backdrop-blur-md shadow-lg transition-[transform,background-color,border-color] cursor-pointer active:scale-95"
                                         >
                                             <ChevronRight className="w-4 h-4" />
                                         </button>

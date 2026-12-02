@@ -466,10 +466,31 @@ export default function CardAreaManagementPage() {
   }, [cardPools]);
 
   const hasSyncedDrawnRef = useRef(false);
+  const hasMigratedRecycledRef = useRef(false);
+
+  // 將舊版標記為 isRecycled: true 的已買回卡片，自動回歸為未售出在庫並保留已買回次數紀錄
+  useEffect(() => {
+    if (!firestore || !allCards || hasMigratedRecycledRef.current) return;
+    const legacyRecycled = allCards.filter(c => c.id && c.isRecycled);
+    hasMigratedRecycledRef.current = true;
+    if (legacyRecycled.length === 0) return;
+
+    Promise.allSettled(
+      legacyRecycled.map(c =>
+        updateDoc(doc(firestore, 'allCards', c.id!), {
+          isSold: false,
+          isRecycled: false,
+          status: 'available',
+          buybackCount: Math.max(1, Number(c.buybackCount || 0)),
+        })
+      )
+    ).catch(() => {});
+  }, [firestore, allCards]);
+
   useEffect(() => {
     if (!firestore || !allCards || drawnInPoolsIds.size === 0 || hasSyncedDrawnRef.current) return;
-    // 若卡片曾被買回釋放（status === 'available' 或 buybackCount > 0），不可被舊卡池紀錄覆寫回已抽出
-    const toSync = allCards.filter(c => c.id && drawnInPoolsIds.has(c.id) && !c.isSold && c.status !== 'available' && !(c.buybackCount && c.buybackCount > 0));
+    // 若卡片曾被買回釋放（status === 'available' 或 buybackCount > 0 或 isRecycled），不可被舊卡池紀錄覆寫回已抽出
+    const toSync = allCards.filter(c => c.id && drawnInPoolsIds.has(c.id) && !c.isSold && !c.isRecycled && c.status !== 'available' && !(c.buybackCount && c.buybackCount > 0));
     hasSyncedDrawnRef.current = true;
     if (toSync.length === 0) return;
 
@@ -486,11 +507,21 @@ export default function CardAreaManagementPage() {
 
   const areaRawCards = useMemo(() => {
     if (!allCards) return [];
-    let cards = allCards.map(c =>
-      c.id && drawnInPoolsIds.has(c.id) && !c.isSold && c.status !== 'available' && !(c.buybackCount && c.buybackCount > 0)
-        ? { ...c, isSold: true }
-        : c
-    );
+    let cards = allCards.map(c => {
+      if (c.isRecycled) {
+        return {
+          ...c,
+          isSold: false,
+          isRecycled: false,
+          status: 'available',
+          buybackCount: Math.max(1, Number(c.buybackCount || 0)),
+        };
+      }
+      if (c.id && drawnInPoolsIds.has(c.id) && !c.isSold && c.status !== 'available' && !(c.buybackCount && c.buybackCount > 0)) {
+        return { ...c, isSold: true };
+      }
+      return c;
+    });
     const allCardIdSet = new Set(allCards.map(c => c.id));
 
     if (area === 'draw') {
@@ -531,18 +562,14 @@ export default function CardAreaManagementPage() {
   const areaStatusCounts = useMemo(() => {
     let active = 0;
     let sold = 0;
-    let recycled = 0;
     areaRawCards.forEach(c => {
-      if (c.isRecycled || (c.buybackCount ?? 0) > 0) {
-        recycled++;
-      }
-      if (c.isSold && !c.isRecycled) {
+      if (c.isSold) {
         sold++;
-      } else if (!c.isSold && !c.isRecycled) {
+      } else {
         active++;
       }
     });
-    return { all: areaRawCards.length, active, sold, recycled };
+    return { all: areaRawCards.length, active, sold };
   }, [areaRawCards]);
 
   // 新增管理員統計（供下拉篩選器顯示每位管理員新增幾張卡）
@@ -580,11 +607,9 @@ export default function CardAreaManagementPage() {
     
     // 售出狀態分頁篩選
     if (activeTab === 'active') {
-        cards = cards.filter(c => !c.isSold && !c.isRecycled);
+        cards = cards.filter(c => !c.isSold);
     } else if (activeTab === 'sold') {
-        cards = cards.filter(c => c.isSold && !c.isRecycled);
-    } else if (activeTab === 'recycled') {
-        cards = cards.filter(c => c.isRecycled || (c.buybackCount ?? 0) > 0);
+        cards = cards.filter(c => c.isSold);
     }
     // activeTab === 'all' 則保留全部卡片！
 
@@ -707,11 +732,11 @@ export default function CardAreaManagementPage() {
             return aName.localeCompare(bName, 'zh-Hant');
         }
         if (sortBy === 'status-asc') {
-            const rank = (c: CardData) => (c.isRecycled ? 2 : c.isSold ? 1 : 0);
+            const rank = (c: CardData) => (c.isSold ? 1 : 0);
             return rank(a) - rank(b);
         }
         if (sortBy === 'status-desc') {
-            const rank = (c: CardData) => (c.isRecycled ? 2 : c.isSold ? 1 : 0);
+            const rank = (c: CardData) => (c.isSold ? 1 : 0);
             return rank(b) - rank(a);
         }
         if (sortBy === 'price-desc') {
@@ -1468,12 +1493,6 @@ export default function CardAreaManagementPage() {
                         {areaStatusCounts.sold}
                     </Badge>
                 </TabsTrigger>
-                <TabsTrigger value="recycled" className="rounded-xl px-5 sm:px-6 font-black text-xs data-[state=active]:bg-white data-[state=active]:shadow-md flex items-center gap-1.5">
-                    已買回紀錄
-                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-amber-50 text-amber-700 font-code font-bold">
-                        {areaStatusCounts.recycled}
-                    </Badge>
-                </TabsTrigger>
                 <TabsTrigger value="all" className="rounded-xl px-5 sm:px-6 font-black text-xs data-[state=active]:bg-white data-[state=active]:shadow-md flex items-center gap-1.5">
                     全部資產
                     <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-slate-900 text-white font-code font-bold">
@@ -1607,9 +1626,9 @@ export default function CardAreaManagementPage() {
                                                         />
                                                         <span className={cn(
                                                             "text-[9px] font-black uppercase",
-                                                            card.isRecycled ? "text-amber-600" : (card.isSold ? "text-rose-600" : "text-emerald-600")
+                                                            card.isSold ? "text-rose-600" : "text-emerald-600"
                                                         )}>
-                                                            {card.isRecycled ? "回收" : (card.isSold ? "售出" : "在庫")}
+                                                            {card.isSold ? "售出" : "在庫"}
                                                         </span>
                                                     </div>
 
@@ -1814,9 +1833,9 @@ export default function CardAreaManagementPage() {
                                                     <div className="flex items-center space-x-3">
                                                         <Switch checked={card.isSold} onCheckedChange={() => handleToggleSold(card)} />
                                                         <Label className={cn("text-[10px] font-black uppercase tracking-tighter", 
-                                                            card.isRecycled ? "text-amber-600" : (card.isSold ? "text-rose-600" : "text-emerald-600")
+                                                            card.isSold ? "text-rose-600" : "text-emerald-600"
                                                         )}>
-                                                            {card.isRecycled ? "已回收" : (card.isSold ? "已抽出" : "在庫中")}
+                                                            {card.isSold ? "已抽出" : "在庫中"}
                                                         </Label>
                                                     </div>
                                                     {(card.buybackCount ?? 0) > 0 && (

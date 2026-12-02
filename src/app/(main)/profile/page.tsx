@@ -1632,7 +1632,7 @@ export default function UnifiedMemberCenterPage() {
                             <div className="relative shrink-0">
                                 <MemberLevelCrown level={userProfile.userLevel} size="sm" />
                             </div>
-                            <div className="min-w-0 space-y-1.5">
+                            <div className="min-w-0">
                                 <div className="flex items-center gap-2.5 flex-wrap">
                                     <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight truncate">
                                         {userProfile.username}
@@ -1646,20 +1646,6 @@ export default function UnifiedMemberCenterPage() {
                                             </span>
                                         )}
                                     </span>
-                                </div>
-
-                                <div className="flex items-center gap-2 text-xs text-slate-400 flex-wrap">
-                                    <button
-                                        type="button"
-                                        onClick={handleCopyUid}
-                                        className="inline-flex items-center gap-1 hover:text-[#FDE68A] transition-colors cursor-pointer"
-                                        title="點擊複製完整 UID"
-                                    >
-                                        <span>UID: <span className="font-mono text-slate-300">{userProfile.id?.slice(0, 10)}...</span></span>
-                                        {isCopiedUid ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 opacity-60" />}
-                                    </button>
-                                    <span className="text-white/20">•</span>
-                                    <span className="tabular-nums">加入第 {stats.daysJoined} 天</span>
                                 </div>
                             </div>
                         </div>

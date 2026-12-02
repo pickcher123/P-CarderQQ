@@ -161,9 +161,7 @@ export default function BettingCategoryDetailPage() {
     const rawCardsInBet = allCards.filter(c => cardsInBetIds.has(c.id));
     
     const available = allCards.filter(card => 
-        !card.isSold &&
-        !(card as any).isRecycled &&
-        (card as any).status !== 'sold' &&
+        (Boolean((card as any).isRecycled) || (!card.isSold && (card as any).status !== 'sold')) &&
         !globallyAssignedCardIds.has(card.id) &&
         !cardsInBetIds.has(card.id) &&
         card.source !== 'group-break'

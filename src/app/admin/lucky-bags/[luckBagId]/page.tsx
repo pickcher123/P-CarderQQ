@@ -558,7 +558,7 @@ export default function LuckBagDetailPage() {
     try {
         const soldOrUnavailable = new Set(
           (allCards || [])
-            .filter((c: any) => c.isSold || c.isRecycled || c.status === 'sold')
+            .filter((c: any) => !c.isRecycled && (c.isSold || c.status === 'sold'))
             .map(c => c.id)
         );
         const { id, winners, ...bagToCopy } = luckBag;
@@ -653,7 +653,7 @@ export default function LuckBagDetailPage() {
     
     return allCards.filter(c => {
         // Basic: Must not be sold/recycled and not in other areas
-        const isFree = !c.isSold && !(c as any).isRecycled && (c as any).status !== 'sold' && !globallyAssignedCardIds.has(c.id) && c.source !== 'group-break';
+        const isFree = (Boolean((c as any).isRecycled) || (!c.isSold && (c as any).status !== 'sold')) && !globallyAssignedCardIds.has(c.id) && c.source !== 'group-break';
         
         if (selectedPrizeLevel === 'other') {
             // Adding to other prizes: must be free AND not already in "other prizes"

@@ -359,7 +359,7 @@ export function drawFromPool(
       const cardDetails = cardsMap instanceof Map
         ? cardsMap.get(c.cardId)
         : (cardsMap ? (cardsMap as Record<string, CardMapItem>)[c.cardId] : undefined);
-      const alreadySoldElsewhere = !isTrial && Boolean(cardDetails?.isSold || cardDetails?.isRecycled || cardDetails?.status === 'sold');
+      const alreadySoldElsewhere = !isTrial && !cardDetails?.isRecycled && Boolean(cardDetails?.isSold || cardDetails?.status === 'sold');
       if (alreadySoldElsewhere && c.quantity > 0) {
         c.quantity = 0;
       }

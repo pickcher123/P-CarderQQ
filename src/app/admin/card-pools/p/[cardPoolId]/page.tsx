@@ -466,15 +466,13 @@ export default function CardPoolDetailPage() {
     return activePrizeCards;
   }, [allCards, cardPool]);
 
-  // 可加入卡池的卡片清單（嚴格排除已抽出、已售出、已回收、或已綁定任何卡池/活動之實體卡）
+  // 可加入卡池的卡片清單（嚴格排除目前仍已抽出/已售出、或已綁定任何卡池/活動之實體卡；已買回釋放的卡片可再次使用）
   const availableCardsToAdd = useMemo(() => {
     if (!allCards) return [];
     const available = allCards.filter(card => {
-      const isReleasedByBuyback = (card as any).status === 'available' || ((card as any).buybackCount ?? 0) > 0;
+      const isReleasedByBuyback = (card as any).status === 'available' || ((card as any).buybackCount ?? 0) > 0 || Boolean(card.isRecycled);
       return (
-        !card.isSold && 
-        !card.isRecycled &&
-        card.status !== 'sold' &&
+        (Boolean(card.isRecycled) || (!card.isSold && card.status !== 'sold')) &&
         (isReleasedByBuyback || !historicallyDrawnCardIds.has(card.id)) &&
         !globallyAssignedCardIds.has(card.id) &&
         !cardsInPoolIds.has(card.id) &&
@@ -653,7 +651,11 @@ export default function CardPoolDetailPage() {
     if (!cardPoolRef || !poolDetails.kujiTickets) return;
     const soldSet = new Set(
       (allCards || [])
-        .filter(c => c.isSold || c.isRecycled || c.status === 'sold' || historicallyDrawnCardIds.has(c.id))
+        .filter(c => {
+          const isReleasedByBuyback = (c as any).status === 'available' || ((c as any).buybackCount ?? 0) > 0 || Boolean(c.isRecycled);
+          const isCurrentlySold = !c.isRecycled && (c.isSold || c.status === 'sold');
+          return isCurrentlySold || (!isReleasedByBuyback && historicallyDrawnCardIds.has(c.id));
+        })
         .map(c => c.id)
     );
     let lockedCardCount = 0;
@@ -757,8 +759,17 @@ export default function CardPoolDetailPage() {
           const cSnap = await transaction.get(doc(firestore, 'allCards', cardId));
           if (!cSnap.exists()) throw new Error('找不到該卡片主檔。');
           const cData = cSnap.data() as CardData;
-          if (cData.isSold || cData.isRecycled || cData.status === 'sold' || historicallyDrawnCardIds.has(cardId)) {
+          const isReleasedByBuyback = cData.status === 'available' || ((cData as any).buybackCount ?? 0) > 0 || Boolean(cData.isRecycled);
+          const isCurrentlySold = !cData.isRecycled && (cData.isSold || cData.status === 'sold');
+          if (isCurrentlySold || (!isReleasedByBuyback && historicallyDrawnCardIds.has(cardId))) {
             throw new Error(`卡片「${cData.name || cardId}」已被抽出或售出，無法再次設為最後賞！`);
+          }
+          if (cData.isRecycled || cData.isSold) {
+            transaction.update(doc(firestore, 'allCards', cardId), {
+              isSold: false,
+              isRecycled: false,
+              status: 'available',
+            });
           }
           transaction.update(cardPoolRef, cleanFirestoreData({
             lastPrizeCardId: cardId,
@@ -802,8 +813,17 @@ export default function CardPoolDetailPage() {
             throw new Error(`找不到卡片資料 (${cardId})。`);
           }
           const cData = cSnap.data() as CardData;
-          if (cData.isSold || cData.isRecycled || cData.status === 'sold' || historicallyDrawnCardIds.has(cardId)) {
+          const isReleasedByBuyback = cData.status === 'available' || ((cData as any).buybackCount ?? 0) > 0 || Boolean(cData.isRecycled);
+          const isCurrentlySold = !cData.isRecycled && (cData.isSold || cData.status === 'sold');
+          if (isCurrentlySold || (!isReleasedByBuyback && historicallyDrawnCardIds.has(cardId))) {
             throw new Error(`大獎卡片「${cData.name || cardId}」已被抽出，不可再次被卡池調用！`);
+          }
+          if (cData.isRecycled || cData.isSold) {
+            transaction.update(doc(firestore, 'allCards', cardId), {
+              isSold: false,
+              isRecycled: false,
+              status: 'available',
+            });
           }
           if (existingCards.some(c => c.cardId === cardId)) {
             throw new Error(`卡片「${cData.name || cardId}」已存在於此卡池中，不可重複配置！`);

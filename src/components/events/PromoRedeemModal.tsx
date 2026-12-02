@@ -924,7 +924,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                     <div className="flex items-center justify-between pt-2 border-t border-white/[0.06] text-[11px] text-slate-400">
                                                         <span className="flex items-center gap-1.5">
                                                             <span className="w-1.5 h-1.5 rounded-full inline-block bg-amber-300" />
-                                                            <span>今日尚未簽到，點擊立即領取獎勵</span>
+                                                            <span>今日尚未簽到</span>
                                                         </span>
                                                         <span className="font-mono text-[#FDE68A] font-semibold tabular-nums">
                                                             目前紅利：{(userProfile?.bonusPoints ?? 0).toLocaleString()} 點
@@ -1452,7 +1452,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                          item.type === 'starter' ? <Gift className="w-4 h-4" /> :
                                                          <Ticket className="w-4 h-4" />}
                                                     </div>
-                                                    <div className="space-y-0.5 min-w-0 flex-1">
+                                                    <div className="min-w-0 flex-1">
                                                         <div className="flex items-center gap-1.5 flex-wrap">
                                                             <span className="font-semibold text-white text-xs truncate">{item.title}</span>
                                                             {item.code && (
@@ -1460,10 +1460,6 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                                     {item.code}
                                                                 </span>
                                                             )}
-                                                        </div>
-                                                        <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
-                                                            <Clock className="w-3 h-3 text-slate-500 shrink-0" />
-                                                            <span className="truncate">{item.claimedAt}</span>
                                                         </div>
                                                     </div>
                                                 </div>
