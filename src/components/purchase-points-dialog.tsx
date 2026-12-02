@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -13,13 +13,14 @@ import {
 import { useUser, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, ArrowRight, ShieldCheck, Check, Sparkles, Wallet } from 'lucide-react';
-import { DiamondIcon, PPlusIcon } from '@/components/icons';
+import { Loader2, ArrowRight, ShieldCheck, Check, Sparkles, ExternalLink, CheckCircle2 } from 'lucide-react';
+import { DiamondIcon } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import type { UserProfile } from '@/types/user-profile';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { RefinedPoints } from '@/components/ui/refined-points';
 import { getBonusMultiplier, isBonusEventActive } from '@/lib/bonus-event';
+import confetti from 'canvas-confetti';
 
 // 儲值包方案定義
 const pointPackages = [
@@ -31,13 +32,66 @@ const pointPackages = [
   { points: 33000, basePoints: 30000, bonusPoints: 3000, price: 30000, label: '30,000 點', bonus: 10 },
 ];
 
-function postToPayUni(url: string, params: Record<string, string>) {
+const PAYUNI_POPUP_NAME = 'pcarder_payuni_checkout';
+
+function openCenteredPaymentPopup(): Window | null {
+  if (typeof window === 'undefined') return null;
+  const width = Math.min(540, Math.max(380, window.screen.availWidth - 40));
+  const height = Math.min(760, Math.max(580, window.screen.availHeight - 60));
+  const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+  const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+
+  const popup = window.open(
+    'about:blank',
+    PAYUNI_POPUP_NAME,
+    `width=${width},height=${height},left=${left},top=${top},scrollbars=yes,resizable=yes,noopener=no`
+  );
+
+  if (popup && !popup.closed) {
+    try {
+      popup.document.open();
+      popup.document.write(`<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>P+Carder 安全金流連線中</title>
+  <style>
+    body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#0a0f1c; color:#f8fafc; font-family:system-ui,-apple-system,sans-serif; }
+    .box { text-align:center; padding:32px 28px; border-radius:20px; background:rgba(255,255,255,0.03); border:1px solid rgba(253,230,138,0.3); box-shadow:0 24px 64px rgba(0,0,0,0.85); max-width:320px; }
+    .ring { width:44px; height:44px; margin:0 auto 18px; border-radius:50%; border:3px solid rgba(253,230,138,0.2); border-top-color:#fde68a; animation:spin 0.85s linear infinite; }
+    h1 { font-size:16px; margin:0 0 8px; color:#fde68a; letter-spacing:0.04em; }
+    p { font-size:12px; margin:0; color:#94a3b8; line-height:1.6; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="ring"></div>
+    <h1>正在安全連線至 PAYUNi 統一金流</h1>
+    <p>請稍候，付款完成後將自動關閉視窗並即時同步您的鑽石餘額。</p>
+  </div>
+</body>
+</html>`);
+      popup.document.close();
+    } catch {
+      // 跨網域或瀏覽器限制時略過初始畫面寫入
+    }
+  }
+
+  return popup;
+}
+
+function postToPayUni(url: string, params: Record<string, string>, targetName?: string) {
   const form = document.createElement('form');
   form.method = 'POST';
   form.action = url;
+  if (targetName) {
+    form.target = targetName;
+  }
   form.style.display = 'none';
   for (const key in params) {
-    if (params.hasOwnProperty(key)) {
+    if (Object.prototype.hasOwnProperty.call(params, key)) {
       const input = document.createElement('input');
       input.type = 'hidden';
       input.name = key;
@@ -47,6 +101,7 @@ function postToPayUni(url: string, params: Record<string, string>) {
   }
   document.body.appendChild(form);
   form.submit();
+  form.remove();
 }
 
 export function PurchasePointsDialog({
@@ -63,6 +118,14 @@ export function PurchasePointsDialog({
   const setIsOpen = controlledOnOpenChange ?? setInternalOpen;
   const [selectedPackage, setSelectedPackage] = useState<(typeof pointPackages)[0]>(pointPackages[0]);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [pendingOrder, setPendingOrder] = useState<{
+    merTradeNo: string;
+    expectedPoints: number;
+    price: number;
+    initialBalance: number;
+  } | null>(null);
+  const popupRef = useRef<Window | null>(null);
+  const handledTradeRef = useRef<string | null>(null);
   const { user } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
@@ -72,6 +135,74 @@ export function PurchasePointsDialog({
     [firestore, user]
   );
   const { data: userProfile } = useDoc<UserProfile>(userProfileRef);
+
+  // 即時監聽當前等待入帳的儲值單狀態（金流 Notify 完成瞬間自動通知並關閉小視窗）
+  const pendingTxRef = useMemoFirebase(
+    () => (firestore && user && pendingOrder?.merTradeNo ? doc(firestore, 'transactions', pendingOrder.merTradeNo) : null),
+    [firestore, user, pendingOrder?.merTradeNo]
+  );
+  const { data: pendingTxDoc } = useDoc<any>(pendingTxRef);
+
+  // 監聽付款結果小視窗回傳的 postMessage
+  useEffect(() => {
+    if (!pendingOrder) return;
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type === 'PAYUNI_PAYMENT_RETURNED') {
+        toast({
+          title: '付款資訊已送出',
+          description: '正在等候金流系統確認並即時發放鑽石，請稍候數秒...',
+        });
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [pendingOrder, toast]);
+
+  // 偵測到交易完成或鑽石餘額增加時，立即慶祝入帳並自動關閉付款小視窗與儲值彈窗
+  useEffect(() => {
+    if (!pendingOrder) return;
+    if (handledTradeRef.current === pendingOrder.merTradeNo) return;
+
+    const currentBalance = Number(userProfile?.points ?? 0);
+    const isTxCompleted =
+      pendingTxDoc?.status === 'completed' ||
+      pendingTxDoc?.status === 'success' ||
+      pendingTxDoc?.status === 'paid';
+    const isBalanceCredited = currentBalance >= pendingOrder.initialBalance + Math.min(pendingOrder.expectedPoints, pendingOrder.price);
+
+    if (isTxCompleted || isBalanceCredited) {
+      handledTradeRef.current = pendingOrder.merTradeNo;
+      try {
+        if (popupRef.current && !popupRef.current.closed) {
+          popupRef.current.close();
+        }
+      } catch {
+        // 忽略跨網域關閉限制
+      }
+      popupRef.current = null;
+      const creditedPoints = pendingOrder.expectedPoints;
+      setPendingOrder(null);
+      setIsOpen(false);
+      confetti({
+        particleCount: 80,
+        spread: 75,
+        origin: { y: 0.6 },
+      });
+      toast({
+        title: '🎉 儲值成功！鑽石已即時入帳',
+        description: `已入帳 ${creditedPoints.toLocaleString()} 鑽石，您可直接於本頁繼續抽卡！`,
+      });
+    } else if (pendingTxDoc?.status === 'failed' || pendingTxDoc?.status === 'cancelled') {
+      handledTradeRef.current = pendingOrder.merTradeNo;
+      setPendingOrder(null);
+      toast({
+        variant: 'destructive',
+        title: '付款未完成',
+        description: '本次付款已取消或授權失敗，請重新嘗試或更換付款方式。',
+      });
+    }
+  }, [pendingOrder, pendingTxDoc?.status, userProfile?.points, setIsOpen, toast]);
 
   const { systemConfig } = useSystemConfig();
 
@@ -98,6 +229,12 @@ export function PurchasePointsDialog({
       return;
     }
     setIsProcessing(true);
+
+    // 同步於點擊事件中開啟置中付款小視窗（避開瀏覽器彈窗攔截），原頁面完全不跳離
+    const popup = openCenteredPaymentPopup();
+    popupRef.current = popup;
+    const usePopupMode = Boolean(popup && !popup.closed);
+
     try {
       const idToken = await user.getIdToken();
       const response = await fetch('/api/payuni', {
@@ -116,14 +253,38 @@ export function PurchasePointsDialog({
       });
       if (!response.ok) throw new Error('無法建立支付請求');
       const paymentData = await response.json();
-      postToPayUni(paymentData.ApiUrl, {
+
+      const params = {
         MerID: paymentData.MerID,
         Version: paymentData.Version,
         EncryptInfo: paymentData.EncryptInfo,
         HashInfo: paymentData.HashInfo,
-      });
-      setIsOpen(false);
+      };
+
+      if (usePopupMode && popup && !popup.closed) {
+        postToPayUni(paymentData.ApiUrl, params, PAYUNI_POPUP_NAME);
+        popup.focus();
+        if (paymentData.merTradeNo) {
+          handledTradeRef.current = null;
+          setPendingOrder({
+            merTradeNo: paymentData.merTradeNo,
+            expectedPoints: currentSelectedPkg.points,
+            price: currentSelectedPkg.price,
+            initialBalance: Number(userProfile?.points ?? 0),
+          });
+        }
+      } else {
+        // 若瀏覽器攔截小視窗（例如部分 App 內建瀏覽器），自動無縫退回原頁跳轉模式
+        postToPayUni(paymentData.ApiUrl, params);
+        setIsOpen(false);
+      }
     } catch (error) {
+      try {
+        if (popup && !popup.closed) popup.close();
+      } catch {
+        // ignore
+      }
+      popupRef.current = null;
       toast({ variant: 'destructive', title: '儲值失敗', description: '無法連接支付閘道，請稍後再試。' });
     } finally {
       setIsProcessing(false);
@@ -151,9 +312,6 @@ export function PurchasePointsDialog({
                 <DiamondIcon className="h-5 w-5 drop-shadow-[0_0_8px_rgba(34,211,238,0.55)]" />
               </div>
               <div className="min-w-0 space-y-0.5">
-                <span className="text-[9.5px] font-mono font-bold tracking-[0.22em] text-amber-200/70 uppercase block">
-                  DIAMOND RECHARGE
-                </span>
                 <DialogTitle className="text-lg font-black font-headline tracking-wide leading-tight flex items-center gap-1">
                   <span className="text-white">鑽石</span>
                   <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
@@ -298,6 +456,49 @@ export function PurchasePointsDialog({
             </div>
           </div>
 
+          {pendingOrder && (
+            <div className="rounded-xl bg-amber-400/[0.08] border border-amber-300/40 px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <Loader2 className="w-4 h-4 text-[#FDE68A] animate-spin shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-[#FDE68A] truncate">
+                    付款視窗已開啟 · 等待入帳中
+                  </p>
+                  <p className="text-[10.5px] text-slate-300 truncate tabular-nums">
+                    NT$ {pendingOrder.price.toLocaleString()} → 實得 {pendingOrder.expectedPoints.toLocaleString()} 鑽
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    if (popupRef.current && !popupRef.current.closed) {
+                      popupRef.current.focus();
+                    } else {
+                      setPendingOrder(null);
+                    }
+                  }}
+                  className="h-7 px-2.5 rounded-lg border-amber-300/40 bg-amber-400/15 hover:bg-amber-400/25 text-[#FDE68A] text-[11px] font-bold cursor-pointer gap-1"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>切換視窗</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setPendingOrder(null)}
+                  className="h-7 px-2 rounded-lg text-slate-400 hover:text-white text-[11px] cursor-pointer"
+                >
+                  取消
+                </Button>
+              </div>
+            </div>
+          )}
+
           {/* Primary Payment CTA */}
           <Button
             onClick={handlePurchase}
@@ -307,7 +508,7 @@ export function PurchasePointsDialog({
             {isProcessing ? (
               <div className="flex items-center gap-1.5">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>連接金流中...</span>
+                <span>開啟安全付款視窗中...</span>
               </div>
             ) : (
               <span className="flex items-center justify-center gap-1.5 tabular-nums">
@@ -319,7 +520,7 @@ export function PurchasePointsDialog({
 
           <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>支援信用卡 / ATM 轉帳 · PAYUNi 安全加密</span>
+            <span>獨立小視窗安全結帳不離開本頁 · 付款完成即時入鑽</span>
           </div>
         </div>
       </DialogContent>

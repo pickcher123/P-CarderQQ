@@ -110,6 +110,7 @@ export async function POST(req: NextRequest) {
       Version: '2.0',
       EncryptInfo: encryptInfo,
       HashInfo: hashInfo,
+      merTradeNo,
     });
     
   } catch (error) {
