@@ -14,7 +14,7 @@ export interface NewsItem {
 export const OFFICIAL_NEWS_LIST: NewsItem[] = [
   {
     id: "official-v100-release",
-    title: "👑【旗艦大改版】P+Carder 公測版 10.0 震撼登場！7 階高訂 VIP 徽章 · 20 項成就領紅利 · SP 集氣破冰加碼 · 銀行級安全升級",
+    title: "👑【旗艦大改版】P+Carder 公測版 10.0 震撼登場！7 階 VIP 徽章 · 20 項成就紅利 · 小視窗免跳頁儲值 · 出貨看卡圖 · 全站安全升級",
     category: "版本更新",
     type: "image",
     imageUrl: "/version_10_0_release.jpg",
@@ -29,12 +29,12 @@ export const OFFICIAL_NEWS_LIST: NewsItem[] = [
     </div>
     <h3 class="text-lg sm:text-xl font-black text-white mb-2">👑 P+Carder 公測版 10.0 旗艦時代正式開啟！</h3>
     <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-      邁入 10.0 里程碑！本次更新全面推出<strong>7 階高訂立體 VIP 榮譽徽章、20 項互動成就領 P+ 紅利、SP 賞集氣解封與破冰首抽加碼</strong>，並完成全站交易與權限的銀行級安全封口，帶來更順暢、更尊榮且零破綻的收藏體驗。
+      邁入 10.0 里程碑！本次更新全面推出<strong>7 階高訂立體 VIP 榮譽徽章、20 項互動成就領 P+ 紅利、SP 賞集氣破冰加碼、獨立小視窗免跳頁儲值與出貨明細點擊看大圖</strong>，並完成全站交易與權限的銀行級安全封口，帶來更順暢、更尊榮且零破綻的收藏體驗。
     </p>
   </div>
 
   <div class="space-y-3">
-    <h4 class="text-base font-black text-[#FDE68A]">本次 10.0 旗艦版四大核心升級</h4>
+    <h4 class="text-base font-black text-[#FDE68A]">本次 10.0 旗艦版六大核心升級</h4>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm">
       <div class="p-3.5 rounded-xl bg-white/[0.03] border border-amber-300/35 space-y-1.5">
@@ -47,21 +47,35 @@ export const OFFICIAL_NEWS_LIST: NewsItem[] = [
       <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
         <div class="text-xs font-black text-[#FDE68A]">2. SP 賞集氣解封 × 前段破冰加碼 P+ 紅利</div>
         <p class="text-xs text-slate-300 leading-relaxed">
-          神秘 SP 大獎升級為 3D 黃金大問號封印卡，後台可彈性設定集氣解封門檻（預設 20%），且前段破冰抽卡自動加碼贈送 P+ 紅利；新增預定開賣卡池倒數自動開放，並於僅剩 SP 與小賞時完整呈現神秘 SP 封印主視覺。
+          神秘 SP 大獎升級為 3D 黃金大問號封印卡，後台可彈性設定集氣解封門檻（預設 20%），前段破冰抽卡自動加碼贈送 P+ 紅利；新增預定開賣卡池倒數自動開放，並於僅剩 SP 與小賞時完整呈現神秘 SP 封印主視覺。
         </p>
       </div>
 
       <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
-        <div class="text-xs font-black text-[#FDE68A]">3. 全裝置極致流暢 × 行事曆 0ms 秒開</div>
+        <div class="text-xs font-black text-[#FDE68A]">3. 獨立小視窗儲值不跳頁 × 出貨明細點擊看卡圖</div>
         <p class="text-xs text-slate-300 leading-relaxed">
-          卡展行事曆支援「一鍵加入 Google 日曆」與 0ms 跨頁無閃爍快取；手機版常見問題核心機制改為橫向滑動字卡、會員中心與簽到彈窗全面精簡並補齊平板寬度懸浮導覽列，徹底消除卡冊底部捲軸閃爍。
+          PAYUNi 儲值升級為置中獨立小視窗結帳，原抽卡頁面完全不中斷，入帳瞬間自動關窗同步餘額；會員中心「出貨管理」展開明細直接顯示真實卡名與卡面縮圖，點擊即可放大檢視正／背面高解析大圖更安心。
         </p>
       </div>
 
       <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
-        <div class="text-xs font-black text-[#FDE68A]">4. 全站銀行級防作弊與原子交易封口</div>
+        <div class="text-xs font-black text-[#FDE68A]">4. 抽卡單列控制列 × 全方位流星星空背景</div>
         <p class="text-xs text-slate-300 leading-relaxed">
-          每日簽到、出貨申請、團拆購買、幸運福袋與拼卡轉盤全面升級為後端伺服器原子交易驗證，並收緊全站 Firestore 安全規則與免費券防超抽保護，守護每一筆點數與實體典藏資產。
+          GodPack 一番賞分類、搜尋與下拉排序（最新／最舊／搶尾盤／高價／低價）整合為極簡單列；全站背景流星升級為多角度全方位輕盈劃過；手機版常見問題核心機制改為橫滑卡片、行事曆支援一鍵加入 Google 日曆且 0ms 零閃爍。
+        </p>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">5. 全站銀行級防作弊與原子交易封口</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          每日簽到、出貨申請、命運轉盤領獎、團拆購買、幸運福袋與拼卡轉盤全面升級為後端伺服器原子交易，統一台灣時區（UTC+8）活動與限抽計算，並收緊全站安全規則與免費券防超抽保護。
+        </p>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">6. 卡片完整履歷與帳務對帳透明升級</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          全面建立每張實體卡從入庫、管理員調整、玩家抽中到賣回轉點的完整履歷追蹤，同步強化帳務明細、優惠券紅利兌換與平板（768px–1023px）懸浮導覽列適配。
         </p>
       </div>
     </div>

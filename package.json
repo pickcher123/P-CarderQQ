@@ -1,11 +1,11 @@
 {
   "name": "card-applet",
-  "version": "0.1.0",
+  "version": "0.10.0",
   "private": true,
   "scripts": {
-    "dev": "NODE_OPTIONS='--max-old-space-size=1536' next dev -H 0.0.0.0 -p 3000",
-    "build": "NODE_OPTIONS='--max-old-space-size=1536' NODE_ENV=production next build",
-    "gcp-build": "NODE_OPTIONS='--max-old-space-size=1536' NODE_ENV=production next build",
+    "dev": "NODE_OPTIONS='--max-old-space-size=2048' next dev -H 0.0.0.0 -p 3000",
+    "build": "NODE_OPTIONS='--max-old-space-size=3072' NODE_ENV=production next build",
+    "gcp-build": "NODE_OPTIONS='--max-old-space-size=3072' NODE_ENV=production next build",
     "start": "next start -H 0.0.0.0",
     "lint": "NODE_OPTIONS='--max-old-space-size=512' next lint"
   },
