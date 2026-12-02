@@ -59,8 +59,13 @@ service cloud.firestore {
       allow update: if (isOwner(userId) && 
                        incoming().get('role', 'user') == existing().get('role', 'user') && 
                        incoming().get('id', userId) == existing().get('id', userId) &&
-                       // 🚨 資產與權限防禦鐵壁：前端用戶絕對不可自行增加鑽石、紅利點數、免費券、活動券或篡改等級／管理員權限
-                       !incoming().diff(existing()).affectedKeys().hasAny(['isAdmin', 'is_admin', 'eventPoolTickets', 'totalSpent', 'userLevel', 'referralCount']) &&
+                       // 🚨 資產與權限防禦鐵壁：前端用戶絕對不可自行增加鑽石、紅利點數、免費券、活動券或篡改等級／領獎紀錄／管理員權限
+                       !incoming().diff(existing()).affectedKeys().hasAny([
+                         'isAdmin', 'is_admin', 'eventPoolTickets', 'totalSpent', 'userLevel',
+                         'referralCount', 'inviteCount', 'claimedPromoCodes', 'claimedWelcomeTicket',
+                         'claimedCommunityTicket', 'claimedAchievements', 'invitedBy', 'referredBy',
+                         'totalBonusEarned', 'achievementPoints', 'lastCheckInDate'
+                       ]) &&
                        (!incoming().diff(existing()).affectedKeys().hasAny(['points']) || incoming().get('points', 0) <= existing().get('points', 0)) &&
                        (!incoming().diff(existing()).affectedKeys().hasAny(['bonusPoints']) || incoming().get('bonusPoints', 0) <= existing().get('bonusPoints', 0)) &&
                        (!incoming().diff(existing()).affectedKeys().hasAny(['freeDrawTickets']) || incoming().get('freeDrawTickets', 0) <= existing().get('freeDrawTickets', 0)) &&
@@ -81,9 +86,21 @@ service cloud.firestore {
         allow delete: if isOwner(userId) || isVerifiedAdmin();
       }
 
-      // 其他使用者子集合 (如 poolStats)
+      // 抽卡限額統計與每日簽到進度：僅允許本人讀取，寫入一律由後端 Admin SDK 原子更新（防繞過每日上限與重複簽到）
+      match /poolStats/{poolId} {
+        allow read: if isOwner(userId) || isVerifiedAdmin();
+        allow write: if isVerifiedAdmin();
+      }
+
+      match /missionProgress/{missionId} {
+        allow read: if isOwner(userId) || isVerifiedAdmin();
+        allow write: if isVerifiedAdmin();
+      }
+
+      // 其他使用者個人偏好子集合
       match /{subcollection}/{docId} {
-        allow read, write: if isOwner(userId) || isVerifiedAdmin();
+        allow read: if isOwner(userId) || isVerifiedAdmin();
+        allow write: if isVerifiedAdmin();
       }
     }
 
@@ -131,27 +148,10 @@ service cloud.firestore {
       allow read, write: if isVerifiedAdmin();
     }
 
-    // --- 卡片主檔集合 (大獎抽出後原子鎖定為已售出，嚴禁竄改名稱/價格/圖片或惡意覆寫他人已售出卡片) ---
+    // --- 卡片主檔集合 (抽卡、拼卡與直購均已遷移至後端 Admin SDK，禁止前端直接竄改卡片狀態) ---
     match /allCards/{cardId} {
       allow read: if true;
-      allow create, delete: if isVerifiedAdmin();
-      allow update: if isVerifiedAdmin() || (
-        isSignedIn() &&
-        existing().get('isSold', false) == false &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'isSold',
-          'isRecycled',
-          'status',
-          'soldAt',
-          'soldBy',
-          'soldFromPoolId',
-          'soldVia',
-          'lockedBy',
-          'lockedAt'
-        ]) &&
-        incoming().get('isSold', false) is bool &&
-        (!incoming().diff(existing()).affectedKeys().hasAny(['soldBy']) || incoming().get('soldBy', '') == request.auth.uid)
-      );
+      allow create, update, delete: if isVerifiedAdmin();
     }
 
     // --- 拼卡與命運轉盤兌換獎品集合 ---
@@ -167,11 +167,7 @@ service cloud.firestore {
 
     match /betting-items/{catId} {
       allow read: if true;
-      allow create, delete: if isVerifiedAdmin();
-      allow update: if isVerifiedAdmin() || (
-        isSignedIn() &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['soldCardIds'])
-      );
+      allow create, update, delete: if isVerifiedAdmin();
     }
 
     match /drawCategories/{catId} {
@@ -210,25 +206,21 @@ service cloud.firestore {
       allow update, delete: if isVerifiedAdmin();
     }
 
-    // --- 福袋集合 ---
+    // --- 福袋集合（購格由後端 /api/lucky-bags/purchase Admin SDK 執行，杜絕免費佔位） ---
     match /luckBags/{bagId} {
       allow read: if true;
       allow write: if isVerifiedAdmin();
 
       match /luckBagPurchases/{spotId} {
         allow read: if true;
-        allow create: if isSignedIn() && incoming().userId == request.auth.uid;
-        allow update, delete: if isVerifiedAdmin();
+        allow create, update, delete: if isVerifiedAdmin();
       }
     }
 
-    // --- 出貨訂單集合（使用者僅可建立與查詢本人訂單，狀態與物流單號僅限管理員更新） ---
+    // --- 出貨訂單集合（建立由後端 /api/shipping/create Admin SDK 執行，取消由 /api/shipping/cancel 執行） ---
     match /shippingOrders/{orderId} {
       allow read: if isVerifiedAdmin() || (isSignedIn() && (resource == null || resource.data.userId == request.auth.uid));
-      allow create: if isSignedIn() &&
-                      request.resource.data.userId == request.auth.uid &&
-                      request.resource.data.get('status', 'pending') == 'pending';
-      allow update, delete: if isVerifiedAdmin();
+      allow create, update, delete: if isVerifiedAdmin();
     }
 
     // --- 其他互動集合 ---
@@ -259,14 +251,26 @@ service cloud.firestore {
 
     match /userPredictions/{predictionId} {
       allow read: if true;
-      allow create, update: if isSignedIn() && incoming().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                      incoming().userId == request.auth.uid &&
+                      incoming().eventId is string &&
+                      predictionId == incoming().eventId + '_' + request.auth.uid &&
+                      exists(/databases/$(database)/documents/predictionEvents/$(incoming().eventId)) &&
+                      get(/databases/$(database)/documents/predictionEvents/$(incoming().eventId)).data.status == 'open' &&
+                      get(/databases/$(database)/documents/predictionEvents/$(incoming().eventId)).data.bettingEndTime > request.time;
+      allow update: if isSignedIn() &&
+                      existing().userId == request.auth.uid &&
+                      incoming().userId == request.auth.uid &&
+                      incoming().eventId == existing().eventId &&
+                      exists(/databases/$(database)/documents/predictionEvents/$(existing().eventId)) &&
+                      get(/databases/$(database)/documents/predictionEvents/$(existing().eventId)).data.status == 'open' &&
+                      get(/databases/$(database)/documents/predictionEvents/$(existing().eventId)).data.bettingEndTime > request.time;
       allow delete: if isVerifiedAdmin();
     }
     
     match /transactions/{txId} {
       allow read: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid) || isVerifiedAdmin();
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow write: if isVerifiedAdmin();
+      allow create, update, delete: if isVerifiedAdmin();
     }
 
     match /drawnCardLogs/{logId} {

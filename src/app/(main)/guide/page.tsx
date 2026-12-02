@@ -148,7 +148,7 @@ export default function BeginnerGuidePage() {
                 },
                 {
                   num: '04',
-                  title: '安心寄送／轉點',
+                  title: '寄送／轉點',
                   desc: '支援 7-11／郵寄出貨，或一鍵轉換鑽石繼續抽',
                   image: '/images/guide/step-4-deliver.jpg',
                 },
@@ -200,24 +200,30 @@ export default function BeginnerGuidePage() {
         </section>
 
         {/* ================= SECTION 2: 三大核心重點直接解答 ================= */}
-        <section id="core-questions" className="scroll-mt-20 space-y-6">
-          <div className="border-b border-white/10 pb-4">
-            <h2 className="text-xl sm:text-3xl font-bold font-headline text-white tracking-tight">
-              三大核心機制說明
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              實體卡片歸屬、數位收藏庫保存與點數雙軌運用
-            </p>
+        <section id="core-questions" className="scroll-mt-20 space-y-5 sm:space-y-6">
+          <div className="border-b border-white/10 pb-4 flex items-end justify-between gap-3">
+            <div>
+              <h2 className="text-xl sm:text-3xl font-bold font-headline text-white tracking-tight">
+                三大核心機制說明
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                實體卡片歸屬、數位收藏庫保存與點數雙軌運用
+              </p>
+            </div>
+            <span className="md:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400/10 border border-amber-300/30 text-[10px] font-bold text-[#FDE68A] whitespace-nowrap shrink-0">
+              <span>左右滑動</span>
+              <ArrowRight className="w-3 h-3" />
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="flex md:grid md:grid-cols-3 gap-3.5 md:gap-5 overflow-x-auto md:overflow-visible snap-x snap-mandatory scroll-smooth overscroll-x-contain -mx-4 px-4 md:mx-0 md:px-0 pb-2 md:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {CORE_PILLARS.map((item, idx) => {
               const Icon = item.icon;
               return (
                 <div
                   key={idx}
                   className={cn(
-                    "group rounded-2xl bg-gradient-to-b border flex flex-col shadow-[0_16px_40px_rgba(0,0,0,0.65)] relative overflow-hidden transition-all duration-300 hover:border-amber-300/45",
+                    "group w-[84vw] max-w-[330px] shrink-0 snap-center md:w-auto md:max-w-none md:shrink rounded-2xl bg-gradient-to-b border flex flex-col shadow-[0_16px_40px_rgba(0,0,0,0.65)] relative overflow-hidden transition-all duration-300 hover:border-amber-300/45",
                     item.bg,
                     item.border
                   )}
@@ -263,20 +269,26 @@ export default function BeginnerGuidePage() {
         </section>
 
         {/* ================= SECTION 2.5: 公開驗證演算法專區 ================= */}
-        <section id="fairness-section" className="scroll-mt-20 space-y-6">
-          <div className="border-b border-white/10 pb-4">
-            <h2 className="text-xl sm:text-3xl font-bold font-headline text-white tracking-tight">
-              公開公平驗證機制（Provably Fair）
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              採用標準 SHA-256 與 HMAC 密碼學驗證，開獎後任何人皆可獨立驗算結果
-            </p>
+        <section id="fairness-section" className="scroll-mt-20 space-y-5 sm:space-y-6">
+          <div className="border-b border-white/10 pb-4 flex items-end justify-between gap-3">
+            <div>
+              <h2 className="text-xl sm:text-3xl font-bold font-headline text-white tracking-tight">
+                公開公平驗證機制（Provably Fair）
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                採用標準 SHA-256 與 HMAC 密碼學驗證，開獎後任何人皆可獨立驗算結果
+              </p>
+            </div>
+            <span className="md:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400/10 border border-emerald-400/30 text-[10px] font-bold text-emerald-300 whitespace-nowrap shrink-0">
+              <span>左右滑動</span>
+              <ArrowRight className="w-3 h-3" />
+            </span>
           </div>
 
-          <div className="p-5 sm:p-7 rounded-2xl bg-[#0a0f1c] border border-white/[0.08] border-t-2 border-t-emerald-400/50 relative overflow-hidden space-y-6 shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
+          <div className="p-4 sm:p-7 rounded-2xl bg-[#0a0f1c] border border-white/[0.08] border-t-2 border-t-emerald-400/50 relative overflow-hidden space-y-5 sm:space-y-6 shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
             <div className="absolute -top-16 right-0 w-72 h-40 bg-emerald-400/[0.07] rounded-full blur-3xl pointer-events-none" />
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 relative z-10">
+            <div className="flex md:grid md:grid-cols-3 gap-3.5 md:gap-5 overflow-x-auto md:overflow-visible snap-x snap-mandatory scroll-smooth overscroll-x-contain -mx-4 px-4 sm:-mx-7 sm:px-7 md:mx-0 md:px-0 pb-1.5 md:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden relative z-10">
               {[
                 {
                   step: 'STEP 01',
@@ -302,7 +314,7 @@ export default function BeginnerGuidePage() {
               ].map((item) => (
                 <div
                   key={item.step}
-                  className="group rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] hover:border-amber-300/40 overflow-hidden flex flex-col transition-all duration-300"
+                  className="group w-[80vw] max-w-[300px] shrink-0 snap-center md:w-auto md:max-w-none md:shrink rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] hover:border-amber-300/40 overflow-hidden flex flex-col transition-all duration-300"
                 >
                   <div className="relative aspect-[16/9] w-full bg-[#070b14] overflow-hidden border-b border-white/[0.07]">
                     <Image

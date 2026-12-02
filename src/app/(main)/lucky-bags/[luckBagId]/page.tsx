@@ -43,13 +43,14 @@ export default function LuckyBagPage() {
     const { cardsMap, isLoading: isLoadingCards } = useCardTemplatesByIdsWithState(firestore, bagCardIds);
 
     useEffect(() => {
+        let cancelled = false;
         const fetchExtraData = async () => {
             if (!rawLuckBag || !firestore) return;
 
-            setIsLoading(true);
             try {
                 const purchasesColRef = collection(firestore, 'luckBags', rawLuckBag.id, 'luckBagPurchases');
                 const countSnapshot = await getCountFromServer(query(purchasesColRef));
+                if (cancelled) return;
                 const participantCount = countSnapshot.data().count;
 
                 const prizeCards = {
@@ -70,17 +71,19 @@ export default function LuckyBagPage() {
                     .filter(p => p.type === 'points')
                     .map(p => ({ prizeId: p.prizeId, points: p.points || 0 }));
 
-                setLuckBagWithData({
-                    ...rawLuckBag,
-                    participantCount,
-                    prizeCards,
-                    otherPrizesList,
-                    otherPointsList,
-                });
+                if (!cancelled) {
+                    setLuckBagWithData({
+                        ...rawLuckBag,
+                        participantCount,
+                        prizeCards,
+                        otherPrizesList,
+                        otherPointsList,
+                    });
+                }
             } catch (error) {
                 console.error("Error fetching luck bag data:", error);
             } finally {
-                setIsLoading(false);
+                if (!cancelled) setIsLoading(false);
             }
         };
 
@@ -91,15 +94,18 @@ export default function LuckyBagPage() {
                 setIsLoading(false);
             }
         }
+        return () => {
+            cancelled = true;
+        };
     }, [rawLuckBag, cardsMap, firestore, isLoadingBag, isLoadingCards]);
 
-    const finalLoading = isLoadingBag || isLoadingCards || isLoading;
+    const finalLoading = !luckBagWithData && (isLoadingBag || isLoadingCards || isLoading);
 
     if (finalLoading) {
         return (
-            <div className="container py-20 flex flex-col items-center justify-center min-h-[60vh] gap-6">
-                <Loader2 className="w-16 h-16 animate-spin text-accent" />
-                <p className="font-headline tracking-[0.3em] text-accent text-xl animate-pulse uppercase">Syncing Lucky Bag Module</p>
+            <div className="container py-20 flex flex-col items-center justify-center min-h-[60vh] gap-4">
+                <Loader2 className="w-12 h-12 animate-spin text-[#FDE68A]" />
+                <p className="font-headline tracking-widest text-amber-200 text-sm font-bold animate-pulse">載入福袋資料中...</p>
             </div>
         );
     }

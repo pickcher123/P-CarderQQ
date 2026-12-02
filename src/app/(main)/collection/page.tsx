@@ -788,69 +788,35 @@ export default function CollectionPage() {
         return;
       }
 
-        const userRef = doc(firestore, 'users', user.uid);
-        const userSnap = await getDoc(userRef);
-        if (fee > 0 && (userSnap.data()?.points || 0) < fee) {
-            toast({ variant: "destructive", title: "點數不足", description: `出貨手續費需要 ${fee} 點數。` });
-            return;
-        }
-        const firstBatch = writeBatch(firestore);
-        const shippingOrderRef = doc(collection(firestore, 'shippingOrders'));
-        firstBatch.set(shippingOrderRef, {
-            userId: user.uid,
-            name: shippingName.trim(),
-            phone: shippingPhone.trim(),
-            email: user.email || userProfile?.email || '',
-            cardIds: cardsToShip.map(c => ({
-                cardId: c.cardId,
-                name: c.name || '典藏球員卡',
-                imageUrl: c.imageUrl || '',
-                backImageUrl: (c as any).backImageUrl || '',
-                sellPrice: Number(c.sellPrice || 0),
-                rarity: c.rarity || 'common',
-                category: c.category || 'all',
-                isFoil: Boolean(c.isFoil),
-                ...(c.source ? { source: c.source } : {}),
-                ...(c.tierCode ? { tierCode: c.tierCode } : {}),
-                ...(c.isHybridBlindSpMode ? { isHybridBlindSpMode: true } : {}),
-                ...(c.isPoints ? { isPoints: true, points: Number(c.points || 50) } : {}),
-                ...((c as any).serialNumber ? { serialNumber: (c as any).serialNumber } : {}),
-            })),
-            cardCount: cardsToShip.length,
-            address: finalAddress,
-            ...(shippingMethod === '7-11' ? { storeId: cleanStoreId || null, storeName: cleanStoreName || null } : {}),
-            shippingMethod,
-            status: 'pending',
-            createdAt: serverTimestamp(),
-            fee,
-        });
-        if (fee > 0) {
-            firstBatch.set(doc(collection(firestore, 'transactions')), {
-                userId: user.uid, transactionType: 'Purchase', section: 'shipping', amount: -fee, details: `運單手續費 (${cardsToShip.length}張)`, transactionDate: serverTimestamp(),
-            });
-            firstBatch.update(userRef, { points: increment(-fee) });
-        }
-        const firstDeleteSlice = cardsToShip.slice(0, 450);
-        for (const card of firstDeleteSlice) {
-            firstBatch.delete(doc(firestore, 'users', user.uid, 'userCards', card.id));
-        }
-        await firstBatch.commit();
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/shipping/create', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          userCardIds: cardsToShip.map(c => c.id),
+          name: shippingName.trim(),
+          phone: shippingPhone.trim(),
+          address: finalAddress,
+          shippingMethod,
+          ...(shippingMethod === '7-11' ? { storeId: cleanStoreId || null, storeName: cleanStoreName || null } : {}),
+        }),
+      });
 
-        for (let i = 450; i < cardsToShip.length; i += 450) {
-            const extraBatch = writeBatch(firestore);
-            const slice = cardsToShip.slice(i, i + 450);
-            for (const card of slice) {
-                extraBatch.delete(doc(firestore, 'users', user.uid, 'userCards', card.id));
-            }
-            await extraBatch.commit();
-        }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ variant: "destructive", title: "出貨失敗", description: data?.error || "權限不足或發生內部錯誤。" });
+        return;
+      }
 
-        toast({ title: "出貨請求已提交！", description: "我們將盡快為您備貨出貨，請至會員中心追蹤物流進度。" });
-        setSelectedCardIds(new Set());
-        if(forceRefetch) forceRefetch();
-    } catch (e) {
-        console.error(e);
-        toast({ variant: "destructive", title: "出貨失敗", description: "權限不足或發生內部錯誤。" });
+      toast({ title: "出貨請求已提交！", description: "我們將盡快為您備貨出貨，請至會員中心追蹤物流進度。" });
+      setSelectedCardIds(new Set());
+      if (forceRefetch) forceRefetch();
+    } catch (e: any) {
+      console.error(e);
+      toast({ variant: "destructive", title: "出貨失敗", description: e?.message || "權限不足或發生內部錯誤。" });
     } finally { setIsProcessing(false); }
   };
 

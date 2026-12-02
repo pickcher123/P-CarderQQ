@@ -249,57 +249,25 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
     };
 
     const handlePurchase = async () => {
-        if (!user || !firestore || selectedSpots.size === 0) return;
+        if (!user || selectedSpots.size === 0) return;
         setIsSubmitting(true);
         try {
-             await runTransaction(firestore, async (transaction) => {
-                const totalCost = selectedSpots.size * (luckBag.price || 0);
-                const userRef = doc(firestore, 'users', user.uid);
-                const uSnap = await transaction.get(userRef);
-                if (!uSnap.exists()) throw new Error("找不到會員帳號資料，請重新登入後再試。");
-                const userData = uSnap.data() as UserProfile;
-                const walletBalance = currency === 'diamond' ? Number(userData.points || 0) : Number(userData.bonusPoints || 0);
-                
-                if (walletBalance < totalCost) throw new Error(currency === 'diamond' ? "鑽石餘額不足" : "紅利 P+ 點數餘額不足");
-                
-                const purchasesRef = collection(firestore, 'luckBags', luckBag.id, 'luckBagPurchases');
-                
-                // Check if any spot is already taken
-                for (const spot of selectedSpots) {
-                    const spotRef = doc(purchasesRef, spot.toString());
-                    const spotSnap = await transaction.get(spotRef);
-                    if (spotSnap.exists()) {
-                        throw new Error(`號碼 ${spot} 已經被其他玩家搶先選走了，請重新選擇`);
-                    }
-                }
-
-                for (const spot of selectedSpots) {
-                    transaction.set(doc(purchasesRef, spot.toString()), { 
-                        userId: user.uid, 
-                        username: userData.username || '神秘藏友',
-                        luckBagId: luckBag.id, 
-                        spotNumber: spot, 
-                        purchasedAt: serverTimestamp()
-                    });
-                }
-                
-                const walletField = currency === 'diamond' ? 'points' : 'bonusPoints';
-                const updates: any = { [walletField]: increment(-totalCost) };
-                if (currency === 'diamond') { 
-                    updates.totalSpent = increment(totalCost); 
-                    updates.userLevel = calculateLevel(Number(userData.totalSpent || 0) + totalCost); 
-                }
-                transaction.update(userRef, updates);
-                transaction.set(doc(collection(firestore, 'transactions')), { 
-                    userId: user.uid, 
-                    transactionType: 'Purchase', 
-                    section: 'lucky-bag', 
-                    currency, 
-                    amount: -totalCost, 
-                    details: `購買福袋格: ${luckBag.name} (共 ${selectedSpots.size} 格)`, 
-                    transactionDate: serverTimestamp() 
-                });
+            const idToken = await user.getIdToken();
+            const res = await fetch('/api/lucky-bags/purchase', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({
+                    luckBagId: luckBag.id,
+                    spotNumbers: Array.from(selectedSpots),
+                }),
             });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data?.error || '選號失敗，請稍後再試');
+            }
             if (forceRefetch) forceRefetch();
             toast({ title: '🎉 購買成功！', description: `已成功鎖定 ${selectedSpots.size} 個號碼。` });
             setSelectedSpots(new Set());

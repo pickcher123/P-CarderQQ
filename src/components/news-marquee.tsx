@@ -69,46 +69,46 @@ export function NewsMarquee({ isDrawing }: NewsMarqueeProps) {
             isDrawing ? "bg-black/10" : "bg-black/10"
         )}>
             <div className="container mx-auto px-3 sm:px-6 md:px-8 flex items-center justify-between h-full overflow-hidden">
-                <div className="flex items-center flex-1 overflow-hidden">
+                <div className="flex items-center flex-1 min-w-0 overflow-hidden">
                     {/* 品牌標籤 */}
-                    <div className="pr-3 z-20 flex items-center shrink-0">
-                        <span className="text-[7px] md:text-[10px] font-black text-primary uppercase tracking-[0.2em] italic whitespace-nowrap drop-shadow-[0_0_8px_rgba(6,182,212,0.4)] animate-pulse-slow">
-                            NEWS
+                    <div className="pr-2.5 sm:pr-3 z-20 flex items-center shrink-0">
+                        <span className="text-[10px] md:text-[11px] font-black text-[#FDE68A] tracking-wider whitespace-nowrap">
+                            公告
                         </span>
                     </div>
 
                     {/* 固定內容區塊 */}
                     <Link 
                         href={`/news?id=${latestMarqueeItem.id}`} 
-                        className="flex items-center gap-2 md:gap-3 text-[9px] md:text-sm text-muted-foreground transition-all group overflow-hidden h-full px-2 md:px-3 animate-pulse-slowest"
+                        className="flex items-center gap-2 md:gap-3 flex-1 min-w-0 text-[11px] md:text-sm text-slate-300 hover:text-white transition-colors group overflow-hidden h-full px-1.5 md:px-3"
                     >
-                    <div className="flex items-center gap-2 md:gap-3">
+                    <div className="flex items-center gap-2 md:gap-3 flex-1 min-w-0">
                         {/* 置頂消息動態脈衝燈 */}
                         {latestMarqueeItem.isPinned ? (
                             <div className="flex items-center justify-center shrink-0">
                                 <span className="flex h-2 w-2 relative">
-                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
-                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-75"></span>
+                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#FDE68A]"></span>
                                 </span>
                             </div>
                         ) : (
-                            <Megaphone className="w-3 h-3 md:w-3.5 md:h-3.5 opacity-30 shrink-0 transition-opacity" />
+                            <Megaphone className="w-3 h-3 md:w-3.5 md:h-3.5 text-amber-300/60 shrink-0 transition-opacity" />
                         )}
                         
                         {/* 分類標籤：玻璃擬態風格 */}
-                        <span className="bg-white/5 border border-white/10 text-[7px] md:text-[9px] font-bold px-1.5 md:px-2 py-0.5 rounded text-white/50 uppercase tracking-tighter shrink-0 transition-all">
+                        <span className="bg-white/[0.05] border border-white/[0.1] text-[9px] md:text-[10px] font-bold px-1.5 md:px-2 py-0.5 rounded-full text-amber-200/90 shrink-0 transition-all">
                             {latestMarqueeItem.category}
                         </span>
                         
                         {/* 消息標題 */}
-                        <span className="font-bold text-foreground/80 transition-colors truncate tracking-wide">
+                        <span className="font-bold text-slate-200 group-hover:text-[#FDE68A] transition-colors truncate tracking-wide flex-1 min-w-0">
                             {latestMarqueeItem.title}
                         </span>
                         
                         {/* 引導圖示：點擊提示 */}
-                        <div className="flex items-center gap-1 transition-all">
-                            <span className="text-[8px] font-black uppercase tracking-widest text-primary/60 hidden md:inline">Detail</span>
-                            <ChevronRight className="w-3 h-3 text-primary transition-transform" />
+                        <div className="flex items-center gap-1 shrink-0 transition-all">
+                            <span className="text-[10px] font-bold text-amber-200/75 hidden md:inline">詳情</span>
+                            <ChevronRight className="w-3.5 h-3.5 text-[#FDE68A] group-hover:translate-x-0.5 transition-transform" />
                         </div>
                     </div>
                 </Link>

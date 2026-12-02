@@ -125,6 +125,7 @@ export function PurchasePointsDialog({
       setIsOpen(false);
     } catch (error) {
       toast({ variant: 'destructive', title: '儲值失敗', description: '無法連接支付閘道，請稍後再試。' });
+    } finally {
       setIsProcessing(false);
     }
   };

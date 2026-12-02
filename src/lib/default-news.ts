@@ -13,14 +13,77 @@ export interface NewsItem {
 
 export const OFFICIAL_NEWS_LIST: NewsItem[] = [
   {
-    id: "official-v95-release",
-    title: "✨【重磅更新】P+Carder 公測版 9.5 上線！導航橫移轉場 · 拼卡同頁下滑體驗 · 30% 最後賞提醒 · 圖文玩法指南",
+    id: "official-v100-release",
+    title: "👑【旗艦大改版】P+Carder 公測版 10.0 震撼登場！7 階高訂 VIP 徽章 · 20 項成就領紅利 · SP 集氣破冰加碼 · 銀行級安全升級",
     category: "版本更新",
     type: "image",
-    imageUrl: "/version_9_5_release.jpg",
+    imageUrl: "/version_10_0_release.jpg",
     isPinned: true,
     isMarquee: true,
     createdAt: { seconds: Math.floor(Date.now() / 1000) },
+    content: `<div class="space-y-5 text-slate-200">
+  <div class="p-4 sm:p-5 rounded-2xl bg-[#0a0f1c] border border-amber-300/45 text-amber-100 shadow-lg">
+    <div class="flex items-center gap-2 mb-2">
+      <span class="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-xs font-black tracking-wider">公測版 10.0</span>
+      <span class="text-xs text-[#FDE68A] font-bold">旗艦里程碑更新</span>
+    </div>
+    <h3 class="text-lg sm:text-xl font-black text-white mb-2">👑 P+Carder 公測版 10.0 旗艦時代正式開啟！</h3>
+    <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+      邁入 10.0 里程碑！本次更新全面推出<strong>7 階高訂立體 VIP 榮譽徽章、20 項互動成就領 P+ 紅利、SP 賞集氣解封與破冰首抽加碼</strong>，並完成全站交易與權限的銀行級安全封口，帶來更順暢、更尊榮且零破綻的收藏體驗。
+    </p>
+  </div>
+
+  <div class="space-y-3">
+    <h4 class="text-base font-black text-[#FDE68A]">本次 10.0 旗艦版四大核心升級</h4>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm">
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-amber-300/35 space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">1. 7 階高訂 VIP 徽章 × 20 項成就領紅利</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          全新設計 7 階精雕金屬 VIP 榮譽徽章，會員名稱旁即時顯示所屬階級與轉點回饋；新增 20 項互動成就牆支援單筆與一鍵全領 P+ 紅利，並推出全服「消費實力榜 × 成就榮譽榜」雙榜 Top 20 與我的即時名次列。
+        </p>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">2. SP 賞集氣解封 × 前段破冰加碼 P+ 紅利</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          神秘 SP 大獎升級為 3D 黃金大問號封印卡，後台可彈性設定集氣解封門檻（預設 20%），且前段破冰抽卡自動加碼贈送 P+ 紅利；新增預定開賣卡池倒數自動開放，並於僅剩 SP 與小賞時完整呈現神秘 SP 封印主視覺。
+        </p>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">3. 全裝置極致流暢 × 行事曆 0ms 秒開</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          卡展行事曆支援「一鍵加入 Google 日曆」與 0ms 跨頁無閃爍快取；手機版常見問題核心機制改為橫向滑動字卡、會員中心與簽到彈窗全面精簡並補齊平板寬度懸浮導覽列，徹底消除卡冊底部捲軸閃爍。
+        </p>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-xs font-black text-[#FDE68A]">4. 全站銀行級防作弊與原子交易封口</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          每日簽到、出貨申請、團拆購買、幸運福袋與拼卡轉盤全面升級為後端伺服器原子交易驗證，並收緊全站 Firestore 安全規則與免費券防超抽保護，守護每一筆點數與實體典藏資產。
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="p-3.5 rounded-xl bg-white/[0.03] border border-amber-300/30 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <span class="text-slate-300">想查看完整的版本演進紀錄與細項更新？</span>
+    <a href="/changelog" class="inline-flex items-center gap-1 text-[#FDE68A] hover:text-amber-200 font-bold underline shrink-0">
+      前往更新日誌 &rarr;
+    </a>
+  </div>
+</div>`
+  },
+  {
+    id: "official-v95-release",
+    title: "✨【歷史更新】P+Carder 公測版 9.5 上線！導航橫移轉場 · 拼卡同頁下滑體驗 · 30% 最後賞提醒 · 圖文玩法指南",
+    category: "版本更新",
+    type: "image",
+    imageUrl: "/version_9_5_release.jpg",
+    isPinned: false,
+    isMarquee: false,
+    createdAt: { seconds: Math.floor(Date.now() / 1000) - 86400 * 2 },
     content: `<div class="space-y-5 text-slate-200">
   <div class="p-4 sm:p-5 rounded-2xl bg-[#0a0f1c] border border-amber-300/45 text-amber-100 shadow-lg">
     <div class="flex items-center gap-2 mb-2">

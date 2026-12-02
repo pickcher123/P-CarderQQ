@@ -229,62 +229,23 @@ export default function GroupBreakDetailPage() {
 
     setIsSubmitting(true);
     try {
-        await runTransaction(firestore, async (transaction) => {
-            const groupBreakSnap = await transaction.get(groupBreakRef);
-            if (!groupBreakSnap.exists()) throw new Error("此團拆活動不存在。");
-            const currentGroupBreak = groupBreakSnap.data() as GroupBreak;
-            
-            let totalCost = isTeamBreak 
-                ? Array.from(selectedTeams).reduce((acc, teamId) => acc + (currentGroupBreak.teams?.find(t => t.teamId === teamId)?.price || 0), 0)
-                : selectedSpots.size * (currentGroupBreak.pricePerSpot || 0);
-            
-            const userRef = doc(firestore, 'users', user.uid);
-            const userSnap = await transaction.get(userRef);
-            if (!userSnap.exists()) throw new Error("找不到使用者資料。");
-            
-            const userData = userSnap.data() as UserProfile;
-            const walletBalance = currency === 'diamond' ? (userData.points || 0) : (userData.bonusPoints || 0);
-
-            if (walletBalance < totalCost) {
-                throw new Error(`您的${currency === 'diamond' ? '鑽石' : 'P點'}餘額不足，需要 ${totalCost} 點。`);
-            }
-            
-            const currentBuyerName = userData.username || userData.displayName || user.displayName || '藏友';
-
-            if(isTeamBreak) {
-                for (const teamId of selectedTeams) {
-                    const team = currentGroupBreak.teams?.find(t => t.teamId === teamId);
-                    if (team?.userId) throw new Error("部分隊伍已被選走，請重新整理後再試。");
-                }
-                const updatedTeams = currentGroupBreak.teams?.map(t => selectedTeams.has(t.teamId) ? { ...t, userId: user.uid, userName: currentBuyerName } : t);
-                transaction.update(groupBreakRef, { teams: updatedTeams });
-            } else {
-                for (const spotNumber of selectedSpots) {
-                    const spot = currentGroupBreak.spots?.find(s => s.spotNumber === spotNumber);
-                    if (spot?.userId) throw new Error("部分號碼已被選走，請重新整理後再試。");
-                }
-                 const updatedSpots = currentGroupBreak.spots?.map(s => selectedSpots.has(s.spotNumber) ? { ...s, userId: user.uid, userName: currentBuyerName } : s);
-                 transaction.update(groupBreakRef, { spots: updatedSpots });
-            }
-            
-            const walletField = currency === 'diamond' ? 'points' : 'bonusPoints';
-            const updates: any = { [walletField]: increment(-totalCost) };
-
-            if (currency === 'diamond') {
-                updates.totalSpent = increment(totalCost);
-            }
-
-            transaction.update(userRef, updates);
-            transaction.set(doc(collection(firestore, 'transactions')), { 
-                userId: user.uid, 
-                transactionType: 'Purchase', 
-                section: 'group-break', 
-                currency: currency,
-                amount: -totalCost, 
-                details: `購買 ${currentGroupBreak.title} 的位置/隊伍 (${currency})`, 
-                transactionDate: serverTimestamp() 
-            });
+        const idToken = await user.getIdToken();
+        const res = await fetch('/api/group-break/purchase', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({
+                breakId: groupBreak.id,
+                teamIds: isTeamBreak ? Array.from(selectedTeams) : [],
+                spotNumbers: !isTeamBreak ? Array.from(selectedSpots) : [],
+            }),
         });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            throw new Error(data?.error || '購買失敗，請稍後再試');
+        }
 
         toast({ title: '購買成功！', description: `祝您在團拆中獲得大獎！` });
         setSelectedTeams(new Set());
@@ -899,11 +860,11 @@ export default function GroupBreakDetailPage() {
 
       {/* Random Pick Dialog */}
       <Dialog open={isRandomPickOpen} onOpenChange={setIsRandomPickOpen}>
-        <DialogContent className="w-[92vw] max-w-xs rounded-3xl bg-slate-950 border border-cyan-500/30 p-6 text-white shadow-2xl">
+        <DialogContent className="w-[92vw] max-w-xs rounded-2xl bg-[#0a0f1c] border border-white/[0.1] border-t-amber-300/65 p-6 text-white shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
           <DialogHeader className="space-y-1 text-left">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-black uppercase w-fit">
-              <Dices className="w-3 h-3 text-cyan-400" />
-              <span>AUTO SELECTION • 自動隨機選號</span>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-[#FDE68A] text-[10px] font-black w-fit">
+              <Dices className="w-3 h-3 text-[#FDE68A]" />
+              <span>自動隨機選號</span>
             </div>
             <DialogTitle className="text-lg font-black text-white tracking-tight">設定欲選取的數量</DialogTitle>
             <DialogDescription className="text-xs text-slate-400">
@@ -917,7 +878,7 @@ export default function GroupBreakDetailPage() {
                 variant="outline" 
                 size="icon" 
                 onClick={() => setRandomPickCount(Math.max(1, randomPickCount - 1))}
-                className="h-11 w-11 rounded-xl bg-white/5 border-white/10 text-white hover:bg-white/10 text-lg font-bold"
+                className="h-11 w-11 rounded-xl bg-white/[0.04] border-white/10 text-white hover:bg-white/[0.08] text-lg font-bold"
               >
                 -
               </Button>
@@ -925,13 +886,13 @@ export default function GroupBreakDetailPage() {
                 type="number" 
                 value={randomPickCount} 
                 onChange={(e) => setRandomPickCount(Math.max(1, Math.min(remainingSpotsCount || 10, Number(e.target.value))))} 
-                className="h-12 w-24 bg-slate-900 border-white/10 rounded-xl font-code text-2xl font-black text-center text-cyan-400"
+                className="h-12 w-24 bg-black/40 border-amber-300/30 rounded-xl font-code tabular-nums text-2xl font-black text-center text-[#FDE68A]"
               />
               <Button 
                 variant="outline" 
                 size="icon" 
                 onClick={() => setRandomPickCount(Math.min(remainingSpotsCount || 10, randomPickCount + 1))}
-                className="h-11 w-11 rounded-xl bg-white/5 border-white/10 text-white hover:bg-white/10 text-lg font-bold"
+                className="h-11 w-11 rounded-xl bg-white/[0.04] border-white/10 text-white hover:bg-white/[0.08] text-lg font-bold"
               >
                 +
               </Button>
@@ -939,7 +900,7 @@ export default function GroupBreakDetailPage() {
           </div>
 
           <DialogFooter className="flex flex-col gap-2">
-            <Button onClick={handleConfirmRandomPick} className="w-full h-11 font-black rounded-xl bg-gradient-to-r from-cyan-500 to-sky-400 hover:from-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/20 text-xs">
+            <Button onClick={handleConfirmRandomPick} className="w-full h-11 font-black rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-md text-xs">
               執行自動選位
             </Button>
             <Button variant="ghost" onClick={() => setIsRandomPickOpen(false)} className="w-full h-9 font-bold text-slate-400 text-xs hover:text-white">
@@ -951,13 +912,13 @@ export default function GroupBreakDetailPage() {
 
       {/* Fullscreen Poster / Card Box Zoom Modal */}
       <Dialog open={isFullscreenImageOpen} onOpenChange={setIsFullscreenImageOpen}>
-        <DialogContent className="max-w-[min(96vw,720px)] bg-slate-950/95 border border-cyan-500/30 rounded-3xl p-4 sm:p-6 shadow-2xl backdrop-blur-xl">
-          <DialogHeader className="flex flex-row items-center justify-between pb-3 border-b border-white/10">
+        <DialogContent className="max-w-[min(96vw,720px)] bg-[#0a0f1c]/95 border border-white/[0.1] border-t-amber-300/65 rounded-2xl p-4 sm:p-6 shadow-[0_24px_64px_rgba(0,0,0,0.85)] backdrop-blur-2xl">
+          <DialogHeader className="flex flex-row items-center justify-between pb-3 border-b border-white/[0.08]">
             <div className="space-y-0.5 text-left">
               <DialogTitle className="text-base sm:text-lg font-black text-white tracking-tight">
                 {groupBreak.title}
               </DialogTitle>
-              <p className="text-xs text-cyan-300 font-bold">官方卡盒高解析海報預覽</p>
+              <p className="text-xs text-amber-200 font-bold">官方卡盒高解析海報預覽</p>
             </div>
           </DialogHeader>
 

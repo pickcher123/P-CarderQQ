@@ -142,7 +142,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
 
   return (
     <>
-      <div className="fixed bottom-2.5 sm:bottom-4 left-0 right-0 z-50 md:hidden pointer-events-none px-2 sm:px-3 flex justify-center pb-[max(env(safe-area-inset-bottom),0px)]">
+      <div className="fixed bottom-2.5 sm:bottom-4 left-0 right-0 z-50 lg:hidden pointer-events-none px-2 sm:px-3 flex justify-center pb-[max(env(safe-area-inset-bottom),0px)]">
         {/* 懸浮導覽膠囊 - 暗黑曜石 × 香檳金 */}
         <div className={cn(
           "pointer-events-auto relative w-full rounded-full transition-[max-width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",

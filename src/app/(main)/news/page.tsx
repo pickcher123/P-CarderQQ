@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import Image from 'next/image';
 import { SafeImage } from '@/components/safe-image';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
@@ -101,12 +101,15 @@ function NewsPageContent() {
     };
   }, [effectiveNews]);
 
-  // 當網址帶有 id 參數時，自動開啟對應的消息詳細內容
+  const autoOpenedIdRef = useRef<string | null>(null);
+
+  // 當網址帶有 id 參數時，僅自動開啟一次對應的消息詳細內容（關閉後不再因即時更新重開）
   useEffect(() => {
     const targetId = searchParams.get('id');
-    if (targetId && effectiveNews && effectiveNews.length > 0) {
+    if (targetId && autoOpenedIdRef.current !== targetId && effectiveNews && effectiveNews.length > 0) {
       const item = effectiveNews.find(n => n.id === targetId);
       if (item) {
+        autoOpenedIdRef.current = targetId;
         setSelectedNews(item);
       }
     }
@@ -176,9 +179,6 @@ function NewsPageContent() {
                 <Newspaper className="w-5 h-5 sm:w-7 sm:h-7 text-[#FDE68A]" />
               </div>
               <div className="space-y-1">
-                <span className="text-[10px] font-mono font-bold tracking-[0.22em] text-amber-200/70 uppercase block">
-                  OFFICIAL BULLETIN & RELEASES
-                </span>
                 <h1 className="font-headline text-2xl sm:text-3xl font-black tracking-wide flex items-center gap-1.5">
                   <span className="text-white">最新</span>
                   <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">消息公告</span>

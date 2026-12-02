@@ -571,8 +571,24 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
             return (a.name || '').localeCompare(b.name || '');
         });
 
-        // 萬一卡片資料尚未加載或未綁定卡片，使用卡池封面圖作為頂級大獎展示，確保圖片永遠能吸引點擊
-        if (availableCards.length === 0 && pool.imageUrl) {
+        // 若尚有未抽出之神秘 SP 大獎且無其他已公開實體卡可展示，直接展示 3D 神秘大問號封印卡（取代預設黑底封面）
+        const activeSpCard = (pool.cards || []).find(
+            (c) => c?.cardId && (c.quantity || 0) > 0 && pool.cardTiers?.[c.cardId] === 'SP'
+        );
+        if (availableCards.length === 0 && activeSpCard) {
+            const spData = allCardsMap.get(activeSpCard.cardId);
+            const spMarketVal = Number(pool.cardCosts?.[activeSpCard.cardId] ?? (spData as any)?.sellPrice ?? 0);
+            availableCards.push({
+                id: `hidden-sp-showcase-${activeSpCard.cardId}`,
+                name: '神秘隱藏 SP 大獎',
+                imageUrl: '/secret_sp_card.jpg',
+                rarity: 'legendary',
+                quantity: activeSpCard.quantity || 1,
+                cardVal: spMarketVal,
+                isPoolCover: true,
+                isHiddenSpShowcase: true,
+            });
+        } else if (availableCards.length === 0 && pool.imageUrl) {
             availableCards.push({
                 id: pool.id || 'cover-prize',
                 name: pool.name || '卡池大獎',
@@ -588,11 +604,14 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
     }, [pool, allCardsMap]);
 
     const currentFeaturedPrize = topPrizesPreview[selectedPrizeIndex] || topPrizesPreview[0];
-    const mattedFeaturedPrizeImage = useAutoMatteImage(currentFeaturedPrize?.imageUrl, {
-        darkThreshold: 45,
-        trimInset: 2,
-        feather: true,
-    });
+    const mattedFeaturedPrizeImage = useAutoMatteImage(
+        currentFeaturedPrize?.isHiddenSpShowcase ? undefined : currentFeaturedPrize?.imageUrl,
+        {
+            darkThreshold: 45,
+            trimInset: 2,
+            feather: true,
+        }
+    );
 
     const allPrizesInPool = useMemo(() => {
         const list: any[] = [];
@@ -1100,7 +1119,14 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                         <div className="mb-2.5 w-full flex flex-col items-center">
                             {/* 🔴 獎品大圖：整合式科技黑曜金屬展台 (背景與卡池 100% 相同無縫貫穿，徹底消除異物隔閡感) */}
                             <div 
-                                onClick={() => setPreviewCard(featuredPrize)}
+                                onClick={() => {
+                                    if (featuredPrize.isHiddenSpShowcase) {
+                                        setInventoryFilterTier('SP');
+                                        setIsInventoryOpen(true);
+                                    } else {
+                                        setPreviewCard(featuredPrize);
+                                    }
+                                }}
                                 onMouseMove={handleCardMouseMove}
                                 onMouseLeave={handleCardMouseLeave}
                                 style={{
@@ -1214,10 +1240,12 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                                         isLandscape ? "items-center" : "items-end"
                                                     )}>
                                                         <div className={cn(
-                                                            "relative w-full h-full flex justify-center overflow-visible transition-all duration-200",
-                                                            isLandscape
-                                                                ? "max-w-[242px] sm:max-w-[272px] max-h-[178px] sm:max-h-[202px] items-center"
-                                                                : "max-w-[168px] max-h-[234px] items-end"
+                                                            "relative w-full h-full flex justify-center transition-all duration-200",
+                                                            featuredPrize.isHiddenSpShowcase
+                                                                ? "max-w-[152px] sm:max-w-[166px] aspect-[3/4] max-h-[222px] rounded-xl overflow-hidden border border-amber-300/45 bg-[#0a0f1c] shadow-[0_14px_34px_rgba(0,0,0,0.78),0_0_24px_rgba(251,191,36,0.16)] items-center"
+                                                                : isLandscape
+                                                                    ? "overflow-visible max-w-[242px] sm:max-w-[272px] max-h-[178px] sm:max-h-[202px] items-center"
+                                                                    : "overflow-visible max-w-[168px] max-h-[234px] items-end"
                                                         )}>
                                                             <SafeImage 
                                                                 src={imgKey} 
@@ -1225,6 +1253,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                                                 sizes="(max-width: 640px) 280px, 340px" 
                                                                 fill 
                                                                 onLoad={(e) => {
+                                                                    if (featuredPrize.isHiddenSpShowcase) return;
                                                                     const imgEl = e.currentTarget as HTMLImageElement;
                                                                     if (imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
                                                                         const detected = imgEl.naturalWidth > imgEl.naturalHeight * 1.08;
@@ -1234,8 +1263,10 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                                                     }
                                                                 }}
                                                                 className={cn(
-                                                                    "object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.45)] drop-shadow-[0_0_12px_rgba(245,158,11,0.25)] relative z-10",
-                                                                    isLandscape ? "object-center" : "object-bottom"
+                                                                    featuredPrize.isHiddenSpShowcase
+                                                                        ? "object-cover object-center relative z-10"
+                                                                        : "object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.45)] drop-shadow-[0_0_12px_rgba(245,158,11,0.25)] relative z-10",
+                                                                    !featuredPrize.isHiddenSpShowcase && (isLandscape ? "object-center" : "object-bottom")
                                                                 )}
                                                             />
                                                         </div>
@@ -2220,28 +2251,24 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
             {isInventoryOpen && typeof document !== 'undefined' && createPortal(
                 <div className="fixed inset-0 h-[100dvh] w-screen z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] animate-in fade-in-0 duration-200" onClick={() => setIsInventoryOpen(false)}>
                     <div 
-                        className="relative max-w-4xl w-full bg-[#080d1a]/95 backdrop-blur-2xl border border-cyan-500/40 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 max-h-[85dvh] sm:max-h-[88dvh] overflow-y-auto shadow-[0_0_80px_rgba(6,182,212,0.35)] group/modal" 
+                        className="relative max-w-4xl w-full bg-[#0a0f1c]/95 backdrop-blur-2xl border border-amber-300/30 border-t-2 border-t-amber-300/70 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 max-h-[85dvh] sm:max-h-[88dvh] overflow-y-auto overflow-x-hidden shadow-[0_24px_64px_rgba(0,0,0,0.88)] group/modal" 
                         onClick={e => e.stopPropagation()}
                     >
-                        {/* 頂部動態流光邊框 */}
-                        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-cyan-400 via-fuchsia-500 to-amber-400 bg-[length:200%_100%] animate-shimmer" />
-
                         {/* Modal Header */}
-                        <div className="flex justify-between items-center mb-3 pb-2.5 border-b border-slate-800">
-                            <div className="flex items-center gap-2">
-                                <div className="p-1.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400">
-                                    <Package className="w-5 h-5" />
+                        <div className="flex justify-between items-center mb-3 pb-2.5 border-b border-white/[0.08]">
+                            <div className="flex items-center gap-2.5">
+                                <div className="w-[3px] h-6 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
+                                <div className="p-1.5 rounded-xl bg-white/[0.04] border border-amber-300/30 text-[#FDE68A]">
+                                    <Package className="w-4 h-4" />
                                 </div>
-                                <div className="flex items-center gap-2.5">
-                                    <h2 className="text-base sm:text-lg font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-200 to-fuchsia-300 tracking-wider font-headline">
-                                        卡池剩餘卡片清冊
-                                    </h2>
-                                </div>
+                                <h2 className="text-base sm:text-lg font-black text-white tracking-wider font-headline">
+                                    卡池剩餘卡片清冊
+                                </h2>
                             </div>
                             <Button 
                                 variant="ghost" 
                                 size="icon" 
-                                className="rounded-full hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-300 transition-colors h-8 w-8"
+                                className="rounded-full hover:bg-white/[0.08] text-slate-300 hover:text-[#FDE68A] transition-colors h-8 w-8 cursor-pointer"
                                 onClick={() => setIsInventoryOpen(false)}
                             >
                                 <X className="w-4 h-4" />
@@ -2342,7 +2369,7 @@ export function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { poo
                                             id={`pool-${pool.id}-tier-${tierCode}`}
                                             className={cn(
                                                 "space-y-2 scroll-mt-3 rounded-2xl transition-colors",
-                                                isFocusedTier && "p-2.5 -mx-2.5 bg-amber-400/[0.05] ring-1 ring-amber-300/35"
+                                                isFocusedTier && "p-2.5 bg-amber-400/[0.05] ring-1 ring-amber-300/35"
                                             )}
                                         >
                                             <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">

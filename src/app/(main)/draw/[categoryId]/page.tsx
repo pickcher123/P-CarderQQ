@@ -58,7 +58,7 @@ export default function DrawCategoryPage() {
     const params = useParams();
     const categoryId = params.categoryId as string;
     const { user } = useUser();
-    const { data: userProfile } = useDoc<any>(useMemoFirebase(() => (user?.uid ? doc(firestore, 'users', user.uid) : null), [user?.uid, firestore]));
+    const { data: userProfile } = useDoc<any>(useMemoFirebase(() => (firestore && user?.uid ? doc(firestore, 'users', user.uid) : null), [user?.uid, firestore]));
     
     const [searchTerm, setSearchTerm] = useState('');
     const [sortOption, setSortOption] = useState<'price-high' | 'price-low' | 'latest'>('latest');

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Trophy, Clock, ShieldCheck, Sparkles, ExternalLink } from 'lucide-react';
 import Image from 'next/image';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -18,11 +18,12 @@ interface Announcement {
     prizeImageUrl?: string;
     rarity: 'legendary' | 'rare' | 'common';
     timestamp: any;
+    relativeLabel?: string;
     section?: string;
     poolName?: string;
 }
 
-// 備用示範資料（當資料庫無傳奇數據時，提供清晰且多元的中獎喜報）
+// 備用示範資料（使用靜態相對時間標籤，避免 SSR 與 Client 產生 Hydration Mismatch）
 const MOCK_LEGENDARY_ANNOUNCEMENTS: Announcement[] = [
     {
         id: 'mock-1',
@@ -30,7 +31,8 @@ const MOCK_LEGENDARY_ANNOUNCEMENTS: Announcement[] = [
         prize: '2003-04 Upper Deck Exquisite LeBron James Rookie Auto',
         prizeImageUrl: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?q=80&w=600&auto=format&fit=crop',
         rarity: 'legendary',
-        timestamp: { seconds: Math.floor(Date.now() / 1000) - 120 },
+        timestamp: null,
+        relativeLabel: '2 分鐘前',
         poolName: 'NBA 殿堂巨星爆率池'
     },
     {
@@ -39,7 +41,8 @@ const MOCK_LEGENDARY_ANNOUNCEMENTS: Announcement[] = [
         prize: '1999 Pokémon Base Set Shadowless Charizard #4',
         prizeImageUrl: 'https://images.unsplash.com/photo-1613771404784-3a5686aa2be3?q=80&w=600&auto=format&fit=crop',
         rarity: 'legendary',
-        timestamp: { seconds: Math.floor(Date.now() / 1000) - 480 },
+        timestamp: null,
+        relativeLabel: '8 分鐘前',
         poolName: '寶可夢初代經典特別賞'
     },
     {
@@ -48,7 +51,8 @@ const MOCK_LEGENDARY_ANNOUNCEMENTS: Announcement[] = [
         prize: '2018 Shohei Ohtani Bowman Chrome Auto RC PSA 10',
         prizeImageUrl: 'https://images.unsplash.com/photo-1562077772-3bd90403f7f0?q=80&w=600&auto=format&fit=crop',
         rarity: 'legendary',
-        timestamp: { seconds: Math.floor(Date.now() / 1000) - 1200 },
+        timestamp: null,
+        relativeLabel: '20 分鐘前',
         poolName: 'MLB 傳奇球星卡池'
     },
     {
@@ -57,7 +61,8 @@ const MOCK_LEGENDARY_ANNOUNCEMENTS: Announcement[] = [
         prize: '海賊王 蒙其·D·魯夫 限制連載紀念金卡 1/1',
         prizeImageUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?q=80&w=600&auto=format&fit=crop',
         rarity: 'legendary',
-        timestamp: { seconds: Math.floor(Date.now() / 1000) - 2400 },
+        timestamp: null,
+        relativeLabel: '40 分鐘前',
         poolName: '日漫限定一賞'
     },
     {
@@ -66,13 +71,15 @@ const MOCK_LEGENDARY_ANNOUNCEMENTS: Announcement[] = [
         prize: '2000 Playoff Contenders Tom Brady Rookie Auto',
         prizeImageUrl: 'https://images.unsplash.com/photo-1566577739112-5180d4bf9390?q=80&w=600&auto=format&fit=crop',
         rarity: 'legendary',
-        timestamp: { seconds: Math.floor(Date.now() / 1000) - 3600 },
+        timestamp: null,
+        relativeLabel: '1 小時前',
         poolName: 'NFL 跨時代傳奇賞'
     }
 ];
 
-function formatTimeAgo(timestamp: any): string {
-    if (!timestamp) return '剛剛';
+function formatTimeAgo(timestamp: any, nowSec: number | null, fallbackLabel?: string): string {
+    if (fallbackLabel && !timestamp) return fallbackLabel;
+    if (!timestamp || nowSec === null) return fallbackLabel || '近期';
     let seconds = 0;
     if (typeof timestamp.seconds === 'number') {
         seconds = timestamp.seconds;
@@ -81,11 +88,10 @@ function formatTimeAgo(timestamp: any): string {
     } else if (typeof timestamp === 'number') {
         seconds = Math.floor(timestamp / 1000);
     } else {
-        return '剛剛';
+        return fallbackLabel || '近期';
     }
 
-    const now = Math.floor(Date.now() / 1000);
-    const diff = Math.max(0, now - seconds);
+    const diff = Math.max(0, nowSec - seconds);
 
     if (diff < 60) return '剛才';
     if (diff < 3600) return `${Math.floor(diff / 60)} 分鐘前`;
@@ -104,6 +110,11 @@ interface HallOfFameMarqueeProps {
  */
 export function HallOfFameMarquee({ className }: HallOfFameMarqueeProps = {}) {
     const [selectedItem, setSelectedItem] = useState<Announcement | null>(null);
+    const [nowSec, setNowSec] = useState<number | null>(null);
+
+    useEffect(() => {
+        setNowSec(Math.floor(Date.now() / 1000));
+    }, []);
 
     const { data: realAnnouncements } = useAnnouncementData<Announcement>(50, (data) => 
         data.filter(a => a.rarity === 'legendary' && (a.section === 'draw' || !a.section)).slice(0, 20)
@@ -134,7 +145,7 @@ export function HallOfFameMarquee({ className }: HallOfFameMarqueeProps = {}) {
     }, [realAnnouncements]);
 
     const MarqueeItem = ({ item }: { item: Announcement }) => {
-        const timeText = formatTimeAgo(item.timestamp);
+        const timeText = formatTimeAgo(item.timestamp, nowSec, item.relativeLabel);
         const isPointPrize = item.prize.includes('P+') || item.prize.includes('點數') || item.prize.includes('鑽石');
 
         return (
@@ -223,7 +234,7 @@ export function HallOfFameMarquee({ className }: HallOfFameMarqueeProps = {}) {
                         </DialogTitle>
                         <DialogDescription className="text-slate-400 text-xs font-mono flex items-center gap-2">
                             <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                            全服傳奇認證 · {selectedItem && formatTimeAgo(selectedItem.timestamp)}
+                            全服傳奇認證 · {selectedItem && formatTimeAgo(selectedItem.timestamp, nowSec, selectedItem.relativeLabel)}
                         </DialogDescription>
                     </DialogHeader>
 

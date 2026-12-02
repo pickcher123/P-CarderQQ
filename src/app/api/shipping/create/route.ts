@@ -1,0 +1,148 @@
+import { NextResponse } from 'next/server';
+import { FieldValue } from 'firebase-admin/firestore';
+import { getAdminDb } from '@/lib/firebase-admin';
+import { verifyUserRequest } from '@/lib/server-auth';
+
+export const dynamic = 'force-dynamic';
+
+const SHIPPING_FEE = 60;
+const ALLOWED_SHIPPING_METHODS = new Set(['7-11', '郵寄', '黑貓宅急便', '宅配', '面交自取']);
+
+export async function POST(req: Request) {
+  try {
+    const authResult = await verifyUserRequest(req);
+    if (!authResult.ok) {
+      return authResult.response;
+    }
+    const uid = authResult.user.uid;
+
+    const db = getAdminDb();
+    if (!db) {
+      return NextResponse.json({ error: '伺服器資料庫未初始化，請稍後再試' }, { status: 503 });
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const rawCardIds: unknown = body?.userCardIds;
+    const name = typeof body?.name === 'string' ? body.name.trim() : '';
+    const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+    const address = typeof body?.address === 'string' ? body.address.trim() : '';
+    const shippingMethod = typeof body?.shippingMethod === 'string' ? body.shippingMethod.trim() : '';
+    const storeId = typeof body?.storeId === 'string' && body.storeId.trim() ? body.storeId.trim() : null;
+    const storeName = typeof body?.storeName === 'string' && body.storeName.trim() ? body.storeName.trim() : null;
+
+    if (!Array.isArray(rawCardIds) || rawCardIds.length === 0) {
+      return NextResponse.json({ error: '請至少選擇 1 張欲出貨卡片' }, { status: 400 });
+    }
+
+    const uniqueUserCardIds = Array.from(
+      new Set(rawCardIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))
+    );
+    if (uniqueUserCardIds.length === 0 || uniqueUserCardIds.length > 400) {
+      return NextResponse.json({ error: '單筆運單卡片數量須介於 1 至 400 張之間' }, { status: 400 });
+    }
+
+    if (!name || !phone || !address) {
+      return NextResponse.json({ error: '收件人姓名、電話與收件地址皆為必填' }, { status: 400 });
+    }
+
+    if (!ALLOWED_SHIPPING_METHODS.has(shippingMethod)) {
+      return NextResponse.json({ error: '無效的配送方式' }, { status: 400 });
+    }
+
+    const userRef = db.collection('users').doc(uid);
+    const sysRef = db.collection('systemConfig').doc('main');
+
+    const result = await db.runTransaction(async (tx) => {
+      const [userSnap, sysSnap] = await Promise.all([
+        tx.get(userRef),
+        tx.get(sysRef),
+      ]);
+
+      if (!userSnap.exists) {
+        throw new Error('找不到會員資料');
+      }
+
+      const userData = userSnap.data() as any;
+      const sysData = sysSnap.exists ? (sysSnap.data() as any) : null;
+
+      // 伺服器端權威讀取使用者實際持有的卡片（絕不信任前端傳入的 sellPrice / isPoints / points）
+      const cardRefs = uniqueUserCardIds.map((docId) => userRef.collection('userCards').doc(docId));
+      const cardSnaps = await tx.getAll(...cardRefs);
+
+      const verifiedCards: any[] = [];
+      for (const snap of cardSnaps) {
+        if (!snap.exists) {
+          throw new Error('部分選擇的卡片已不存在或已被出貨／轉點，請重新整理後再試。');
+        }
+        const c = snap.data() as any;
+        verifiedCards.push({
+          cardId: c.cardId || snap.id,
+          name: c.name || '典藏球員卡',
+          imageUrl: c.imageUrl || '',
+          backImageUrl: c.backImageUrl || '',
+          sellPrice: Number(c.sellPrice || 0),
+          rarity: c.rarity || 'common',
+          category: c.category || 'all',
+          isFoil: Boolean(c.isFoil),
+          ...(c.source ? { source: c.source } : {}),
+          ...(c.tierCode ? { tierCode: c.tierCode } : {}),
+          ...(c.isHybridBlindSpMode ? { isHybridBlindSpMode: true } : {}),
+          ...(c.isPoints ? { isPoints: true, points: Number(c.points || 50) } : {}),
+          ...(c.serialNumber ? { serialNumber: c.serialNumber } : {}),
+        });
+      }
+
+      // 伺服器端權威計算免運與手續費
+      const levelBenefits = Array.isArray(sysData?.levelBenefits) ? sysData.levelBenefits : [];
+      const userBenefit = levelBenefits.find((b: any) => b?.level === userData?.userLevel);
+      const hasFreeShipping = Boolean(userBenefit?.freeShipping);
+      const fee = (shippingMethod === '面交自取' || hasFreeShipping) ? 0 : SHIPPING_FEE;
+
+      const currentPoints = Number(userData?.points || 0);
+      if (fee > 0 && currentPoints < fee) {
+        throw new Error(`點數不足，出貨手續費需要 ${fee} 鑽石。`);
+      }
+
+      const orderRef = db.collection('shippingOrders').doc();
+      tx.set(orderRef, {
+        userId: uid,
+        name,
+        phone,
+        email: authResult.user.email || userData?.email || '',
+        cardIds: verifiedCards,
+        cardCount: verifiedCards.length,
+        address,
+        ...(shippingMethod === '7-11' ? { storeId, storeName } : {}),
+        shippingMethod,
+        status: 'pending',
+        createdAt: FieldValue.serverTimestamp(),
+        fee,
+      });
+
+      if (fee > 0) {
+        tx.update(userRef, { points: FieldValue.increment(-fee) });
+        const txRef = db.collection('transactions').doc();
+        tx.set(txRef, {
+          userId: uid,
+          transactionType: 'Purchase',
+          section: 'shipping',
+          amount: -fee,
+          details: `運單手續費 (${verifiedCards.length}張)`,
+          transactionDate: FieldValue.serverTimestamp(),
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
+
+      for (const ref of cardRefs) {
+        tx.delete(ref);
+      }
+
+      return { orderId: orderRef.id, fee, cardCount: verifiedCards.length };
+    });
+
+    return NextResponse.json({ success: true, ...result });
+  } catch (err: any) {
+    console.error('[API /shipping/create] Error:', err);
+    return NextResponse.json({ error: err?.message || '出貨申請失敗，請稍後再試' }, { status: 400 });
+  }
+}

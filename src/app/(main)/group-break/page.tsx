@@ -48,7 +48,7 @@ const GroupBreakCard = ({ groupBreak, index, cardOpacity }: { groupBreak: GroupB
   const isFull = totalSpots > 0 && participantCount >= totalSpots;
   const isCompleted = b.status === 'completed';
   const isInProgress = b.status === 'in_progress';
-  const currency = b.currency || 'p-point';
+  const currency = b.currency || 'diamond';
 
   const minTeamPrice = useMemo(() => {
     if (b.breakType !== 'team' || !b.teams?.length) return 0;
@@ -186,16 +186,16 @@ export default function GroupBreakPage() {
   if (!isLoading && systemConfig?.featureFlags?.isGroupBreakEnabled === false) {
     return (
         <div className="container py-32 flex flex-col items-center justify-center min-h-[60vh] text-center space-y-8 animate-fade-in-up">
-            <div className="p-10 rounded-full bg-cyan-500/10 border border-cyan-500/20 animate-pulse shadow-[0_0_50px_rgba(6,182,212,0.2)]">
-                <Settings className="w-20 h-20 text-cyan-400" />
+            <div className="p-10 rounded-full bg-[#0a0f1c]/90 border border-amber-300/30 shadow-[0_0_40px_rgba(251,191,36,0.12)]">
+                <Settings className="w-20 h-20 text-[#FDE68A]" />
             </div>
             <div className="space-y-3">
-                <h2 className="text-4xl font-black font-headline tracking-widest text-white italic">維護中</h2>
-                <p className="text-muted-foreground font-medium max-w-md mx-auto leading-relaxed">
+                <h2 className="text-4xl font-black font-headline tracking-widest text-white">維護中</h2>
+                <p className="text-slate-400 font-medium max-w-md mx-auto leading-relaxed">
                     團拆正在調整直播串流配置與獎品派發系統，請各位藏友耐心等候。
                 </p>
             </div>
-            <Button asChild variant="outline" className="h-12 px-10 rounded-xl border-cyan-500/30 hover:bg-cyan-500/5 text-cyan-400 font-bold transition-all">
+            <Button asChild variant="outline" className="h-12 px-10 rounded-xl border-amber-300/40 hover:bg-amber-400/15 text-[#FDE68A] font-bold transition-all">
                 <Link href="/">返回榮耀大廳</Link>
             </Button>
         </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useFirestore, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { collection, doc, serverTimestamp, increment, runTransaction, writeBatch } from 'firebase/firestore';
 import { cn } from '@/lib/utils';
@@ -101,6 +101,20 @@ export function PrizeWheelDialog({
     const [address, setAddress] = useState('');
     const [isSubmittingClaim, setIsSubmittingClaim] = useState(false);
     const [hasClaimedCurrentWin, setHasClaimedCurrentWin] = useState(false);
+    const spinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        if (!isOpen && spinTimerRef.current) {
+            clearTimeout(spinTimerRef.current);
+            spinTimerRef.current = null;
+        }
+        return () => {
+            if (spinTimerRef.current) {
+                clearTimeout(spinTimerRef.current);
+                spinTimerRef.current = null;
+            }
+        };
+    }, [isOpen]);
 
     const { user } = useUser();
     const firestore = useFirestore();
@@ -242,7 +256,9 @@ export function PrizeWheelDialog({
             setSpinTransition(true);
             setWheelRotation(nextRotation);
 
-            setTimeout(() => {
+            if (spinTimerRef.current) clearTimeout(spinTimerRef.current);
+            spinTimerRef.current = setTimeout(() => {
+                spinTimerRef.current = null;
                 setIsSpinning(false);
                 setSpinTransition(false);
                 setFinalResult({

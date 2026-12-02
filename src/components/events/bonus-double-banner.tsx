@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { Sparkles, Flame, Clock, Gift, ArrowRight, Wallet, Layers, ChevronRight, X } from 'lucide-react';
 import { PPlusIcon } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
@@ -8,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { MarqueeContainer } from '@/components/ui/marquee-container';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, where, limit } from 'firebase/firestore';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import type { DailyMission } from '@/types/missions';
@@ -42,10 +43,8 @@ export function BonusDoubleBanner({
   className
 }: BonusDoubleBannerProps) {
   const firestore = useFirestore();
+  const { user } = useUser();
   const { systemConfig } = useSystemConfig();
-
-  const missionsQuery = useMemoFirebase(() => (firestore ? query(collection(firestore, 'dailyMissions'), where('type', '==', 'login'), limit(1)) : null), [firestore]);
-  const { data: missions } = useCollection<DailyMission>(missionsQuery);
 
   const eventConfig: BonusEventConfig = useMemo(() => {
     return {
@@ -57,6 +56,8 @@ export function BonusDoubleBanner({
 
   // 依活動開關與起訖日期判斷是否生效（到期自動關閉隱藏）
   const isActive = useIsBonusEventActive(eventConfig);
+  const missionsQuery = useMemoFirebase(() => (firestore && user && isActive ? query(collection(firestore, 'dailyMissions'), where('type', '==', 'login'), limit(1)) : null), [firestore, user, isActive]);
+  const { data: missions } = useCollection<DailyMission>(missionsQuery);
   const multiplier = eventConfig.multiplier || 2;
   const baseCheckInPoints = missions?.[0]?.rewardPoints ?? 10;
   const checkInRewardPoints = Math.round(baseCheckInPoints * multiplier);
@@ -286,9 +287,9 @@ export function BonusDoubleBanner({
                 asChild
                 className="h-7 px-2.5 text-[11px] font-bold rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 shrink-0 border border-amber-500/30"
               >
-                <a href="/collection">
+                <Link href="/collection">
                   去收藏庫
-                </a>
+                </Link>
               </Button>
             </div>
           </div>
@@ -362,10 +363,8 @@ export function BonusDoubleHeroPill({ onOpenDetail }: { onOpenDetail?: () => voi
  */
 export function BonusDoubleTicker({ onOpenDetail }: { onOpenDetail?: () => void }) {
   const firestore = useFirestore();
+  const { user } = useUser();
   const { systemConfig } = useSystemConfig();
-
-  const missionsQuery = useMemoFirebase(() => (firestore ? query(collection(firestore, 'dailyMissions'), where('type', '==', 'login'), limit(1)) : null), [firestore]);
-  const { data: missions } = useCollection<DailyMission>(missionsQuery);
 
   const eventConfig: BonusEventConfig = useMemo(() => {
     return {
@@ -376,6 +375,8 @@ export function BonusDoubleTicker({ onOpenDetail }: { onOpenDetail?: () => void 
   }, [systemConfig]);
 
   const isActive = useIsBonusEventActive(eventConfig);
+  const missionsQuery = useMemoFirebase(() => (firestore && user && isActive ? query(collection(firestore, 'dailyMissions'), where('type', '==', 'login'), limit(1)) : null), [firestore, user, isActive]);
+  const { data: missions } = useCollection<DailyMission>(missionsQuery);
   if (!isActive) return null;
   const multiplier = eventConfig.multiplier || 2;
   const baseCheckInPoints = missions?.[0]?.rewardPoints ?? 10;

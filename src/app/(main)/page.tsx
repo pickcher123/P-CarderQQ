@@ -349,9 +349,6 @@ export default function Home() {
                             <h2 className="text-xl sm:text-3xl font-black font-headline tracking-tight text-white leading-none">
                                 最新消息
                             </h2>
-                            <span className="text-[10px] font-mono font-bold tracking-[0.2em] uppercase px-2 py-0.5 rounded-full bg-amber-400/10 border border-amber-300/30 text-[#FDE68A]">
-                                LATEST NEWS
-                            </span>
                         </div>
                         <p className="text-xs sm:text-sm text-slate-400">
                             活動公告 · 機台更新 · 限定企劃

@@ -295,6 +295,15 @@ interface UnifiedEventCalendarProps {
     headerSlot?: React.ReactNode;
 }
 
+// 模組級記憶體快取：跨頁轉場回卡展行事曆時 0ms 秒開，徹底消除先閃空狀態再跳回畫面的抖動
+let cachedExhibitionsList: Exhibition[] | null = null;
+
+// 統一以台灣時區 (UTC+8) 取得今日日期，避免 SSR (UTC) 與用戶端 (UTC+8) 在凌晨 00:00–08:00 跨日造成 Hydration Mismatch
+function getTaiwanTodayDate(): Date {
+    const tw = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    return new Date(tw.getUTCFullYear(), tw.getUTCMonth(), tw.getUTCDate());
+}
+
 export function UnifiedEventCalendar({ 
     hideHeader = false,
     initialMode = 'grid',
@@ -308,9 +317,9 @@ export function UnifiedEventCalendar({
     // 檢視切換：月曆矩陣模式 (grid) 或 時間軸清單 (agenda)
     const [viewMode, setViewMode] = useState<'grid' | 'agenda'>(initialMode);
     // 當前瀏覽的月份
-    const [currentMonth, setCurrentMonth] = useState<Date>(new Date());
+    const [currentMonth, setCurrentMonth] = useState<Date>(() => getTaiwanTodayDate());
     // 選中的特定日期
-    const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+    const [selectedDate, setSelectedDate] = useState<Date>(() => getTaiwanTodayDate());
     // 區域篩選：全部 / 台灣 / 亞洲 / 美國 (共用同一張行事曆)
     const [activeRegion, setActiveRegion] = useState<CardExhibitionRegion>(defaultRegion);
     // 狀態篩選：全部 / 尚未開始 / 展期進行中 / 已閉幕
@@ -325,15 +334,27 @@ export function UnifiedEventCalendar({
         if (!firestore) return null;
         return query(collection(firestore, 'card_exhibitions'), orderBy('date', 'asc'));
     }, [firestore]);
-    const { data: rawExhibitions, isLoading: isLoadingExhibitions } = useCollection<Exhibition>(exhQuery);
+    const { data: liveExhibitions, isLoading: isLoadingExhibitions } = useCollection<Exhibition>(exhQuery);
 
-    // 整合資料：僅於載入完成且 Firestore 無資料時才載入精選備援資料（避免載入瞬間閃現範例），並防呆無效日期
+    const rawExhibitions = useMemo(() => {
+        if (liveExhibitions && liveExhibitions.length > 0) {
+            cachedExhibitionsList = liveExhibitions;
+            return liveExhibitions;
+        }
+        if (liveExhibitions && liveExhibitions.length === 0 && !isLoadingExhibitions) {
+            return liveExhibitions;
+        }
+        return cachedExhibitionsList;
+    }, [liveExhibitions, isLoadingExhibitions]);
+
+    // 整合資料：優先使用即時資料與記憶體快取，僅於首次冷載入完成且資料庫無資料時才套用精選備援資料
     const allExhibitionEvents = useMemo(() => {
-        if (isLoadingExhibitions && (!rawExhibitions || rawExhibitions.length === 0)) {
+        const effectiveList = rawExhibitions;
+        if (!effectiveList) {
             return [];
         }
-        const sourceList: Exhibition[] = (rawExhibitions && rawExhibitions.length > 0)
-            ? rawExhibitions
+        const sourceList: Exhibition[] = effectiveList.length > 0
+            ? effectiveList
             : PRESET_FALLBACK_EXHIBITIONS;
 
         const events: UnifiedCalendarExhibitionEvent[] = [];
@@ -366,7 +387,7 @@ export function UnifiedEventCalendar({
         });
 
         return events.sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
-    }, [rawExhibitions, isLoadingExhibitions]);
+    }, [rawExhibitions]);
 
     // 產生「一鍵加入 Google 日曆」連結（全天活動結束日為 exclusive，故 endDate + 1 天）
     const buildGoogleCalendarUrl = useCallback((ev: UnifiedCalendarExhibitionEvent) => {
@@ -550,7 +571,8 @@ export function UnifiedEventCalendar({
         }
     };
 
-    const hasSpotlight = showSpotlight && Boolean(spotlightTaiwanExhibition || spotlightInternationalExhibition);
+    const isInitialLoading = rawExhibitions === null;
+    const hasSpotlight = showSpotlight && (isInitialLoading || Boolean(spotlightTaiwanExhibition || spotlightInternationalExhibition));
 
     return (
         <div className="w-full space-y-5 sm:space-y-7">
@@ -576,6 +598,38 @@ export function UnifiedEventCalendar({
 
                     {/* 台灣焦點 × 國際大展 內嵌展示艙 */}
                     <div className="relative z-10 bg-black/25 p-3.5 sm:p-5">
+                            {isInitialLoading ? (
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
+                                    {[0, 1].map((idx) => (
+                                        <div
+                                            key={idx}
+                                            className="rounded-xl bg-[#0e1526]/80 border border-white/[0.08] p-3.5 sm:p-5 min-h-[212px] sm:min-h-[246px] flex flex-col justify-between animate-pulse"
+                                        >
+                                            <div className="space-y-3">
+                                                <div className="flex items-center justify-between">
+                                                    <div className="h-5 w-28 rounded-full bg-white/[0.07]" />
+                                                    <div className="h-5 w-16 rounded-full bg-white/[0.06]" />
+                                                </div>
+                                                <div className="flex items-center gap-3">
+                                                    <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-xl bg-white/[0.06] shrink-0" />
+                                                    <div className="space-y-2 flex-1">
+                                                        <div className="h-4 w-3/4 rounded bg-white/[0.08]" />
+                                                        <div className="h-3.5 w-1/2 rounded bg-white/[0.05]" />
+                                                    </div>
+                                                </div>
+                                                <div className="pt-3 border-t border-white/[0.06] space-y-2">
+                                                    <div className="h-3 w-full rounded bg-white/[0.05]" />
+                                                    <div className="h-3 w-4/5 rounded bg-white/[0.05]" />
+                                                </div>
+                                            </div>
+                                            <div className="pt-3 border-t border-white/[0.05] flex justify-between">
+                                                <div className="h-3 w-28 rounded bg-white/[0.04]" />
+                                                <div className="h-3 w-16 rounded bg-white/[0.05]" />
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
                     
                     {/* 卡片 1: 台灣焦點卡展 */}
@@ -746,6 +800,7 @@ export function UnifiedEventCalendar({
                     })()}
 
                             </div>
+                            )}
                         </div>
                 </div>
             )}

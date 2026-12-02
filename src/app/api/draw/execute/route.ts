@@ -172,12 +172,12 @@ export async function POST(req: Request) {
             if (!userSnap.exists || !userData) {
                 userData = {
                     id: uid,
-                    points: 1000,
+                    points: 0,
                     bonusPoints: 0,
                     freeDrawTickets: 0,
                     eventPoolTickets: {},
                     role: 'user',
-                    userLevel: '普通會員',
+                    userLevel: '新手收藏家',
                     createdAt: FieldValue.serverTimestamp(),
                 };
                 transaction.set(userDocRef, userData);
@@ -224,8 +224,14 @@ export async function POST(req: Request) {
             }
 
             const isKujiPool = !!(poolData.enablePickNumber || (poolData.kujiTickets && poolData.kujiTickets.length > 0));
-            const effectiveNumbersToDraw = isKujiPool && numbersToDraw && numbersToDraw.length > 0 ? numbersToDraw : undefined;
             const effectiveUseTicket = !useEventTicketMode && useTicketMode;
+            const rawEffectiveNumbers = isKujiPool && numbersToDraw && numbersToDraw.length > 0 ? numbersToDraw : undefined;
+            if (effectiveUseTicket && rawEffectiveNumbers && rawEffectiveNumbers.length > 1) {
+                throw new Error('免費抽卡券每次僅限抽取 1 個號碼！');
+            }
+            const effectiveNumbersToDraw = effectiveUseTicket && rawEffectiveNumbers
+                ? rawEffectiveNumbers.slice(0, 1)
+                : rawEffectiveNumbers;
             const actualDrawCount = effectiveUseTicket ? 1 : (effectiveNumbersToDraw ? effectiveNumbersToDraw.length : count);
 
             // 檢查卡池剩餘庫存包數

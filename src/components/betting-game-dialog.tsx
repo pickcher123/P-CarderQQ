@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { useFirestore, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { collection, doc, serverTimestamp, increment, runTransaction, arrayUnion } from 'firebase/firestore';
 import { cn } from '@/lib/utils';
@@ -103,6 +103,20 @@ export function BettingGameDialog({
         [firestore, user, isOpen]
     );
     const { data: userProfile } = useDoc<UserProfile>(userProfileRef);
+    const spinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        if (!isOpen && spinTimerRef.current) {
+            clearTimeout(spinTimerRef.current);
+            spinTimerRef.current = null;
+        }
+        return () => {
+            if (spinTimerRef.current) {
+                clearTimeout(spinTimerRef.current);
+                spinTimerRef.current = null;
+            }
+        };
+    }, [isOpen]);
 
     // 彈窗開啟時即時訂閱該張卡片主檔狀態，確保其他玩家剛抽出時立即鎖定按鈕
     const liveCardRef = useMemoFirebase(
@@ -321,7 +335,9 @@ export function BettingGameDialog({
             setSpinTransition(true);
             setWheelRotation(nextRotation);
 
-            setTimeout(() => {
+            if (spinTimerRef.current) clearTimeout(spinTimerRef.current);
+            spinTimerRef.current = setTimeout(() => {
+                spinTimerRef.current = null;
                 setIsSpinning(false);
                 setSpinTransition(false);
                 setFinalResult({

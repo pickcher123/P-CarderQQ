@@ -166,7 +166,7 @@ export default function MainLayout({
             }
             animate={{ opacity: 1, x: 0, y: 0 }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-            className="flex-1 pb-[calc(8.5rem+env(safe-area-inset-bottom))] sm:pb-40 md:pb-16 overflow-x-clip max-w-full w-full"
+            className="flex-1 pb-[calc(8.5rem+env(safe-area-inset-bottom))] sm:pb-40 lg:pb-16 overflow-x-clip max-w-full w-full"
           >
             {children}
           </motion.main>

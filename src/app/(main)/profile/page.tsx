@@ -1261,6 +1261,17 @@ export default function UnifiedMemberCenterPage() {
         [achievements]
     );
 
+    const leaderboardCurrentUser = useMemo(() => {
+        if (!userProfile) return undefined;
+        return {
+            id: userProfile.id,
+            username: userProfile.username || '收藏家',
+            userLevel: userProfile.userLevel || '新手收藏家',
+            totalSpent: Number(userProfile.totalSpent || 0),
+            claimedCount: claimedAchievementIds.length,
+        };
+    }, [userProfile, claimedAchievementIds.length]);
+
     // 自動將已達成的成就積分 (AP) 同步寫入 Firestore，確保全站成就榮譽榜即時上榜
     useEffect(() => {
         if (!userProfileRef || !userProfile || currentUnlockedAP <= 0) return;
@@ -1486,13 +1497,7 @@ export default function UnifiedMemberCenterPage() {
                         {/* 右側：榮耀排行榜入口（手機版同列納入 VIP 階級與榮譽成就，維持單排平行對齊） */}
                         <div className="grid grid-cols-3 gap-1.5 w-full md:w-auto md:flex md:items-center md:gap-2 shrink-0">
                             <LeaderboardDialog
-                                currentUser={{
-                                    id: userProfile.id,
-                                    username: userProfile.username || '收藏家',
-                                    userLevel: userProfile.userLevel || '新手收藏家',
-                                    totalSpent: Number(userProfile.totalSpent || 0),
-                                    claimedCount: claimedAchievementIds.length,
-                                }}
+                                currentUser={leaderboardCurrentUser}
                                 currentUserAP={currentUnlockedAP}
                                 isUserAdmin={isUserAdmin}
                             >

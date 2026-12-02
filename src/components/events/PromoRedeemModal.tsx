@@ -143,13 +143,13 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
 
     // 查詢我的成功推薦名單 (referralLogs) - 避免 Firestore composite index 要求
     const logsQuery = useMemoFirebase(() => {
-        if (!firestore || !user?.uid) return null;
+        if (!firestore || !user?.uid || !open) return null;
         return query(
             collection(firestore, 'referralLogs'),
             where('referrerId', '==', user.uid),
             limit(50)
         );
-    }, [firestore, user?.uid]);
+    }, [firestore, user?.uid, open]);
     const { data: rawReferralLogs, isLoading: isLoadingLogs } = useCollection<any>(logsQuery);
 
     const myReferralLogs = useMemo(() => {
@@ -305,9 +305,9 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
         }
     };
 
-    // 每日簽到狀態與查詢
-    const missionsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'dailyMissions'), where('type', '==', 'login'), limit(1)) : null, [firestore]);
-    const progressQuery = useMemoFirebase(() => (firestore && user) ? collection(firestore, `users/${user.uid}/missionProgress`) : null, [firestore, user]);
+    // 每日簽到狀態與查詢（僅於開啟彈窗且登入時查詢，避免未登入全站觸發 permission-denied）
+    const missionsQuery = useMemoFirebase(() => (firestore && user && open) ? query(collection(firestore, 'dailyMissions'), where('type', '==', 'login'), limit(1)) : null, [firestore, user, open]);
+    const progressQuery = useMemoFirebase(() => (firestore && user && open) ? collection(firestore, `users/${user.uid}/missionProgress`) : null, [firestore, user, open]);
     const { data: missions } = useCollection<DailyMission>(missionsQuery);
     const { data: missionProgressList, forceRefetch: refetchProgress } = useCollection<UserMissionProgress>(progressQuery);
     
@@ -360,42 +360,27 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
 
         setIsCheckingIn(true);
         try {
-            const currentToday = format(new Date(), 'yyyy-MM-dd');
-            await runTransaction(firestore, async (transaction) => {
-                const userRef = doc(firestore, 'users', user.uid);
-                const progressRef = doc(firestore, `users/${user.uid}/missionProgress`, missionId);
-                const [userDoc, existingProgress] = await Promise.all([
-                    transaction.get(userRef), 
-                    transaction.get(progressRef)
-                ]);
-
-                const userData = userDoc.data();
-                const progressData = existingProgress.data();
-
-                if (userData?.lastCheckInDate === currentToday || (existingProgress.exists() && progressData?.lastCompleted === currentToday)) {
-                    throw new Error("今日已領取");
-                }
-
-                transaction.update(userRef, { 
-                    bonusPoints: increment(rewardPoints),
-                    lastCheckInDate: currentToday
-                });
-
-                if (!existingProgress.exists()) {
-                    transaction.set(progressRef, { 
-                        progress: 1, 
-                        lastCompleted: currentToday, 
-                        userId: user.uid,
-                        updatedAt: new Date().toISOString()
-                    });
-                } else {
-                    transaction.update(progressRef, { 
-                        progress: increment(1), 
-                        lastCompleted: currentToday,
-                        updatedAt: new Date().toISOString()
-                    });
-                }
+            const idToken = await user.getIdToken();
+            const res = await fetch('/api/checkin', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${idToken}`,
+                },
             });
+            const data = await res.json().catch(() => ({}));
+
+            if (res.status === 409 || data?.alreadyClaimed) {
+                setLocalCheckInDone(true);
+                toast({ title: '今日已簽到', description: '您今天已經領取過簽到獎勵囉！' });
+                return;
+            }
+            if (!res.ok) {
+                throw new Error(data?.error || '簽到失敗，請稍後再試');
+            }
+
+            const grantedPoints = Number(data?.rewardPoints || rewardPoints);
+            const appliedMultiplier = Number(data?.bonusMultiplier || bonusMultiplier);
 
             setLocalCheckInDone(true);
             confetti({
@@ -406,17 +391,12 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
 
             toast({
                 title: '🎉 簽到成功！',
-                description: `恭喜獲得 +${rewardPoints} 紅利 P+ 點數！${bonusMultiplier > 1 ? `（含 ${bonusMultiplier}X 活動加倍）` : ''}`,
+                description: `恭喜獲得 +${grantedPoints} 紅利 P+ 點數！${appliedMultiplier > 1 ? `（含 ${appliedMultiplier}X 活動加倍）` : ''}`,
             });
 
             if (refetchProgress) refetchProgress();
         } catch (e: any) {
-            if (e.message === "今日已領取") {
-                setLocalCheckInDone(true);
-                toast({ title: '今日已簽到', description: '您今天已經領取過簽到獎勵囉！' });
-            } else {
-                toast({ variant: 'destructive', title: '簽到失敗', description: e.message || '請稍後再試' });
-            }
+            toast({ variant: 'destructive', title: '簽到失敗', description: e.message || '請稍後再試' });
         } finally {
             setIsCheckingIn(false);
         }
@@ -792,18 +772,15 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/40 shadow-[inset_0_1px_0_rgba(253,230,138,0.3)] flex items-center justify-center shrink-0">
                                 <Ticket className="w-5 h-5 text-[#FDE68A]" />
                             </div>
-                            <div className="space-y-0.5 min-w-0">
-                                <span className="text-[9.5px] font-mono font-bold tracking-[0.22em] text-amber-200/70 uppercase block">
-                                    VIP CHECK-IN & REWARDS
-                                </span>
+                            <div className="min-w-0">
                                 <DialogTitle className="text-base sm:text-lg font-black tracking-wide flex items-center gap-1.5">
                                     <span className="text-white">簽到 /</span>
                                     <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
                                         領券中心
                                     </span>
                                 </DialogTitle>
-                                <DialogDescription className="text-[11px] sm:text-xs text-slate-400 leading-tight">
-                                    每日簽到領紅利 P+ 點，輸入兌換碼或加入社群享免費抽卡
+                                <DialogDescription className="sr-only">
+                                    簽到與領券中心
                                 </DialogDescription>
                             </div>
                         </div>
@@ -915,9 +892,6 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                                 </Badge>
                                                             )}
                                                         </div>
-                                                        <p className="text-[11px] text-slate-300/85 leading-tight">
-                                                            天天登入免費簽到，累積紅利點數換專屬好禮
-                                                        </p>
                                                     </div>
 
                                                     {!user ? (
