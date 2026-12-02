@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
     const hashIV = process.env.PAYUNI_HASH_IV;
     const merchantId = process.env.PAYUNI_MERCHANT_ID;
     const apiUrl = process.env.PAYUNI_API_URL;
-    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/$/, '');
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl?.origin || '').trim().replace(/\/$/, '');
 
     if (!hashKey || !hashIV || !merchantId || !apiUrl) {
         throw new Error('Missing required PAYUNi environment variables.');

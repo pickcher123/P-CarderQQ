@@ -71,18 +71,30 @@ export async function POST(req: Request) {
       }
 
       const bagData = bagSnap.data() as any;
-      if (bagData.isActive === false || bagData.status === 'drawn' || bagData.status === 'closed') {
-        throw new Error('此福袋活動已結束或暫停開放。');
+      const bagStatus = String(bagData.status || '');
+      if (
+        bagData.isActive === false ||
+        bagStatus === '已開獎' ||
+        bagStatus === 'drawn' ||
+        bagStatus === 'closed' ||
+        bagStatus === 'draft' ||
+        (bagStatus && bagStatus !== 'published')
+      ) {
+        throw new Error('此福袋活動已結束、已開獎或尚未開放。');
       }
 
-      const maxParticipants = Number(bagData.participants || bagData.totalSpots || 0);
+      const maxParticipants = Number(bagData.totalParticipants || bagData.participants || bagData.totalSpots || 0);
+      if (maxParticipants <= 0) {
+        throw new Error('福袋總格數設定異常，請聯繫客服。');
+      }
       for (const spot of uniqueSpots) {
-        if (maxParticipants > 0 && spot > maxParticipants) {
-          throw new Error(`號碼 ${spot} 超出福袋總格數範圍。`);
+        if (spot > maxParticipants) {
+          throw new Error(`號碼 ${spot} 超出福袋總格數範圍（1～${maxParticipants}）。`);
         }
       }
 
-      const currency: 'diamond' | 'p-point' = bagData.currency === 'p-point' ? 'p-point' : 'diamond';
+      // 與前台及退款邏輯一致：未指定幣別時預設為 'p-point'
+      const currency: 'diamond' | 'p-point' = bagData.currency === 'diamond' ? 'diamond' : 'p-point';
       const unitPrice = Math.max(0, Number(bagData.price || 0));
       const totalCost = uniqueSpots.length * unitPrice;
 

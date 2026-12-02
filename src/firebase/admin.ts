@@ -22,17 +22,19 @@ export function getAdminApp() {
   if (!admin.apps.length) {
     try {
       const defaultProjectId = firebaseConfigData?.projectId || 'studio-8439816843-ca6d5';
-      if (process.env.FIREBASE_PRIVATE_KEY && process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL) {
+      const resolvedProjectId =
+        process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || defaultProjectId;
+      if (process.env.FIREBASE_PRIVATE_KEY && process.env.FIREBASE_CLIENT_EMAIL && resolvedProjectId) {
         return admin.initializeApp({
           credential: admin.credential.cert({
-            projectId: process.env.FIREBASE_PROJECT_ID,
+            projectId: resolvedProjectId,
             clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
             privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
           }),
         });
       }
       return admin.initializeApp({
-        projectId: process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || defaultProjectId,
+        projectId: resolvedProjectId,
       });
     } catch (error) {
       if (process.env.NODE_ENV !== 'production') {

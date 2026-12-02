@@ -89,7 +89,9 @@ export async function POST(req: Request) {
             return NextResponse.json({ success: false, error: '缺少卡池 ID。' }, { status: 400 });
         }
 
-        const todayStr = format(new Date(), 'yyyy-MM-dd');
+        // 使用台灣時區 (UTC+8) 計算今日日期，確保每日限抽於台灣時間 00:00 準時重置
+        const twNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+        const todayStr = `${twNow.getUTCFullYear()}-${String(twNow.getUTCMonth() + 1).padStart(2, '0')}-${String(twNow.getUTCDate()).padStart(2, '0')}`;
 
         // 2. 在伺服器端執行完整原子交易（扣款、抽獎計算、鎖定卡池、寫入收藏與日誌）
         const txResult = await adminDb.runTransaction(async (transaction: any) => {
@@ -168,8 +170,9 @@ export async function POST(req: Request) {
                 });
             }
 
+            const userExisted = userSnap.exists && Boolean(userSnap.data());
             let userData = userSnap.data();
-            if (!userSnap.exists || !userData) {
+            if (!userExisted || !userData) {
                 userData = {
                     id: uid,
                     points: 0,
@@ -180,7 +183,6 @@ export async function POST(req: Request) {
                     userLevel: '新手收藏家',
                     createdAt: FieldValue.serverTimestamp(),
                 };
-                transaction.set(userDocRef, userData);
             }
 
             // 驗證 120 秒開獎保護鎖定
@@ -432,14 +434,27 @@ export async function POST(req: Request) {
                 }
             }
 
+            const drawerName = String(userData?.username || userData?.displayName || '會員');
             soldCardIdsToLock.forEach((soldCardId) => {
-                transaction.update(adminDb.collection('allCards').doc(soldCardId), {
+                const cardRef = adminDb.collection('allCards').doc(soldCardId);
+                transaction.update(cardRef, {
                     isSold: true,
                     status: 'sold',
                     soldVia: 'draw',
                     soldFromPoolId: poolId,
                     soldBy: uid,
+                    soldByName: drawerName,
                     soldAt: FieldValue.serverTimestamp(),
+                });
+                transaction.set(cardRef.collection('history').doc(), {
+                    type: 'player_won',
+                    actorId: uid,
+                    actorName: drawerName,
+                    source: 'draw',
+                    poolId,
+                    poolName: poolData.name || poolId,
+                    details: `玩家 ${drawerName} 於卡池「${poolData.name || poolId}」抽中此卡片`,
+                    createdAt: FieldValue.serverTimestamp(),
                 });
             });
 
@@ -507,7 +522,11 @@ export async function POST(req: Request) {
                     updateFields.bonusPoints = Number(userData.bonusPoints || 0) + totalEarlyBirdPPoints;
                 }
             }
-            transaction.update(userDocRef, cleanFirestoreData(updateFields));
+            if (!userExisted) {
+                transaction.set(userDocRef, cleanFirestoreData({ ...userData, ...updateFields }));
+            } else {
+                transaction.update(userDocRef, cleanFirestoreData(updateFields));
+            }
 
             if (totalEarlyBirdPPoints > 0) {
                 transaction.set(adminDb.collection('transactions').doc(), cleanFirestoreData({

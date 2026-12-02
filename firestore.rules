@@ -97,6 +97,11 @@ service cloud.firestore {
         allow write: if isVerifiedAdmin();
       }
 
+      // 公告「不再顯示」個人偏好：僅本人與管理員可讀寫
+      match /newsPreferences/{newsId} {
+        allow read, write: if isOwner(userId) || isVerifiedAdmin();
+      }
+
       // 其他使用者個人偏好子集合
       match /{subcollection}/{docId} {
         allow read: if isOwner(userId) || isVerifiedAdmin();
@@ -152,6 +157,11 @@ service cloud.firestore {
     match /allCards/{cardId} {
       allow read: if true;
       allow create, update, delete: if isVerifiedAdmin();
+
+      // 卡片異動／抽出／賣回完整履歷（僅限管理員讀寫）
+      match /history/{historyId} {
+        allow read, write: if isVerifiedAdmin();
+      }
     }
 
     // --- 拼卡與命運轉盤兌換獎品集合 ---

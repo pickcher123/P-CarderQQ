@@ -404,9 +404,21 @@ export async function POST(req: Request) {
           status: 'sold',
           soldVia: 'direct-buy',
           soldBy: uid,
+          soldByName: winnerName,
           soldAt: FieldValue.serverTimestamp(),
           lockedBy: null,
           lockedAt: null,
+        });
+
+        tx.set(cardRef.collection('history').doc(), {
+          type: 'player_won',
+          actorId: uid,
+          actorName: winnerName,
+          source: 'direct-buy',
+          amount: finalPrice,
+          currency: paymentCurrency,
+          details: `玩家 ${winnerName} 直接購買獲得此卡片（花費 ${finalPrice.toLocaleString()} ${paymentCurrency === 'diamond' ? '鑽石' : 'P+'}）`,
+          createdAt: FieldValue.serverTimestamp(),
         });
 
         if (!bettingItemsSnap.empty) {
@@ -523,7 +535,19 @@ export async function POST(req: Request) {
         cardUpdates.status = 'sold';
         cardUpdates.soldVia = 'betting';
         cardUpdates.soldBy = uid;
+        cardUpdates.soldByName = winnerName;
         cardUpdates.soldAt = FieldValue.serverTimestamp();
+
+        tx.set(cardRef.collection('history').doc(), {
+          type: 'player_won',
+          actorId: uid,
+          actorName: winnerName,
+          source: 'betting',
+          amount: totalPrice,
+          currency: paymentCurrency,
+          details: `玩家 ${winnerName} 拼卡轉盤命中 #${winningSpot} 獲得此卡片（下注 ${totalPrice.toLocaleString()} ${currencyLabel}）`,
+          createdAt: FieldValue.serverTimestamp(),
+        });
 
         if (!bettingItemsSnap.empty) {
           bettingItemsSnap.docs.forEach((bDoc) => {

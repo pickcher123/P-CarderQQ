@@ -123,7 +123,7 @@ export function NewsPopup() {
                             userId: user.uid,
                             doNotShowAgain: true,
                             preferenceSetAt: serverTimestamp(),
-                        }, { merge: true });
+                        }, { merge: true }).catch(() => {});
                     } catch (e) {
                         console.error("Error saving news preference:", e);
                     }

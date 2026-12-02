@@ -70,8 +70,12 @@ export async function POST(req: Request) {
       }
 
       const currentGroupBreak = breakSnap.data() as any;
-      if (currentGroupBreak.status === 'completed' || currentGroupBreak.status === 'cancelled') {
-        throw new Error('此團拆活動已結束，無法購買。');
+      if (
+        currentGroupBreak.status === 'draft' ||
+        currentGroupBreak.status === 'completed' ||
+        currentGroupBreak.status === 'cancelled'
+      ) {
+        throw new Error('此團拆活動尚未開放或已結束，無法購買。');
       }
 
       const isTeamBreak = currentGroupBreak.breakType === 'team';

@@ -177,15 +177,17 @@ export async function POST(req: Request) {
         // 刪除該張 userCard
         tx.delete(ucSnap.ref);
 
-        // 更新 allCards 狀態：買回後自動釋放為可自由調用，並保留買回記錄
+        // 更新 allCards 狀態：買回後自動釋放為可自由調用，並保留買回記錄與履歷
         if (uc.cardId && master) {
+          const masterCardRef = db.collection('allCards').doc(uc.cardId);
+          const sellerName = String(userData?.username || userData?.displayName || '會員');
           const isBettingCard =
             uc.source === 'betting' ||
             uc.source === 'direct-buy' ||
             bettingItemDocs.some((d) => Array.isArray(d.data()?.allCardIds) && d.data().allCardIds.includes(uc.cardId));
 
           if (isBettingCard && autoRelistBetting) {
-            tx.update(db.collection('allCards').doc(uc.cardId), {
+            tx.update(masterCardRef, {
               isSold: false,
               isRecycled: false,
               status: 'available',
@@ -193,6 +195,7 @@ export async function POST(req: Request) {
               buybackCount: FieldValue.increment(1),
               lastBuybackAt: FieldValue.serverTimestamp(),
               lastBuybackBy: uid,
+              lastBuybackByName: sellerName,
               lastBuybackSource: 'betting-relist',
               lastBuybackDiamonds: cardDiamonds,
             });
@@ -205,7 +208,7 @@ export async function POST(req: Request) {
               }
             }
           } else {
-            tx.update(db.collection('allCards').doc(uc.cardId), {
+            tx.update(masterCardRef, {
               isSold: false,
               isRecycled: false,
               status: 'available',
@@ -213,6 +216,7 @@ export async function POST(req: Request) {
               buybackCount: FieldValue.increment(1),
               lastBuybackAt: FieldValue.serverTimestamp(),
               lastBuybackBy: uid,
+              lastBuybackByName: sellerName,
               lastBuybackSource: uc.source || 'draw',
               lastBuybackDiamonds: cardDiamonds,
             });
@@ -233,6 +237,17 @@ export async function POST(req: Request) {
               }
             }
           }
+
+          // 寫入卡片賣回履歷
+          tx.set(masterCardRef.collection('history').doc(), {
+            type: 'player_recycle',
+            actorId: uid,
+            actorName: sellerName,
+            source: uc.source || 'draw',
+            diamonds: cardDiamonds,
+            details: `玩家 ${sellerName} 將卡片賣回轉點，回收獲得 ${cardDiamonds.toLocaleString()} 鑽石（卡片已自動釋放回庫存）`,
+            createdAt: FieldValue.serverTimestamp(),
+          });
         }
       }
 

@@ -207,8 +207,20 @@ export async function POST(req: Request) {
               throw new Error('此優惠券目前已停用。');
             }
             if (cData.expiresAt) {
-              const exp = new Date(cData.expiresAt);
-              if (!Number.isNaN(exp.getTime()) && exp.getTime() < Date.now()) {
+              let expMs = 0;
+              if (typeof cData.expiresAt?.toMillis === 'function') {
+                expMs = cData.expiresAt.toMillis();
+              } else if (typeof cData.expiresAt?.seconds === 'number') {
+                expMs = cData.expiresAt.seconds * 1000;
+              } else if (typeof cData.expiresAt === 'string') {
+                const rawStr = cData.expiresAt.trim();
+                // 純日期 YYYY-MM-DD 視為台灣時間當日 23:59:59 到期
+                const parsed = /^\d{4}-\d{2}-\d{2}$/.test(rawStr)
+                  ? new Date(`${rawStr}T23:59:59+08:00`)
+                  : new Date(rawStr);
+                if (!Number.isNaN(parsed.getTime())) expMs = parsed.getTime();
+              }
+              if (expMs > 0 && expMs < Date.now()) {
                 throw new Error('此優惠券已超過使用期限。');
               }
             }

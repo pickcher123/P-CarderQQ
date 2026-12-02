@@ -33,13 +33,15 @@ export const DEFAULT_BONUS_EVENT: BonusEventConfig = {
   },
 };
 
+// 統一以台灣時區 (UTC+8) 計算日期，確保雲端伺服器 (UTC) 與前台瀏覽器對活動起訖日 100% 一致
 function getLocalDateString(now: Date = new Date()): string {
+  const tw = new Date(now.getTime() + 8 * 60 * 60 * 1000);
   return (
-    now.getFullYear() +
+    tw.getUTCFullYear() +
     '-' +
-    String(now.getMonth() + 1).padStart(2, '0') +
+    String(tw.getUTCMonth() + 1).padStart(2, '0') +
     '-' +
-    String(now.getDate()).padStart(2, '0')
+    String(tw.getUTCDate()).padStart(2, '0')
   );
 }
 

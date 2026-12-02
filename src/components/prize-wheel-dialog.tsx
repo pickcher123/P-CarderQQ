@@ -286,37 +286,34 @@ export function PrizeWheelDialog({
         }
     };
 
-    // 轉盤中獎後填寫收件地址領取
+    // 轉盤中獎後填寫收件地址領取（透過伺服器端安全 API 原子建立運單）
     const handleClaimWonPrize = async () => {
-        if (!user || !firestore || !finalResult?.claimId) return;
+        if (!user || !finalResult?.claimId) return;
         if (!realName.trim() || !phone.trim() || !address.trim()) {
             toast({ variant: 'destructive', title: '請填寫完整收件資訊', description: '請輸入真實姓名、電話與 7-11 門市或地址。' });
             return;
         }
         setIsSubmittingClaim(true);
         try {
-            const batch = writeBatch(firestore);
-            const orderRef = doc(collection(firestore, 'shippingOrders'));
-            batch.set(orderRef, {
-                userId: user.uid,
-                name: realName.trim(),
-                phone: phone.trim(),
-                address: address.trim(),
-                cardCount: 1,
-                cardIds: [],
-                redemptionItem: `${item.name} (命運轉盤中獎)`,
-                status: 'pending',
-                shippingMethod: '7-11',
-                createdAt: serverTimestamp(),
-                fee: 0,
+            const idToken = await user.getIdToken();
+            const res = await fetch('/api/shipping/claim-prize', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({
+                    claimId: finalResult.claimId,
+                    name: realName.trim(),
+                    phone: phone.trim(),
+                    address: address.trim(),
+                    shippingMethod: '7-11',
+                }),
             });
-            const claimRef = doc(firestore, 'users', user.uid, 'wonPrizes', finalResult.claimId);
-            batch.update(claimRef, {
-                status: 'claimed',
-                shippingOrderId: orderRef.id,
-                claimedAt: serverTimestamp(),
-            });
-            await batch.commit();
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data?.error || '提交失敗，請稍後重試。');
+            }
 
             setHasClaimedCurrentWin(true);
             toast({
@@ -935,7 +932,7 @@ export function ClaimWonPrizeDialog({
     }, [userProfile]);
 
     const handleClaim = async () => {
-        if (!user || !firestore) return;
+        if (!user) return;
         const finalAddress = shippingMethod === '面交自取'
             ? `${PRIZE_PICKUP_ADDRESS} (自取)`
             : address.trim();
@@ -946,27 +943,25 @@ export function ClaimWonPrizeDialog({
         }
         setIsSubmitting(true);
         try {
-            const batch = writeBatch(firestore);
-            const orderRef = doc(collection(firestore, 'shippingOrders'));
-            batch.set(orderRef, sanitizeFirestorePayload({
-                userId: user.uid,
-                name: realName.trim(),
-                phone: phone.trim(),
-                address: finalAddress,
-                cardCount: 1,
-                cardIds: [],
-                redemptionItem: `${claim.itemName || '實體獎品'} (命運轉盤中獎)`,
-                status: 'pending',
-                shippingMethod,
-                createdAt: serverTimestamp(),
-                fee: 0,
-            }));
-            batch.update(doc(firestore, 'users', user.uid, 'wonPrizes', claim.id), {
-                status: 'claimed',
-                shippingOrderId: orderRef.id,
-                claimedAt: serverTimestamp(),
+            const idToken = await user.getIdToken();
+            const res = await fetch('/api/shipping/claim-prize', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({
+                    claimId: claim.id,
+                    name: realName.trim(),
+                    phone: phone.trim(),
+                    address: finalAddress,
+                    shippingMethod,
+                }),
             });
-            await batch.commit();
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data?.error || '提交失敗，請稍後重試。');
+            }
             toast({ title: '📦 兌換申請已送出！', description: `「${claim.itemName}」已建立免運出貨單，可至會員中心追蹤進度。` });
             setIsOpen(false);
             if (onClaimed) onClaimed();

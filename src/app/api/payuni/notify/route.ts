@@ -67,6 +67,25 @@ export async function POST(req: NextRequest) {
     const payuniTradeId = TradeNo as string;
     
     if (result.TradeStatus !== '1' || !Number.isFinite(amount) || amount <= 0 || !ourTradeId) {
+      if (ourTradeId && result.TradeStatus && result.TradeStatus !== '1') {
+        try {
+          const failStatus = result.TradeStatus === '3' ? 'cancelled' : 'failed';
+          await db.runTransaction(async (t: any) => {
+            const txRef = db.collection('transactions').doc(ourTradeId);
+            const txDoc = await t.get(txRef);
+            if (!txDoc.exists) return;
+            if (txDoc.data()?.status === 'pending' && txDoc.data()?.transactionType === 'Deposit') {
+              t.update(txRef, {
+                status: failStatus,
+                payuniTradeId: payuniTradeId || null,
+                updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+              });
+            }
+          });
+        } catch (err) {
+          console.error(`PAYUNi Notify: Failed to mark ${ourTradeId} as failed:`, err);
+        }
+      }
       return NextResponse.json({ status: 'success' });
     }
 
@@ -74,11 +93,13 @@ export async function POST(req: NextRequest) {
         const transactionRef = db.collection('transactions').doc(ourTradeId);
         const transactionDoc = await t.get(transactionRef);
 
-        if (!transactionDoc.exists || transactionDoc.data()?.status === 'completed') return;
+        if (!transactionDoc.exists) return;
+        const txData = transactionDoc.data();
+        if (txData?.status !== 'pending' || txData?.transactionType !== 'Deposit') return;
 
-        // 嚴格核對通知金額與原訂單金額一致
-        const expectedAmount = Number(transactionDoc.data()?.amount || 0);
-        if (expectedAmount > 0 && expectedAmount !== amount) {
+        // 嚴格核對通知金額與原訂單金額一致（禁止金額 <= 0 繞過）
+        const expectedAmount = Number(txData?.amount || 0);
+        if (!Number.isFinite(expectedAmount) || expectedAmount <= 0 || expectedAmount !== amount) {
           console.error(`PAYUNi Notify: Amount mismatch for ${ourTradeId}: expected ${expectedAmount}, got ${amount}`);
           return;
         }

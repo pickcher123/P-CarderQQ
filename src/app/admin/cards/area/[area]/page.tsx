@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect, useRef, ChangeEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useCollection, useFirestore, useMemoFirebase, useAuth, useStorage } from '@/firebase';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
-import { collection, addDoc, updateDoc, deleteDoc, doc, writeBatch, query, orderBy, limit } from '@/lib/audited-firestore';
+import { collection, addDoc, updateDoc, deleteDoc, doc, writeBatch, query, orderBy, limit, serverTimestamp } from '@/lib/audited-firestore';
 import { v4 as uuidv4 } from 'uuid';
 import { format, isToday, isYesterday, subDays, isAfter, startOfDay } from 'date-fns';
 import { Button } from '@/components/ui/button';
@@ -34,8 +34,9 @@ import {
   Edit, Trash2, ArrowLeft, Search, Loader2, 
   UploadCloud, Files, X, Archive, Ban, Calendar, CalendarDays, 
   Clock, ArrowUpDown, ArrowUp, ArrowDown, Sparkles, LayoutList, LayoutGrid, RotateCcw, RotateCw, Filter,
-  AlertTriangle, CheckSquare, UserCheck
+  AlertTriangle, CheckSquare, UserCheck, History
 } from 'lucide-react';
+import { CardHistoryDialog } from '@/components/admin/card-history-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SafeImage } from '@/components/safe-image';
 import { Badge } from '@/components/ui/badge';
@@ -262,8 +263,10 @@ export default function CardAreaManagementPage() {
   const router = useRouter();
   const firestore = useFirestore();
   const storage = useStorage();
+  const auth = useAuth();
   const { toast } = useToast();
 
+  const [historyCard, setHistoryCard] = useState<CardData | null>(null);
   const [isCardDialogOpen, setIsCardDialogOpen] = useState(false);
   const [currentCard, setCurrentCard] = useState<Partial<CardData>>({ 
     name: '', 
@@ -952,11 +955,42 @@ export default function CardAreaManagementPage() {
         if (!isEditMode && area === 'group-break') { cardData.source = 'group-break'; cardData.isSold = true; }
         
         if (isEditMode && currentCard.id) {
+            const prevCard = allCards?.find((c) => c.id === currentCard.id);
             await updateDoc(doc(firestore, 'allCards', currentCard.id), cardData);
+
+            // 寫入卡片專屬異動履歷（列出實際變更欄位）
+            const diffs: string[] = [];
+            if (prevCard) {
+                if ((prevCard.name || '') !== (cardData.name || '')) diffs.push(`名稱：「${prevCard.name}」→「${cardData.name}」`);
+                if (Number(prevCard.sellPrice || 0) !== Number(cardData.sellPrice || 0)) diffs.push(`價值：${prevCard.sellPrice || 0} → ${cardData.sellPrice || 0} 鑽`);
+                if ((prevCard.inventoryCode || '') !== (cardData.inventoryCode || '')) diffs.push(`庫存編號：${prevCard.inventoryCode || '未編號'} → ${cardData.inventoryCode || '未編號'}`);
+                if ((prevCard.category || '') !== (cardData.category || '')) diffs.push(`分類：${prevCard.category} → ${cardData.category}`);
+                if (Boolean(prevCard.isSold) !== Boolean(cardData.isSold)) diffs.push(`狀態：${prevCard.isSold ? '已抽出' : '在庫'} → ${cardData.isSold ? '已抽出' : '在庫'}`);
+                if ((prevCard.imageUrl || '') !== (cardData.imageUrl || '') || (prevCard.backImageUrl || '') !== (cardData.backImageUrl || '')) diffs.push('更新卡片圖檔');
+            }
+            const adminLabel = auth?.currentUser?.displayName || auth?.currentUser?.email || '管理員';
+            addDoc(collection(firestore, 'allCards', currentCard.id, 'history'), {
+                type: 'admin_edit',
+                title: '管理員編輯卡片資料',
+                actorName: adminLabel,
+                actorEmail: auth?.currentUser?.email || '',
+                details: diffs.length > 0 ? diffs.join('；') : '管理員更新卡片設定',
+                createdAt: serverTimestamp(),
+            }).catch(() => {});
+
             toast({ title: "卡片已更新", description: `「${currentCard.name}」已儲存。` });
         } else {
             cardData.createdAt = nowIso;
-            await addDoc(collection(firestore, 'allCards'), cardData);
+            const createdRef = await addDoc(collection(firestore, 'allCards'), cardData);
+            const adminLabel = auth?.currentUser?.displayName || auth?.currentUser?.email || '管理員';
+            addDoc(collection(firestore, 'allCards', createdRef.id, 'history'), {
+                type: 'admin_edit',
+                title: '管理員建立新卡片',
+                actorName: adminLabel,
+                actorEmail: auth?.currentUser?.email || '',
+                details: `建立卡片「${cardData.name}」（價值 ${Number(cardData.sellPrice || 0).toLocaleString()} 鑽，編號：${cardData.inventoryCode || '未編號'}）`,
+                createdAt: serverTimestamp(),
+            }).catch(() => {});
             toast({ title: "卡片已建立", description: `新卡片「${currentCard.name}」已上傳至系統。` });
         }
 
@@ -982,7 +1016,16 @@ export default function CardAreaManagementPage() {
             status: newSold ? 'sold' : 'available',
         };
         if (!newSold) updateData.isRecycled = false;
-        await updateDoc(doc(firestore, 'allCards', card.id), updateData); 
+        await updateDoc(doc(firestore, 'allCards', card.id), updateData);
+        const adminLabel = auth?.currentUser?.displayName || auth?.currentUser?.email || '管理員';
+        addDoc(collection(firestore, 'allCards', card.id, 'history'), {
+            type: 'admin_status',
+            title: '管理員切換庫存狀態',
+            actorName: adminLabel,
+            actorEmail: auth?.currentUser?.email || '',
+            details: `手動將庫存狀態從「${card.isSold ? '已抽出' : '在庫可調用'}」切換為「${newSold ? '已抽出' : '在庫可調用'}」`,
+            createdAt: serverTimestamp(),
+        }).catch(() => {});
         toast({ title: '狀態已更新' }); 
     } catch (e) { console.error(e); toast({ variant: 'destructive' }); }
   };
@@ -1588,6 +1631,15 @@ export default function CardAreaManagementPage() {
                                                         <Button 
                                                             variant="ghost" 
                                                             size="icon" 
+                                                            title="卡片紀錄"
+                                                            className="h-7 w-7 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50" 
+                                                            onClick={() => setHistoryCard(card)}
+                                                        >
+                                                            <History className="h-3.5 w-3.5" />
+                                                        </Button>
+                                                        <Button 
+                                                            variant="ghost" 
+                                                            size="icon" 
                                                             className="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" 
                                                             onClick={() => handleDeleteCard(card)}
                                                         >
@@ -1807,8 +1859,18 @@ export default function CardAreaManagementPage() {
                                                     size="icon" 
                                                     className="h-9 w-9 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50" 
                                                     onClick={() => handleDeleteCard(card)}
+                                                    title="刪除卡片"
                                                 >
                                                     <Trash2 className="h-4 w-4" />
+                                                </Button>
+                                                <Button 
+                                                    variant="ghost" 
+                                                    size="icon" 
+                                                    className="h-9 w-9 rounded-xl text-slate-500 hover:text-amber-600 hover:bg-amber-50" 
+                                                    onClick={() => setHistoryCard(card)}
+                                                    title="查看卡片紀錄"
+                                                >
+                                                    <History className="h-4 w-4" />
                                                 </Button>
                                             </TableCell>
                                         </TableRow>
@@ -1830,6 +1892,15 @@ export default function CardAreaManagementPage() {
                 </div>
             )}
         </Tabs>
+
+        {/* 卡片完整履歷紀錄彈窗 */}
+        <CardHistoryDialog
+            card={historyCard}
+            open={Boolean(historyCard)}
+            onOpenChange={(open) => {
+                if (!open) setHistoryCard(null);
+            }}
+        />
 
         {/* Edit / Create Dialog */}
         <Dialog
