@@ -239,9 +239,10 @@ function SidebarNav({
 function MobileHeader({ permissions, isSuperAdmin, isMaintenanceActive }: { permissions?: string[]; isSuperAdmin: boolean; isMaintenanceActive?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const currentPage = sidebarNavItems.flatMap(s => s.items).find(item => 
-    item.href === pathname || (item.href !== '/admin' && pathname.startsWith(item.href))
-  );
+  const currentPage = sidebarNavItems
+    .flatMap(s => s.items)
+    .filter(item => item.href === pathname || (item.href !== '/admin' && pathname.startsWith(item.href + '/')))
+    .sort((a, b) => b.href.length - a.href.length)[0];
 
   return (
     <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 backdrop-blur px-4 md:hidden">
@@ -265,9 +266,9 @@ function MobileHeader({ permissions, isSuperAdmin, isMaintenanceActive }: { perm
                 </div>
               </Link>
             </div>
-            <ScrollArea className="flex-grow">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
               <SidebarNav isCollapsed={false} permissions={permissions} isSuperAdmin={isSuperAdmin} onItemClick={() => setOpen(false)} />
-            </ScrollArea>
+            </div>
             <div className="border-t border-slate-200 p-3 bg-slate-50">
               <Link 
                 href="/" 
@@ -648,7 +649,7 @@ export default function AdminLayout({
 
           <div className="mt-5 pt-4 border-t border-slate-100 w-full text-center">
             <p className="text-[10px] text-slate-400">
-              系統超級管理員：<span className="font-mono text-slate-600 font-semibold">pickcher123@gmail.com</span>
+              如需管理員權限，請聯繫系統最高主管協助開通。
             </p>
           </div>
         </div>
@@ -733,14 +734,14 @@ export default function AdminLayout({
         )}
 
         {/* Navigation List */}
-        <ScrollArea className="flex-grow">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
           <SidebarNav 
             isCollapsed={isCollapsed} 
             permissions={effectivePermissions} 
             isSuperAdmin={isSuperAdmin}
             searchFilter={navSearch}
           />
-        </ScrollArea>
+        </div>
 
         {/* User Info & Footer Link */}
         <div className="mt-auto border-t border-slate-100 p-2.5 space-y-1.5 shrink-0 bg-slate-50/60">

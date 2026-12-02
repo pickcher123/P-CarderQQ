@@ -72,7 +72,7 @@ export function EventTicketDispatchDialog({
     // Fetch users for selection
     const usersQuery = useMemoFirebase(() => {
         if (!firestore) return null;
-        return query(collection(firestore, 'users'), limit(150));
+        return query(collection(firestore, 'users'), limit(1000));
     }, [firestore]);
 
     const { data: users, isLoading: isLoadingUsers } = useCollection<UserProfile>(usersQuery);

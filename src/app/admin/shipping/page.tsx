@@ -1,6 +1,6 @@
 'use client';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, doc, updateDoc, writeBatch, serverTimestamp, increment, getDoc, setDoc } from '@/lib/audited-firestore';
+import { collection, doc, updateDoc, writeBatch, serverTimestamp, increment, getDoc, setDoc, runTransaction } from '@/lib/audited-firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -118,13 +118,13 @@ function OrderDetailsDialog({ order, cardMap, isOpen, onOpenChange }: {
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
             <DialogContent className="light max-w-5xl max-h-[90vh] flex flex-col p-0 overflow-hidden bg-white rounded-2xl border-none shadow-2xl text-slate-900">
-                <DialogHeader className="p-8 pb-6 border-b border-slate-100 bg-slate-50">
+                <DialogHeader className="p-6 md:p-8 pb-4 md:pb-6 border-b border-slate-100 bg-slate-50 shrink-0">
                     <DialogTitle className="flex items-center gap-2 text-xl font-bold">
                         <SearchCode className="text-slate-400 h-5 w-5" /> 揀貨詳情
                     </DialogTitle>
                     <DialogDescription className="font-mono text-[10px] font-bold text-slate-400">ID: {order.id}</DialogDescription>
                 </DialogHeader>
-                <ScrollArea className="flex-1 p-8">
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-6 md:p-8">
                     {order.redemptionItem ? (
                         <div className="flex flex-col items-center py-20 text-center space-y-4">
                             <Gift className="w-20 h-20 text-amber-500 opacity-20" />
@@ -147,8 +147,8 @@ function OrderDetailsDialog({ order, cardMap, isOpen, onOpenChange }: {
                             })}
                         </div>
                     )}
-                </ScrollArea>
-                <div className="p-6 bg-slate-50 border-t border-slate-100 flex justify-between items-center">
+                </div>
+                <div className="p-5 md:p-6 bg-slate-50 border-t border-slate-100 flex justify-between items-center shrink-0">
                     <div className="flex items-center gap-2 text-sm font-bold text-slate-900"><MapPin className="h-4 w-4 text-slate-400"/> {order.address}</div>
                     <Button onClick={() => onOpenChange(false)} className="rounded-xl bg-slate-900 px-8 text-white">關閉</Button>
                 </div>
@@ -548,7 +548,12 @@ export default function ShippingAdminPage() {
 
   const handleStatusChange = async (order: ShippingOrder, newStatus: string) => {
     if (!firestore) return;
-    
+
+    if (order.status === 'cancelled') {
+        toast({ variant: 'destructive', title: '無法變更狀態', description: '已取消並退還資產的訂單無法重新開啟。' });
+        return;
+    }
+
     // 如果是改為「已取消」，先開啟確認視窗
     if (newStatus === 'cancelled') {
         setOrderToCancel(order);
@@ -569,58 +574,80 @@ export default function ShippingAdminPage() {
     
     setIsProcessingCancel(true);
     try {
-        const batch = writeBatch(firestore);
-        
-        // 1. 更新訂單狀態
-        batch.update(doc(firestore, 'shippingOrders', orderToCancel.id), { status: 'cancelled' });
-        
-        // 2. 退還手續費 (如果有)
-        if ((orderToCancel.fee || 0) > 0) {
-            batch.update(doc(firestore, 'users', orderToCancel.userId), { 
-                points: increment(orderToCancel.fee!) 
-            });
-            batch.set(doc(collection(firestore, 'transactions')), { 
-                userId: orderToCancel.userId, 
-                transactionType: 'Refund', 
-                section: 'shipping', 
-                currency: 'diamond', 
-                amount: orderToCancel.fee, 
-                details: `管理員取消運單 ${orderToCancel.id} 並退還手續費`, 
-                transactionDate: serverTimestamp() 
-            });
-        }
-        
-        // 3. 退還卡片資產 (分批避免超過 Firestore 500 筆上限)
-        const cardIdsList = Array.isArray(orderToCancel.cardIds) ? orderToCancel.cardIds : [];
-        let opsInBatch = 1 + ((orderToCancel.fee || 0) > 0 ? 2 : 0);
-        let currentBatch = batch;
+        const orderRef = doc(firestore, 'shippingOrders', orderToCancel.id);
 
-        for (const cardInfo of cardIdsList) {
-            if (!cardInfo?.cardId) continue;
-            if (opsInBatch >= 450) {
-                await currentBatch.commit();
-                currentBatch = writeBatch(firestore);
-                opsInBatch = 0;
+        // 1. 先透過原子 Transaction 鎖定狀態與退還手續費，徹底杜絕重複取消導致雙倍退款／雙倍退卡
+        const verifiedOrderData = await runTransaction(firestore, async (tx) => {
+            const orderSnap = await tx.get(orderRef);
+            if (!orderSnap.exists()) {
+                throw new Error('找不到此出貨訂單。');
             }
-            const newUserCardRef = doc(collection(firestore, 'users', orderToCancel.userId, 'userCards'));
-            currentBatch.set(newUserCardRef, { 
-                cardId: cardInfo.cardId, 
-                userId: orderToCancel.userId, 
-                isFoil: Boolean(cardInfo.isFoil), 
-                rarity: cardInfo.rarity || 'common', 
-                category: cardInfo.category || '其他',
-                returnedFrom: orderToCancel.id,
-                returnedAt: serverTimestamp()
+            const currentData = orderSnap.data() as ShippingOrder;
+            if (currentData.status === 'cancelled') {
+                throw new Error('此訂單已經取消過，已阻止重複退款與重複退卡。');
+            }
+
+            tx.update(orderRef, {
+                status: 'cancelled',
+                cancelledAt: serverTimestamp(),
             });
-            opsInBatch++;
+
+            const refundFee = Number(currentData.fee || 0);
+            if (refundFee > 0) {
+                tx.update(doc(firestore, 'users', currentData.userId), {
+                    points: increment(refundFee),
+                });
+                tx.set(doc(collection(firestore, 'transactions')), {
+                    userId: currentData.userId,
+                    transactionType: 'Refund',
+                    section: 'shipping',
+                    currency: 'diamond',
+                    amount: refundFee,
+                    details: `管理員取消運單 ${orderToCancel.id} 並退還手續費`,
+                    transactionDate: serverTimestamp(),
+                });
+            }
+
+            return currentData;
+        });
+
+        // 2. 退還卡片資產（保留完整卡片快照欄位，分批避免超過 Firestore 500 筆上限）
+        const cardIdsList = Array.isArray(verifiedOrderData.cardIds) ? verifiedOrderData.cardIds : [];
+        for (let i = 0; i < cardIdsList.length; i += 450) {
+            const slice = cardIdsList.slice(i, i + 450);
+            const batch = writeBatch(firestore);
+            for (const cardInfo of slice) {
+                if (!cardInfo?.cardId) continue;
+                const anyCard = cardInfo as any;
+                const newUserCardRef = doc(collection(firestore, 'users', verifiedOrderData.userId, 'userCards'));
+                batch.set(newUserCardRef, {
+                    cardId: cardInfo.cardId,
+                    userId: verifiedOrderData.userId,
+                    name: anyCard.name || '典藏球員卡',
+                    imageUrl: anyCard.imageUrl || '',
+                    backImageUrl: anyCard.backImageUrl || '',
+                    sellPrice: Number(anyCard.sellPrice || 0),
+                    isFoil: Boolean(cardInfo.isFoil),
+                    rarity: cardInfo.rarity || 'common',
+                    category: cardInfo.category || '其他',
+                    ...(anyCard.source ? { source: anyCard.source } : {}),
+                    ...(anyCard.tierCode ? { tierCode: anyCard.tierCode } : {}),
+                    ...(anyCard.isHybridBlindSpMode ? { isHybridBlindSpMode: true } : {}),
+                    ...(anyCard.isPoints ? { isPoints: true, points: Number(anyCard.points || 50) } : {}),
+                    ...(anyCard.serialNumber ? { serialNumber: anyCard.serialNumber } : {}),
+                    returnedFrom: orderToCancel.id,
+                    returnedAt: serverTimestamp(),
+                    createdAt: serverTimestamp(),
+                });
+            }
+            await batch.commit();
         }
-        
-        await currentBatch.commit();
-        toast({ title: '成功', description: '訂單已取消，資產已退還給會員。' });
+
+        toast({ title: '成功', description: '訂單已安全取消，手續費與完整卡片資產已退還給會員。' });
         if (forceRefetch) forceRefetch();
-    } catch (e) {
+    } catch (e: any) {
         console.error(e);
-        toast({ variant: 'destructive', title: '取消失敗', description: '處理資產退還時發生錯誤。' });
+        toast({ variant: 'destructive', title: '取消失敗', description: e?.message || '處理資產退還時發生錯誤。' });
     } finally {
         setIsProcessingCancel(false);
         setIsCancelConfirmOpen(false);

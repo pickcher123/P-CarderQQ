@@ -186,7 +186,7 @@ export default function AgentsAdminPage() {
         }));
     };
 
-    // 依年月過濾 Purchases
+    // 依年月過濾 Purchases（安全解析 Timestamp / ISO 字串）
     const filteredPurchases = useMemo(() => {
         if (!purchases) return [];
         const selectedDate = new Date(parseInt(currentYear), parseInt(currentMonth));
@@ -194,13 +194,15 @@ export default function AgentsAdminPage() {
         const monthEnd = endOfMonth(selectedDate);
         
         return purchases.filter(p => {
-            if (!p.purchasedAt || !p.agentId) return false;
-            const pDate = new Date(p.purchasedAt.seconds * 1000);
+            const raw = p.purchasedAt as any;
+            if (!raw || !p.agentId) return false;
+            const pDate = typeof raw.toDate === 'function' ? raw.toDate() : typeof raw.seconds === 'number' ? new Date(raw.seconds * 1000) : new Date(raw);
+            if (Number.isNaN(pDate.getTime())) return false;
             return pDate >= monthStart && pDate <= monthEnd;
         });
     }, [purchases, currentYear, currentMonth]);
 
-    // 依年月過濾 Draws
+    // 依年月過濾 Draws（安全解析 Timestamp / ISO 字串）
     const filteredDraws = useMemo(() => {
         if (!drawLogs) return [];
         const selectedDate = new Date(parseInt(currentYear), parseInt(currentMonth));
@@ -208,8 +210,10 @@ export default function AgentsAdminPage() {
         const monthEnd = endOfMonth(selectedDate);
         
         return drawLogs.filter(d => {
-            if (!d.drawnAt || !d.agentId) return false;
-            const dDate = new Date(d.drawnAt.seconds * 1000);
+            const raw = d.drawnAt as any;
+            if (!raw || !d.agentId) return false;
+            const dDate = typeof raw.toDate === 'function' ? raw.toDate() : typeof raw.seconds === 'number' ? new Date(raw.seconds * 1000) : new Date(raw);
+            if (Number.isNaN(dDate.getTime())) return false;
             return dDate >= monthStart && dDate <= monthEnd;
         });
     }, [drawLogs, currentYear, currentMonth]);

@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
         email: testEmailAddress.trim(),
         username: '測試預覽會員',
         points: 8888,
-        userLevel: '鑽石 VIP (測試)',
+        userLevel: 'P+卡神 (測試)',
       });
     } else if (Array.isArray(directRecipients) && directRecipients.length > 0) {
       // Use client-provided recipients directly
@@ -106,7 +106,7 @@ export async function POST(req: NextRequest) {
             email: r.email.trim(),
             username: r.username || '親愛的會員',
             points: r.points || 0,
-            userLevel: r.userLevel || '一般會員',
+            userLevel: r.userLevel || '新手收藏家',
             userId: r.userId,
           });
         }
@@ -137,7 +137,7 @@ export async function POST(req: NextRequest) {
                 email: data.email.trim(),
                 username: data.username || data.realName || '親愛的會員',
                 points: data.points || 0,
-                userLevel: data.userLevel || '一般會員',
+                userLevel: data.userLevel || '新手收藏家',
                 userId: docSnap.id,
               });
             }
@@ -154,7 +154,7 @@ export async function POST(req: NextRequest) {
                   email: data.email.trim(),
                   username: data.username || data.realName || '親愛的會員',
                   points: data.points || 0,
-                  userLevel: data.userLevel || '一般會員',
+                  userLevel: data.userLevel || '新手收藏家',
                   userId: docSnap.id,
                 });
               }
@@ -174,7 +174,7 @@ export async function POST(req: NextRequest) {
                   email: data.email.trim(),
                   username: data.username || data.realName || '親愛的會員',
                   points: data.points || 0,
-                  userLevel: data.userLevel || '一般會員',
+                  userLevel: data.userLevel || '新手收藏家',
                   userId: docSnap.id,
                 });
               }
@@ -195,7 +195,7 @@ export async function POST(req: NextRequest) {
                   email: data.email.trim(),
                   username: data.username || data.realName || '親愛的會員',
                   points: data.points || 0,
-                  userLevel: data.userLevel || '一般會員',
+                  userLevel: data.userLevel || '新手收藏家',
                   userId: docSnap.id,
                 });
               }

@@ -149,19 +149,19 @@ export default function ReportsPage() {
     }, [firestore, monthStart, monthEnd]);
     const { data: allTransactions, isLoading: isLoadingTx } = useRequest<Transaction[]>(transactionsQuery);
 
-    // 抽卡 Log Group Query
+    // 抽卡 Log Group Query（改用單次查詢 useRequest 避免持續全庫即時監聽耗費讀取量）
     const drawLogsQuery = useMemoFirebase(() => {
         if (!firestore) return null;
         return query(collectionGroup(firestore, 'drawnCardLogs'));
     }, [firestore]);
-    const { data: rawDrawLogs, isLoading: isLoadingDraws } = useCollection<DrawLog>(drawLogsQuery);
+    const { data: rawDrawLogs, isLoading: isLoadingDraws } = useRequest<DrawLog[]>(drawLogsQuery);
 
-    // 福袋購買 Group Query
+    // 福袋購買 Group Query（改用單次查詢 useRequest）
     const purchasesQuery = useMemoFirebase(() => {
         if (!firestore) return null;
         return query(collectionGroup(firestore, 'luckBagPurchases'));
     }, [firestore]);
-    const { data: rawPurchases, isLoading: isLoadingPurchases } = useCollection<LuckBagPurchase>(purchasesQuery);
+    const { data: rawPurchases, isLoading: isLoadingPurchases } = useRequest<LuckBagPurchase[]>(purchasesQuery);
 
     const isLoading = isLoadingTx || isLoadingDraws || isLoadingPurchases;
 
@@ -184,12 +184,14 @@ export default function ReportsPage() {
         return map;
     }, [agents]);
 
-    // 依年月與 agentFilter 過濾抽卡紀錄
+    // 依年月與 agentFilter 過濾抽卡紀錄（安全解析 Timestamp / ISO 字串）
     const filteredDraws = useMemo(() => {
         if (!rawDrawLogs) return [];
         return rawDrawLogs.filter(d => {
-            if (!d.drawnAt) return false;
-            const dDate = new Date(d.drawnAt.seconds * 1000);
+            const raw = d.drawnAt as any;
+            if (!raw) return false;
+            const dDate = typeof raw.toDate === 'function' ? raw.toDate() : typeof raw.seconds === 'number' ? new Date(raw.seconds * 1000) : new Date(raw);
+            if (Number.isNaN(dDate.getTime())) return false;
             const inMonth = dDate >= monthStart && dDate <= monthEnd;
             if (!inMonth) return false;
             if (agentFilter !== 'all' && d.agentId !== agentFilter) return false;
@@ -197,12 +199,14 @@ export default function ReportsPage() {
         });
     }, [rawDrawLogs, monthStart, monthEnd, agentFilter]);
 
-    // 依年月與 agentFilter 過濾福袋購買紀錄
+    // 依年月與 agentFilter 過濾福袋購買紀錄（安全解析 Timestamp / ISO 字串）
     const filteredPurchases = useMemo(() => {
         if (!rawPurchases) return [];
         return rawPurchases.filter(p => {
-            if (!p.purchasedAt) return false;
-            const pDate = new Date(p.purchasedAt.seconds * 1000);
+            const raw = p.purchasedAt as any;
+            if (!raw) return false;
+            const pDate = typeof raw.toDate === 'function' ? raw.toDate() : typeof raw.seconds === 'number' ? new Date(raw.seconds * 1000) : new Date(raw);
+            if (Number.isNaN(pDate.getTime())) return false;
             const inMonth = pDate >= monthStart && pDate <= monthEnd;
             if (!inMonth) return false;
             if (agentFilter !== 'all' && p.agentId !== agentFilter) return false;

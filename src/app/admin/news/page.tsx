@@ -124,7 +124,7 @@ export default function NewsAdminPage() {
           updatedAt: serverTimestamp()
         }, { merge: true });
       }
-      toast({ title: '已成功同步官方公測版 5.0 公告至雲端資料庫！' });
+      toast({ title: '已成功同步官方公測版 10.0 公告至雲端資料庫！' });
       if (forceRefetch) forceRefetch();
     } catch (e) {
       console.error(e);
@@ -221,10 +221,13 @@ export default function NewsAdminPage() {
     }
   };
 
-  const updateSystemConfig = async (data: Partial<SystemConfig>) => {
+  const updateSystemConfig = async (data: Partial<SystemConfig>, showSavedToast = false) => {
     if (!systemConfigRef) return;
-    await setDoc(systemConfigRef, data, { merge: true });
     setSystemConfig(prev => prev ? {...prev, ...data} : null);
+    await setDoc(systemConfigRef, data, { merge: true });
+    if (showSavedToast) {
+      toast({ title: '連結設定已儲存' });
+    }
   };
 
   return (
@@ -238,8 +241,15 @@ export default function NewsAdminPage() {
                         <Switch id="live-toggle" checked={systemConfig?.isLiveEnabled || false} onCheckedChange={(v) => updateSystemConfig({ isLiveEnabled: v })} />
                     </div>
                     <div className="space-y-2">
-                        <Label htmlFor="live-url" className="text-xs font-bold text-slate-500">直播連結 (YouTube URL)</Label>
-                        <Input id="live-url" value={systemConfig?.liveYoutubeUrl || ''} onChange={e => updateSystemConfig({ liveYoutubeUrl: e.target.value })} className="h-12 border-slate-200 rounded-xl font-bold bg-white text-slate-900" placeholder="https://youtube.com/..." />
+                        <Label htmlFor="live-url" className="text-xs font-bold text-slate-500">直播連結 (YouTube URL，離開輸入框自動儲存)</Label>
+                        <Input
+                          id="live-url"
+                          value={systemConfig?.liveYoutubeUrl || ''}
+                          onChange={e => setSystemConfig(prev => prev ? { ...prev, liveYoutubeUrl: e.target.value } : null)}
+                          onBlur={e => updateSystemConfig({ liveYoutubeUrl: e.target.value.trim() }, true)}
+                          className="h-12 border-slate-200 rounded-xl font-bold bg-white text-slate-900"
+                          placeholder="https://youtube.com/..."
+                        />
                     </div>
                 </CardContent>
             </Card>
@@ -252,8 +262,15 @@ export default function NewsAdminPage() {
                         <Switch id="support-toggle" checked={systemConfig?.isSupportEnabled || false} onCheckedChange={(v) => updateSystemConfig({ isSupportEnabled: v })} />
                     </div>
                     <div className="space-y-2">
-                        <Label htmlFor="support-url" className="text-xs font-bold text-slate-500">客服連結 (Line URL)</Label>
-                        <Input id="support-url" value={systemConfig?.supportLineUrl || ''} onChange={e => updateSystemConfig({ supportLineUrl: e.target.value })} className="h-12 border-slate-200 rounded-xl font-bold bg-white text-slate-900" placeholder="https://line.me/..." />
+                        <Label htmlFor="support-url" className="text-xs font-bold text-slate-500">客服連結 (Line URL，離開輸入框自動儲存)</Label>
+                        <Input
+                          id="support-url"
+                          value={systemConfig?.supportLineUrl || ''}
+                          onChange={e => setSystemConfig(prev => prev ? { ...prev, supportLineUrl: e.target.value } : null)}
+                          onBlur={e => updateSystemConfig({ supportLineUrl: e.target.value.trim() }, true)}
+                          className="h-12 border-slate-200 rounded-xl font-bold bg-white text-slate-900"
+                          placeholder="https://line.me/..."
+                        />
                     </div>
                 </CardContent>
             </Card>
@@ -269,8 +286,15 @@ export default function NewsAdminPage() {
                         <Switch id="community-toggle" checked={systemConfig?.isCommunityEnabled || false} onCheckedChange={(v) => updateSystemConfig({ isCommunityEnabled: v })} />
                     </div>
                     <div className="space-y-2">
-                        <Label htmlFor="community-url" className="text-xs font-bold text-slate-500">社群連結 (URL)</Label>
-                        <Input id="community-url" value={systemConfig?.communityUrl || ''} onChange={e => updateSystemConfig({ communityUrl: e.target.value })} className="h-12 border-slate-200 rounded-xl font-bold bg-white text-slate-900" placeholder="https://line.me/ti/g2/..." />
+                        <Label htmlFor="community-url" className="text-xs font-bold text-slate-500">社群連結 (URL，離開輸入框自動儲存)</Label>
+                        <Input
+                          id="community-url"
+                          value={systemConfig?.communityUrl || ''}
+                          onChange={e => setSystemConfig(prev => prev ? { ...prev, communityUrl: e.target.value } : null)}
+                          onBlur={e => updateSystemConfig({ communityUrl: e.target.value.trim() }, true)}
+                          className="h-12 border-slate-200 rounded-xl font-bold bg-white text-slate-900"
+                          placeholder="https://line.me/ti/g2/..."
+                        />
                     </div>
                 </CardContent>
             </Card>
@@ -288,7 +312,7 @@ export default function NewsAdminPage() {
                     className="border-amber-400 text-amber-700 hover:bg-amber-50 rounded-xl font-bold h-12 px-5 shadow-sm"
                 >
                     {isProcessing ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Sparkles className="mr-2 h-4 w-4 text-amber-500" />}
-                    一鍵同步公測版 5.0 旗艦公告
+                    一鍵同步公測版 10.0 旗艦公告
                 </Button>
                 <Button onClick={() => { setIsEditMode(false); setCurrentItem({title: '', category: '系統公告', type: 'text', isPinned: false, isMarquee: false}); setPreviewUrl(null); setIsDialogOpen(true); }} className="bg-slate-900 text-white rounded-xl font-bold h-12 px-6 shadow-xl"><PlusCircle className="mr-2 h-4 w-4" /> 新增消息</Button>
             </div>

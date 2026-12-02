@@ -48,13 +48,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: '資料庫尚未就緒' }, { status: 500 });
     }
 
+    const toSafeNonNegInt = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
+
     const docRef = db.collection('systemConfig').doc('referral');
     await docRef.set({
       isEnabled: isEnabled !== false,
-      referrerBonusPoints: Number(referrerBonusPoints) || 0,
-      refereeBonusPoints: Number(refereeBonusPoints) || 0,
-      refereeDiamonds: Number(refereeDiamonds) || 0,
-      freeDrawTickets: Number(freeDrawTickets) || 0,
+      referrerBonusPoints: toSafeNonNegInt(referrerBonusPoints),
+      refereeBonusPoints: toSafeNonNegInt(refereeBonusPoints),
+      refereeDiamonds: toSafeNonNegInt(refereeDiamonds),
+      freeDrawTickets: toSafeNonNegInt(freeDrawTickets),
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
 

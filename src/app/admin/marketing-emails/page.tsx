@@ -670,10 +670,10 @@ function MarketingEmailsContent() {
   const livePreviewHtml = useMemo(() => {
     const mockUser =
       previewPersona === 'diamond'
-        ? { username: '王大明', email: 'wang@example.com', points: 12800, userLevel: '鑽石 VIP' }
+        ? { username: '王大明', email: 'wang@example.com', points: 12800, userLevel: 'P+卡神' }
         : previewPersona === 'newbie'
-        ? { username: '陳小華', email: 'chen@example.com', points: 100, userLevel: '銅牌會員' }
-        : { username: '林藏家', email: 'lin@example.com', points: 3500, userLevel: '金牌會員' };
+        ? { username: '陳小華', email: 'chen@example.com', points: 100, userLevel: '新手收藏家' }
+        : { username: '林藏家', email: 'lin@example.com', points: 3500, userLevel: '卡牌大師' };
 
     const effectivePromoCode = isPromoCodeEnabled ? promoCode.trim() : '';
     const effectiveButtonText = isCtaButtonEnabled ? buttonText : '';

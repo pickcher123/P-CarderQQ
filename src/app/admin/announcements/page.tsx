@@ -385,7 +385,16 @@ export default function AdminAnnouncementsPage() {
                                                     </div>
                                                 </TableCell>
                                                 <TableCell className="text-[11px] text-slate-400 font-mono font-bold whitespace-nowrap tabular-nums">
-                                                    {item.createdAt ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd HH:mm') : '-'}
+                                                    {(() => {
+                                                        const raw = item.createdAt as any;
+                                                        if (!raw) return '-';
+                                                        const d = typeof raw.toDate === 'function'
+                                                            ? raw.toDate()
+                                                            : typeof raw.seconds === 'number'
+                                                                ? new Date(raw.seconds * 1000)
+                                                                : new Date(raw);
+                                                        return Number.isNaN(d.getTime()) ? '-' : format(d, 'yyyy-MM-dd HH:mm');
+                                                    })()}
                                                 </TableCell>
                                                 <TableCell>
                                                     <button

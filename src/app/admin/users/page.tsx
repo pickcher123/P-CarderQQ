@@ -118,7 +118,7 @@ function UserDetailsDialog({ user }: { user: UserProfile }) {
 
     const txQuery = useMemoFirebase(() => {
         if (!firestore || !isOpen) return null;
-        return query(collection(firestore, 'transactions'), where('userId', '==', user.id), limit(50));
+        return query(collection(firestore, 'transactions'), where('userId', '==', user.id), limit(500));
     }, [firestore, user.id, isOpen]);
     
     // Optimization: Transactions are historical data. 
@@ -128,8 +128,41 @@ function UserDetailsDialog({ user }: { user: UserProfile }) {
 
     const sortedTransactions = useMemo(() => {
         if (!rawTransactions) return [];
-        return [...rawTransactions].sort((a, b) => (b.transactionDate?.seconds || 0) - (a.transactionDate?.seconds || 0));
+        return [...rawTransactions].sort((a, b) => {
+            const timeA = toSafeDate(a.transactionDate || (a as any).createdAt)?.getTime() || 0;
+            const timeB = toSafeDate(b.transactionDate || (b as any).createdAt)?.getTime() || 0;
+            return timeB - timeA;
+        });
     }, [rawTransactions]);
+
+    // 統計該會員累計儲值與累計消費
+    const financialSummary = useMemo(() => {
+        const txs = rawTransactions || [];
+        let totalDeposit = 0;
+        let depositCount = 0;
+        let txDiamondSpent = 0;
+
+        for (const tx of txs) {
+            const type = String((tx as any).transactionType || '');
+            const section = String((tx as any).section || '');
+            const status = String((tx as any).status || '').toLowerCase();
+            const amt = Number(tx.amount || 0);
+
+            if (type === 'Deposit' || section === 'deposit') {
+                if (status !== 'pending' && status !== 'failed' && status !== 'cancelled' && amt > 0) {
+                    totalDeposit += amt;
+                    depositCount += 1;
+                }
+            } else if (amt < 0 && tx.currency !== 'p-point' && tx.currency !== 'free-ticket') {
+                if (section !== 'shipping') {
+                    txDiamondSpent += Math.abs(amt);
+                }
+            }
+        }
+
+        const totalSpent = Math.max(Number(user.totalSpent || 0), txDiamondSpent);
+        return { totalDeposit, depositCount, totalSpent };
+    }, [rawTransactions, user.totalSpent]);
 
     const shippingQuery = useMemoFirebase(() => {
         if (!firestore || !isOpen) return null;
@@ -150,26 +183,29 @@ function UserDetailsDialog({ user }: { user: UserProfile }) {
                     </div>
                 </div>
             </DialogTrigger>
-            <DialogContent className="light w-[95vw] md:max-w-4xl max-h-[95vh] flex flex-col p-0 overflow-hidden bg-white border-none shadow-2xl text-slate-900">
+            <DialogContent className="light w-[95vw] md:max-w-4xl h-[90vh] max-h-[90vh] flex flex-col p-0 overflow-hidden bg-white border-none shadow-2xl text-slate-900">
                 <DialogTitle className="sr-only">會員詳細資料</DialogTitle>
-                <DialogHeader className="p-4 md:p-8 pb-3 md:pb-4 bg-slate-50 border-b border-slate-100">
+                <DialogHeader className="p-4 md:p-6 pb-3 md:pb-4 bg-slate-50 border-b border-slate-100 shrink-0">
                     <DialogTitle className="flex items-center gap-3 text-lg md:text-xl font-black text-slate-900">
                         <UserIcon className="text-slate-400 h-5 w-5" /> 會員詳細資料
                     </DialogTitle>
                 </DialogHeader>
 
-                <div className="flex-1 overflow-hidden">
-                    <Tabs defaultValue="overview" className="h-full flex flex-col">
-                        <div className="px-4 md:px-8 pt-4">
+                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                    <Tabs defaultValue="overview" className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                        <div className="px-4 md:px-8 pt-4 shrink-0">
                             <TabsList className="bg-slate-100 min-h-[44px] w-full grid grid-cols-3 rounded-lg p-1">
                                 <TabsTrigger value="overview" className="font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm">帳戶概覽</TabsTrigger>
-                                <TabsTrigger value="transactions" className="font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm">交易紀錄</TabsTrigger>
-                                <TabsTrigger value="shipping" className="font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm">物流訂單</TabsTrigger>
+                                <TabsTrigger value="transactions" className="font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm">
+                                    交易紀錄{!isLoadingTx && sortedTransactions.length > 0 ? ` (${sortedTransactions.length})` : ''}
+                                </TabsTrigger>
+                                <TabsTrigger value="shipping" className="font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm">
+                                    物流訂單{!isLoadingShipping && rawOrders && rawOrders.length > 0 ? ` (${rawOrders.length})` : ''}
+                                </TabsTrigger>
                             </TabsList>
                         </div>
 
-                        <TabsContent value="overview" className="flex-1 mt-0 overflow-hidden focus-visible:outline-none">
-                            <ScrollArea className="h-full">
+                        <TabsContent value="overview" className="flex-1 min-h-0 mt-0 overflow-y-auto overscroll-contain focus-visible:outline-none">
                                 <div className="p-4 md:p-8 space-y-6 text-slate-900">
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                         <Card className="p-6 text-center rounded-2xl border-slate-200 bg-white shadow-sm flex flex-col items-center">
@@ -231,9 +267,36 @@ function UserDetailsDialog({ user }: { user: UserProfile }) {
                                                 </div>
                                                 <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/50 shadow-sm text-center">
                                                     <p className="text-[10px] font-black uppercase text-emerald-800 mb-1">免費抽卡券</p>
-                                                    <p className="text-xl font-black font-code text-emerald-700 flex items-center justify-center gap-1.5">
+                                                    <p className="text-xl font-black font-code text-emerald-700 flex items-center justify-center gap-1.5 tabular-nums">
                                                         {user.freeDrawTickets || 0} <Ticket className="w-4 h-4 text-emerald-600" />
                                                     </p>
+                                                </div>
+                                            </div>
+
+                                            {/* 累計儲值與累計消費統計 */}
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/60 shadow-sm flex items-center justify-between gap-3">
+                                                    <div>
+                                                        <p className="text-[10px] font-black text-amber-800 mb-0.5">累計儲值金額</p>
+                                                        <p className="text-xl font-black font-code text-amber-900 tabular-nums">
+                                                            {isLoadingTx ? '...' : `NT$ ${financialSummary.totalDeposit.toLocaleString()}`}
+                                                        </p>
+                                                    </div>
+                                                    <span className="text-[11px] font-bold text-amber-800 bg-amber-100 border border-amber-200 px-2.5 py-1 rounded-full tabular-nums shrink-0">
+                                                        {isLoadingTx ? '計算中' : `共 ${financialSummary.depositCount} 筆`}
+                                                    </span>
+                                                </div>
+                                                <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 shadow-sm flex items-center justify-between gap-3">
+                                                    <div>
+                                                        <p className="text-[10px] font-black text-slate-600 mb-0.5">累計消費總額</p>
+                                                        <p className="text-xl font-black font-code text-slate-900 flex items-center gap-1.5 tabular-nums">
+                                                            {isLoadingTx ? '...' : financialSummary.totalSpent.toLocaleString()}
+                                                            <Gem className="w-4 h-4 text-cyan-600" />
+                                                        </p>
+                                                    </div>
+                                                    <span className="text-[11px] font-bold text-slate-600 bg-white border border-slate-200 px-2.5 py-1 rounded-full shrink-0">
+                                                        VIP 累計
+                                                    </span>
                                                 </div>
                                             </div>
 
@@ -253,11 +316,9 @@ function UserDetailsDialog({ user }: { user: UserProfile }) {
                                         </div>
                                     </div>
                                 </div>
-                            </ScrollArea>
                         </TabsContent>
 
-                        <TabsContent value="transactions" className="flex-1 mt-0 overflow-hidden focus-visible:outline-none">
-                            <ScrollArea className="h-full">
+                        <TabsContent value="transactions" className="flex-1 min-h-0 mt-0 overflow-y-auto overscroll-contain focus-visible:outline-none">
                                 <div className="p-4 md:p-8">
                                     <div className="rounded-xl border border-slate-200 bg-white shadow-inner overflow-hidden">
                                         <div className="overflow-x-auto">
@@ -272,16 +333,18 @@ function UserDetailsDialog({ user }: { user: UserProfile }) {
                                                 <TableBody>
                                                     {isLoadingTx ? (
                                                         <TableRow><TableCell colSpan={3} className="text-center py-20"><Loader2 className="animate-spin mx-auto h-6 w-6 text-slate-300"/></TableCell></TableRow>
+                                                    ) : sortedTransactions.length === 0 ? (
+                                                        <TableRow><TableCell colSpan={3} className="text-center py-16 text-xs font-bold text-slate-400">尚無交易紀錄</TableCell></TableRow>
                                                     ) : (
                                                         sortedTransactions.map(tx => (
                                                             <TableRow key={tx.id} className="hover:bg-slate-50 border-b-slate-100">
                                                                 <TableCell className="text-xs font-bold text-slate-700 pl-6">{translateDetails(tx.details)}</TableCell>
-                                                                <TableCell className={cn("font-code font-black text-sm", Number(tx.amount || 0) > 0 ? "text-emerald-700" : "text-slate-900")}>
+                                                                <TableCell className={cn("font-code font-black text-sm tabular-nums", Number(tx.amount || 0) > 0 ? "text-emerald-700" : "text-slate-900")}>
                                                                     {Number(tx.amount || 0) > 0 ? '+' : ''}{Number(tx.amount || 0).toLocaleString()}
                                                                     {tx.currency === 'free-ticket' ? '🎟️張' : tx.currency === 'p-point' ? 'P' : '💎'}
                                                                 </TableCell>
-                                                                <TableCell className="text-[10px] text-slate-500 font-bold text-right pr-6">
-                                                                    {toSafeDate(tx.transactionDate) ? format(toSafeDate(tx.transactionDate)!, 'MM-dd HH:mm') : '-'}
+                                                                <TableCell className="text-[10px] text-slate-500 font-bold text-right pr-6 tabular-nums">
+                                                                    {toSafeDate(tx.transactionDate || (tx as any).createdAt) ? format(toSafeDate(tx.transactionDate || (tx as any).createdAt)!, 'yyyy-MM-dd HH:mm') : '-'}
                                                                 </TableCell>
                                                             </TableRow>
                                                         ))
@@ -291,11 +354,9 @@ function UserDetailsDialog({ user }: { user: UserProfile }) {
                                         </div>
                                     </div>
                                 </div>
-                            </ScrollArea>
                         </TabsContent>
 
-                        <TabsContent value="shipping" className="flex-1 mt-0 overflow-hidden focus-visible:outline-none">
-                            <ScrollArea className="h-full">
+                        <TabsContent value="shipping" className="flex-1 min-h-0 mt-0 overflow-y-auto overscroll-contain focus-visible:outline-none">
                                 <div className="p-4 md:p-8">
                                     <div className="rounded-xl border border-slate-200 bg-white shadow-inner overflow-hidden">
                                         <div className="overflow-x-auto">
@@ -326,11 +387,10 @@ function UserDetailsDialog({ user }: { user: UserProfile }) {
                                         </div>
                                     </div>
                                 </div>
-                            </ScrollArea>
                         </TabsContent>
                     </Tabs>
                 </div>
-                <div className="p-6 border-t border-slate-100 bg-slate-50">
+                <div className="p-4 md:p-6 border-t border-slate-100 bg-slate-50 shrink-0">
                     <Button variant="outline" onClick={() => setIsOpen(false)} className="w-full h-12 rounded-xl font-black bg-white border-slate-200 text-slate-700 hover:bg-slate-100 transition-all">關閉詳細資料</Button>
                 </div>
             </DialogContent>
@@ -1351,6 +1411,16 @@ export default function UsersAdminPage() {
   const isSuperAdmin = isSuperAdminEmail(currentUser?.email);
   const [isSyncingAdmins, setIsSyncingAdmins] = useState(false);
 
+  // 支援從「登入軌跡」等其他後台頁面帶入 ?search=UID 深連結自動定位會員
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const initialSearch = params.get('search');
+    if (initialSearch) {
+      setSearchTerm(initialSearch);
+    }
+  }, []);
+
   const handleSyncAllAdmins = async () => {
     if (!firestore) return;
     setIsSyncingAdmins(true);
@@ -1475,7 +1545,7 @@ export default function UsersAdminPage() {
     }
   };
 
-  const usersQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'users'), limit(200)) : null, [firestore]);
+  const usersQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'users'), limit(1000)) : null, [firestore]);
   const { data: users, isLoading, forceRefetch } = useCollection<UserProfile>(usersQuery);
 
   const poolsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'cardPools') : null, [firestore]);
@@ -1634,20 +1704,6 @@ export default function UsersAdminPage() {
           <span>快捷操作</span>
           <span>:</span>
         </div>
-        {isSuperAdmin && (
-          <>
-            <QuickGrantAdminDialog onUpdate={() => forceRefetch?.()} />
-            <Button
-              variant="outline"
-              onClick={handleSyncAllAdmins}
-              disabled={isSyncingAdmins}
-              className="h-10 sm:h-11 px-3.5 rounded-xl font-black border-amber-300 text-amber-900 bg-white hover:bg-amber-50 flex items-center gap-2 shadow-xs cursor-pointer text-xs shrink-0"
-            >
-              {isSyncingAdmins ? <Loader2 className="w-4 h-4 animate-spin text-amber-600" /> : <ShieldCheck className="w-4 h-4 text-amber-600" />}
-              <span>一鍵修復全體管理員權限</span>
-            </Button>
-          </>
-        )}
         <Button
           onClick={() => setIsEventDispatchOpen(true)}
           className="h-10 sm:h-11 px-3.5 rounded-xl font-black bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 shadow-xs flex items-center gap-1.5 text-xs shrink-0"

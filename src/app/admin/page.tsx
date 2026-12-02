@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { useRequest, useFirestore, useMemoFirebase, useDoc, useUser } from "@/firebase";
 import { collection, doc, updateDoc, query, where, getDocs, writeBatch, setDoc } from "@/lib/audited-firestore";
+import { getCountFromServer } from "firebase/firestore";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -47,7 +48,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import type { SystemConfig } from "@/types/system";
-import { APP_VERSION, formatAppVersion, getAppVersionFromSystem } from "@/lib/version";
+import { APP_VERSION, DEFAULT_VERSION_CONFIG, formatAppVersion, getAppVersionFromSystem } from "@/lib/version";
 import type { AppVersionConfig } from "@/types/system";
 import { cn } from "@/lib/utils";
 import Link from 'next/link';
@@ -56,7 +57,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 interface GenericDoc { id: string; [key: string]: any; }
 
 import { isSuperAdminEmail } from "@/hooks/use-is-admin";
-const WIPE_PASSWORD = '90301251';
+const WIPE_CONFIRM_PHRASE = 'CONFIRM-WIPE';
 
 const QUICK_ACTIONS = [
   { 
@@ -143,8 +144,8 @@ function BetaWipeDialog() {
 
   const handleWipe = async () => {
     if (!firestore) return;
-    if (password !== WIPE_PASSWORD) {
-      toast({ variant: 'destructive', title: '授權失敗', description: '刪除密碼不正確。' });
+    if (password.trim().toUpperCase() !== WIPE_CONFIRM_PHRASE) {
+      toast({ variant: 'destructive', title: '確認碼不正確', description: `請輸入 ${WIPE_CONFIRM_PHRASE} 以確認清除測試數據。` });
       return;
     }
 
@@ -181,6 +182,15 @@ function BetaWipeDialog() {
           points: 0,
           bonusPoints: 0,
           totalSpent: 0,
+          totalBonusEarned: 0,
+          freeDrawTickets: 0,
+          eventPoolTickets: {},
+          inviteCount: 0,
+          achievementPoints: 0,
+          claimedAchievements: [],
+          claimedWelcomeTicket: false,
+          claimedCommunityTicket: false,
+          claimedPromoCodes: [],
           userLevel: '新手收藏家',
           hasChangedUsername: false
         });
@@ -215,13 +225,13 @@ function BetaWipeDialog() {
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">
-          <Label className="text-xs font-semibold text-slate-700">請輸入授權密碼</Label>
+          <Label className="text-xs font-semibold text-slate-700">請輸入確認字串 <span className="font-mono text-rose-600">{WIPE_CONFIRM_PHRASE}</span></Label>
           <Input
-            type="password"
-            placeholder="輸入清除密碼..."
+            type="text"
+            placeholder={`輸入 ${WIPE_CONFIRM_PHRASE} 以確認清除...`}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="bg-slate-50 border-slate-200 rounded-lg text-xs"
+            className="bg-slate-50 border-slate-200 rounded-lg text-xs font-mono"
           />
         </div>
         <DialogFooter className="gap-2 sm:gap-0">
@@ -248,36 +258,71 @@ export default function AdminDashboardPage() {
   const { user: currentUser } = useUser();
   const { toast } = useToast();
 
-  const usersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]);
-  const { data: users, isLoading: isLoadingUsers } = useRequest<GenericDoc[]>(usersQuery);
+  const [dashboardCounts, setDashboardCounts] = useState({
+    totalUsers: 0,
+    adminUsers: 0,
+    totalCards: 0,
+    cardsInStock: 0,
+    pendingCount: 0,
+    luckBagsCount: 0,
+  });
+  const [isLoadingCounts, setIsLoadingCounts] = useState(true);
 
-  const luckBagsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'luckBags') : null, [firestore]);
-  const { data: luckBags, isLoading: isLoadingLuckBags } = useRequest<GenericDoc[]>(luckBagsQuery);
+  // 使用 Firestore 聚合計數 getCountFromServer()，免下載整庫文件即可即時取得儀表板 KPI（大幅降低讀取量）
+  useEffect(() => {
+    if (!firestore) return;
+    let cancelled = false;
+    setIsLoadingCounts(true);
+    Promise.all([
+      getCountFromServer(collection(firestore, 'users')),
+      getCountFromServer(query(collection(firestore, 'users'), where('role', '==', 'admin'))),
+      getCountFromServer(collection(firestore, 'allCards')),
+      getCountFromServer(query(collection(firestore, 'allCards'), where('isSold', '==', false))),
+      getCountFromServer(query(collection(firestore, 'shippingOrders'), where('status', '==', 'pending'))),
+      getCountFromServer(collection(firestore, 'luckBags')),
+    ])
+      .then(([uAll, uAdm, cAll, cStock, sPend, lbAll]) => {
+        if (cancelled) return;
+        setDashboardCounts({
+          totalUsers: uAll.data().count,
+          adminUsers: uAdm.data().count,
+          totalCards: cAll.data().count,
+          cardsInStock: cStock.data().count,
+          pendingCount: sPend.data().count,
+          luckBagsCount: lbAll.data().count,
+        });
+      })
+      .catch((err) => {
+        console.error('Failed to fetch dashboard counts:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingCounts(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [firestore]);
+
+  const isLoadingUsers = isLoadingCounts;
+  const isLoadingLuckBags = isLoadingCounts;
+  const isLoadingCards = isLoadingCounts;
+  const isLoadingOrders = isLoadingCounts;
 
   const cardPoolsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'cardPools') : null, [firestore]);
   const { data: cardPools, isLoading: isLoadingCardPools } = useRequest<GenericDoc[]>(cardPoolsQuery);
-
-  const allCardsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'allCards') : null, [firestore]);
-  const { data: allCards, isLoading: isLoadingCards } = useRequest<any[]>(allCardsQuery);
-
-  const pendingShippingQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return query(collection(firestore, 'shippingOrders'), where('status', '==', 'pending'));
-  }, [firestore]);
-  const { data: pendingOrders, isLoading: isLoadingOrders } = useRequest<GenericDoc[]>(pendingShippingQuery);
   
   const systemConfigRef = useMemoFirebase(() => firestore ? doc(firestore, 'systemConfig', 'main') : null, [firestore]);
   const { data: systemConfig, forceRefetch } = useDoc<SystemConfig>(systemConfigRef);
   // 🚀 全站版本切換（公測版 / 正式版）
   const [versionStage, setVersionStage] = useState<'beta' | 'production' | 'rc'>('beta');
-  const [versionNumber, setVersionNumber] = useState('8.0');
+  const [versionNumber, setVersionNumber] = useState(DEFAULT_VERSION_CONFIG.versionNumber);
   const [versionCustomDisplay, setVersionCustomDisplay] = useState('');
   const [isSavingVersion, setIsSavingVersion] = useState(false);
 
   useEffect(() => {
     if (systemConfig?.appVersionConfig) {
       setVersionStage(systemConfig.appVersionConfig.stage || 'beta');
-      setVersionNumber(systemConfig.appVersionConfig.versionNumber || '8.0');
+      setVersionNumber(systemConfig.appVersionConfig.versionNumber || DEFAULT_VERSION_CONFIG.versionNumber);
       setVersionCustomDisplay(systemConfig.appVersionConfig.customDisplay || '');
     }
   }, [systemConfig?.appVersionConfig]);
@@ -287,7 +332,7 @@ export default function AdminDashboardPage() {
     setIsSavingVersion(true);
     try {
       const stageName = versionStage === 'production' ? '正式版' : (versionStage === 'rc' ? '候選版' : '公測版');
-      const num = versionNumber.trim() || '6.0';
+      const num = versionNumber.trim() || DEFAULT_VERSION_CONFIG.versionNumber;
       const calculatedDisplay = versionCustomDisplay.trim() || (stageName + ' ' + num);
       
       const newVersionConfig: AppVersionConfig = {
@@ -391,11 +436,12 @@ export default function AdminDashboardPage() {
   const [isSystemTabUnlocked, setIsSystemTabUnlocked] = useState(false);
   const [systemPasscodeInput, setSystemPasscodeInput] = useState('');
 
-  const totalUsers = users?.length ?? 0;
-  const adminUsers = users?.filter((u: any) => u.role === 'admin').length ?? 0;
-  const totalCards = allCards?.length ?? 0;
-  const cardsInStock = allCards?.filter((c: any) => !c.isSold).length ?? 0;
-  const pendingCount = pendingOrders?.length || 0;
+  const totalUsers = dashboardCounts.totalUsers;
+  const adminUsers = dashboardCounts.adminUsers;
+  const totalCards = dashboardCounts.totalCards;
+  const cardsInStock = dashboardCounts.cardsInStock;
+  const pendingCount = dashboardCounts.pendingCount;
+  const luckBagsCount = dashboardCounts.luckBagsCount;
 
   const activePoolsCount = useMemo(() => {
     if (!cardPools) return 0;
@@ -620,13 +666,13 @@ export default function AdminDashboardPage() {
                 <Skeleton className="h-7 w-20 my-1" />
               ) : (
                 <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
-                  {activePoolsCount + (luckBags?.length || 0)}
+                  {activePoolsCount + luckBagsCount}
                 </div>
               )}
               <div className="text-xs text-slate-500 mt-1 flex items-center gap-1.5 tabular-nums">
                 <span>{activePoolsCount} 個抽卡池</span>
                 <span aria-hidden="true">·</span>
-                <span>{luckBags?.length || 0} 個福袋</span>
+                <span>{luckBagsCount} 個福袋</span>
               </div>
             </CardContent>
           </Card>
@@ -1183,24 +1229,24 @@ export default function AdminDashboardPage() {
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-700">版本號碼 (Version Code)</label>
                   <Input
-                    placeholder="例如：6.0 或 6.1"
+                    placeholder="例如：10.0 或 10.1"
                     value={versionNumber}
                     onChange={(e) => setVersionNumber(e.target.value)}
                     className="h-10 font-mono text-sm"
                   />
-                  <p className="text-[11px] text-slate-400">標準語意版號，如 6.0、6.1、1.0.0 等</p>
+                  <p className="text-[11px] text-slate-400">標準語意版號，如 10.0、10.1、1.0.0 等</p>
                 </div>
 
                 {/* 自訂完整名稱 */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-700">自訂前台完整顯示 (選填)</label>
                   <Input
-                    placeholder={versionStage === "production" ? "例如：正式版 " + (versionNumber || "1.0") : "例如：公測版 " + (versionNumber || "6.0")}
+                    placeholder={versionStage === "production" ? "例如：正式版 " + (versionNumber || "1.0") : "例如：公測版 " + (versionNumber || DEFAULT_VERSION_CONFIG.versionNumber)}
                     value={versionCustomDisplay}
                     onChange={(e) => setVersionCustomDisplay(e.target.value)}
                     className="h-10 text-sm"
                   />
-                  <p className="text-[11px] text-slate-400">留空時系統會自動依階段組合（如：公測版 6.0 或 正式版 1.0）</p>
+                  <p className="text-[11px] text-slate-400">留空時系統會自動依階段組合（如：公測版 10.0 或 正式版 1.0）</p>
                 </div>
               </div>
 
@@ -1209,7 +1255,7 @@ export default function AdminDashboardPage() {
                 <div className="flex items-center gap-2 text-xs text-slate-600">
                   <span>儲存後前台將顯示：</span>
                   <span className="font-bold font-mono text-slate-900 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
-                    {versionCustomDisplay.trim() || ((versionStage === "production" ? "正式版" : "公測版") + " " + (versionNumber.trim() || "6.0"))}
+                    {versionCustomDisplay.trim() || ((versionStage === "production" ? "正式版" : "公測版") + " " + (versionNumber.trim() || DEFAULT_VERSION_CONFIG.versionNumber))}
                   </span>
                 </div>
                 <Button

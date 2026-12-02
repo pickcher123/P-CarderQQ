@@ -184,6 +184,81 @@ export async function POST(req: Request) {
       }
 
       if (!promo) {
+        // 同步檢查後台「優惠券管理 (coupons)」所發行的紅利優惠碼
+        const couponSnap = await db.collection('coupons').where('code', '==', code).limit(1).get();
+        if (!couponSnap.empty) {
+          const couponDoc = couponSnap.docs[0];
+          const couponRef = couponDoc.ref;
+
+          const couponResult = await db.runTransaction(async (tx) => {
+            const [freshCouponSnap, userSnap] = await Promise.all([
+              tx.get(couponRef),
+              tx.get(db.collection('users').doc(uid)),
+            ]);
+            if (!freshCouponSnap.exists) {
+              throw new Error('此優惠券不存在或已刪除。');
+            }
+            if (!userSnap.exists) {
+              throw new Error('找不到會員資料，請重新整理後再試。');
+            }
+
+            const cData = freshCouponSnap.data() || {};
+            if (cData.isActive === false) {
+              throw new Error('此優惠券目前已停用。');
+            }
+            if (cData.expiresAt) {
+              const exp = new Date(cData.expiresAt);
+              if (!Number.isNaN(exp.getTime()) && exp.getTime() < Date.now()) {
+                throw new Error('此優惠券已超過使用期限。');
+              }
+            }
+            const usageLimit = Number(cData.usageLimit || 0);
+            const usageCount = Number(cData.usageCount || 0);
+            if (usageLimit > 0 && usageCount >= usageLimit) {
+              throw new Error('此優惠券已全數兌換完畢！');
+            }
+
+            const uData = userSnap.data() || {};
+            const claimedCodes: string[] = Array.isArray(uData.claimedPromoCodes) ? uData.claimedPromoCodes : [];
+            if (claimedCodes.includes(code)) {
+              throw new Error(`您已經兌換過「${code}」囉！每組代碼限使用乙次。`);
+            }
+
+            const minSpend = Number(cData.minSpend || 0);
+            if (minSpend > 0 && Number(uData.totalSpent || 0) < minSpend) {
+              throw new Error(`此優惠券需累計消費滿 ${minSpend.toLocaleString()} 鑽石才可兌換。`);
+            }
+
+            const rewardPPoints = Math.max(1, Math.floor(Number(cData.discount || 0)));
+            tx.update(db.collection('users').doc(uid), {
+              bonusPoints: FieldValue.increment(rewardPPoints),
+              totalBonusEarned: FieldValue.increment(rewardPPoints),
+              claimedPromoCodes: FieldValue.arrayUnion(code),
+            });
+            tx.update(couponRef, {
+              usageCount: FieldValue.increment(1),
+            });
+            tx.set(db.collection('transactions').doc(), {
+              userId: uid,
+              transactionType: 'Bonus',
+              section: 'promo',
+              currency: 'p-point',
+              amount: rewardPPoints,
+              details: `兌換優惠券【${code}】：獲得 +${rewardPPoints} P+ 紅利點數`,
+              transactionDate: FieldValue.serverTimestamp(),
+            });
+
+            return {
+              success: true,
+              bonusPointsAdded: rewardPPoints,
+              label: `優惠券【${code}】`,
+              message: `兌換成功！已獲得 +${rewardPPoints.toLocaleString()} P+ 紅利點數！`,
+            };
+          });
+
+          return NextResponse.json(couponResult);
+        }
+
         return NextResponse.json(
           { success: false, error: '此兌換碼無效或已過期，請確認代碼是否輸入正確。' },
           { status: 404 }

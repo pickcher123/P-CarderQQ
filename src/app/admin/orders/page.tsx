@@ -153,8 +153,10 @@ export default function OrdersAdminPage() {
 
   const filteredStats = useMemo(() => {
       return filteredTransactions.reduce((acc, tx) => {
-          // 交易紀錄中消耗為負數，所以取絕對值作為銷售額
-          const amount = Math.abs(tx.amount);
+          // 僅統計實際消耗／購買（amount < 0），避免把中獎派發或退款（amount > 0）誤計入營收
+          const rawAmt = Number(tx.amount || 0);
+          if (rawAmt >= 0) return acc;
+          const amount = Math.abs(rawAmt);
           if (tx.currency === 'p-point') acc.pPoints += amount;
           else acc.diamonds += amount;
           return acc;
