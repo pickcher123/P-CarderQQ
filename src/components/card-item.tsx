@@ -3,7 +3,7 @@
 import { SafeImage } from '@/components/safe-image';
 import { cn } from '@/lib/utils';
 import { useState, useRef, useEffect } from 'react';
-import { RotateCw, Gem, Search } from 'lucide-react';
+import { RotateCw, Gem, Search, ZoomIn, ZoomOut } from 'lucide-react';
 import { PLACEHOLDER_CARD_IMAGE } from '@/lib/placeholders';
 import { useAutoMatteImage } from '@/hooks/use-auto-matte-image';
 
@@ -52,6 +52,7 @@ export function CardItem({
   enableAutoMatte
 }: CardItemProps) {
   const [isFlipped, setIsFlipped] = useState(false);
+  const [isZoomActive, setIsZoomActive] = useState(false);
   const [zoomPos, setZoomPos] = useState<{ x: number; y: number } | null>(null);
   const [imgError, setImgError] = useState(false);
   const [backImgError, setBackImgError] = useState(false);
@@ -59,6 +60,8 @@ export function CardItem({
 
   useEffect(() => {
     setImgError(false);
+    setIsZoomActive(false);
+    setZoomPos(null);
   }, [imageUrl]);
 
   useEffect(() => {
@@ -86,17 +89,35 @@ export function CardItem({
   const currentImageUrl = (imgError || !isFrontValid) ? fallbackUrl : (mattedImageUrl || imageUrl!.trim());
   const currentBackImageUrl = (backImgError || !isBackValid) ? fallbackUrl : (mattedBackImageUrl || backImageUrl!.trim());
 
+  const handleToggleZoom = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isZoomActive) {
+      setIsZoomActive(false);
+      setZoomPos(null);
+    } else {
+      setIsZoomActive(true);
+      setZoomPos({ x: 50, y: 50 });
+    }
+  };
+
   const handleCardClick = (e: React.MouseEvent) => {
     if (isFlippable) {
       e.stopPropagation();
+      // 放大檢視中點擊卡面先關閉放大鏡，避免誤翻面
+      if (isZoomActive) {
+        setIsZoomActive(false);
+        setZoomPos(null);
+        return;
+      }
       const newFlippedState = !isFlipped;
       setIsFlipped(newFlippedState);
+      setIsZoomActive(false);
       setZoomPos(null); // Reset zoom when flipping
       if (onFlip) {
         onFlip();
       }
     }
-  }
+  };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!isFlippable) return; // 收藏庫的一般卡片不可翻轉，所以直接返回
@@ -107,14 +128,28 @@ export function CardItem({
     e.currentTarget.style.setProperty('--mouse-x', `${x}px`);
     e.currentTarget.style.setProperty('--mouse-y', `${y}px`);
 
-    const zoomX = (x / rect.width) * 100;
-    const zoomY = (y / rect.height) * 100;
+    // 僅在點擊右上角放大鏡啟用放大模式後才跟隨游標移動局部放大
+    if (isZoomActive) {
+      const zoomX = Math.max(0, Math.min(100, (x / rect.width) * 100));
+      const zoomY = Math.max(0, Math.min(100, (y / rect.height) * 100));
+      setZoomPos({ x: zoomX, y: zoomY });
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isFlippable || !isZoomActive || e.touches.length === 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const touch = e.touches[0];
+    const zoomX = Math.max(0, Math.min(100, ((touch.clientX - rect.left) / rect.width) * 100));
+    const zoomY = Math.max(0, Math.min(100, ((touch.clientY - rect.top) / rect.height) * 100));
     setZoomPos({ x: zoomX, y: zoomY });
   };
 
   const handleMouseLeave = () => {
     if (!isFlippable) return;
-    setZoomPos(null);
+    if (isZoomActive) {
+      setZoomPos({ x: 50, y: 50 });
+    }
   };
 
   const styles = rarity ? (rarityStyles[rarity] || rarityStyles.common) : rarityStyles.common;
@@ -142,6 +177,7 @@ export function CardItem({
             styles.glow,
           )}
           onMouseMove={handleMouseMove}
+          onTouchMove={handleTouchMove}
           onMouseLeave={handleMouseLeave}
         >
           {/* 🌟 典藏級微透光卡面背景 (消除生硬灰底，保留純淨微光與邊框) */}
@@ -157,14 +193,14 @@ export function CardItem({
                 sizes="(max-width: 640px) 40vw, (max-width: 1024px) 25vw, 15vw"
                 className={cn(
                     "object-contain p-1 rounded-xl transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] relative z-10 drop-shadow-[0_4px_12px_rgba(0,0,0,0.35)]",
-                    (zoomPos && !isFlipped) ? "opacity-0" : "opacity-100"
+                    (isZoomActive && zoomPos && !isFlipped) ? "opacity-0" : "opacity-100"
                 )}
                 data-ai-hint={imageHint || name}
                 priority={priority}
                 onError={() => setImgError(true)}
             />
             
-          {/* Magnifying Glass Icon (Hover only) */}
+          {/* Magnifying Glass Icon (Hover only for non-flippable thumbnails) */}
           {!isFlippable && (
               <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-20 pointer-events-none">
                  <div className="p-2 rounded-full bg-slate-900/70 backdrop-blur-md border border-white/20 shadow-lg">
@@ -173,32 +209,46 @@ export function CardItem({
               </div>
           )}
 
-          {/* Magnifying Glass Interaction Overlay (Zoom, only if flipped/flippable mode) */}
-          {zoomPos && isFlippable && !isFlipped && (
+          {/* Magnifying Glass Interaction Overlay (點擊右上角放大鏡才啟動放大) */}
+          {isZoomActive && zoomPos && isFlippable && !isFlipped && (
                 <div 
-                    className="absolute inset-0 z-20 cursor-zoom-in"
+                    className="absolute inset-0 z-20 cursor-zoom-out"
                     style={{
                         backgroundImage: `url(${currentImageUrl})`,
                         backgroundPosition: `${zoomPos.x}% ${zoomPos.y}%`,
                         backgroundSize: '250%',
                         backgroundRepeat: 'no-repeat'
                     }}
-                >
-                    <div className="absolute bottom-2 right-2 bg-slate-900/80 backdrop-blur-md rounded-full p-1.5 border border-white/20 shadow-md">
-                        <Search className="w-3.5 h-3.5 text-white" />
-                    </div>
-                </div>
+                />
             )}
           </div>
           
           <div className="absolute inset-0 bg-gradient-to-t from-white/5 via-transparent to-transparent pointer-events-none z-10" />
           
           {isFlippable && (
-            <div className="absolute top-2 left-2 opacity-0 group-hover:opacity-100 transition-opacity z-20">
-                <div className="p-1.5 rounded-full bg-slate-900/80 backdrop-blur-md border border-white/20 shadow-sm">
+            <div className="absolute top-2 left-2 opacity-0 group-hover:opacity-100 transition-opacity z-20 pointer-events-none">
+                <div className="p-1.5 rounded-full bg-slate-900/80 border border-white/20 shadow-sm">
                     <RotateCw className="w-3 h-3 text-white animate-spin-slow" />
                 </div>
             </div>
+          )}
+
+          {/* 右上角放大鏡切換按鈕（點一下放大、再點一下還原） */}
+          {isFlippable && !isFlipped && (
+            <button
+              type="button"
+              onClick={handleToggleZoom}
+              title={isZoomActive ? '關閉放大鏡' : '點擊放大檢視卡片'}
+              aria-label={isZoomActive ? '關閉放大鏡' : '開啟放大鏡'}
+              className={cn(
+                "absolute top-2 right-2 z-30 w-8 h-8 rounded-full flex items-center justify-center border shadow-md transition-all cursor-pointer active:scale-95",
+                isZoomActive
+                  ? "bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02] border-amber-200"
+                  : "bg-[#0a0f1c]/85 hover:bg-[#0a0f1c] text-slate-200 hover:text-[#FDE68A] border-white/20 hover:border-amber-300/60"
+              )}
+            >
+              {isZoomActive ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
+            </button>
           )}
 
           <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [transform:translateZ(1px)] pointer-events-none z-10">
@@ -213,6 +263,7 @@ export function CardItem({
         <div 
           className="absolute w-full h-full [backface-visibility:hidden] [transform:rotateY(180deg)] rounded-xl overflow-hidden border border-white/15 bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 backdrop-blur-md"
           onMouseMove={handleMouseMove}
+          onTouchMove={handleTouchMove}
           onMouseLeave={handleMouseLeave}
         >
            {isBackValid ? (
@@ -224,27 +275,41 @@ export function CardItem({
                     fill
                     className={cn(
                       "object-contain p-1 rounded-xl transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
-                      (zoomPos && isFlipped) ? "opacity-0" : "opacity-100"
+                      (isZoomActive && zoomPos && isFlipped) ? "opacity-0" : "opacity-100"
                     )}
                     sizes="(max-width: 640px) 40vw, (max-width: 1024px) 25vw, 15vw"
                     onError={() => setBackImgError(true)}
                 />
                 
-                {/* Magnifying Glass Overlay (Back) */}
-                {zoomPos && isFlipped && (
+                {/* Magnifying Glass Overlay (Back，點擊右上角放大鏡才啟動) */}
+                {isZoomActive && zoomPos && isFlipped && (
                     <div 
-                        className="absolute inset-0 z-10 cursor-zoom-in"
+                        className="absolute inset-0 z-10 cursor-zoom-out"
                         style={{
                             backgroundImage: `url(${currentBackImageUrl})`,
                             backgroundPosition: `${zoomPos.x}% ${zoomPos.y}%`,
                             backgroundSize: '250%',
                             backgroundRepeat: 'no-repeat'
                         }}
-                    >
-                        <div className="absolute bottom-2 right-2 bg-black/60 backdrop-blur-md rounded-full p-1 border border-white/20">
-                            <Search className="w-3 h-3 text-white" />
-                        </div>
-                    </div>
+                    />
+                )}
+
+                {/* 背面右上角放大鏡切換按鈕 */}
+                {isFlipped && (
+                  <button
+                    type="button"
+                    onClick={handleToggleZoom}
+                    title={isZoomActive ? '關閉放大鏡' : '點擊放大檢視背卡'}
+                    aria-label={isZoomActive ? '關閉放大鏡' : '開啟放大鏡'}
+                    className={cn(
+                      "absolute top-2 right-2 z-30 w-8 h-8 rounded-full flex items-center justify-center border shadow-md transition-all cursor-pointer active:scale-95",
+                      isZoomActive
+                        ? "bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02] border-amber-200"
+                        : "bg-[#0a0f1c]/85 hover:bg-[#0a0f1c] text-slate-200 hover:text-[#FDE68A] border-white/20 hover:border-amber-300/60"
+                    )}
+                  >
+                    {isZoomActive ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
+                  </button>
                 )}
 
                 <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />

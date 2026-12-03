@@ -514,3 +514,25 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 480px;
 }
+
+/* 手機底部導覽列：克制的香檳金細框呼吸微光 */
+@keyframes champagne-border-breathe {
+  0%, 100% {
+    border-color: rgba(253, 230, 138, 0.22);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.92), 0 0 8px rgba(253, 230, 138, 0.06);
+  }
+  50% {
+    border-color: rgba(253, 230, 138, 0.52);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.92), 0 0 18px rgba(253, 230, 138, 0.18);
+  }
+}
+
+.animate-champagne-breathe {
+  animation: champagne-border-breathe 4.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-champagne-breathe {
+    animation: none !important;
+  }
+}

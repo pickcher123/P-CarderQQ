@@ -11,10 +11,17 @@ export interface NewsItem {
   isDeleted?: boolean;
 }
 
+/**
+ * 官方最新消息預設模板規範（v10.0 起統一沿用）：
+ * 1. 主標題（h3）：text-xl sm:text-2xl font-black，主敘述限 1 句精簡重點。
+ * 2. 區塊大標（h4）：text-lg sm:text-xl font-black text-[#FDE68A]。
+ * 3. 每張亮點卡片標題：text-base sm:text-lg font-black text-white（搭配香檳金編號），確保玩家只掃標題就能看懂更新重點。
+ * 4. 每張卡片說明小字：嚴格精簡為 1 行短句（約 15～26 字，text-xs sm:text-sm text-slate-400），避免大段文字牆。
+ */
 export const OFFICIAL_NEWS_LIST: NewsItem[] = [
   {
     id: "official-v100-release",
-    title: "👑【旗艦大改版】P+Carder 公測版 10.0 震撼登場！7 階 VIP 徽章 · 20 項成就紅利 · 小視窗免跳頁儲值 · 出貨看卡圖 · 全站安全升級",
+    title: "👑 P+Carder 10.0 旗艦版登場！VIP 榮譽徽章・成就紅利・SP 破冰加碼・極速順滑體驗",
     category: "版本更新",
     type: "image",
     imageUrl: "/version_10_0_release.jpg",
@@ -22,66 +29,78 @@ export const OFFICIAL_NEWS_LIST: NewsItem[] = [
     isMarquee: true,
     createdAt: { seconds: Math.floor(Date.now() / 1000) },
     content: `<div class="space-y-5 text-slate-200">
-  <div class="p-4 sm:p-5 rounded-2xl bg-[#0a0f1c] border border-amber-300/45 text-amber-100 shadow-lg">
-    <div class="flex items-center gap-2 mb-2">
+  <div class="p-4 sm:p-5 rounded-2xl bg-[#0a0f1c] border border-amber-300/45 shadow-lg">
+    <div class="flex items-center gap-2 mb-2.5">
       <span class="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-xs font-black tracking-wider">公測版 10.0</span>
-      <span class="text-xs text-[#FDE68A] font-bold">旗艦里程碑更新</span>
+      <span class="text-xs text-[#FDE68A] font-bold">旗艦大改版</span>
     </div>
-    <h3 class="text-lg sm:text-xl font-black text-white mb-2">👑 P+Carder 公測版 10.0 旗艦時代正式開啟！</h3>
-    <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-      邁入 10.0 里程碑！本次更新全面推出<strong>7 階高訂立體 VIP 榮譽徽章、20 項互動成就領 P+ 紅利、SP 賞集氣破冰加碼、獨立小視窗免跳頁儲值與出貨明細點擊看大圖</strong>，並完成全站交易與權限的銀行級安全封口，帶來更順暢、更尊榮且零破綻的收藏體驗。
+    <h3 class="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug mb-2">👑 P+Carder 10.0 旗艦時代正式開啟！</h3>
+    <p class="text-sm text-slate-300 leading-relaxed">
+      全新 VIP 榮譽體系、SP 黑金封印與全站極速優化同步上線，收藏體驗全面升級。
     </p>
   </div>
 
-  <div class="space-y-3">
-    <h4 class="text-base font-black text-[#FDE68A]">本次 10.0 旗艦版六大核心升級</h4>
+  <div class="space-y-3.5">
+    <h4 class="text-lg sm:text-xl font-black text-[#FDE68A] tracking-tight">本次 10.0 六大更新重點</h4>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm">
-      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-amber-300/35 space-y-1.5">
-        <div class="text-xs font-black text-[#FDE68A]">1. 7 階高訂 VIP 徽章 × 20 項成就領紅利</div>
-        <p class="text-xs text-slate-300 leading-relaxed">
-          全新設計 7 階精雕金屬 VIP 榮譽徽章，會員名稱旁即時顯示所屬階級與轉點回饋；新增 20 項互動成就牆支援單筆與一鍵全領 P+ 紅利，並推出全服「消費實力榜 × 成就榮譽榜」雙榜 Top 20 與我的即時名次列。
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-amber-300/35 space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">01</span>7 階 VIP 徽章 × 20 項成就紅利
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          解鎖專屬金屬徽章，完成成就一鍵領取 P+ 紅利與雙榜排行。
         </p>
       </div>
 
-      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
-        <div class="text-xs font-black text-[#FDE68A]">2. SP 賞集氣解封 × 前段破冰加碼 P+ 紅利</div>
-        <p class="text-xs text-slate-300 leading-relaxed">
-          神秘 SP 大獎升級為 3D 黃金大問號封印卡，後台可彈性設定集氣解封門檻（預設 20%），前段破冰抽卡自動加碼贈送 P+ 紅利；新增預定開賣卡池倒數自動開放，並於僅剩 SP 與小賞時完整呈現神秘 SP 封印主視覺。
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">02</span>SP 黑金封印 × 破冰加碼 % 紅利
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          全新神秘黑金 SP 卡面，破冰期間每抽再賺高比例加碼回饋。
         </p>
       </div>
 
-      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
-        <div class="text-xs font-black text-[#FDE68A]">3. 獨立小視窗儲值不跳頁 × 出貨明細點擊看卡圖</div>
-        <p class="text-xs text-slate-300 leading-relaxed">
-          PAYUNi 儲值升級為置中獨立小視窗結帳，原抽卡頁面完全不中斷，入帳瞬間自動關窗同步餘額；會員中心「出貨管理」展開明細直接顯示真實卡名與卡面縮圖，點擊即可放大檢視正／背面高解析大圖更安心。
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">03</span>小視窗免跳頁儲值 × 出貨看卡圖
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          儲值不中斷抽卡，出貨明細點擊即可放大檢視正反卡面。
         </p>
       </div>
 
-      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
-        <div class="text-xs font-black text-[#FDE68A]">4. 抽卡單列控制列 × 全方位流星星空背景</div>
-        <p class="text-xs text-slate-300 leading-relaxed">
-          GodPack 一番賞分類、搜尋與下拉排序（最新／最舊／搶尾盤／高價／低價）整合為極簡單列；全站背景流星升級為多角度全方位輕盈劃過；手機版常見問題核心機制改為橫滑卡片、行事曆支援一鍵加入 Google 日曆且 0ms 零閃爍。
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">04</span>卡片點擊放大鏡 × 賞別清楚標示
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          右上角一鍵放大賞卡細節，A / SP / 最後賞標籤一目了然。
         </p>
       </div>
 
-      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
-        <div class="text-xs font-black text-[#FDE68A]">5. 全站銀行級防作弊與原子交易封口</div>
-        <p class="text-xs text-slate-300 leading-relaxed">
-          每日簽到、出貨申請、命運轉盤領獎、團拆購買、幸運福袋與拼卡轉盤全面升級為後端伺服器原子交易，統一台灣時區（UTC+8）活動與限抽計算，並收緊全站安全規則與免費券防超抽保護。
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">05</span>全站極速載入 × 滑動全面順暢
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          優化畫面渲染與快取機制，手機與電腦瀏覽操作更輕快。
         </p>
       </div>
 
-      <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
-        <div class="text-xs font-black text-[#FDE68A]">6. 卡片完整履歷與帳務對帳透明升級</div>
-        <p class="text-xs text-slate-300 leading-relaxed">
-          全面建立每張實體卡從入庫、管理員調整、玩家抽中到賣回轉點的完整履歷追蹤，同步強化帳務明細、優惠券紅利兌換與平板（768px–1023px）懸浮導覽列適配。
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">06</span>銀行級交易防護 × 權益即時同步
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          全站交易升級伺服器原子鎖定，VIP 回饋與簽到更安心。
         </p>
       </div>
     </div>
   </div>
 
-  <div class="p-3.5 rounded-xl bg-white/[0.03] border border-amber-300/30 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+  <div class="p-3.5 rounded-xl bg-white/[0.03] border border-amber-300/30 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
     <span class="text-slate-300">想查看完整的版本演進紀錄與細項更新？</span>
     <a href="/changelog" class="inline-flex items-center gap-1 text-[#FDE68A] hover:text-amber-200 font-bold underline shrink-0">
       前往更新日誌 &rarr;

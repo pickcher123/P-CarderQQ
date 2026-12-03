@@ -148,11 +148,11 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
           "pointer-events-auto relative w-full rounded-full transition-[max-width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
           count <= 4 ? "max-w-[340px]" : count <= 5 ? "max-w-[400px]" : count === 6 ? "max-w-[450px]" : "max-w-[98vw]"
         )}>
-          {/* 外框暗黑曜石細邊框與深層陰影（移除底部藍色發光條） */}
-          <div className="relative p-[1px] rounded-full overflow-hidden bg-gradient-to-b from-amber-300/35 via-white/[0.1] to-white/[0.06] shadow-[0_14px_36px_rgba(0,0,0,0.92)]">
-            {/* 內部完全純黑不透光曜石底色 */}
-            <div className="relative w-full rounded-full bg-[#0a0f1c]/96 backdrop-blur-md p-1 sm:p-1.5 overflow-hidden">
-              <nav
+          {/* 100% 不透明暗黑曜石底色 + 克制香檳金呼吸細框 */}
+          <div className="relative w-full rounded-full bg-[#0a0f1c] border border-amber-300/35 animate-champagne-breathe p-1 sm:p-1.5 overflow-hidden">
+            {/* 頂部細微香檳金高光線 */}
+            <div className="pointer-events-none absolute inset-x-10 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-200/45 to-transparent" />
+            <nav
                 className={cn(
                   "items-center relative z-10",
                   isScrollable 
@@ -241,7 +241,6 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
                   );
                 })}
               </nav>
-            </div>
           </div>
         </div>
       </div>
