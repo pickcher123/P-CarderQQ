@@ -182,55 +182,56 @@ export function useAutoMatteImage(
   const darkThreshold = options?.darkThreshold ?? 55;
   const trimInset = options?.trimInset ?? 1;
 
-  const [mattedSrc, setMattedSrc] = useState<string>(() => {
-    if (!src || typeof src !== 'string') return '';
-    return clientMatteCache.get(src.trim()) || '';
-  });
+  const trimmedSrc = typeof src === 'string' ? src.trim() : '';
+
+  const [mattedState, setMattedState] = useState<{ forSrc: string; url: string }>(() => ({
+    forSrc: trimmedSrc,
+    url: trimmedSrc ? (clientMatteCache.get(trimmedSrc) || '') : '',
+  }));
 
   useEffect(() => {
-    if (!src || typeof src !== 'string') {
-      setMattedSrc('');
+    if (!trimmedSrc) {
+      setMattedState({ forSrc: '', url: '' });
       return;
     }
 
-    const trimmed = src.trim();
-    if (!trimmed) {
-      setMattedSrc('');
+    if (clientMatteCache.has(trimmedSrc)) {
+      setMattedState({ forSrc: trimmedSrc, url: clientMatteCache.get(trimmedSrc)! });
       return;
     }
 
-    if (clientMatteCache.has(trimmed)) {
-      setMattedSrc(clientMatteCache.get(trimmed)!);
-      return;
-    }
+    // 切換不同卡片時立即清除舊圖狀態，避免短暫閃現不屬於該卡片的舊去背圖
+    setMattedState({ forSrc: trimmedSrc, url: '' });
 
     // 外部圖片透過同源代理抓取以避開 Canvas CORS 限制（不依賴伺服器端 ImageMagick）
     const fetchUrl =
-      trimmed.startsWith('http://') || trimmed.startsWith('https://')
-        ? `/api/image-proxy?url=${encodeURIComponent(trimmed)}`
-        : trimmed;
+      trimmedSrc.startsWith('http://') || trimmedSrc.startsWith('https://')
+        ? `/api/image-proxy?url=${encodeURIComponent(trimmedSrc)}`
+        : trimmedSrc;
 
     let cancelled = false;
     removeBlackBackgroundOnCanvas(fetchUrl, darkThreshold, trimInset)
       .then((resultUrl) => {
         if (cancelled) return;
         if (resultUrl.startsWith('data:image/png')) {
-          clientMatteCache.set(trimmed, resultUrl);
-          setMattedSrc(resultUrl);
+          clientMatteCache.set(trimmedSrc, resultUrl);
+          setMattedState({ forSrc: trimmedSrc, url: resultUrl });
         } else {
-          setMattedSrc(trimmed);
+          setMattedState({ forSrc: trimmedSrc, url: trimmedSrc });
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setMattedSrc(trimmed);
+          setMattedState({ forSrc: trimmedSrc, url: trimmedSrc });
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [src, darkThreshold, trimInset]);
+  }, [trimmedSrc, darkThreshold, trimInset]);
 
-  return mattedSrc;
+  if (!trimmedSrc) return '';
+  if (mattedState.forSrc === trimmedSrc && mattedState.url) return mattedState.url;
+  return clientMatteCache.get(trimmedSrc) || '';
 }

@@ -1873,6 +1873,19 @@ export default function CollectionPage() {
               </div>
             )}
             </div>
+
+            {/* 4. 典藏保管須知（低調收合於底部，點擊展開） */}
+            <div className="relative z-10 px-5 sm:px-7 py-3 border-t border-white/[0.05] bg-black/20">
+              <details className="group">
+                <summary className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 hover:text-slate-300 transition-colors cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+                  <Info className="w-3 h-3 shrink-0 opacity-75" />
+                  <span>典藏庫保管須知</span>
+                </summary>
+                <p className="mt-2 text-[11px] text-slate-400/90 leading-relaxed max-w-2xl">
+                  本平台提供自藏品入庫日起最長六個月（180 天）之 24H 恆溫防潮無償保管服務，請於期限內申請實體寄送或轉點買回。逾六個月未申請領取或處理者，本公司不負後續保管及相關責任。
+                </p>
+              </details>
+            </div>
           </div>
 
           {/* === FLOATING SELECTION & BATCH ACTION DOCK === */}

@@ -1059,9 +1059,14 @@ export default function CardExhibitionsAdmin() {
                 </div>
             </div>
 
-            {/* AI Extracted Review Dialog */}
+            {/* AI Extracted Review Dialog（防止誤觸背景或 ESC 關閉遺失檢索結果，僅允許手動按關閉／匯入） */}
             <Dialog open={isAiDialogOpen} onOpenChange={setIsAiDialogOpen}>
-                <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto bg-[#0a0f1c] text-white border border-white/[0.1] border-t-2 border-t-amber-300/65 rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
+                <DialogContent
+                    onPointerDownOutside={(e) => e.preventDefault()}
+                    onInteractOutside={(e) => e.preventDefault()}
+                    onEscapeKeyDown={(e) => e.preventDefault()}
+                    className="max-w-3xl max-h-[85vh] overflow-y-auto bg-[#0a0f1c] text-white border border-white/[0.1] border-t-2 border-t-amber-300/65 rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.85)]"
+                >
                     <DialogHeader className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2 pr-6">
                             <DialogTitle className="text-lg sm:text-xl font-black flex items-center gap-2 text-[#FDE68A]">

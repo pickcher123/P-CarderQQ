@@ -127,6 +127,7 @@ function BetaWipeDialog() {
   const { toast } = useToast();
   const [password, setPassword] = useState('');
   const [isWiping, setIsWiping] = useState(false);
+  const [wipeProgress, setWipeProgress] = useState('');
   const [isOpen, setIsOpen] = useState(false);
 
   // 僅限唯一最高管理員帳號可見與執行
@@ -150,14 +151,32 @@ function BetaWipeDialog() {
     }
 
     setIsWiping(true);
+    setWipeProgress('準備清除全站測試資料...');
     try {
-      const collectionsToClear = ['transactions', 'shippingOrders', 'wishes'];
-      for (const colName of collectionsToClear) {
-        const snap = await getDocs(collection(firestore, colName));
-        await commitDeletesInChunks(snap.docs.map(d => d.ref));
+      const collectionsToClear: Array<{ name: string; label: string }> = [
+        { name: 'transactions', label: '交易流水' },
+        { name: 'shippingOrders', label: '出貨訂單' },
+        { name: 'drawnCardLogs', label: '抽卡開獎與公平驗證紀錄' },
+        { name: 'group_break_orders', label: '團拆訂單' },
+        { name: 'referralLogs', label: '推薦邀請紀錄' },
+        { name: 'referralPhoneClaims', label: '推薦手機綁定紀錄' },
+        { name: 'eventTicketDispatches', label: '活動券發放紀錄' },
+        { name: 'userPredictions', label: '賽事預測下注紀錄' },
+        { name: 'wishes', label: '許願池紀錄' },
+      ];
+
+      let deletedDocCount = 0;
+      for (const { name, label } of collectionsToClear) {
+        setWipeProgress(`正在清除：${label} (${name})...`);
+        const snap = await getDocs(collection(firestore, name));
+        if (!snap.empty) {
+          await commitDeletesInChunks(snap.docs.map(d => d.ref));
+          deletedDocCount += snap.size;
+        }
       }
 
-      // announcements 僅清除「中獎榮譽榜跑馬燈」(含 timestamp)，完整保留站內公告 (含 title + createdAt)
+      // announcements 僅清除「中獎榮譽榜跑馬燈」(含 timestamp 且無 title)，完整保留站內公告
+      setWipeProgress('正在清除：中獎榮譽榜跑馬燈...');
       const annSnap = await getDocs(collection(firestore, 'announcements'));
       const hallOfFameRefs = annSnap.docs
         .filter(d => {
@@ -166,16 +185,22 @@ function BetaWipeDialog() {
         })
         .map(d => d.ref);
       await commitDeletesInChunks(hallOfFameRefs);
+      deletedDocCount += hallOfFameRefs.length;
 
       const usersSnap = await getDocs(collection(firestore, 'users'));
-      for (const userDoc of usersSnap.docs) {
-        const subCollections = ['userCards', 'missionProgress', 'poolStats', 'newsPreferences'];
+      const totalUsers = usersSnap.docs.length;
+      for (let idx = 0; idx < totalUsers; idx++) {
+        const userDoc = usersSnap.docs[idx];
+        setWipeProgress(`正在重置會員資產與子集合 (${idx + 1}/${totalUsers})...`);
+
+        const subCollections = ['userCards', 'wonPrizes', 'missionProgress', 'poolStats', 'newsPreferences'];
         const subRefs: any[] = [];
         for (const sub of subCollections) {
           const subSnap = await getDocs(collection(firestore, 'users', userDoc.id, sub));
           subSnap.docs.forEach(sd => subRefs.push(sd.ref));
         }
         await commitDeletesInChunks(subRefs);
+        deletedDocCount += subRefs.length;
 
         const userBatch = writeBatch(firestore);
         userBatch.update(userDoc.ref, {
@@ -186,25 +211,38 @@ function BetaWipeDialog() {
           freeDrawTickets: 0,
           eventPoolTickets: {},
           inviteCount: 0,
+          referralCount: 0,
+          invitedBy: null,
+          referredBy: null,
           achievementPoints: 0,
           claimedAchievements: [],
           claimedWelcomeTicket: false,
           claimedCommunityTicket: false,
           claimedPromoCodes: [],
+          lastCheckInDate: null,
+          checkInStreak: 0,
           userLevel: '新手收藏家',
-          hasChangedUsername: false
+          hasChangedUsername: false,
         });
         await userBatch.commit();
       }
 
-      toast({ title: '數據清除成功', description: '所有測試交易與抽卡紀錄已分批安全歸零（站內公告已自動保留）。' });
+      toast({
+        title: '全站測試數據清除完成',
+        description: `已清除 ${deletedDocCount.toLocaleString()} 筆測試紀錄並重置 ${totalUsers} 位會員資產（卡片主檔、卡池、公告與行事曆已完整保留）。`,
+      });
       setIsOpen(false);
       setPassword('');
-    } catch (error) {
-      console.error(error);
-      toast({ variant: 'destructive', title: '清除失敗' });
+    } catch (error: any) {
+      console.error('BetaWipe failed:', error);
+      toast({
+        variant: 'destructive',
+        title: '清除失敗',
+        description: error?.message ? `錯誤原因：${error.message}` : '請檢查網路連線與最高管理員權限後重試。',
+      });
     } finally {
       setIsWiping(false);
+      setWipeProgress('');
     }
   };
 
@@ -221,7 +259,7 @@ function BetaWipeDialog() {
             <AlertTriangle className="h-5 w-5" /> 危險操作確認
           </DialogTitle>
           <DialogDescription className="text-slate-600 text-xs pt-1.5 leading-relaxed">
-            此操作將永久清空全站的訂單記錄、出貨單、交易流水，並重置所有會員點數與資產。
+            此操作將永久清空交易流水、出貨單、抽卡開獎紀錄、團拆／推薦／活動券／預測紀錄，並重置所有會員點數、收藏庫、轉盤兌換卡、簽到與成就狀態。（卡片主檔、卡池、最新消息、站內公告與卡展行事曆將自動保留）
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">
@@ -231,8 +269,15 @@ function BetaWipeDialog() {
             placeholder={`輸入 ${WIPE_CONFIRM_PHRASE} 以確認清除...`}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            disabled={isWiping}
             className="bg-slate-50 border-slate-200 rounded-lg text-xs font-mono"
           />
+          {isWiping && wipeProgress && (
+            <div className="flex items-center gap-2 text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 font-medium">
+              <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+              <span className="truncate">{wipeProgress}</span>
+            </div>
+          )}
         </div>
         <DialogFooter className="gap-2 sm:gap-0">
           <Button variant="ghost" onClick={() => setIsOpen(false)} className="rounded-lg text-xs font-medium">

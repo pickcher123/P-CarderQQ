@@ -9,7 +9,7 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Trophy, Clock, Zap, Star, Diamond, Layers, X, Package, Sparkles, Eye, ChevronLeft, ChevronRight, Gift, Ticket, Target, Lock, Unlock, Flame, AlertCircle, ShieldAlert, Heart, HelpCircle, ShieldCheck, TrendingUp, RefreshCw, Truck, ArrowRight } from 'lucide-react';
+import { Trophy, Clock, Zap, Star, Diamond, Layers, X, Package, Sparkles, Eye, ChevronLeft, ChevronRight, Gift, Ticket, Target, Lock, Unlock, Flame, AlertCircle, ShieldAlert, Heart, HelpCircle, ShieldCheck, TrendingUp, RefreshCw, Truck, ArrowRight, Loader2 } from 'lucide-react';
 import { PPlusIcon, DiamondIcon, SportCategoryIcon, type SportCategoryKey } from '@/components/icons';
 import { SafeImage } from '@/components/safe-image';
 import { format } from 'date-fns';
@@ -492,7 +492,43 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
 
     const lastPrizeCard = pool.lastPrizeCardId ? allCardsMap.get(pool.lastPrizeCardId) : null;
     
+    // 判斷此卡池預計展示的實體卡是否仍在批次載入中，避免首次進入時閃現不屬於該卡池的預設封面圖
+    const hasPendingShowcaseCards = useMemo(() => {
+        const isGodPackOnlyA = Boolean(pool.isHybridBlindSpMode);
+        const expectedIds = new Set<string>();
+
+        if (pool.cards && pool.cards.length > 0) {
+            for (const c of pool.cards) {
+                if (!c?.cardId) continue;
+                if (isGodPackOnlyA && pool.cardTiers?.[c.cardId] !== 'A') continue;
+                if (pool.cardTiers?.[c.cardId] === 'SP' && (!pool.spRevealed || (c.quantity ?? 0) > 0)) continue;
+                expectedIds.add(c.cardId);
+            }
+        }
+        if (pool.cardRarities) {
+            Object.keys(pool.cardRarities).forEach((id) => {
+                if (!id) return;
+                if (isGodPackOnlyA && pool.cardTiers?.[id] !== 'A') return;
+                const qty = pool.cards?.filter(c => c.cardId === id).reduce((acc, c) => acc + (c.quantity || 0), 0) || 0;
+                if (pool.cardTiers?.[id] === 'SP' && (!pool.spRevealed || qty > 0)) return;
+                expectedIds.add(id);
+            });
+        }
+        if (!isGodPackOnlyA && pool.lastPrizeCardId) {
+            expectedIds.add(pool.lastPrizeCardId);
+        }
+
+        if (expectedIds.size === 0) return false;
+        for (const id of expectedIds) {
+            if (allCardsMap.has(id)) return false;
+        }
+        return true;
+    }, [pool, allCardsMap]);
+
     const topPrizesPreview = useMemo(() => {
+        // 卡片資料尚在載入中時不回退顯示 pool.imageUrl 或 SP 封面，統一交給「卡片載入中」狀態顯示
+        if (hasPendingShowcaseCards) return [];
+
         const availableCards: any[] = [];
         const addedCardIds = new Set<string>();
         const isGodPackOnlyA = Boolean(pool.isHybridBlindSpMode);
@@ -619,7 +655,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
         }
 
         return availableCards;
-    }, [pool, allCardsMap]);
+    }, [pool, allCardsMap, hasPendingShowcaseCards]);
 
     const currentFeaturedPrize = topPrizesPreview[selectedPrizeIndex] || topPrizesPreview[0];
     const mattedFeaturedPrizeImage = useAutoMatteImage(
@@ -1131,7 +1167,22 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 {/* 🏆 主卡面展示區 (消除中介框盒，背景四向羽化無縫溶入卡池機台) */}
                 {(() => {
                     const featuredPrize = topPrizesPreview[selectedPrizeIndex] || topPrizesPreview[0];
-                    if (!featuredPrize) return null;
+                    if (hasPendingShowcaseCards || !featuredPrize) {
+                        return (
+                            <div className="mb-2.5 w-full flex flex-col items-center">
+                                <div className="relative w-full h-[250px] xs:h-[280px] sm:h-[315px] flex items-center justify-center select-none">
+                                    <div className="w-[178px] sm:w-[196px] aspect-[3/4] max-h-[258px] rounded-xl bg-white/[0.03] border border-amber-300/25 shadow-[0_12px_32px_rgba(0,0,0,0.65)] flex flex-col items-center justify-center gap-3 px-4">
+                                        <div className="w-10 h-10 rounded-full bg-amber-400/10 border border-amber-300/30 flex items-center justify-center">
+                                            <Loader2 className="w-5 h-5 text-[#FDE68A] animate-spin" />
+                                        </div>
+                                        <span className="text-xs sm:text-sm font-bold text-[#FDE68A] tracking-wider">
+                                            卡片載入中
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    }
 
                     return (
                         <div className="mb-2.5 w-full flex flex-col items-center">
