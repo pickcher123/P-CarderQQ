@@ -273,6 +273,23 @@ const PRESET_FALLBACK_EXHIBITIONS: Exhibition[] = (() => {
     ];
 })();
 
+// 官方精選補錄卡展（若 Firestore 尚未建立同名活動，自動合併顯示於卡展行事曆）
+const CURATED_OFFICIAL_EXHIBITIONS: Exhibition[] = [
+    {
+        id: 'cscs-2027-01-shenzhen',
+        title: '2027 中國超級卡秀 (CSCS) — 深圳場',
+        date: { seconds: Math.floor(new Date('2027-01-08T10:00:00+08:00').getTime() / 1000) },
+        endDate: { seconds: Math.floor(new Date('2027-01-10T18:00:00+08:00').getTime() / 1000) },
+        time: '10:00 - 18:00',
+        location: '深圳維納斯皇家酒店（深圳國際會展中心）· 廣東省深圳市寶安區沙井路 118 號',
+        region: 'asia',
+        description:
+            '由 CardVillage 卡村主辦之 2027 中國超級卡秀 (China Super Card Show) 深圳首站！集結 400+ 展商桌位、週六 Trade Night 藏家交流之夜，並有 Goldin Auctions、PSA / BGS 官方合作夥伴與 101 鑑定團進駐現場收件。',
+        imageUrl: 'https://images.unsplash.com/photo-1506970845246-18f21d533b20?auto=format&fit=crop&w=1200&q=80',
+        officialUrl: 'https://www.instagram.com/p/DfYm1xSRm5c/',
+    },
+];
+
 export interface UnifiedCalendarExhibitionEvent {
     id: string;
     title: string;
@@ -353,9 +370,20 @@ export function UnifiedEventCalendar({
         if (!effectiveList) {
             return [];
         }
-        const sourceList: Exhibition[] = effectiveList.length > 0
+        const baseList: Exhibition[] = effectiveList.length > 0
             ? effectiveList
             : PRESET_FALLBACK_EXHIBITIONS;
+
+        // 合併官方精選補錄卡展（若資料庫已有同 ID 或同標題則以資料庫為準，避免重複）
+        const existingKeys = new Set(
+            baseList.flatMap((e) => [e.id, (e.title || '').trim().toLowerCase()].filter(Boolean))
+        );
+        const sourceList: Exhibition[] = [
+            ...baseList,
+            ...CURATED_OFFICIAL_EXHIBITIONS.filter(
+                (c) => !existingKeys.has(c.id) && !existingKeys.has(c.title.trim().toLowerCase())
+            ),
+        ];
 
         const events: UnifiedCalendarExhibitionEvent[] = [];
 

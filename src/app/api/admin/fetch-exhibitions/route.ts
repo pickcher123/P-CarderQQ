@@ -163,23 +163,31 @@ function getFallbackExhibitions(region: SearchRegion = 'all'): NormalizedExhibit
 const REGION_PROMPT_GUIDE: Record<SearchRegion, { label: string; scope: string; keywords: string }> = {
   taiwan: {
     label: '台灣',
-    scope: '台灣近期與未來 6 個月內（必須是尚未結束的未來場次）的球員卡展、球卡市集、收藏卡交流會、PSA/BGS 送件卡展等活動資訊（請提取 3 到 6 場）。',
-    keywords: '台灣球員卡展, 大台北卡展, Taipei Card Show, 收藏卡交流會, 松菸卡展, 台中卡展, 高雄卡展, 卡展 台灣, 球卡市集',
+    scope:
+      '台灣（台北、新北、桃園、新竹、台中、台南、高雄）近期與未來 12 個月內（必須是尚未結束的未來場次）的所有球員卡展、收藏卡市集、球卡交流會、Trade Night、TCG 大型卡牌展、PSA/BGS/CGC 送件收件展會等活動資訊（請盡可能完整提取 8 到 15 場，涵蓋大型博覽會與中小型地方卡市／交流會）。',
+    keywords:
+      '台灣球員卡展, 台北國際球星卡展, Taipei Card Show, CARDPASS TAIWAN, 松菸卡展, 花博卡展, 南港展覽館卡展, 三創卡展, 台中卡展, 高雄駁二卡展, 新竹卡展, 球卡市集, 收藏卡交流會, CPBL 球星卡展, Trade Night 台灣, Accupass 卡展, 萬代卡牌嘉年華 台北, 寶可夢卡牌 台灣大型賽, PSA BGS CGC 送評收件會 台灣',
   },
   asia: {
-    label: '亞洲',
-    scope: '亞洲各國（日本東京／大阪、香港、韓國首爾、新加坡、上海、曼谷等，不含台灣）近期與未來 6 個月內尚未結束的球員卡展與體育收藏卡博覽會（請提取 3 到 6 場）。',
-    keywords: 'Tokyo Card Show, Japan Sports Card Expo, Hong Kong Card Expo, Seoul Sports Card Show, Singapore Card Show, トレカ イベント',
+    label: '亞洲（含中國內地・港澳・日韓・東南亞）',
+    scope:
+      '亞洲各國與地區——特別涵蓋【中國內地（深圳、上海、北京、廣州、杭州、成都）】【香港・澳門】【日本（東京、大阪、名古屋）】【韓國（首爾）】【新加坡、泰國曼谷、馬來西亞、菲律賓】——近期與未來 12 個月內尚未結束的球員卡展、收藏卡嘉年華、TCG 博覽會與大型 Trade Night（不含台灣；請盡可能完整提取 10 到 16 場，務必多維度涵蓋中國內地與港澳日韓場次）。',
+    keywords:
+      '中國超級卡秀, CSCS, China Super Card Show, 深圳超級卡秀, 卡村 CardVillage, ASCC 亞洲超級收藏家大會, 澳門威尼斯人卡展, CARDJOY, Grade10 卡展, 卡卡嘉年華, Kakawow 上海西岸, MOJO FEST 趣藏嘉年華, 中國嘉德 微卡家 卡牌盛典, 上海球星卡展, 深圳卡展, 廣州廣交會卡展, 北京卡展, 杭州卡展, 成都卡展, 卡淘 Card Hobby, Hong Kong Trading Card Show, Hong Kong Card Expo, CARD FEST 香港, AMAZING CARDNIVAL, Tokyo Card Show, 東京カードショー, Osaka Card Show, トレカ イベント, Seoul Sports Card Show, Singapore Card Show, Bangkok Card Show',
   },
   usa: {
-    label: '美國',
-    scope: '美國近期與未來 6 個月內尚未結束的球員卡展與大型體育收藏卡博覽會（請提取 3 到 6 場）。',
-    keywords: 'National Sports Collectors Convention, NSCC, Burbank Card Show, Dallas Card Show, Fanatics Fest, Front Row Card Show, East Coast National',
+    label: '美國（含北美）',
+    scope:
+      '美國與北美地區近期與未來 12 個月內尚未結束的各級球員卡展、體育收藏卡博覽會、TCG 大展與大型 Trade Night（請盡可能完整提取 10 到 16 場，涵蓋全國性旗艦大展與各地區知名巡迴卡展）。',
+    keywords:
+      'National Sports Collectors Convention, NSCC, Burbank Card Show, Dallas Card Show, Fanatics Fest NYC, Front Row Card Show, Collect-A-Con, East Coast National, CSA Shows Chantilly, Philly Show, Chicago Sports Spectacular, West Coast Card Show, Mint Collective, Culture Collision Trade Show, Toronto Sport Card Expo, Sports Card Expo, Trading Card Show USA 2026 2027',
   },
   all: {
-    label: '全球（台灣・亞洲・美國）',
-    scope: '台灣、亞洲（日本／香港／韓國／新加坡）以及美國近期與未來 6 個月內尚未結束的代表性球員卡展與收藏卡博覽會（請平均提取共 6 到 9 場，每個地區至少 2 場）。',
-    keywords: '台灣球員卡展, Taipei Card Show, Tokyo Card Show, Hong Kong Card Expo, Seoul Sports Card Show, NSCC, Burbank Card Show, Dallas Card Show',
+    label: '全球（台灣・亞洲／中國內地・美國）',
+    scope:
+      '台灣、亞洲（特別包含中國內地深圳／上海／北京／廣州／杭州／成都、香港、澳門、日本、韓國、新加坡）以及美國近期與未來 12 個月內尚未結束的代表性與地方性球員卡展、收藏卡嘉年華與 TCG 大展（請盡可能廣泛檢索並提取共 15 到 25 場：台灣至少 5 場、亞洲含中國內地與港澳日韓至少 6 場、美國至少 5 場）。',
+    keywords:
+      '台灣球員卡展, Taipei Card Show, CARDPASS TAIWAN, 松菸卡展, 台中卡展, 高雄卡展, 中國超級卡秀 CSCS 深圳, ASCC 澳門威尼斯人, CARDJOY Grade10, 卡卡嘉年華 上海, MOJO FEST, 北京嘉德卡牌盛典, Hong Kong Trading Card Show, Tokyo Card Show, Seoul Sports Card Show, Singapore Card Show, NSCC, Burbank Card Show, Dallas Card Show, Fanatics Fest, Front Row Card Show, Collect-A-Con, Philly Show',
   },
 };
 
@@ -320,25 +328,33 @@ export async function POST(req: Request) {
   const ai = new GoogleGenAI({ apiKey });
   const todayYmd = formatDateYmd(new Date());
 
-  const prompt = `你是專業的全球體育球員卡與收藏卡展覽情報分析師。
+  const prompt = `你是全球最專業的體育球員卡（NBA / MLB / NFL / 足球 / F1 / CPBL）與集換式收藏卡（寶可夢 / 航海王 / TCG）展覽情報分析師。
 今天是 ${todayYmd}。
-請搜尋並整理${regionGuide.scope}
-參考關鍵字：${regionGuide.keywords}。
+請使用 Google 搜尋進行【多組關鍵字、多城市交叉檢索】，盡可能完整挖掘並整理${regionGuide.scope}
 
-重要規則：
+建議交叉檢索關鍵字池（請主動分批檢索不同城市、品牌主辦方與評級公司活動）：
+${regionGuide.keywords}
+
+搜尋策略要求：
+- 不要只搜 1 次就停！請分別檢索不同城市、主辦方官網、票務平台（Accupass / Ticketflap / Eventbrite / 大麥 / 活動行）、評級公司（PSA / BGS / CGC / SGC）現場收件行程與知名巡迴卡展。
+- 除了超大型國際博覽會外，也請納入已公告日期的地區性 Card Show、卡牌市集、Trade Night 與 TCG 大型賽事嘉年華。
+- 若同一主辦方有多個城市或不同月份場次（例如 1 月場與 7 月場），請分開列為獨立項目。
+
+重要輸出規則：
 1. 所有活動的 endDate 必須大於或等於 ${todayYmd}（嚴禁回傳已經結束的舊活動）。
-2. startDate 與 endDate 必須是標準 YYYY-MM-DD 格式。
-3. 請只輸出一個合法的純 JSON 物件（不要任何開場白、結語或註解），格式如下：
+2. startDate 與 endDate 必須是標準 YYYY-MM-DD 格式；若僅公告單日，endDate 等於 startDate。
+3. 請盡量提供真實官方網址或情報來源網址於 sourceUrl。
+4. 請只輸出一個合法的純 JSON 物件（不要任何開場白、結語或註解），格式如下：
 {
   "exhibitions": [
     {
-      "title": "展覽名稱 (可附註英文原名)",
+      "title": "展覽名稱 (可附註英文原名與城市站別)",
       "region": "taiwan 或 asia 或 usa",
       "startDate": "YYYY-MM-DD",
       "endDate": "YYYY-MM-DD",
       "time": "10:00 - 18:00",
-      "location": "場館名稱與城市/國家",
-      "description": "80-160字繁體中文簡介，說明展覽亮點、PSA/BGS 送件或拆卡交流特色",
+      "location": "場館名稱與詳細城市/國家",
+      "description": "80-160字繁體中文簡介，說明主辦方、攤位規模、PSA/BGS/CGC 現場送評或 Trade Night 交流亮點",
       "sourceUrl": "官方活動頁或資訊來源網址（若無則留空字串）",
       "imageUrl": ""
     }

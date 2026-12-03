@@ -122,7 +122,7 @@ function detectExhibitionRegion(locationStr?: string, regionField?: string): 'ta
     if (/usa|united states|chicago|dallas|california|burbank|national sports|nscc|convention center, us|orlando|houston|las vegas|new york|america|美國/.test(loc)) {
         return 'usa';
     }
-    if (/japan|tokyo|korea|seoul|hong kong|hkcec|coex|big sight|shanghai|beijing|macau|singapore|bangkok|asia|日本|東京|首爾|韓國|香港|澳門|新加坡|泰國|亞洲/.test(loc)) {
+    if (/japan|tokyo|osaka|korea|seoul|hong kong|hkcec|coex|big sight|shanghai|beijing|shenzhen|guangzhou|hangzhou|chengdu|macau|singapore|bangkok|manila|asia|china|日本|東京|大阪|首爾|韓國|香港|澳門|深圳|上海|北京|廣州|杭州|成都|中國|內地|新加坡|泰國|馬來西亞|亞洲/.test(loc)) {
         return 'asia';
     }
     return 'taiwan';

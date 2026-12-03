@@ -265,12 +265,16 @@ export async function scrapeCardExhibitions(): Promise<ScrapedExhibition[]> {
     const ai = new GoogleGenAI({ apiKey });
     const today = new Date().toISOString().split('T')[0];
 
-    const prompt = `你是一個專業的台灣體育球員卡與收藏卡展覽情報分析專家。
+    const prompt = `你是一個專業的台灣與亞洲（含中國內地、港澳、日韓、美國）體育球員卡與收藏卡展覽情報分析專家。
 今天是 ${today}。
-請利用 Google 搜尋台灣最新（近期、下個月或今年度）的球員卡展、球卡市集、收藏卡交流會、PSA/BGS 送件卡展等活動資訊。
-搜尋關鍵字包括但不限於：台灣球員卡展, 大台北卡展, Taipei Card Show, 收藏卡交流會, 松菸卡展, 新竹卡展, 台中卡展, 高雄卡展, CARDNEX, 卡淘, 卡牌市集等。
+請利用 Google 搜尋進行多組關鍵字交叉檢索，找出近期與未來 12 個月內尚未結束的球員卡展、球卡市集、收藏卡交流會、Trade Night、PSA/BGS/CGC 送件卡展與大型 TCG 嘉年華。
 
-請提取 3 到 6 場在台灣舉辦的真實或近期/即將舉行的球員卡展資訊。
+搜尋關鍵字池（請分批交叉檢索不同地區與主辦方）：
+- 台灣：台灣球員卡展, 大台北卡展, Taipei Card Show, CARDPASS TAIWAN, 松菸卡展, 花博卡展, 南港展覽館卡展, 台中卡展, 高雄駁二卡展, 新竹卡展, 收藏卡交流會, Accupass 卡展, 球卡市集
+- 中國內地與港澳：中國超級卡秀 CSCS 深圳, 卡村 CardVillage, ASCC 澳門威尼斯人, CARDJOY Grade10, 卡卡嘉年華 上海西岸, MOJO FEST 趣藏嘉年華, 北京嘉德卡牌盛典, 深圳卡展, 上海球星卡展, 廣州廣交會卡展, Hong Kong Trading Card Show, CARD FEST 香港
+- 日韓與美國：Tokyo Card Show, Osaka Card Show, Seoul Sports Card Show, Singapore Card Show, NSCC, Burbank Card Show, Dallas Card Show, Fanatics Fest, Front Row Card Show, Collect-A-Con
+
+請盡可能完整提取 10 到 18 場真實且尚未結束（endDate >= ${today}）的卡展資訊。
 請「只輸出」一個純 JSON 物件（不要任何開場白或結語）：
 {
   "exhibitions": [
@@ -279,8 +283,8 @@ export async function scrapeCardExhibitions(): Promise<ScrapedExhibition[]> {
       "startDate": "YYYY-MM-DD",
       "endDate": "YYYY-MM-DD",
       "time": "10:00 - 18:00",
-      "location": "展出地點",
-      "description": "展覽亮點與簡介",
+      "location": "展出地點（含城市與國家）",
+      "description": "展覽亮點、主辦方與 PSA/BGS/CGC 送件或交流特色簡介",
       "imageUrl": ""
     }
   ]

@@ -2644,7 +2644,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             ? "border-amber-400/80 shadow-[0_0_28px_rgba(245,158,11,0.28)]"
                                             : "border-amber-400/40 shadow-[0_0_16px_rgba(245,158,11,0.12)]"
                                     )}
-                                    onClick={() => setPreviewCard({ ...lastPrizeCard, rarity: 'legendary' })}
+                                    onClick={() => setPreviewCard({ ...lastPrizeCard, rarity: 'legendary', isLastPrize: true })}
                                 >
                                     <div className="relative z-10 w-20 sm:w-24 aspect-[2.5/3.5] rounded-xl overflow-hidden border-2 border-amber-400/60 p-0.5 bg-gradient-to-b from-slate-700/80 via-slate-800/80 to-slate-900/90 shadow-[inset_0_1px_2px_rgba(255,255,255,0.2)] shrink-0 shadow-lg group-hover/last:border-amber-300 mt-1 sm:mt-0">
                                         <SafeImage src={lastPrizeCard.imageUrl} alt="lp" sizes="120px" fill className="object-contain p-0.5 rounded-lg relative z-10 drop-shadow-[0_4px_10px_rgba(0,0,0,0.3)]" />
@@ -2702,12 +2702,45 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         {/* 頂部卡片資訊區：稀有度徽章與完整卡名 */}
                         <div className="text-center w-full px-6 flex flex-col items-center gap-1.5 pt-1">
                             <div className="flex items-center gap-2 flex-wrap justify-center">
-                                <span className={cn(
-                                    "text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm",
-                                    rarityStyles[previewCard.rarity as Rarity]?.badgeBg || "bg-slate-900 text-slate-300 border-white/10"
-                                )}>
-                                    {rarityStyles[previewCard.rarity as Rarity]?.label || previewCard.rarity}
-                                </span>
+                                {(() => {
+                                    const resolvedTier: HybridTierCode | undefined = previewCard.isLastPrize
+                                        ? undefined
+                                        : (previewCard.tierCode || (previewCard.id ? pool.cardTiers?.[previewCard.id] : undefined) || (
+                                            pool.isHybridBlindSpMode
+                                                ? (previewCard.rarity === 'legendary' ? 'A' : previewCard.rarity === 'rare' ? 'B' : 'D')
+                                                : undefined
+                                        ));
+
+                                    const tierBadgeStyles: Record<HybridTierCode, { label: string; cls: string }> = {
+                                        A: { label: 'A 賞', cls: 'bg-amber-400/20 text-[#FDE68A] border-amber-300/60' },
+                                        SP: { label: 'SP 賞', cls: 'bg-black/80 text-[#FDE68A] border-amber-300/75' },
+                                        B: { label: 'B 賞', cls: 'bg-slate-200/15 text-slate-100 border-slate-300/50' },
+                                        C: { label: 'C 賞', cls: 'bg-amber-800/35 text-amber-200 border-amber-500/55' },
+                                        D: { label: 'D 賞', cls: 'bg-white/[0.08] text-slate-200 border-white/20' },
+                                        LAST: { label: '最後賞', cls: 'bg-gradient-to-r from-[#FDE68A]/25 to-amber-400/25 text-[#FDE68A] border-amber-300/65' },
+                                    };
+
+                                    const badgeLabel = previewCard.isLastPrize
+                                        ? '最後賞'
+                                        : resolvedTier
+                                            ? tierBadgeStyles[resolvedTier].label
+                                            : (rarityStyles[previewCard.rarity as Rarity]?.label || previewCard.rarity);
+
+                                    const badgeClass = previewCard.isLastPrize
+                                        ? 'bg-gradient-to-r from-[#FDE68A]/25 to-amber-400/25 text-[#FDE68A] border-amber-300/65'
+                                        : resolvedTier
+                                            ? tierBadgeStyles[resolvedTier].cls
+                                            : (rarityStyles[previewCard.rarity as Rarity]?.badgeBg || 'bg-slate-900 text-slate-300 border-white/10');
+
+                                    return (
+                                        <span className={cn(
+                                            "text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm",
+                                            badgeClass
+                                        )}>
+                                            {badgeLabel}
+                                        </span>
+                                    );
+                                })()}
                                 {previewCard.quantity !== undefined && (
                                     <span className="text-[10px] font-bold text-slate-400 bg-white/5 border border-white/10 px-2 py-0.5 rounded-full font-mono">
                                         庫存 {previewCard.quantity} 包
