@@ -192,7 +192,7 @@ export default function BetLandingPage() {
     const categoriesWithCounts: CategoryWithCount[] = useMemo(() => {
         if (!categories) return cachedBetCategories;
         const sortedCategories = [...categories].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-        const hasCountsReady = Boolean(allCards && allBettingItems);
+        const hasCountsReady = Boolean(allCards && allBettingItems && !isLoadingCards);
         
         const result = sortedCategories.map(category => {
             if (!hasCountsReady) {
@@ -240,7 +240,7 @@ export default function BetLandingPage() {
             cachedBetCategories = result;
         }
         return result;
-    }, [categories, allBettingItems, allCards, cardMap, soldCardIds]);
+    }, [categories, allBettingItems, allCards, isLoadingCards, cardMap, soldCardIds]);
 
     // 將「獎品兌換」加入 3D 主題卡池輪播，作為獨立可選主題
     const carouselThemes: CategoryWithCount[] = useMemo(() => {

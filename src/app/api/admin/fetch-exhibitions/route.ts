@@ -218,15 +218,35 @@ function extractJsonPayload(raw: string): any {
   } catch {
     const start = candidate.indexOf('{');
     const end = candidate.lastIndexOf('}');
-    if (start !== -1 && end > start) {
-      const slice = candidate.slice(start, end + 1).replace(/,\s*([}\]])/g, '$1');
-      return JSON.parse(slice);
-    }
     const arrStart = candidate.indexOf('[');
     const arrEnd = candidate.lastIndexOf(']');
+
+    // 若外層是 JSON 陣列（'[' 出現在 '{' 之前），優先嘗試陣列解析
+    if (arrStart !== -1 && arrEnd > arrStart && (start === -1 || arrStart < start)) {
+      try {
+        const slice = candidate.slice(arrStart, arrEnd + 1).replace(/,\s*([}\]])/g, '$1');
+        return { exhibitions: JSON.parse(slice) };
+      } catch {
+        // 繼續嘗試物件解析
+      }
+    }
+
+    if (start !== -1 && end > start) {
+      try {
+        const slice = candidate.slice(start, end + 1).replace(/,\s*([}\]])/g, '$1');
+        return JSON.parse(slice);
+      } catch {
+        // 繼續嘗試陣列解析
+      }
+    }
+
     if (arrStart !== -1 && arrEnd > arrStart) {
-      const slice = candidate.slice(arrStart, arrEnd + 1).replace(/,\s*([}\]])/g, '$1');
-      return { exhibitions: JSON.parse(slice) };
+      try {
+        const slice = candidate.slice(arrStart, arrEnd + 1).replace(/,\s*([}\]])/g, '$1');
+        return { exhibitions: JSON.parse(slice) };
+      } catch {
+        // fall through
+      }
     }
     throw new Error('無法解析 AI 回傳的 JSON 格式');
   }

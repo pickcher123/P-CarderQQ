@@ -62,20 +62,20 @@ export function RevealComponent({
             }}
             className="flex flex-col items-center w-full max-w-[170px] md:max-w-[220px] relative transform-gpu will-change-transform"
         >
-            {/* 傳奇震撼身後向外擴散雙重黃金衝擊波 */}
+            {/* 傳奇震撼身後向外擴散黃金衝擊波（純 transform + opacity 合成，移除昂貴 70px 動態陰影重繪） */}
             {isLegendaryRevealed && !shouldReduceMotion && (
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[-1]">
                     <motion.div
-                        initial={{ scale: 0.9, opacity: 0.9 }}
-                        animate={{ scale: [0.9, 2.2, 2.6], opacity: [0.9, 0.6, 0] }}
-                        transition={{ duration: 1.2, ease: "easeOut", repeat: Infinity, repeatDelay: 0.5 }}
-                        className="absolute w-full h-full rounded-[2.2rem] border-2 border-amber-300 shadow-[0_0_50px_rgba(251,191,36,0.9)]"
+                        initial={{ scale: 0.95, opacity: 0.85 }}
+                        animate={{ scale: [0.95, 1.75], opacity: [0.85, 0] }}
+                        transition={{ duration: 1.2, ease: "easeOut", repeat: Infinity, repeatDelay: 0.45 }}
+                        className="absolute w-full h-full rounded-[2.2rem] border-2 border-amber-300/85 will-change-transform transform-gpu"
                     />
                     <motion.div
-                        initial={{ scale: 0.9, opacity: 0.9 }}
-                        animate={{ scale: [0.9, 2.6, 3.2], opacity: [0.9, 0.45, 0] }}
-                        transition={{ duration: 1.5, ease: "easeOut", delay: 0.25, repeat: Infinity, repeatDelay: 0.5 }}
-                        className="absolute w-full h-full rounded-[2.8rem] border border-yellow-200 shadow-[0_0_70px_rgba(245,158,11,0.7)]"
+                        initial={{ scale: 0.95, opacity: 0.7 }}
+                        animate={{ scale: [0.95, 2.05], opacity: [0.7, 0] }}
+                        transition={{ duration: 1.45, ease: "easeOut", delay: 0.25, repeat: Infinity, repeatDelay: 0.45 }}
+                        className="absolute w-full h-full rounded-[2.5rem] border border-yellow-200/70 will-change-transform transform-gpu"
                     />
                 </div>
             )}
@@ -155,7 +155,10 @@ export function RevealComponent({
                             </>
                         )}
                         <div className="relative">
-                            <div className="absolute inset-0 bg-primary/30 blur-xl" />
+                            <div
+                                className="absolute -inset-4 rounded-full pointer-events-none"
+                                style={{ background: 'radial-gradient(circle, rgba(251,191,36,0.28) 0%, transparent 70%)' }}
+                            />
                             <Disc3 className="w-12 h-12 text-primary animate-spin-slow mb-3 relative z-10" />
                         </div>
                         <span className="font-headline text-sm font-black text-primary tracking-[0.3em] italic drop-shadow-md">P+ CARDER</span>
@@ -169,7 +172,7 @@ export function RevealComponent({
                     {revealPercent > 0 && revealPercent < 100 && (
                         <div
                             className={cn(
-                                "absolute inset-0 z-40 pointer-events-none select-none drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)]",
+                                "absolute inset-0 z-40 pointer-events-none select-none",
                                 isSqueezing
                                     ? "transition-none"
                                     : "transition-[clip-path,opacity] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"

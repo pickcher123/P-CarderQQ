@@ -174,6 +174,7 @@ export function CardItem({
          <div 
           className={cn(
             'absolute w-full h-full [backface-visibility:hidden] rounded-xl overflow-hidden border transition-[border-color] duration-200 bg-transparent',
+            isZoomActive && 'touch-none',
             styles.glow,
           )}
           onMouseMove={handleMouseMove}
@@ -261,7 +262,10 @@ export function CardItem({
         {/* Card Back：僅在可翻轉大圖模式才掛載背面 DOM 與圖片請求，避免縮圖列表浪費雙倍流量 */}
         {isFlippable && (
         <div 
-          className="absolute w-full h-full [backface-visibility:hidden] [transform:rotateY(180deg)] rounded-xl overflow-hidden border border-white/15 bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 backdrop-blur-md"
+          className={cn(
+            "absolute w-full h-full [backface-visibility:hidden] [transform:rotateY(180deg)] rounded-xl overflow-hidden border border-white/15 bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 backdrop-blur-md",
+            isZoomActive && "touch-none"
+          )}
           onMouseMove={handleMouseMove}
           onTouchMove={handleTouchMove}
           onMouseLeave={handleMouseLeave}

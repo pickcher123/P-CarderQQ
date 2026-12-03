@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Sparkles, Flame, Crown, Star, FastForward, Layers, Scissors, Disc3, ChevronsRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -43,12 +43,35 @@ export function CloveSummoningAnimation({
   const [isDragging, setIsDragging] = useState(false);
 
   const packRef = useRef<HTMLDivElement | null>(null);
+  const glowRef = useRef<HTMLDivElement | null>(null);
+  const topStripRef = useRef<HTMLDivElement | null>(null);
+  const tearSlitRef = useRef<HTMLDivElement | null>(null);
+  const innerCardRef = useRef<HTMLDivElement | null>(null);
+  const progressFillRef = useRef<HTMLDivElement | null>(null);
+  const progressTextRef = useRef<HTMLSpanElement | null>(null);
+  const tearProgressRef = useRef(0);
+  const tearDirectionRef = useRef<'ltr' | 'rtl'>('ltr');
+  const dragRafRef = useRef<number | null>(null);
+  const ripTimersRef = useRef<number[]>([]);
   const pointerStartRef = useRef<{
     x: number;
     y: number;
     time: number;
     width: number;
   } | null>(null);
+
+  const clearRipTimers = () => {
+    ripTimersRef.current.forEach((id) => window.clearTimeout(id));
+    ripTimersRef.current = [];
+    if (dragRafRef.current !== null) {
+      cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearRipTimers();
+  }, []);
 
   const isLegendary = highestRarity === 'legendary';
   const isRare = highestRarity === 'rare';
@@ -287,18 +310,56 @@ export function CloveSummoningAnimation({
   const executeRipOpen = (dir: 'ltr' | 'rtl' = 'ltr') => {
     if (stage !== 'idle' || hasOpened) return;
     setTearDirection(dir);
+    clearRipTimers();
     setHasOpened(true);
     setIsDragging(false);
     setTearProgress(100);
     setStage('tearing');
 
-    setTimeout(() => {
+    const burstTimer = window.setTimeout(() => {
       setStage('burst');
     }, 320);
 
-    setTimeout(() => {
+    const completeTimer = window.setTimeout(() => {
       onAnimationComplete();
     }, 760);
+
+    ripTimersRef.current.push(burstTimer, completeTimer);
+  };
+
+  const applyDragVisuals = (progress: number, dir: 'ltr' | 'rtl') => {
+    const ratio = Math.min(1, Math.max(0, progress / 100));
+    const sign = dir === 'ltr' ? 1 : -1;
+
+    if (glowRef.current) {
+      glowRef.current.style.transform = `scale(${1 + ratio * 0.12})`;
+      glowRef.current.style.opacity = String(0.35 + ratio * 0.25);
+    }
+    if (topStripRef.current) {
+      topStripRef.current.style.transform = `translate3d(${sign * ratio * 26}px, ${-ratio * 14}px, 0) rotate(${sign * ratio * 8}deg)`;
+      topStripRef.current.style.opacity = String(1 - ratio * 0.25);
+    }
+    if (tearSlitRef.current) {
+      tearSlitRef.current.style.opacity = String(ratio);
+      tearSlitRef.current.style.transform = `scaleX(${Math.max(0.05, ratio)})`;
+      tearSlitRef.current.style.transformOrigin = dir === 'ltr' ? 'left' : 'right';
+    }
+    if (innerCardRef.current) {
+      innerCardRef.current.style.transform = `translate3d(0, ${12 - ratio * 34}px, 0) scale(${0.92 + ratio * 0.04})`;
+      innerCardRef.current.style.opacity = String(0.15 + ratio * 0.75);
+    }
+    if (progressFillRef.current) {
+      progressFillRef.current.style.transform = `scaleX(${ratio})`;
+      progressFillRef.current.style.transformOrigin = dir === 'ltr' ? 'left' : 'right';
+    }
+    if (progressTextRef.current) {
+      progressTextRef.current.textContent = progress > 0 ? `${Math.round(progress)}%` : '滑動 / 點擊';
+    }
+  };
+
+  const resetDragVisuals = () => {
+    tearProgressRef.current = 0;
+    applyDragVisuals(0, tearDirectionRef.current);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -324,23 +385,40 @@ export function CloveSummoningAnimation({
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
     const dir: 'ltr' | 'rtl' = dx >= 0 ? 'ltr' : 'rtl';
-    setTearDirection(dir);
+    tearDirectionRef.current = dir;
 
     // Horizontal tear distance (or combined diagonal swipe)
     const tearDist = Math.max(Math.abs(dx), Math.hypot(dx, dy) * 0.75);
     const progress = Math.min(100, Math.max(0, (tearDist / (start.width * 0.58)) * 100));
-    setSwipeValue(progress, dir);
-  };
+    tearProgressRef.current = progress;
 
-  const setSwipeValue = (progress: number, dir: 'ltr' | 'rtl') => {
-    setTearProgress(progress);
     if (progress >= 60) {
+      if (dragRafRef.current !== null) {
+        cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = null;
+      }
+      setTearDirection(dir);
       executeRipOpen(dir);
+      return;
+    }
+
+    // 拖曳過程直接以 rAF 更新 DOM transform/opacity，完全零 React 重繪，舊手機也能 60fps 順滑撕開
+    if (dragRafRef.current === null) {
+      dragRafRef.current = requestAnimationFrame(() => {
+        dragRafRef.current = null;
+        if (stage === 'idle' && !hasOpened) {
+          applyDragVisuals(tearProgressRef.current, tearDirectionRef.current);
+        }
+      });
     }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (stage !== 'idle' || !pointerStartRef.current) return;
+    if (dragRafRef.current !== null) {
+      cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = null;
+    }
     const start = pointerStartRef.current;
     const elapsed = Date.now() - start.time;
     const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
@@ -350,19 +428,23 @@ export function CloveSummoningAnimation({
 
     // Quick tap or click -> rip open cleanly
     if (elapsed < 280 && dist < 12) {
+      setTearDirection('ltr');
       executeRipOpen('ltr');
       return;
     }
 
-    if (tearProgress >= 36) {
+    if (tearProgressRef.current >= 36) {
+      setTearDirection(dir);
       executeRipOpen(dir);
     } else {
       setTearProgress(0);
+      resetDragVisuals();
     }
   };
 
   const handleSkip = (e: React.MouseEvent) => {
     e.stopPropagation();
+    clearRipTimers();
     onAnimationComplete();
   };
 
@@ -437,7 +519,7 @@ export function CloveSummoningAnimation({
         className="w-full max-w-3xl px-4 flex items-center justify-between z-30 shrink-0"
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <div className="flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0a0f1c]/90 border border-white/[0.1] backdrop-blur-md shadow-sm">
+        <div className="flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0a0f1c]/95 border border-white/[0.1] shadow-sm">
           <Layers className="w-3.5 h-3.5 text-amber-300" />
           <span className="text-xs font-semibold text-white truncate max-w-[150px] sm:max-w-[220px]">
             {poolName}
@@ -466,11 +548,12 @@ export function CloveSummoningAnimation({
       {/* 中心舞台：實體鋁箔卡包（橫向撕開頂部封口） */}
       <div className="relative flex-1 flex flex-col items-center justify-center z-20 w-full max-w-lg px-4 min-h-0">
         <div className="relative w-[260px] h-[400px] sm:w-[290px] sm:h-[445px] flex items-center justify-center transform-gpu">
-          {/* 卡包背後香檳金柔光 */}
+          {/* 卡包背後香檳金柔光（純徑向漸層取代 blur-2xl，行動裝置零模糊重繪開銷） */}
           <div
-            className="absolute w-[250px] h-[380px] sm:w-[280px] sm:h-[420px] rounded-3xl pointer-events-none transition-all duration-300 will-change-transform transform-gpu blur-2xl"
+            ref={glowRef}
+            className="absolute w-[310px] h-[440px] sm:w-[340px] sm:h-[480px] rounded-full pointer-events-none transition-[transform,opacity] duration-200 will-change-transform transform-gpu"
             style={{
-              background: tierConfig.glowColor,
+              background: `radial-gradient(ellipse at center, ${tierConfig.glowColor} 0%, transparent 68%)`,
               transform: stage === 'burst' ? 'scale(1.3)' : `scale(${1 + ripRatio * 0.12})`,
               opacity: stage === 'burst' ? 0.75 : 0.35 + ripRatio * 0.25,
             }}
@@ -479,7 +562,7 @@ export function CloveSummoningAnimation({
           {/* 依卡包色階飄散光塵 */}
           {!shouldReduceMotion && (
             <div className="absolute inset-0 pointer-events-none overflow-visible">
-              {[...Array(6)].map((_, i) => (
+              {[...Array(4)].map((_, i) => (
                 <motion.div
                   key={i}
                   className={cn(
@@ -490,19 +573,19 @@ export function CloveSummoningAnimation({
                   style={{
                     width: tierConfig.crestVariant === 'starlight' ? '4px' : '3px',
                     height: tierConfig.crestVariant === 'starlight' ? '4px' : '3px',
-                    left: `${20 + i * 12}%`,
-                    top: `${25 + ((i * 15) % 50)}%`,
+                    left: `${22 + i * 18}%`,
+                    top: `${28 + ((i * 17) % 44)}%`,
                     opacity: 0.75,
                   }}
                   animate={{
-                    y: [0, -35],
+                    y: [0, -32],
                     opacity: [0.25, 0.85, 0],
                   }}
                   transition={{
-                    duration: 1.9,
+                    duration: 2.1,
                     repeat: Infinity,
                     ease: 'easeOut',
-                    delay: i * 0.25,
+                    delay: i * 0.35,
                   }}
                 />
               ))}
@@ -511,14 +594,11 @@ export function CloveSummoningAnimation({
 
           {/* 內部卡片：隨著卡包頂部撕開往上抽出 */}
           <motion.div
-            initial={{ y: 12, opacity: 0, scale: 0.92 }}
+            ref={innerCardRef}
+            initial={{ y: 12, opacity: 0.15, scale: 0.92 }}
             animate={
               stage === 'idle'
-                ? {
-                    y: 12 - ripRatio * 34,
-                    opacity: 0.15 + ripRatio * 0.75,
-                    scale: 0.92 + ripRatio * 0.04,
-                  }
+                ? undefined
                 : stage === 'tearing'
                 ? {
                     y: -52,
@@ -640,18 +720,14 @@ export function CloveSummoningAnimation({
               opacity: { duration: 0.35 },
               rotate: { type: 'spring', duration: 0.55, bounce: 0.2 },
             }}
-            className="relative z-20 w-[240px] h-[380px] sm:w-[270px] sm:h-[425px] flex flex-col drop-shadow-[0_28px_55px_rgba(0,0,0,0.88)] will-change-transform transform-gpu"
+            className="relative z-20 w-[240px] h-[380px] sm:w-[270px] sm:h-[425px] flex flex-col will-change-transform transform-gpu"
           >
             {/* 1️⃣ 卡包頂部可撕封條 (Top Tear Strip) */}
             <motion.div
+              ref={topStripRef}
               animate={
                 stage === 'idle'
-                  ? {
-                      x: tearDirection === 'ltr' ? ripRatio * 26 : -ripRatio * 26,
-                      y: -ripRatio * 14,
-                      rotate: tearDirection === 'ltr' ? ripRatio * 8 : -ripRatio * 8,
-                      opacity: 1 - ripRatio * 0.25,
-                    }
+                  ? undefined
                   : {
                       x: tearDirection === 'ltr' ? 140 : -140,
                       y: -85,
@@ -694,6 +770,7 @@ export function CloveSummoningAnimation({
             <div className="relative w-full h-[3px] shrink-0 z-30 flex items-center">
               <div className={cn('w-full border-t border-dashed', tierConfig.tearBorderClass)} />
               <div
+                ref={tearSlitRef}
                 className={cn('absolute inset-y-0 left-0 right-0 bg-gradient-to-r transition-opacity duration-150', tierConfig.tearLineClass)}
                 style={{
                   opacity: stage === 'idle' ? ripRatio : 1,
@@ -855,8 +932,9 @@ export function CloveSummoningAnimation({
             </p>
           )}
 
-          <div className="relative overflow-hidden w-full px-4 py-3 rounded-2xl bg-[#0a0f1c]/90 border border-white/[0.1] backdrop-blur-md shadow-xl flex items-center justify-between text-slate-200 text-xs font-bold">
+          <div className="relative overflow-hidden w-full px-4 py-3 rounded-2xl bg-[#0a0f1c]/95 border border-white/[0.1] shadow-xl flex items-center justify-between text-slate-200 text-xs font-bold">
             <div
+              ref={progressFillRef}
               className="absolute inset-0 bg-gradient-to-r from-amber-400/20 to-[#FDE68A]/25 pointer-events-none transition-transform duration-75 will-change-transform"
               style={{
                 transform: `scaleX(${tearProgress / 100})`,
@@ -877,7 +955,7 @@ export function CloveSummoningAnimation({
               </span>
             </div>
 
-            <span className="relative z-10 text-[11px] font-mono font-bold text-[#FDE68A] tabular-nums shrink-0">
+            <span ref={progressTextRef} className="relative z-10 text-[11px] font-mono font-bold text-[#FDE68A] tabular-nums shrink-0">
               {tearProgress > 0 ? `${Math.round(tearProgress)}%` : '滑動 / 點擊'}
             </span>
           </div>

@@ -203,7 +203,7 @@ export default function CardPoolsAdminPage() {
     }
   };
 
-  const isPoolPublished = (pool: CardPool) => pool.isActive !== false && pool.status === 'published';
+  const isPoolPublished = (pool: CardPool) => pool.isActive !== false && pool.status !== 'draft';
 
   const handleStatusToggle = async (pool: CardPool) => {
       if (!firestore || !pool.id) return;

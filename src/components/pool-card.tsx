@@ -21,6 +21,7 @@ import { BlindBoxVisual } from '@/components/draw/BlindBoxVisual';
 import { HYBRID_TIER_META } from '@/lib/hybrid-pool-preset';
 import type { HybridTierCode } from '@/types/draw';
 import { useAutoMatteImage } from '@/hooks/use-auto-matte-image';
+import { isCardIdSettled } from '@/lib/pool-cards-cache';
 import { useToast } from '@/hooks/use-toast';
 import { useFavoritePools } from '@/hooks/use-favorite-pools';
 
@@ -520,10 +521,12 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
         }
 
         if (expectedIds.size === 0) return false;
+        let hasUnsettled = false;
         for (const id of expectedIds) {
             if (allCardsMap.has(id)) return false;
+            if (!isCardIdSettled(id)) hasUnsettled = true;
         }
-        return true;
+        return hasUnsettled;
     }, [pool, allCardsMap]);
 
     const topPrizesPreview = useMemo(() => {
@@ -1169,7 +1172,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 {/* 🏆 主卡面展示區 (消除中介框盒，背景四向羽化無縫溶入卡池機台) */}
                 {(() => {
                     const featuredPrize = currentFeaturedPrize;
-                    if (hasPendingShowcaseCards || !featuredPrize) {
+                    if (hasPendingShowcaseCards) {
                         return (
                             <div className="mb-2.5 w-full flex flex-col items-center">
                                 <div className="relative w-full h-[250px] xs:h-[280px] sm:h-[315px] flex items-center justify-center select-none">
@@ -1185,6 +1188,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             </div>
                         );
                     }
+                    if (!featuredPrize) return null;
 
                     return (
                         <div className="mb-2.5 w-full flex flex-col items-center">

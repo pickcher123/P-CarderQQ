@@ -23,7 +23,16 @@ export interface PoolCardTemplate {
 // 跨頁面共享的模組級卡片快取：在 /draw、/draw/open、/bet、/lucky-bags 間切換時直接命中記憶體，不重複抓整座 allCards
 const sharedCardsCache = new Map<string, PoolCardTemplate>();
 const fetchedCardIds = new Set<string>();
+const settledCardIds = new Set<string>();
 const inFlightCardIds = new Set<string>();
+
+/**
+ * 查詢指定的 cardId 是否已經完成抓取嘗試（無論成功找到、文件已被刪除或該批次錯誤），
+ * 避免元件因遺失卡片而永久停留在載入狀態。
+ */
+export function isCardIdSettled(id: string): boolean {
+  return settledCardIds.has(id);
+}
 
 /**
  * 收集卡池陣列實際會顯示到的所有 cardId（去重）
@@ -128,9 +137,13 @@ export function useCardTemplatesByIdsWithState(
               imageHint: data.imageHint ?? '',
             });
           });
-          chunk.forEach((id) => fetchedCardIds.add(id));
+          chunk.forEach((id) => {
+            fetchedCardIds.add(id);
+            settledCardIds.add(id);
+          });
         } catch {
-          // 單批失敗不影響其他批次
+          // 單批失敗不影響其他批次，仍標記為已結案避免 UI 永久轉圈
+          chunk.forEach((id) => settledCardIds.add(id));
         }
       })
     )

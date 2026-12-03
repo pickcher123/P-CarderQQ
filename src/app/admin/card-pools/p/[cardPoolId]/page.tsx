@@ -595,7 +595,13 @@ export default function CardPoolDetailPage() {
     if (!cardPoolRef) return;
     try {
       setIsSaving(true);
-      await updateDoc(cardPoolRef, cleanFirestoreData(poolDetails));
+      await updateDoc(
+        cardPoolRef,
+        cleanFirestoreData({
+          ...poolDetails,
+          status: poolDetails.isActive !== false ? 'published' : 'draft',
+        })
+      );
       setLastSavedTime(format(new Date(), 'HH:mm:ss'));
       toast({ title: '儲存成功', description: '卡池所有設定已全數同步至伺服器。' });
     } catch (e) {
@@ -1111,8 +1117,8 @@ export default function CardPoolDetailPage() {
       defaultPointPrizes.reduce((s, p) => s + Math.max(0, p.quantity || 0), 0);
     const patch: Partial<CardPool> = {
       price: HYBRID_68_PRESET.price_per_pull,
-      price3Draws: HYBRID_68_PRESET.price_per_pull * 3,
-      price10Draws: HYBRID_68_PRESET.price_per_pull * 10,
+      price3Draws: Math.round(HYBRID_68_PRESET.price_per_pull * 3 * 0.95),
+      price10Draws: Math.round(HYBRID_68_PRESET.price_per_pull * 10 * 0.93),
       totalPacks: HYBRID_68_PRESET.total_pulls,
       remainingPacks: actualRemaining,
       presetUsed: HYBRID_68_PRESET.preset_id,
@@ -1215,7 +1221,8 @@ export default function CardPoolDetailPage() {
     (poolDetails.cards || []).forEach((c) => {
       const qty = Math.max(0, Number(c.quantity || 0));
       if (qty <= 0) return;
-      const tier = poolDetails.cardTiers?.[c.cardId];
+      const rarity = poolDetails.cardRarities?.[c.cardId];
+      const tier = poolDetails.cardTiers?.[c.cardId] || (rarity === 'legendary' ? 'A' : rarity === 'rare' ? 'B' : 'C');
       if (tier === 'C' || tier === 'D') {
         physicalCdQty += qty;
         const cardInfo = allCards?.find((ac) => ac.id === c.cardId);
@@ -1713,9 +1720,9 @@ export default function CardPoolDetailPage() {
                         }} 
                         onBlur={e => {
                           const p = Math.max(0, Number(e.target.value) || 0);
-                          const p3 = p > 0 ? Math.round(p * 3 * 0.95) : 0;
-                          const p10 = p > 0 ? Math.round(p * 10 * 0.93) : 0;
                           if (cardPoolRef) {
+                            const p3 = poolDetails.price3Draws ?? (p > 0 ? Math.round(p * 3 * 0.95) : 0);
+                            const p10 = poolDetails.price10Draws ?? (p > 0 ? Math.round(p * 10 * 0.93) : 0);
                             updateDoc(cardPoolRef, { price: p, price3Draws: p3, price10Draws: p10 }).catch(() => {});
                           }
                         }} 
@@ -2302,13 +2309,25 @@ export default function CardPoolDetailPage() {
                 forceConfirmRedHealth={forceConfirmRedHealth}
                 onForceConfirmChange={setForceConfirmRedHealth}
                 onApply68Preset={handleApply68Preset}
-                onPricePerPullChange={(nextPrice) => setPoolDetails((prev) => ({
-                  ...prev,
-                  price: nextPrice,
-                  price3Draws: Math.round(nextPrice * 3 * 0.95),
-                  price10Draws: Math.round(nextPrice * 10 * 0.93),
-                }))}
-                onTotalPullsChange={(nextPulls) => setPoolDetails((prev) => ({ ...prev, totalPacks: nextPulls }))}
+                onPricePerPullChange={(nextPrice) => {
+                  const p3 = Math.round(nextPrice * 3 * 0.95);
+                  const p10 = Math.round(nextPrice * 10 * 0.93);
+                  setPoolDetails((prev) => ({
+                    ...prev,
+                    price: nextPrice,
+                    price3Draws: p3,
+                    price10Draws: p10,
+                  }));
+                  if (cardPoolRef && nextPrice > 0) {
+                    updateDoc(cardPoolRef, { price: nextPrice, price3Draws: p3, price10Draws: p10 }).catch(() => {});
+                  }
+                }}
+                onTotalPullsChange={(nextPulls) => {
+                  setPoolDetails((prev) => ({ ...prev, totalPacks: nextPulls }));
+                  if (cardPoolRef && nextPulls > 0) {
+                    updateDoc(cardPoolRef, { totalPacks: nextPulls }).catch(() => {});
+                  }
+                }}
                 onBalancerParamsChange={handleBalancerParamsChange}
                 onAutoBalanceApply={handleAutoBalanceApply}
               />

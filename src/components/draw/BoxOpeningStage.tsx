@@ -146,7 +146,7 @@ export function BoxOpeningStage({
   return (
     <div className="w-full max-w-3xl mx-auto flex flex-col items-center justify-center gap-4 px-3 py-2 select-none z-20">
       {/* 頂部步驟進度與跳過列 */}
-      <div className="w-full flex items-center justify-between gap-2 bg-[#0a0f1c]/85 backdrop-blur-xl border border-white/[0.1] rounded-2xl px-4 py-2.5 shadow-xl">
+      <div className="w-full flex items-center justify-between gap-2 bg-[#0a0f1c]/95 border border-white/[0.1] rounded-2xl px-4 py-2.5 shadow-xl">
         <div className="flex items-center gap-2 min-w-0">
           {giftOpened ? (
             <Badge className={cn('text-[11px] font-black border px-2.5 py-0.5', tierMeta.badgeClass)}>
@@ -186,8 +186,11 @@ export function BoxOpeningStage({
       </div>
 
       {/* 中央互動開獎舞台 */}
-      <div className="relative w-full min-h-[370px] sm:min-h-[420px] rounded-2xl bg-[#0a0f1c]/90 backdrop-blur-2xl border border-white/[0.1] border-t-2 border-t-amber-300/65 shadow-[0_24px_64px_rgba(0,0,0,0.88)] flex flex-col items-center justify-center p-5 overflow-hidden">
-        <div className="absolute -top-12 left-1/2 -translate-x-1/2 w-64 h-24 bg-amber-400/10 blur-2xl pointer-events-none" />
+      <div className="relative w-full min-h-[370px] sm:min-h-[420px] rounded-2xl bg-[#0a0f1c]/95 border border-white/[0.1] border-t-2 border-t-amber-300/65 shadow-[0_24px_64px_rgba(0,0,0,0.88)] flex flex-col items-center justify-center p-5 overflow-hidden">
+        <div
+          className="absolute -top-12 left-1/2 -translate-x-1/2 w-72 h-28 pointer-events-none"
+          style={{ background: 'radial-gradient(ellipse at center, rgba(251,191,36,0.14) 0%, transparent 70%)' }}
+        />
 
         <AnimatePresence mode="wait">
           {/* 步驟一：開禮物畫面 */}

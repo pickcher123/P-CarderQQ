@@ -200,6 +200,18 @@ export default function OpenPackPage() {
     }, [isLegendaryRevealed]);
 
     const squeezeRef = useRef<HTMLDivElement>(null);
+    const squeezeRafRef = useRef<number | null>(null);
+    const pendingRevealPctRef = useRef<number>(0);
+    const lastCommittedRevealPctRef = useRef<number>(0);
+    const cancelSqueezeRaf = useCallback(() => {
+        if (squeezeRafRef.current !== null) {
+            cancelAnimationFrame(squeezeRafRef.current);
+            squeezeRafRef.current = null;
+        }
+    }, []);
+    useEffect(() => {
+        return () => cancelSqueezeRaf();
+    }, [cancelSqueezeRaf]);
     const prizeScrollRef = useRef<HTMLDivElement>(null);
     const [isDraggingPrizeShelf, setIsDraggingPrizeShelf] = useState(false);
     const prizeDragStateRef = useRef<{
@@ -1205,6 +1217,8 @@ export default function OpenPackPage() {
             corner,
             locked: false,
         } as any;
+        pendingRevealPctRef.current = 0;
+        lastCommittedRevealPctRef.current = 0;
         setIsSqueezing(true);
         try {
             (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -1229,15 +1243,36 @@ export default function OpenPackPage() {
         }
 
         const nextPct = computeCornerPeelPercent(g.corner, dx, dy, g.width, g.height);
-        setRevealPercent(nextPct);
+        pendingRevealPctRef.current = nextPct;
         if (nextPct >= 92) {
+            if (squeezeRafRef.current !== null) {
+                cancelAnimationFrame(squeezeRafRef.current);
+                squeezeRafRef.current = null;
+            }
+            lastCommittedRevealPctRef.current = 100;
             setIsSqueezing(false);
             completeReveal();
+            return;
+        }
+        // 以 requestAnimationFrame 合併手勢更新並略過微小位移，避免舊手機每幀重繪整頁
+        if (squeezeRafRef.current === null) {
+            squeezeRafRef.current = requestAnimationFrame(() => {
+                squeezeRafRef.current = null;
+                const quantized = Math.round(pendingRevealPctRef.current);
+                if (Math.abs(quantized - lastCommittedRevealPctRef.current) >= 2 || quantized === 0) {
+                    lastCommittedRevealPctRef.current = quantized;
+                    setRevealPercent(quantized);
+                }
+            });
         }
     };
 
     const handleSqueezeEnd = (e: React.PointerEvent) => {
         if (!isSqueezing) return;
+        if (squeezeRafRef.current !== null) {
+            cancelAnimationFrame(squeezeRafRef.current);
+            squeezeRafRef.current = null;
+        }
         setIsSqueezing(false);
         const g = startGestureRef.current;
         const elapsed = Date.now() - g.time;
@@ -1247,21 +1282,28 @@ export default function OpenPackPage() {
         // 若玩家直接輕觸四個折角任一處，立即沿該角落順暢掀開
         if (elapsed < 280 && moveDist < 12 && rect && isNearCornerHotspot(e.clientX, e.clientY, rect)) {
             setPeelCorner(g.corner);
+            lastCommittedRevealPctRef.current = 18;
             setRevealPercent(18);
-            requestAnimationFrame(() => {
+            squeezeRafRef.current = requestAnimationFrame(() => {
+                squeezeRafRef.current = null;
                 completeReveal();
             });
             return;
         }
 
-        if (revealPercent >= 40) {
+        if (Math.max(revealPercent, pendingRevealPctRef.current) >= 40) {
             completeReveal();
         } else {
+            pendingRevealPctRef.current = 0;
+            lastCommittedRevealPctRef.current = 0;
             setRevealPercent(0);
         }
     };
 
     const completeReveal = () => {
+        cancelSqueezeRaf();
+        pendingRevealPctRef.current = 100;
+        lastCommittedRevealPctRef.current = 100;
         setRevealPercent(100);
         setStep('revealing');
         const p = drawnPrizes[revealedIndex];
@@ -1276,9 +1318,12 @@ export default function OpenPackPage() {
 
     const nextPrize = () => {
         if (isChanging) return;
+        cancelSqueezeRaf();
         clearNextPrizeTimers();
         window.getSelection()?.removeAllRanges();
         
+        pendingRevealPctRef.current = 0;
+        lastCommittedRevealPctRef.current = 0;
         setIsChanging(true);
         setRevealPercent(0);
         setIsSqueezing(false);
@@ -1297,8 +1342,11 @@ export default function OpenPackPage() {
     };
 
     const skipAllToDone = () => {
+        cancelSqueezeRaf();
         clearNextPrizeTimers();
         window.getSelection()?.removeAllRanges();
+        pendingRevealPctRef.current = 100;
+        lastCommittedRevealPctRef.current = 100;
         setIsChanging(false);
         setIsSqueezing(false);
         setRevealPercent(100);
@@ -1818,7 +1866,8 @@ export default function OpenPackPage() {
                                         onPointerCancel={handleSqueezeEnd}
                                     >
                                         <div className={cn(
-                                            "relative w-full h-full z-10 flex items-center justify-center pointer-events-none select-none transition-opacity duration-200",
+                                            "relative w-full h-full z-10 flex items-center justify-center select-none transition-opacity duration-200",
+                                            step === 'revealing' && revealPercent >= 100 ? "pointer-events-auto" : "pointer-events-none",
                                             isChanging ? "opacity-0" : "opacity-100"
                                         )}>
                                             {currentPrize && (
