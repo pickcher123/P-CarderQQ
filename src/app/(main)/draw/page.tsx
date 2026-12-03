@@ -121,7 +121,8 @@ export default function DrawPage() {
         return (
             getSafeRemaining(p) > 0 &&
             (!expSec || expSec > now) &&
-            (p.isActive !== false)
+            p.isActive !== false &&
+            (p as any).status !== 'draft'
         );
     });
     

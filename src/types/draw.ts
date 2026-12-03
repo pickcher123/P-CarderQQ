@@ -90,7 +90,8 @@ export interface CardPool {
     cardCertNumbers?: Record<string, string>;
     spBuybackPoints?: Record<string, number>;
     spUnlockProgressPct?: number; // SP 賞解鎖進度門檻（預設 20%，可設定 0% ~ 50%）
-    spEarlyBirdBonusPPoints?: number; // 開套破冰階段（未達 SP 解鎖門檻前）每抽額外贈送 P+ 紅利點數
+    spEarlyBirdBonusPct?: number; // 開套破冰階段每抽加碼紅利百分比（0 ~ 100%，依單抽價計算 P+）
+    spEarlyBirdBonusPPoints?: number; // 舊版固定點數（向下相容）
     lastPrizeCost?: number;
     spRevealed?: boolean;
     healthStatus?: 'green' | 'yellow' | 'red';

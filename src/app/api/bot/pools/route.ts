@@ -136,7 +136,7 @@ async function handleFetchPools(req: NextRequest) {
 
     const filteredPools = rawPools.filter((pool: any) => {
       if (showAll) return true;
-      if (pool.isActive === false) return false;
+      if (pool.isActive === false || pool.status === 'draft') return false;
       const remPacks = Number(pool.remainingPacks ?? 0);
       if (remPacks <= 0) return false;
       const startSec = toEpochSeconds(pool.startsAt);

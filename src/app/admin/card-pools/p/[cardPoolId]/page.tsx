@@ -130,6 +130,7 @@ interface CardPool {
   cardCertNumbers?: Record<string, string>;
   spBuybackPoints?: Record<string, number>;
   spUnlockProgressPct?: number;
+  spEarlyBirdBonusPct?: number;
   spEarlyBirdBonusPPoints?: number;
   lastPrizeCost?: number;
   totalTicketsCount?: number;
@@ -316,7 +317,7 @@ export default function CardPoolDetailPage() {
         totalPacks: typeof cardPool.totalPacks === 'number' && Number.isFinite(cardPool.totalPacks) ? cardPool.totalPacks : safeRemaining,
         remainingPacks: safeRemaining,
         hasProtection: cardPool.hasProtection !== false,
-        isActive: cardPool.isActive !== false,
+        isActive: cardPool.isActive !== false && (cardPool as any).status !== 'draft',
         isFeatured: cardPool.isFeatured || false,
         currency: cardPool.currency || 'diamond',
         cardRarities: cardPool.cardRarities || {},
@@ -345,6 +346,7 @@ export default function CardPoolDetailPage() {
         cardCertNumbers: cardPool.cardCertNumbers || {},
         spBuybackPoints: cardPool.spBuybackPoints || {},
         spUnlockProgressPct: cardPool.spUnlockProgressPct ?? 20,
+        spEarlyBirdBonusPct: (cardPool as any).spEarlyBirdBonusPct ?? 0,
         spEarlyBirdBonusPPoints: cardPool.spEarlyBirdBonusPPoints ?? 0,
         lastPrizeCost: cardPool.lastPrizeCost ?? 9000,
         totalTicketsCount: cardPool.totalTicketsCount || safeRemaining || 80,
@@ -1242,13 +1244,15 @@ export default function CardPoolDetailPage() {
         },
         totalPacks
       );
-      const triple = Math.round(single * 0.95 * 3);
-      return { single, triple };
+      const triple = Math.round(single * 3 * 0.95);
+      const ten = Math.round(single * 10 * 0.93);
+      return { single, triple, ten };
     }
 
     const single = Math.round((totalPoolValue * 2.5) / totalPacks);
-    const triple = Math.round(single * 0.95 * 3);
-    return { single, triple };
+    const triple = Math.round(single * 3 * 0.95);
+    const ten = Math.round(single * 10 * 0.93);
+    return { single, triple, ten };
   }, [allCards, poolDetails, totalPrizesCount, totalPoolValue, hybridHeroMetrics, balancerParams]);
 
   const handleAutoBalanceApply = async (params: {
@@ -1290,8 +1294,8 @@ export default function CardPoolDetailPage() {
       balancedPointPrizes.reduce((s, p: any) => s + Math.max(0, p?.quantity || 0), 0);
     const patch: Partial<CardPool> = {
       price: params.pricePerPull,
-      price3Draws: params.pricePerPull * 3,
-      price10Draws: params.pricePerPull * 10,
+      price3Draws: Math.round(params.pricePerPull * 3 * 0.95),
+      price10Draws: Math.round(params.pricePerPull * 10 * 0.93),
       totalPacks: params.totalPulls,
       remainingPacks: actualRemaining,
       pointPrizes: balancedPointPrizes as any,
@@ -1660,7 +1664,7 @@ export default function CardPoolDetailPage() {
                     </div>
                   )}
 
-                  {/* 價格輸入 */}
+                  {/* 價格輸入（輸入 1 抽價格時自動連動三抽 95 折、十抽 93 折，仍可手動微調） */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="space-y-1.5">
                       <Label htmlFor="pool-price" className="text-xs font-black text-slate-700">
@@ -1669,16 +1673,31 @@ export default function CardPoolDetailPage() {
                       <Input 
                         id="pool-price" 
                         type="number" 
-                        value={poolDetails.price || 0} 
-                        onChange={e => setPoolDetails({...poolDetails, price: Number(e.target.value)})} 
-                        onBlur={e => handleUpdatePoolDetails('price', Number(e.target.value))} 
-                        className="h-11 border-slate-200 font-code font-black text-base text-slate-900 bg-white rounded-xl" 
+                        value={poolDetails.price || ''} 
+                        onChange={e => {
+                          const p = Math.max(0, Number(e.target.value) || 0);
+                          setPoolDetails(prev => ({
+                            ...prev,
+                            price: p,
+                            price3Draws: p > 0 ? Math.round(p * 3 * 0.95) : 0,
+                            price10Draws: p > 0 ? Math.round(p * 10 * 0.93) : 0,
+                          }));
+                        }} 
+                        onBlur={e => {
+                          const p = Math.max(0, Number(e.target.value) || 0);
+                          const p3 = p > 0 ? Math.round(p * 3 * 0.95) : 0;
+                          const p10 = p > 0 ? Math.round(p * 10 * 0.93) : 0;
+                          if (cardPoolRef) {
+                            updateDoc(cardPoolRef, { price: p, price3Draws: p3, price10Draws: p10 }).catch(() => {});
+                          }
+                        }} 
+                        className="h-11 border-slate-200 font-code font-black text-base text-slate-900 bg-white rounded-xl tabular-nums" 
                       />
                     </div>
 
                     <div className="space-y-1.5">
                       <Label htmlFor="pool-price-3" className="text-xs font-black text-slate-700">
-                        三連抽優惠價
+                        三連抽優惠價 <span className="text-[10px] font-bold text-emerald-600">(自動 95 折)</span>
                       </Label>
                       <Input 
                         id="pool-price-3" 
@@ -1687,13 +1706,13 @@ export default function CardPoolDetailPage() {
                         placeholder="例如: 420" 
                         onChange={e => setPoolDetails({...poolDetails, price3Draws: Number(e.target.value)})} 
                         onBlur={e => handleUpdatePoolDetails('price3Draws', Number(e.target.value))} 
-                        className="h-11 border-slate-200 font-code font-black text-base text-slate-900 bg-white rounded-xl" 
+                        className="h-11 border-slate-200 font-code font-black text-base text-slate-900 bg-white rounded-xl tabular-nums" 
                       />
                     </div>
 
                     <div className="space-y-1.5">
                       <Label htmlFor="pool-price-10" className="text-xs font-black text-slate-700">
-                        十連抽優惠價
+                        十連抽優惠價 <span className="text-[10px] font-bold text-emerald-600">(自動 93 折)</span>
                       </Label>
                       <Input 
                         id="pool-price-10" 
@@ -1702,7 +1721,7 @@ export default function CardPoolDetailPage() {
                         placeholder="例如: 1350" 
                         onChange={e => setPoolDetails({...poolDetails, price10Draws: Number(e.target.value)})} 
                         onBlur={e => handleUpdatePoolDetails('price10Draws', Number(e.target.value))} 
-                        className="h-11 border-slate-200 font-code font-black text-base text-slate-900 bg-white rounded-xl" 
+                        className="h-11 border-slate-200 font-code font-black text-base text-slate-900 bg-white rounded-xl tabular-nums" 
                       />
                     </div>
                   </div>
@@ -1724,11 +1743,11 @@ export default function CardPoolDetailPage() {
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-cyan-100 shadow-sm">
                           <div>
                             <p className="text-[10px] text-slate-500 font-bold">建議 1 抽定價</p>
-                            <p className="font-code font-black text-xl text-slate-900 mt-0.5">
+                            <p className="font-code font-black text-xl text-slate-900 mt-0.5 tabular-nums">
                               {recommendedPrices.single.toLocaleString()} 
                               <span className="text-xs font-normal text-slate-400 ml-1">{poolDetails.currency === 'p-point' ? 'P' : '💎'}</span>
                             </p>
@@ -1738,18 +1757,23 @@ export default function CardPoolDetailPage() {
                             size="sm" 
                             className="h-8 px-3 rounded-lg text-xs font-black bg-cyan-50 text-cyan-800 border-cyan-200 hover:bg-cyan-100"
                             onClick={() => {
-                              setPoolDetails(prev => ({ ...prev, price: recommendedPrices.single }));
-                              handleUpdatePoolDetails('price', recommendedPrices.single);
+                              const p = recommendedPrices.single;
+                              const p3 = recommendedPrices.triple;
+                              const p10 = recommendedPrices.ten;
+                              setPoolDetails(prev => ({ ...prev, price: p, price3Draws: p3, price10Draws: p10 }));
+                              if (cardPoolRef) {
+                                updateDoc(cardPoolRef, { price: p, price3Draws: p3, price10Draws: p10 }).catch(() => {});
+                              }
                             }}
                           >
-                            套用 1 抽
+                            一鍵套用
                           </Button>
                         </div>
 
                         <div className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-cyan-100 shadow-sm">
                           <div>
                             <p className="text-[10px] text-slate-500 font-bold">建議 3 抽 (95折)</p>
-                            <p className="font-code font-black text-xl text-slate-900 mt-0.5">
+                            <p className="font-code font-black text-xl text-slate-900 mt-0.5 tabular-nums">
                               {recommendedPrices.triple.toLocaleString()} 
                               <span className="text-xs font-normal text-slate-400 ml-1">{poolDetails.currency === 'p-point' ? 'P' : '💎'}</span>
                             </p>
@@ -1764,6 +1788,27 @@ export default function CardPoolDetailPage() {
                             }}
                           >
                             套用 3 抽
+                          </Button>
+                        </div>
+
+                        <div className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-cyan-100 shadow-sm">
+                          <div>
+                            <p className="text-[10px] text-slate-500 font-bold">建議 10 抽 (93折)</p>
+                            <p className="font-code font-black text-xl text-slate-900 mt-0.5 tabular-nums">
+                              {recommendedPrices.ten.toLocaleString()} 
+                              <span className="text-xs font-normal text-slate-400 ml-1">{poolDetails.currency === 'p-point' ? 'P' : '💎'}</span>
+                            </p>
+                          </div>
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            className="h-8 px-3 rounded-lg text-xs font-black bg-cyan-50 text-cyan-800 border-cyan-200 hover:bg-cyan-100"
+                            onClick={() => {
+                              setPoolDetails(prev => ({ ...prev, price10Draws: recommendedPrices.ten }));
+                              handleUpdatePoolDetails('price10Draws', recommendedPrices.ten);
+                            }}
+                          >
+                            套用 10 抽
                           </Button>
                         </div>
                       </div>
@@ -1983,7 +2028,20 @@ export default function CardPoolDetailPage() {
                         }
                       }
                       setPoolDetails({ ...poolDetails, isActive: checked });
-                      handleUpdatePoolDetails('isActive', checked);
+                      if (cardPoolRef) {
+                        updateDoc(cardPoolRef, {
+                          isActive: checked,
+                          status: checked ? 'published' : 'draft',
+                        }).then(() => {
+                          toast({
+                            title: checked ? '卡池已上架' : '卡池已下架為草稿',
+                            description: checked ? '玩家現在可於前台抽卡大廳看到此卡池。' : '前台已隱藏此卡池，避免玩家誤抽。',
+                          });
+                        }).catch((e) => {
+                          console.error('Failed to update pool active status:', e);
+                          toast({ variant: 'destructive', title: '狀態更新失敗' });
+                        });
+                      }
                     }}
                   />
                 </div>
@@ -2085,35 +2143,70 @@ export default function CardPoolDetailPage() {
                     </div>
                   </div>
 
-                  {/* 破冰階段每抽加碼 P+ 紅利 */}
-                  <div className="space-y-1.5 pt-2 border-t border-amber-200/70">
+                  {/* 破冰階段每抽加碼 P+ 紅利（依單抽價 % 計算） */}
+                  <div className="space-y-2 pt-2 border-t border-amber-200/70">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-slate-700">破冰期間每抽加碼 P+ 紅利</span>
+                      <span className="text-[11px] font-bold text-slate-700">破冰期間每抽加碼 P+ 紅利 (%)</span>
                       <div className="flex items-center gap-1.5">
                         <Input
                           type="number"
                           min={0}
-                          step={10}
-                          value={poolDetails.spEarlyBirdBonusPPoints ?? 0}
+                          max={100}
+                          step={1}
+                          value={poolDetails.spEarlyBirdBonusPct ?? 0}
                           onChange={(e) => {
-                            const v = Math.max(0, Math.round(Number(e.target.value) || 0));
-                            setPoolDetails({ ...poolDetails, spEarlyBirdBonusPPoints: v });
+                            const v = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                            setPoolDetails({ ...poolDetails, spEarlyBirdBonusPct: v, spEarlyBirdBonusPPoints: 0 });
                           }}
                           onBlur={(e) => {
-                            const v = Math.max(0, Math.round(Number(e.target.value) || 0));
-                            setPoolDetails({ ...poolDetails, spEarlyBirdBonusPPoints: v });
-                            handleUpdatePoolDetails('spEarlyBirdBonusPPoints', v);
+                            const v = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                            setPoolDetails({ ...poolDetails, spEarlyBirdBonusPct: v, spEarlyBirdBonusPPoints: 0 });
+                            if (cardPoolRef) {
+                              updateDoc(cardPoolRef, { spEarlyBirdBonusPct: v, spEarlyBirdBonusPPoints: 0 }).catch(() => {});
+                            }
                           }}
-                          className="w-20 h-7 text-xs font-mono font-bold text-right bg-white border-slate-200"
+                          className="w-16 h-7 text-xs font-mono font-bold text-right bg-white border-slate-200 tabular-nums"
                         />
-                        <span className="text-[11px] font-bold text-amber-800">P+ / 抽</span>
+                        <span className="text-[11px] font-bold text-amber-800">% / 抽</span>
                       </div>
                     </div>
-                    {(poolDetails.spUnlockProgressPct ?? 20) > 0 && (poolDetails.spEarlyBirdBonusPPoints ?? 0) > 0 && (
-                      <p className="text-[10px] font-mono text-amber-800 bg-white/80 rounded-lg px-2.5 py-1.5 border border-amber-200/60 tabular-nums">
-                        試算：前 {Math.ceil((poolDetails.totalPacks || 100) * ((poolDetails.spUnlockProgressPct ?? 20) / 100))} 抽破冰期，每抽加碼 +{poolDetails.spEarlyBirdBonusPPoints} P+，合計最多派發 {(Math.ceil((poolDetails.totalPacks || 100) * ((poolDetails.spUnlockProgressPct ?? 20) / 100)) * (poolDetails.spEarlyBirdBonusPPoints ?? 0)).toLocaleString()} P+ 紅利。
-                      </p>
-                    )}
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[0, 5, 10, 15, 20, 30].map((pct) => {
+                        const isActive = (poolDetails.spEarlyBirdBonusPct ?? 0) === pct;
+                        return (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => {
+                              setPoolDetails({ ...poolDetails, spEarlyBirdBonusPct: pct, spEarlyBirdBonusPPoints: 0 });
+                              if (cardPoolRef) {
+                                updateDoc(cardPoolRef, { spEarlyBirdBonusPct: pct, spEarlyBirdBonusPPoints: 0 }).catch(() => {});
+                              }
+                            }}
+                            className={cn(
+                              "px-2.5 py-1 rounded-lg text-[11px] font-black font-mono border transition-colors cursor-pointer tabular-nums",
+                              isActive
+                                ? "bg-amber-600 text-white border-amber-600 shadow-xs"
+                                : "bg-white text-slate-600 border-slate-200 hover:border-amber-300"
+                            )}
+                          >
+                            {pct === 0 ? '關閉 (0%)' : `+${pct}%`}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {(poolDetails.spUnlockProgressPct ?? 20) > 0 && (poolDetails.spEarlyBirdBonusPct ?? 0) > 0 && (() => {
+                      const pct = poolDetails.spEarlyBirdBonusPct ?? 0;
+                      const perPack = Math.round(Number(poolDetails.price || 0) * (pct / 100));
+                      const earlyPacks = Math.ceil((poolDetails.totalPacks || 100) * ((poolDetails.spUnlockProgressPct ?? 20) / 100));
+                      return (
+                        <p className="text-[10px] font-mono text-amber-800 bg-white/80 rounded-lg px-2.5 py-1.5 border border-amber-200/60 tabular-nums">
+                          試算：單抽 {Number(poolDetails.price || 0).toLocaleString()} 鑽 × {pct}% = 每抽送 +{perPack.toLocaleString()} P+，前 {earlyPacks} 抽破冰期合計最多派發 {(earlyPacks * perPack).toLocaleString()} P+ 紅利。
+                        </p>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -2168,7 +2261,12 @@ export default function CardPoolDetailPage() {
                 forceConfirmRedHealth={forceConfirmRedHealth}
                 onForceConfirmChange={setForceConfirmRedHealth}
                 onApply68Preset={handleApply68Preset}
-                onPricePerPullChange={(nextPrice) => setPoolDetails((prev) => ({ ...prev, price: nextPrice }))}
+                onPricePerPullChange={(nextPrice) => setPoolDetails((prev) => ({
+                  ...prev,
+                  price: nextPrice,
+                  price3Draws: Math.round(nextPrice * 3 * 0.95),
+                  price10Draws: Math.round(nextPrice * 10 * 0.93),
+                }))}
                 onTotalPullsChange={(nextPulls) => setPoolDetails((prev) => ({ ...prev, totalPacks: nextPulls }))}
                 onBalancerParamsChange={handleBalancerParamsChange}
                 onAutoBalanceApply={handleAutoBalanceApply}
@@ -2503,11 +2601,6 @@ export default function CardPoolDetailPage() {
                                     onChange={(e) => handleCardCertChange(card.id, e.target.value)}
                                     className="h-7 text-[11px] font-mono flex-1"
                                   />
-                                  {poolDetails.cardTiers?.[card.id] === 'SP' && (
-                                    <Badge className="bg-slate-900 text-[#FDE68A] border border-amber-300/50 text-[10px] font-mono shrink-0">
-                                      回收 {(poolDetails.spBuybackPoints?.[card.id] ?? Math.round((poolDetails.cardCosts?.[card.id] ?? card.sellPrice ?? 0) * 0.8)).toLocaleString()}P
-                                    </Badge>
-                                  )}
                                 </div>
                               </div>
                             ) : (

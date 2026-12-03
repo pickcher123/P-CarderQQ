@@ -54,6 +54,7 @@ interface CardPool {
   categoryId?: string;
   order?: number;
   status?: 'draft' | 'published';
+  isActive?: boolean;
   allowFreeDraw?: boolean;
   isEventPool?: boolean;
   isBlindBoxMode?: boolean;
@@ -164,6 +165,7 @@ export default function CardPoolsAdminPage() {
         expiresAt: Timestamp.fromDate(new Date(new Date().setDate(new Date().getDate() + 30))),
         imageUrl: `https://picsum.photos/seed/${Math.random()}/800/600`,
         status: 'draft',
+        isActive: false,
         isBlindBoxMode: newPoolMode === 'blindbox',
         enablePickNumber: newPoolMode === 'kuji',
         isEventPool: newPoolMode === 'event',
@@ -201,12 +203,18 @@ export default function CardPoolsAdminPage() {
     }
   };
 
-  const handleStatusToggle = async (poolId: string, currentStatus: string = 'draft') => {
-      if(!firestore) return;
-      const newStatus = currentStatus === 'published' ? 'draft' : 'published';
+  const isPoolPublished = (pool: CardPool) => pool.isActive !== false && pool.status === 'published';
+
+  const handleStatusToggle = async (pool: CardPool) => {
+      if (!firestore || !pool.id) return;
+      const nextPublished = !isPoolPublished(pool);
+      const newStatus = nextPublished ? 'published' : 'draft';
       try {
-          await updateDoc(doc(firestore, 'cardPools', poolId), { status: newStatus });
-          toast({ title: "狀態已更新", description: `卡池已更新為 ${newStatus === 'published' ? '已上架' : '草稿'}`});
+          await updateDoc(doc(firestore, 'cardPools', pool.id), {
+              status: newStatus,
+              isActive: nextPublished,
+          });
+          toast({ title: "狀態已更新", description: `卡池已更新為 ${nextPublished ? '已上架' : '草稿（前台已隱藏）'}`});
       } catch (error) {
           console.error("Error updating status:", error);
           toast({ variant: "destructive", title: "錯誤", description: "更新狀態時發生錯誤" });
@@ -401,11 +409,11 @@ export default function CardPoolsAdminPage() {
                   <div className="flex items-center space-x-2">
                         <Switch 
                             id={`status-switch-${pool.id}`}
-                            checked={pool.status === 'published'}
-                            onCheckedChange={() => handleStatusToggle(pool.id!, pool.status)}
+                            checked={isPoolPublished(pool)}
+                            onCheckedChange={() => handleStatusToggle(pool)}
                         />
-                        <Label htmlFor={`status-switch-${pool.id}`} className={cn("text-[10px]", pool.status === 'published' ? 'text-green-500' : 'text-muted-foreground')}>
-                            {pool.status === 'published' ? '已上架' : '草稿'}
+                        <Label htmlFor={`status-switch-${pool.id}`} className={cn("text-[10px] font-bold", isPoolPublished(pool) ? 'text-emerald-600' : 'text-muted-foreground')}>
+                            {isPoolPublished(pool) ? '已上架' : '草稿'}
                         </Label>
                     </div>
                 </TableCell>

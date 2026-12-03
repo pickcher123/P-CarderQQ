@@ -85,7 +85,7 @@ const pointPrizeStyles: Record<Rarity, { text: string, bg: string, border: strin
 };
 
 interface CardData { id: string; name: string; imageUrl: string; backImageUrl?: string; imageHint: string; isSold?: boolean; category?: string; }
-interface CardPool { id: string; name: string; description: string; price?: number; price3Draws?: number; price10Draws?: number; totalPacks?: number; remainingPacks?: number; hasProtection?: boolean; isFeatured?: boolean; currency?: 'diamond' | 'p-point'; cardRarities?: { [cardId: string]: Rarity }; cards?: { cardId: string; quantity: number }[]; pointPrizes?: { prizeId: string; points: number; quantity: number; rarity: Rarity; name?: string; tierCode?: 'C' | 'D' }[]; lastPrizeCardId?: string; imageUrl?: string; startsAt?: { seconds: number; nanoseconds: number; }; expiresAt?: { seconds: number; nanoseconds: number; }; pointMultiplier?: number; pointMultiplierExpiresAt?: { seconds: number; nanoseconds: number; }; lockedBy?: string; lockedAt?: { seconds: number; nanoseconds: number; }; categoryId?: string; dailyLimit?: number; minLevel?: string; isAdult?: boolean; allowFreeDraw?: boolean; isEventPool?: boolean; exclusiveTicketOnly?: boolean; eventTicketName?: string; eventRules?: string; eventMaxDrawsPerUser?: number; isBlindBoxMode?: boolean; isHybridBlindSpMode?: boolean; spRevealed?: boolean; snipeAlertThreshold?: number; cardTiers?: Record<string, HybridTierCode>; cardCosts?: Record<string, number>; cardCertNumbers?: Record<string, string>; spBuybackPoints?: Record<string, number>; spUnlockProgressPct?: number; spEarlyBirdBonusPPoints?: number; }
+interface CardPool { id: string; name: string; description: string; price?: number; price3Draws?: number; price10Draws?: number; totalPacks?: number; remainingPacks?: number; hasProtection?: boolean; isFeatured?: boolean; currency?: 'diamond' | 'p-point'; cardRarities?: { [cardId: string]: Rarity }; cards?: { cardId: string; quantity: number }[]; pointPrizes?: { prizeId: string; points: number; quantity: number; rarity: Rarity; name?: string; tierCode?: 'C' | 'D' }[]; lastPrizeCardId?: string; imageUrl?: string; startsAt?: { seconds: number; nanoseconds: number; }; expiresAt?: { seconds: number; nanoseconds: number; }; pointMultiplier?: number; pointMultiplierExpiresAt?: { seconds: number; nanoseconds: number; }; lockedBy?: string; lockedAt?: { seconds: number; nanoseconds: number; }; categoryId?: string; dailyLimit?: number; minLevel?: string; isAdult?: boolean; allowFreeDraw?: boolean; isEventPool?: boolean; exclusiveTicketOnly?: boolean; eventTicketName?: string; eventRules?: string; eventMaxDrawsPerUser?: number; isBlindBoxMode?: boolean; isHybridBlindSpMode?: boolean; spRevealed?: boolean; snipeAlertThreshold?: number; cardTiers?: Record<string, HybridTierCode>; cardCosts?: Record<string, number>; cardCertNumbers?: Record<string, string>; spBuybackPoints?: Record<string, number>; spUnlockProgressPct?: number; spEarlyBirdBonusPct?: number; spEarlyBirdBonusPPoints?: number; }
 const LOCK_DURATION = 120;
 
 export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { pool: CardPool, allCardsMap: Map<string, CardData>, userProfile: any, categoryName?: string }) {
@@ -1547,7 +1547,10 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                     const spUnlockPct = typeof pool.spUnlockProgressPct === 'number' && Number.isFinite(pool.spUnlockProgressPct)
                         ? Math.max(0, Math.min(50, pool.spUnlockProgressPct))
                         : 20;
-                    const earlyBirdPPoints = Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0));
+                    const earlyBirdPct = Math.max(0, Math.min(100, Number(pool.spEarlyBirdBonusPct || 0)));
+                    const earlyBirdPPoints = earlyBirdPct > 0
+                        ? Math.round(Number(pool.price || 0) * (earlyBirdPct / 100))
+                        : Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0));
                     const drawnPct = Math.min(100, Math.max(0, Math.round(((totalPacks - remainingPacks) / Math.max(1, totalPacks)) * 100)));
                     const showEarlyBird = remainingPacks > 0 && spUnlockPct > 0 && earlyBirdPPoints > 0 && drawnPct < spUnlockPct;
                     if (!showEarlyBird) return null;
@@ -1555,7 +1558,11 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         <div className="mb-2 px-2.5 py-1.5 rounded-xl bg-amber-400/[0.1] border border-amber-300/40 flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums">
                             <span className="text-[#FDE68A] flex items-center gap-1.5 min-w-0 truncate">
                                 <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#FDE68A]" />
-                                <span className="truncate">開套破冰加碼 · 每抽送 +{earlyBirdPPoints.toLocaleString()} P+</span>
+                                <span className="truncate">
+                                    {earlyBirdPct > 0
+                                        ? `破冰加碼 +${earlyBirdPct}%（每抽送 +${earlyBirdPPoints.toLocaleString()} P+）`
+                                        : `開套破冰加碼 · 每抽送 +${earlyBirdPPoints.toLocaleString()} P+`}
+                                </span>
                             </span>
                             <span className="text-[10px] font-mono text-amber-200/85 shrink-0">
                                 {drawnPct}%/{spUnlockPct}%
@@ -1961,11 +1968,22 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             全池集氣推進至解鎖門檻（預設 <strong className="text-[#FDE68A] font-mono tabular-nums">{typeof pool.spUnlockProgressPct === 'number' ? pool.spUnlockProgressPct : 20}%</strong>）後，額外解除 <strong className="text-[#FDE68A]">黑金包 SP 神秘封印</strong>（不公開卡圖，僅公告大獎價值）。
                                         </span>
                                     </div>
-                                    {(pool.spEarlyBirdBonusPPoints ?? 0) > 0 && (
-                                        <p className="text-[10.5px] text-emerald-300 font-semibold">
-                                            🔥 開套破冰加碼：封印解除前每抽再額外贈送 <span className="font-mono font-black text-[#FDE68A] tabular-nums">+{Number(pool.spEarlyBirdBonusPPoints).toLocaleString()} P+</span> 紅利！
-                                        </p>
-                                    )}
+                                    {(() => {
+                                        const ebPct = Math.max(0, Math.min(100, Number(pool.spEarlyBirdBonusPct || 0)));
+                                        const ebPts = ebPct > 0
+                                            ? Math.round(Number(pool.price || 0) * (ebPct / 100))
+                                            : Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0));
+                                        if (ebPts <= 0) return null;
+                                        return (
+                                            <p className="text-[10.5px] text-emerald-300 font-semibold">
+                                                🔥 開套破冰加碼：封印解除前每抽再額外回饋{' '}
+                                                {ebPct > 0 && <span className="font-mono font-black text-[#FDE68A] tabular-nums">{ebPct}%（</span>}
+                                                <span className="font-mono font-black text-[#FDE68A] tabular-nums">+{ebPts.toLocaleString()} P+</span>
+                                                {ebPct > 0 && <span className="font-mono font-black text-[#FDE68A]">）</span>}
+                                                {' '}紅利！
+                                            </p>
+                                        );
+                                    })()}
                                 </div>
                             </div>
 
@@ -2384,7 +2402,10 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                     const spUnlockPct = typeof pool.spUnlockProgressPct === 'number' && Number.isFinite(pool.spUnlockProgressPct)
                                                         ? Math.max(0, Math.min(50, pool.spUnlockProgressPct))
                                                         : 20;
-                                                    const earlyBirdPPoints = Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0));
+                                                    const earlyBirdPct = Math.max(0, Math.min(100, Number(pool.spEarlyBirdBonusPct || 0)));
+                                                    const earlyBirdPPoints = earlyBirdPct > 0
+                                                        ? Math.round(Number(pool.price || 0) * (earlyBirdPct / 100))
+                                                        : Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0));
                                                     const drawnProgressPct = Math.min(100, Math.max(0, Math.round(((totalPacks - remainingPacks) / Math.max(1, totalPacks)) * 100)));
                                                     const isSpUnlocked = spUnlockPct === 0 || drawnProgressPct >= spUnlockPct;
 
@@ -2422,7 +2443,9 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                 </span>
                                                                 {!isSpUnlocked && earlyBirdPPoints > 0 && (
                                                                     <span className="mt-1 text-[9.5px] font-bold text-emerald-400 font-mono tabular-nums text-center">
-                                                                        🔥 破冰期每抽再送 +{earlyBirdPPoints} P+
+                                                                        {earlyBirdPct > 0
+                                                                            ? `🔥 破冰回饋 +${earlyBirdPct}%（+${earlyBirdPPoints.toLocaleString()} P+）`
+                                                                            : `🔥 破冰期每抽再送 +${earlyBirdPPoints.toLocaleString()} P+`}
                                                                     </span>
                                                                 )}
                                                             </div>
@@ -2501,7 +2524,10 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                 const spUnlockPct = typeof pool.spUnlockProgressPct === 'number' && Number.isFinite(pool.spUnlockProgressPct)
                                                     ? Math.max(0, Math.min(50, pool.spUnlockProgressPct))
                                                     : 20;
-                                                const earlyBirdPPoints = Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0));
+                                                const earlyBirdPct = Math.max(0, Math.min(100, Number(pool.spEarlyBirdBonusPct || 0)));
+                                                const earlyBirdPPoints = earlyBirdPct > 0
+                                                    ? Math.round(Number(pool.price || 0) * (earlyBirdPct / 100))
+                                                    : Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0));
                                                 const drawnProgressPct = Math.min(100, Math.max(0, Math.round(((totalPacks - remainingPacks) / Math.max(1, totalPacks)) * 100)));
                                                 const isSpUnlocked = spUnlockPct === 0 || drawnProgressPct >= spUnlockPct;
 
@@ -2539,7 +2565,9 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                             </span>
                                                             {!isSpUnlocked && earlyBirdPPoints > 0 && (
                                                                 <span className="mt-1 text-[9.5px] font-bold text-emerald-400 font-mono tabular-nums text-center">
-                                                                    🔥 破冰期每抽再送 +{earlyBirdPPoints} P+
+                                                                    {earlyBirdPct > 0
+                                                                        ? `🔥 破冰回饋 +${earlyBirdPct}%（+${earlyBirdPPoints.toLocaleString()} P+）`
+                                                                        : `🔥 破冰期每抽再送 +${earlyBirdPPoints.toLocaleString()} P+`}
                                                                 </span>
                                                             )}
                                                         </div>

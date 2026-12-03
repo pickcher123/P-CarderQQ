@@ -24,6 +24,7 @@ import {
   TrendingUp,
   Wand2,
   Lock,
+  Unlock,
 } from 'lucide-react';
 
 interface HybridPoolValuationPanelProps {
@@ -66,27 +67,44 @@ export function HybridPoolValuationPanel({
   onBalancerParamsChange,
   onAutoBalanceApply,
 }: HybridPoolValuationPanelProps) {
-  const [lockMode, setLockMode] = useState<'lock_pulls' | 'lock_price'>('lock_pulls');
+  const [lockMode, setLockMode] = useState<'lock_pulls' | 'lock_price' | 'free'>('free');
   const [targetPayoutPct, setTargetPayoutPct] = useState<number>(68.0);
+  const [payoutInput, setPayoutInput] = useState<string>('68');
   const [draftCCost, setDraftCCost] = useState<number>(initialCCost || 1800);
+  const [cCostInput, setCCostInput] = useState<string>(String(initialCCost || 1800));
   const [draftDCost, setDraftDCost] = useState<number>(initialDCost || 450);
+  const [dCostInput, setDCostInput] = useState<string>(String(initialDCost || 450));
   const [draftPulls, setDraftPulls] = useState<number>(totalPulls || 100);
+  const [pullsInput, setPullsInput] = useState<string>(String(totalPulls || 100));
   const [draftPrice, setDraftPrice] = useState<number>(pricePerPull || 2099);
+  const [priceInput, setPriceInput] = useState<string>(String(pricePerPull || 2099));
 
   useEffect(() => {
-    if (pricePerPull > 0) setDraftPrice(pricePerPull);
+    if (pricePerPull > 0 && pricePerPull !== draftPrice) {
+      setDraftPrice(pricePerPull);
+      setPriceInput(String(pricePerPull));
+    }
   }, [pricePerPull]);
 
   useEffect(() => {
-    if (totalPulls > 0) setDraftPulls(totalPulls);
+    if (totalPulls > 0 && totalPulls !== draftPulls) {
+      setDraftPulls(totalPulls);
+      setPullsInput(String(totalPulls));
+    }
   }, [totalPulls]);
 
   useEffect(() => {
-    if (initialCCost > 0) setDraftCCost(initialCCost);
+    if (initialCCost > 0 && initialCCost !== draftCCost) {
+      setDraftCCost(initialCCost);
+      setCCostInput(String(initialCCost));
+    }
   }, [initialCCost]);
 
   useEffect(() => {
-    if (initialDCost > 0) setDraftDCost(initialDCost);
+    if (initialDCost > 0 && initialDCost !== draftDCost) {
+      setDraftDCost(initialDCost);
+      setDCostInput(String(initialDCost));
+    }
   }, [initialDCost]);
 
   useEffect(() => {
@@ -110,19 +128,20 @@ export function HybridPoolValuationPanel({
   );
 
   const previewBalance = useMemo(() => {
-    const activePrice = lockMode === 'lock_pulls' ? draftPrice : draftPrice;
-    const activePulls = lockMode === 'lock_pulls' ? draftPulls : draftPulls;
-    return autoBalancePool(autoBalanceInput, activePrice, activePulls);
-  }, [autoBalanceInput, lockMode, draftPrice, draftPulls]);
+    return autoBalancePool(autoBalanceInput, draftPrice, draftPulls);
+  }, [autoBalanceInput, draftPrice, draftPulls]);
 
   const handleSuggestByLockMode = () => {
+    if (lockMode === 'free') return;
     if (lockMode === 'lock_pulls') {
       const nicePrice = suggestNicePrice(autoBalanceInput, draftPulls);
       setDraftPrice(nicePrice);
+      setPriceInput(String(nicePrice));
       onPricePerPullChange?.(nicePrice);
     } else {
       const nicePulls = suggestNicePulls(autoBalanceInput, draftPrice);
       setDraftPulls(nicePulls);
+      setPullsInput(String(nicePulls));
       onTotalPullsChange?.(nicePulls);
     }
   };
@@ -182,10 +201,15 @@ export function HybridPoolValuationPanel({
           size="sm"
           onClick={() => {
             setDraftPrice(HYBRID_68_PRESET.price_per_pull);
+            setPriceInput(String(HYBRID_68_PRESET.price_per_pull));
             setDraftPulls(HYBRID_68_PRESET.total_pulls);
+            setPullsInput(String(HYBRID_68_PRESET.total_pulls));
             setDraftCCost(1800);
+            setCCostInput('1800');
             setDraftDCost(450);
+            setDCostInput('450');
             setTargetPayoutPct(68.0);
+            setPayoutInput('68');
             onApply68Preset();
           }}
           className="h-9 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-xs gap-1.5 shadow-md hover:brightness-105 shrink-0"
@@ -220,7 +244,20 @@ export function HybridPoolValuationPanel({
               <Badge className="bg-amber-400/20 text-[#FDE68A] border-amber-300/40 font-black">Step 2</Badge>
               <span className="font-bold text-white">選擇鎖定目標並反推漂亮尾數</span>
             </div>
-            <div className="inline-flex rounded-xl bg-black/50 p-1 border border-white/[0.08]">
+            <div className="inline-flex flex-wrap rounded-xl bg-black/50 p-1 border border-white/[0.08] gap-0.5">
+              <button
+                type="button"
+                onClick={() => setLockMode('free')}
+                className={cn(
+                  'px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1',
+                  lockMode === 'free'
+                    ? 'bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02]'
+                    : 'text-slate-400 hover:text-white'
+                )}
+              >
+                <Unlock className="w-3 h-3" />
+                自由設定模式
+              </button>
               <button
                 type="button"
                 onClick={() => setLockMode('lock_pulls')}
@@ -254,66 +291,121 @@ export function HybridPoolValuationPanel({
             <div className="space-y-1">
               <Label className="text-[11px] text-slate-400">目標還元率 (%)</Label>
               <Input
-                type="number"
-                step="0.5"
-                value={targetPayoutPct}
-                onChange={(e) => setTargetPayoutPct(Number(e.target.value || 68))}
-                className="h-9 bg-black/50 border-white/15 text-white font-mono text-xs"
+                type="text"
+                inputMode="decimal"
+                value={payoutInput}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (/^\d*\.?\d*$/.test(v)) {
+                    setPayoutInput(v);
+                    const n = parseFloat(v);
+                    if (Number.isFinite(n) && n > 0) setTargetPayoutPct(n);
+                  }
+                }}
+                onBlur={() => {
+                  const n = parseFloat(payoutInput);
+                  if (!Number.isFinite(n) || n <= 0) setPayoutInput(String(targetPayoutPct));
+                }}
+                className="h-9 bg-black/50 border-white/15 text-white font-mono text-xs tabular-nums"
               />
             </div>
             <div className="space-y-1">
               <Label className="text-[11px] text-slate-400">C 賞銅包單價</Label>
               <Input
-                type="number"
-                value={draftCCost}
-                onChange={(e) => setDraftCCost(Math.max(1, Number(e.target.value || 0)))}
-                className="h-9 bg-black/50 border-white/15 text-white font-mono text-xs"
+                type="text"
+                inputMode="numeric"
+                value={cCostInput}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (/^\d*$/.test(v)) {
+                    setCCostInput(v);
+                    const n = parseInt(v, 10);
+                    if (Number.isFinite(n) && n > 0) setDraftCCost(n);
+                  }
+                }}
+                onBlur={() => {
+                  const n = parseInt(cCostInput, 10);
+                  if (!Number.isFinite(n) || n <= 0) setCCostInput(String(draftCCost));
+                }}
+                className="h-9 bg-black/50 border-white/15 text-white font-mono text-xs tabular-nums"
               />
             </div>
             <div className="space-y-1">
               <Label className="text-[11px] text-slate-400">D 賞星光包單價</Label>
               <Input
-                type="number"
-                value={draftDCost}
-                onChange={(e) => setDraftDCost(Math.max(1, Number(e.target.value || 0)))}
-                className="h-9 bg-black/50 border-white/15 text-white font-mono text-xs"
+                type="text"
+                inputMode="numeric"
+                value={dCostInput}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (/^\d*$/.test(v)) {
+                    setDCostInput(v);
+                    const n = parseInt(v, 10);
+                    if (Number.isFinite(n) && n > 0) setDraftDCost(n);
+                  }
+                }}
+                onBlur={() => {
+                  const n = parseInt(dCostInput, 10);
+                  if (!Number.isFinite(n) || n <= 0) setDCostInput(String(draftDCost));
+                }}
+                className="h-9 bg-black/50 border-white/15 text-white font-mono text-xs tabular-nums"
               />
             </div>
             <div className="space-y-1">
               <Label className="text-[11px] text-slate-400">
-                總抽數 {lockMode === 'lock_pulls' && '(已鎖定)'}
+                總抽數 {lockMode === 'lock_pulls' ? '(已鎖定)' : lockMode === 'free' ? '(自由)' : ''}
               </Label>
               <Input
-                type="number"
-                min={1}
-                value={draftPulls}
+                type="text"
+                inputMode="numeric"
+                value={pullsInput}
                 onChange={(e) => {
-                  const rawVal = Number(e.target.value);
-                  const nextPulls = Number.isFinite(rawVal) && rawVal > 0 ? Math.floor(rawVal) : 1;
-                  setDraftPulls(nextPulls);
-                  onTotalPullsChange?.(nextPulls);
+                  const v = e.target.value;
+                  if (/^\d*$/.test(v)) {
+                    setPullsInput(v);
+                    const n = parseInt(v, 10);
+                    if (Number.isFinite(n) && n > 0) {
+                      setDraftPulls(n);
+                      onTotalPullsChange?.(n);
+                    }
+                  }
+                }}
+                onBlur={() => {
+                  const n = parseInt(pullsInput, 10);
+                  if (!Number.isFinite(n) || n <= 0) setPullsInput(String(draftPulls));
                 }}
                 className={cn(
-                  'h-9 bg-black/50 text-white font-mono text-xs',
-                  lockMode === 'lock_pulls' ? 'border-amber-300/60' : 'border-white/15'
+                  'h-9 bg-black/50 text-white font-mono text-xs tabular-nums',
+                  lockMode === 'lock_pulls' || lockMode === 'free' ? 'border-amber-300/60' : 'border-white/15'
                 )}
               />
             </div>
             <div className="space-y-1">
               <Label className="text-[11px] text-slate-400">
-                單抽價 NT$ {lockMode === 'lock_price' && '(已鎖定)'}
+                單抽價 NT$ {lockMode === 'lock_price' ? '(已鎖定)' : lockMode === 'free' ? '(自由)' : ''}
               </Label>
               <Input
-                type="number"
-                value={draftPrice}
+                type="text"
+                inputMode="numeric"
+                value={priceInput}
                 onChange={(e) => {
-                  const nextPrice = Math.max(1, Number(e.target.value || 2099));
-                  setDraftPrice(nextPrice);
-                  onPricePerPullChange?.(nextPrice);
+                  const v = e.target.value;
+                  if (/^\d*$/.test(v)) {
+                    setPriceInput(v);
+                    const n = parseInt(v, 10);
+                    if (Number.isFinite(n) && n > 0) {
+                      setDraftPrice(n);
+                      onPricePerPullChange?.(n);
+                    }
+                  }
+                }}
+                onBlur={() => {
+                  const n = parseInt(priceInput, 10);
+                  if (!Number.isFinite(n) || n <= 0) setPriceInput(String(draftPrice));
                 }}
                 className={cn(
-                  'h-9 bg-black/50 text-white font-mono text-xs',
-                  lockMode === 'lock_price' ? 'border-amber-300/60' : 'border-white/15'
+                  'h-9 bg-black/50 text-white font-mono text-xs tabular-nums',
+                  lockMode === 'lock_price' || lockMode === 'free' ? 'border-amber-300/60' : 'border-white/15'
                 )}
               />
             </div>
@@ -328,15 +420,17 @@ export function HybridPoolValuationPanel({
               {previewBalance.actualGrossProfit.toLocaleString()}）
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleSuggestByLockMode}
-                className="h-9 rounded-xl border-amber-300/45 bg-amber-400/10 text-[#FDE68A] hover:bg-amber-400/20 font-bold text-xs"
-              >
-                {lockMode === 'lock_pulls' ? '反推 99 結尾單抽價' : '反推 10 倍數總抽數'}
-              </Button>
+              {lockMode !== 'free' && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleSuggestByLockMode}
+                  className="h-9 rounded-xl border-amber-300/45 bg-amber-400/10 text-[#FDE68A] hover:bg-amber-400/20 font-bold text-xs"
+                >
+                  {lockMode === 'lock_pulls' ? '反推 99 結尾單抽價' : '反推 10 倍數總抽數'}
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"

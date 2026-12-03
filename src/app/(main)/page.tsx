@@ -119,7 +119,7 @@ export default function Home() {
     const now = Math.floor(Date.now() / 1000);
     return rawFeaturedPools
       .filter((p: any) => {
-        if (p.isActive === false) return false;
+        if (p.isActive === false || p.status === 'draft') return false;
         const rem = typeof p.remainingPacks === 'number' && Number.isFinite(p.remainingPacks)
           ? p.remainingPacks
           : ((p.cards || []).reduce((s: number, c: any) => s + Math.max(0, Number(c?.quantity || 0)), 0) +

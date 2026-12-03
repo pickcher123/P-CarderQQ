@@ -372,11 +372,6 @@ export function HybridBoxWorkspace({
                             <div className="text-sm font-black text-slate-900 truncate">{card.name}</div>
                             <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500 font-mono">
                               <span>庫存：{card.quantity} 張</span>
-                              {tierCode === 'SP' && (
-                                <Badge className="bg-slate-900 text-[#FDE68A] border-amber-300/50 text-[10px]">
-                                  80% 回收 {(card.buybackPoints ?? Math.round(card.unitCost * 0.8)).toLocaleString()} 點
-                                </Badge>
-                              )}
                             </div>
                           </div>
                         </div>

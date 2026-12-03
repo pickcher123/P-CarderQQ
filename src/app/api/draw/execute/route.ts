@@ -121,8 +121,8 @@ export async function POST(req: Request) {
             }
 
             // 驗證卡池上架狀態、預定開賣時間與結束時間（防止繞過前端倒數提前抽卡）
-            if (poolData.isActive === false) {
-                throw new Error('此卡池目前暫停開放或已下架。');
+            if (poolData.isActive === false || (poolData as any).status === 'draft') {
+                throw new Error('此卡池尚未上架或已暫時下架。');
             }
             const toEpochMs = (val: any): number | null => {
                 if (!val) return null;
@@ -472,7 +472,10 @@ export async function POST(req: Request) {
                 typeof (poolData as any).spUnlockProgressPct === 'number' && Number.isFinite((poolData as any).spUnlockProgressPct)
                     ? Math.max(0, Math.min(50, (poolData as any).spUnlockProgressPct))
                     : 20;
-            const earlyBirdBonusPerPack = Math.max(0, Math.round(Number((poolData as any).spEarlyBirdBonusPPoints || 0)));
+            const earlyBirdBonusPct = Math.max(0, Math.min(100, Number((poolData as any).spEarlyBirdBonusPct || 0)));
+            const earlyBirdBonusPerPack = earlyBirdBonusPct > 0
+                ? Math.round(Number(poolData.price || 0) * (earlyBirdBonusPct / 100))
+                : Math.max(0, Math.round(Number((poolData as any).spEarlyBirdBonusPPoints || 0)));
             const totalPacksForEarlyBird = Math.max(1, Number(poolData.totalPacks || poolData.remainingPacks || 100));
             const prevRemainingForEarlyBird = typeof poolData.remainingPacks === 'number' && Number.isFinite(poolData.remainingPacks)
                 ? poolData.remainingPacks
