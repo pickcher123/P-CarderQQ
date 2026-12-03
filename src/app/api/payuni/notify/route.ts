@@ -140,10 +140,49 @@ export async function POST(req: NextRequest) {
         const vipBonus = vipDepositBonusRate > 0 ? Math.floor(amount * (vipDepositBonusRate / 100)) : 0;
         const totalBonus = bonus + vipBonus;
 
-        t.update(userRef, { points: admin.firestore.FieldValue.increment(amount + totalBonus) });
+        const card6No = String(result.Card6No || '').trim();
+        const card4No = String(result.Card4No || '').trim();
+        const cardBankName = String(result.AuthBankName || '').trim();
+        const creditHash = String(result.CreditHash || '').trim();
+        const creditLife = String(result.CreditLife || '').trim();
+
+        const userUpdate: Record<string, any> = {
+          points: admin.firestore.FieldValue.increment(amount + totalBonus),
+        };
+
+        // 僅在玩家勾選記住卡號且 PAYUNi 回傳卡號末 4 碼或 CreditHash 時更新安全顯示資訊
+        if (txData?.rememberCard !== false && (card4No || creditHash)) {
+          userUpdate.savedPayUniCard = {
+            card6No,
+            card4No,
+            cardBankName,
+            creditLife,
+            hasCreditHash: Boolean(creditHash),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          };
+        }
+
+        t.update(userRef, userUpdate);
+
+        // 敏感的 CreditHash 僅存於後端私有子集合，絕不暴露給前端客戶端
+        if (txData?.rememberCard !== false && creditHash) {
+          const privateTokenRef = userRef.collection('privatePaymentTokens').doc('payuni');
+          t.set(
+            privateTokenRef,
+            {
+              creditHash,
+              creditLife,
+              card4No,
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          );
+        }
+
         t.update(transactionRef, {
             status: 'completed',
             payuniTradeNo: payuniTradeId,
+            ...(card4No ? { card4No } : {}),
             details: `線上儲值 ${amount} 點${totalBonus > 0 ? ` (含${bonus > 0 ? `點數包${multiplier > 1 ? ` ${multiplier}X加倍` : ''}加贈 ${bonus} 點` : ''}${bonus > 0 && vipBonus > 0 ? ' + ' : ''}${vipBonus > 0 ? `VIP ${vipDepositBonusRate}% 儲值加碼 ${vipBonus} 點` : ''})` : ''}`,
             transactionDate: admin.firestore.FieldValue.serverTimestamp(),
         });

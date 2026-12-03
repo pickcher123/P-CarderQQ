@@ -4,6 +4,11 @@ runConfig:
   cpu: 1
   memoryMiB: 2048
   concurrency: 80
+  vpcAccess:
+    egress: ALL_TRAFFIC
+    networkInterfaces:
+      - network: default
+        subnetwork: default
 
 env:
   - variable: NPM_CONFIG_LEGACY_PEER_DEPS

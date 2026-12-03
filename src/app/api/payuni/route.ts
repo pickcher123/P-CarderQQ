@@ -4,35 +4,12 @@ import crypto from 'crypto';
 import { getAdminDb } from '@/firebase/admin';
 import admin from 'firebase-admin';
 import { verifyUserRequest } from '@/lib/server-auth';
-
-/**
- * Manually builds a URL-encoded query string from an object,
- * ensuring a fixed, non-alphabetical order of keys.
- */
-function createQueryString(data: Record<string, any>): string {
-    return Object.keys(data)
-        .map(key => `${encodeURIComponent(key)}=${encodeURIComponent(data[key])}`)
-        .join('&');
-}
-
-/**
- * AES-GCM Encryption
- */
-function encrypt(plaintext: string, key: string, iv: Buffer): string {
-  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
-  let cipherText = cipher.update(plaintext, "utf8", "base64");
-  cipherText += cipher.final("base64");
-  const tag = cipher.getAuthTag().toString("base64");
-  return Buffer.from(`${cipherText}:::${tag}`).toString("hex").trim();
-}
-
-/**
- * PAYUNi SHA256 Signature
- */
-function sha256(encryptStr: string, key: string, iv: string): string {
-  const hash = crypto.createHash("sha256").update(`${key}${encryptStr}${iv}`);
-  return hash.digest("hex").toUpperCase();
-}
+import {
+  createPayUniQueryString,
+  encryptPayUni,
+  signPayUni,
+  getPayUniCreditTokenForUser,
+} from '@/lib/payuni';
 
 export async function POST(req: NextRequest) {
   try {
@@ -54,6 +31,7 @@ export async function POST(req: NextRequest) {
     const userId = auth.user.uid;
 
     const amt = Number(orderDetails?.amt);
+    const rememberCard = orderDetails?.rememberCard !== false;
     if (!orderDetails || !Number.isInteger(amt) || amt < 100 || amt > 500000 || !orderDetails.prodDesc || !orderDetails.email) {
       return NextResponse.json({ error: 'Invalid or missing order details' }, { status: 400 });
     }
@@ -82,12 +60,13 @@ export async function POST(req: NextRequest) {
       section: 'deposit',
       amount: amt,
       status: 'pending',
+      rememberCard,
       details: `PAYUNi deposit initiated - ${orderDetails.prodDesc}`,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       transactionDate: admin.firestore.FieldValue.serverTimestamp(),
     });
 
-    const tradeInfoPayload: Record<string, any> = {
+    const tradeInfoPayload: Record<string, string | number> = {
         MerID: merchantId,
         MerTradeNo: merTradeNo,
         TradeAmt: amt,
@@ -96,13 +75,19 @@ export async function POST(req: NextRequest) {
         NotifyURL: notifyUrl,
         UsrMail: orderDetails.email,
         ProdDesc: orderDetails.prodDesc,
+        ...(rememberCard
+          ? {
+              CreditToken: getPayUniCreditTokenForUser(userId),
+              CreditTokenType: 1,
+            }
+          : {}),
     };
     
-    const plaintext = createQueryString(tradeInfoPayload);
+    const plaintext = createPayUniQueryString(tradeInfoPayload);
     const ivBuffer = Buffer.from(hashIV, 'utf8');
 
-    const encryptInfo = encrypt(plaintext, hashKey, ivBuffer);
-    const hashInfo = sha256(encryptInfo, hashKey, hashIV);
+    const encryptInfo = encryptPayUni(plaintext, hashKey, ivBuffer);
+    const hashInfo = signPayUni(encryptInfo, hashKey, hashIV);
     
     return NextResponse.json({
       ApiUrl: apiUrl,

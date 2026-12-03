@@ -13,7 +13,7 @@ import {
 import { useUser, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, ArrowRight, ShieldCheck, Check, Sparkles, ExternalLink, CheckCircle2 } from 'lucide-react';
+import { Loader2, ArrowRight, ShieldCheck, Check, Sparkles, ExternalLink, CheckCircle2, CreditCard, Trash2 } from 'lucide-react';
 import { DiamondIcon } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import type { UserProfile } from '@/types/user-profile';
@@ -118,6 +118,8 @@ export function PurchasePointsDialog({
   const setIsOpen = controlledOnOpenChange ?? setInternalOpen;
   const [selectedPackage, setSelectedPackage] = useState<(typeof pointPackages)[0]>(pointPackages[0]);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [rememberCard, setRememberCard] = useState(true);
+  const [isUnbindingCard, setIsUnbindingCard] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<{
     merTradeNo: string;
     expectedPoints: number;
@@ -222,6 +224,43 @@ export function PurchasePointsDialog({
   });
 
   const currentSelectedPkg = effectivePackages.find(p => p.price === selectedPackage.price) || selectedPackage;
+  const savedCard = (userProfile as any)?.savedPayUniCard as
+    | {
+        card6No?: string;
+        card4No?: string;
+        cardBankName?: string;
+        creditLife?: string;
+      }
+    | undefined;
+
+  const handleUnbindCard = async () => {
+    if (!user || isUnbindingCard) return;
+    setIsUnbindingCard(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/payuni/token/cancel', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`,
+        },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || '解除記憶卡號失敗');
+      toast({
+        title: '已解除記憶卡號',
+        description: data?.message || '下次結帳將不會自動帶入舊卡。',
+      });
+    } catch (error: any) {
+      toast({
+        variant: 'destructive',
+        title: '解除失敗',
+        description: error?.message || '無法解除記憶卡號，請稍後再試。',
+      });
+    } finally {
+      setIsUnbindingCard(false);
+    }
+  };
 
   const handlePurchase = async () => {
     if (!user || !user.email) {
@@ -248,6 +287,7 @@ export function PurchasePointsDialog({
             amt: currentSelectedPkg.price,
             prodDesc: `P+Carder 點數 - ${currentSelectedPkg.label}`,
             email: user.email,
+            rememberCard,
           },
         }),
       });
@@ -497,6 +537,60 @@ export function PurchasePointsDialog({
                 </Button>
               </div>
             </div>
+          )}
+
+          {/* 記憶卡號快速結帳狀態 / 切換 */}
+          {savedCard?.card4No ? (
+            <div className="rounded-xl bg-white/[0.03] border border-amber-300/30 px-3 py-2 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <CreditCard className="w-4 h-4 text-[#FDE68A] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-bold text-slate-100 truncate tabular-nums">
+                    已記憶卡號 •••• {savedCard.card4No}
+                    {savedCard.cardBankName ? ` · ${savedCard.cardBankName}` : ''}
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate">
+                    結帳頁將自動帶入，免重填卡號
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleUnbindCard}
+                disabled={isUnbindingCard}
+                className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-bold text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 border border-transparent hover:border-rose-400/25 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isUnbindingCard ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3 h-3" />
+                )}
+                <span>解除</span>
+              </button>
+            </div>
+          ) : (
+            <label className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.02] border border-white/[0.07] hover:border-amber-300/30 px-3 py-2 cursor-pointer select-none transition-colors">
+              <div className="flex items-center gap-2 min-w-0">
+                <CreditCard className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+                <span className="text-[11.5px] text-slate-200 font-medium truncate">
+                  記住信用卡號，下次結帳免重填
+                </span>
+              </div>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={rememberCard}
+                onClick={() => setRememberCard((prev) => !prev)}
+                className={cn(
+                  'w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0',
+                  rememberCard
+                    ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
+                    : 'bg-black/40 border-white/25 text-transparent'
+                )}
+              >
+                <Check className="w-3 h-3 stroke-[3]" />
+              </button>
+            </label>
           )}
 
           {/* Primary Payment CTA */}
