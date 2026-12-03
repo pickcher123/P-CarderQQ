@@ -1298,7 +1298,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             setInventoryFilterRarity('all');
                                             setIsInventoryOpen(true);
                                         }}
-                                        className="absolute top-2 right-2 z-40 flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/70 hover:bg-amber-400/20 border border-white/15 hover:border-amber-300/50 text-[10px] font-bold text-slate-200 hover:text-[#FDE68A] backdrop-blur-md transition-colors cursor-pointer"
+                                        className="absolute top-2 right-2 z-40 flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/80 hover:bg-amber-400/20 border border-white/15 hover:border-amber-300/50 text-[10px] font-bold text-slate-200 hover:text-[#FDE68A] transition-colors cursor-pointer"
                                     >
                                         <Eye className="w-3 h-3 text-amber-300" />
                                         <span>查看卡表</span>
@@ -1315,7 +1315,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                 e.stopPropagation();
                                                 setSelectedPrizeIndex((prev) => (prev - 1 + topPrizesPreview.length) % topPrizesPreview.length);
                                             }}
-                                            className="absolute left-0.5 sm:left-1 top-1/2 -translate-y-1/2 z-40 w-8 h-8 rounded-full bg-[#0a0f1c]/85 hover:bg-amber-400/20 border border-amber-300/35 hover:border-amber-300/75 text-[#FDE68A] flex items-center justify-center backdrop-blur-md shadow-lg transition-[transform,background-color,border-color] cursor-pointer active:scale-95"
+                                            className="absolute left-0.5 sm:left-1 top-1/2 -translate-y-1/2 z-40 w-8 h-8 rounded-full bg-[#0a0f1c]/90 hover:bg-amber-400/20 border border-amber-300/35 hover:border-amber-300/75 text-[#FDE68A] flex items-center justify-center shadow-lg transition-[transform,background-color,border-color] cursor-pointer active:scale-95"
                                         >
                                             <ChevronLeft className="w-4 h-4" />
                                         </button>
@@ -1326,7 +1326,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                 e.stopPropagation();
                                                 setSelectedPrizeIndex((prev) => (prev + 1) % topPrizesPreview.length);
                                             }}
-                                            className="absolute right-0.5 sm:right-1 top-1/2 -translate-y-1/2 z-40 w-8 h-8 rounded-full bg-[#0a0f1c]/85 hover:bg-amber-400/20 border border-amber-300/35 hover:border-amber-300/75 text-[#FDE68A] flex items-center justify-center backdrop-blur-md shadow-lg transition-[transform,background-color,border-color] cursor-pointer active:scale-95"
+                                            className="absolute right-0.5 sm:right-1 top-1/2 -translate-y-1/2 z-40 w-8 h-8 rounded-full bg-[#0a0f1c]/90 hover:bg-amber-400/20 border border-amber-300/35 hover:border-amber-300/75 text-[#FDE68A] flex items-center justify-center shadow-lg transition-[transform,background-color,border-color] cursor-pointer active:scale-95"
                                         >
                                             <ChevronRight className="w-4 h-4" />
                                         </button>
@@ -1368,7 +1368,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
 
                         {/* 📊 賞別微統計與剩餘進度條（支援 Blez 盲盒 / 明池盲開＋隱藏 SP 透明儀表板 / 一般模式） */}
                         {pool.isHybridBlindSpMode ? (
-                            <div className="mb-2.5 bg-white/[0.03] backdrop-blur-xl rounded-xl border border-amber-300/35 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] space-y-2">
+                            <div className="mb-2.5 bg-white/[0.04] rounded-xl border border-amber-300/35 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] space-y-2">
                                 <div className="grid grid-cols-5 gap-1 text-center font-mono text-[10px]">
                                     {(['A', 'SP', 'B', 'C', 'D'] as const).map((t) => {
                                         const count = hybridStats.counts[t];
@@ -1425,7 +1425,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                 </div>
                             </div>
                         ) : pool.isBlindBoxMode ? (
-                            <div className="mb-2.5 bg-white/[0.03] backdrop-blur-xl rounded-xl border border-amber-300/25 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex items-center justify-between gap-2">
+                            <div className="mb-2.5 bg-white/[0.04] rounded-xl border border-amber-300/25 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex items-center justify-between gap-2">
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-1.5 text-xs font-bold text-[#FDE68A]">
                                         <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -1448,7 +1448,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                 </button>
                             </div>
                         ) : (
-                        <div className="mb-2.5 bg-white/[0.03] backdrop-blur-xl rounded-xl border border-white/[0.08] p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+                        <div className="mb-2.5 bg-white/[0.04] rounded-xl border border-white/[0.08] p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
                             {/* 3 欄可點擊賞別數據 (傳說金 / 稀有紫 / 普通銀) */}
                             <div className="grid grid-cols-3 gap-1.5 text-center font-mono">
                                 {RARITIES.map((r) => {

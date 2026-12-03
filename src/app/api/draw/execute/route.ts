@@ -4,6 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { drawFromPool, drawKujiTickets } from '@/lib/draw-utils';
 import { createProvablyFairRound } from '@/lib/provably-fair';
 import { cleanFirestoreData } from '@/lib/utils';
+import { getBonusMultiplier } from '@/lib/bonus-event';
 import { format } from 'date-fns';
 import type { Card, CardPool } from '@/types/draw';
 import crypto from 'crypto';
@@ -199,7 +200,7 @@ export async function POST(req: Request) {
                 }
             }
 
-            // 驗證 VIP 會員等級門檻（與前端 member-level-crown 統一 7 階門檻）
+            // 驗證 VIP 會員等級門檻（優先讀取後台 systemConfig.levelBenefits）
             const minLevelName = (poolData as any).minLevel as string | undefined;
             if (minLevelName && minLevelName !== '新手收藏家') {
                 const LEVEL_THRESHOLDS: Record<string, number> = {
@@ -211,6 +212,14 @@ export async function POST(req: Request) {
                     '傳奇收藏家': 1000000,
                     'P+卡神': 2000000,
                 };
+                const configuredBenefits = sysSnap.exists ? (sysSnap.data() as any)?.levelBenefits : undefined;
+                if (Array.isArray(configuredBenefits)) {
+                    for (const b of configuredBenefits) {
+                        if (b?.level && typeof b.threshold === 'number' && Number.isFinite(b.threshold)) {
+                            LEVEL_THRESHOLDS[String(b.level)] = b.threshold;
+                        }
+                    }
+                }
                 const requiredThreshold = LEVEL_THRESHOLDS[minLevelName];
                 if (typeof requiredThreshold === 'number' && requiredThreshold > 0) {
                     const userThreshold = LEVEL_THRESHOLDS[String(userData?.userLevel || '新手收藏家')] ?? 0;
@@ -479,7 +488,8 @@ export async function POST(req: Request) {
                     }
                 }
             }
-            const totalEarlyBirdPPoints = earlyBirdEligiblePacks * earlyBirdBonusPerPack;
+            const drawBonusMult = getBonusMultiplier(sysSnap.exists ? (sysSnap.data() as any)?.bonusEvent : undefined, 'drawBonus');
+            const totalEarlyBirdPPoints = Math.round(earlyBirdEligiblePacks * earlyBirdBonusPerPack * drawBonusMult);
 
             // 扣除使用者資產（已在原子交易內讀取最新餘額，直接寫入精確數值避免任何 FieldValue 序列化風險）
             const updateFields: any = {};

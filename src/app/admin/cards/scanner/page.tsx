@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { invalidateAdminCardsCache } from '@/lib/admin-cards-cache';
 import { 
   ScanLine, 
   Sparkles, 
@@ -1587,6 +1588,9 @@ export default function CardScannerProPage() {
             : `已成功將 ${savedCount} 張球員卡（含正面與背面）無損匯入卡片資產庫。`,
       });
 
+      if (!isPrivateVault) {
+        invalidateAdminCardsCache();
+      }
       // 導回對應頁面
       router.push(isPrivateVault ? '/admin/cards/private' : '/admin/cards');
     } catch (e: any) {

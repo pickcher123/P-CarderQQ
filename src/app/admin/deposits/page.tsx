@@ -47,14 +47,14 @@ export default function DepositsAdminPage() {
       collection(firestore, 'transactions'),
       where('transactionType', '==', 'Deposit'),
       where('section', 'in', ['deposit', 'admin']),
-      limit(500)
+      limit(1500)
     );
   }, [firestore]);
 
   const { data: deposits, isLoading: isLoadingDeposits } = useCollection<Transaction>(depositsQuery);
 
   // 單次讀取會員清單（避免全庫即時監聽耗費讀取量）
-  const usersQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'users'), limit(1000)) : null, [firestore]);
+  const usersQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'users'), limit(2000)) : null, [firestore]);
   const { data: users, isLoading: isLoadingUsers } = useRequest<UserProfile[]>(usersQuery);
 
   const userMap = useMemo(() => {

@@ -22,6 +22,7 @@ interface LeaderboardCache {
 
 let cachedData: LeaderboardCache | null = null;
 const CACHE_TTL_MS = 60 * 1000;
+const FORCE_REFRESH_COOLDOWN_MS = 5 * 1000;
 
 /**
  * 伺服器端公開榮耀排行榜 API
@@ -31,8 +32,14 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const uid = (searchParams.get('uid') || '').trim();
+    const forceRefresh = searchParams.get('refresh') === '1';
 
-    if (cachedData && Date.now() - cachedData.ts < CACHE_TTL_MS) {
+    const cacheAge = cachedData ? Date.now() - cachedData.ts : Infinity;
+    const canServeCache = cachedData && (
+      forceRefresh ? cacheAge < FORCE_REFRESH_COOLDOWN_MS : cacheAge < CACHE_TTL_MS
+    );
+
+    if (canServeCache && cachedData) {
       const mySpendingRank = uid ? cachedData.spendingRanking.findIndex((u) => u.id === uid) + 1 : 0;
       const myAchievementRank = uid ? cachedData.achievementRanking.findIndex((u) => u.id === uid) + 1 : 0;
       return NextResponse.json({

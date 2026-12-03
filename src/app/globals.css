@@ -508,3 +508,9 @@
     animation: none !important;
   }
 }
+
+/* 離屏區塊延遲排版與繪製，顯著提升長頁面滑動幀率 */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
+}

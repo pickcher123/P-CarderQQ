@@ -410,8 +410,14 @@ export default function CollectionPage() {
 
   const memberLevelInfo = useMemo(() => {
     const levelName = userProfile?.userLevel || '新手收藏家';
-    return userLevels.find(l => l.level === levelName) || userLevels[0];
-  }, [userProfile?.userLevel]);
+    const base = userLevels.find(l => l.level === levelName) || userLevels[0];
+    const configured = systemConfig?.levelBenefits?.find(b => b.level === levelName);
+    const rebateRate =
+      typeof configured?.cashbackRate === 'number' && Number.isFinite(configured.cashbackRate)
+        ? configured.cashbackRate
+        : base.rebateRate;
+    return { ...base, rebateRate };
+  }, [userProfile?.userLevel, systemConfig?.levelBenefits]);
 
   // 統一計算單張卡片買回／變現估值（依模式與賞別區分）
   const calculateCardBuyback = (
@@ -419,6 +425,9 @@ export default function CollectionPage() {
   ) => {
     if (card.source === 'group-break') {
       return { diamonds: 0, pPoints: 0, rebateRatePct: 0 };
+    }
+    if (Boolean(card.isPoints) && Number((card as any).points || 0) > 50) {
+      return { diamonds: Math.round(Number((card as any).points)), pPoints: 0, rebateRatePct: 0 };
     }
     if (isRandomPlayerCard(card as MergedCard) || card.name?.includes('隨機球員')) {
       return { diamonds: 40, pPoints: 0, rebateRatePct: 0 };

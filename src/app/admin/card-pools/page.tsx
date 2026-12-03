@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCollection, useFirestore, useMemoFirebase, useStorage } from '@/firebase';
-import { collection, doc, setDoc, deleteDoc, updateDoc, query, orderBy } from '@/lib/audited-firestore';
+import { collection, doc, getDoc, setDoc, deleteDoc, updateDoc, query, orderBy } from '@/lib/audited-firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { v4 as uuidv4 } from 'uuid';
 import { Card } from "@/components/ui/card";
@@ -143,7 +143,9 @@ export default function DrawCategoriesAdminPage() {
         setIsProcessing(true);
         
         try {
-            let imageUrl = editingCategory?.imageUrl || '';
+            let imageUrl = (previewUrl && !previewUrl.startsWith('blob:'))
+                ? previewUrl
+                : (editingCategory?.imageUrl || '');
 
             if (selectedFile && storage) {
                 const fileExtension = selectedFile.name.split('.').pop();
@@ -161,11 +163,20 @@ export default function DrawCategoriesAdminPage() {
             }
 
             if (mode === 'add') {
-                const categoryId = categoryName.toLowerCase().replace(/\s+/g, '-');
+                const categoryId = categoryName.trim().toLowerCase().replace(/[\/\s]+/g, '-').replace(/^-+|-+$/g, '');
+                if (!categoryId) {
+                    toast({ variant: 'destructive', title: '名稱無效', description: '請輸入有效的分類名稱。' });
+                    return;
+                }
                 const categoryDocRef = doc(firestore, 'drawCategories', categoryId);
+                const existingDoc = await getDoc(categoryDocRef);
+                if (existingDoc.exists()) {
+                    toast({ variant: 'destructive', title: '分類已存在', description: `代碼「${categoryId}」已存在，請使用其他名稱。` });
+                    return;
+                }
                 await setDoc(categoryDocRef, {
                     id: categoryId,
-                    name: categoryName,
+                    name: categoryName.trim(),
                     imageUrl: imageUrl || `https://picsum.photos/seed/${Math.random()}/800/1000`,
                     order: (categories?.length ?? 0) + 1,
                     isActive: true,

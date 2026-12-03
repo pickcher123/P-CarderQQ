@@ -3,7 +3,7 @@
 import { useState, useCallback, useMemo, ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCollection, useFirestore, useMemoFirebase, useStorage, useDoc } from '@/firebase';
-import { collection, doc, setDoc, writeBatch, updateDoc, query, orderBy } from '@/lib/audited-firestore';
+import { collection, doc, getDoc, setDoc, writeBatch, updateDoc, query, orderBy } from '@/lib/audited-firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { v4 as uuidv4 } from 'uuid';
 import { Button } from '@/components/ui/button';
@@ -217,11 +217,20 @@ export default function BettingAdminPage() {
             }
 
             if (mode === 'add') {
-                const categoryId = categoryName.toLowerCase().replace(/\s+/g, '-');
+                const categoryId = categoryName.trim().toLowerCase().replace(/[\/\s]+/g, '-').replace(/^-+|-+$/g, '');
+                if (!categoryId) {
+                    toast({ variant: 'destructive', title: '名稱無效', description: '請輸入有效的分類名稱。' });
+                    return;
+                }
                 const categoryDocRef = doc(firestore, 'bettingCategories', categoryId);
+                const existingDoc = await getDoc(categoryDocRef);
+                if (existingDoc.exists()) {
+                    toast({ variant: 'destructive', title: '分類已存在', description: `代碼「${categoryId}」已存在，請使用其他名稱以免覆蓋原有卡片清單。` });
+                    return;
+                }
                 await setDoc(categoryDocRef, {
                     id: categoryId,
-                    name: categoryName,
+                    name: categoryName.trim(),
                     imageUrl: imageUrl || `https://picsum.photos/seed/${Math.random()}/800/1000`,
                     order: (categories?.length ?? 0) + 1,
                 });

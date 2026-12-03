@@ -624,9 +624,17 @@ export default function ShippingAdminPage() {
 
   useEffect(() => {
     if (allOrders) {
-        const trks: Record<string, string> = {};
-        allOrders.forEach(o => trks[o.id] = o.trackingNumber || '');
-        setTrackingNumbers(prev => ({ ...prev, ...trks }));
+        setTrackingNumbers(prev => {
+            const next = { ...prev };
+            let changed = false;
+            allOrders.forEach(o => {
+                if (next[o.id] === undefined) {
+                    next[o.id] = o.trackingNumber || '';
+                    changed = true;
+                }
+            });
+            return changed ? next : prev;
+        });
     }
   }, [allOrders]);
 
@@ -660,8 +668,28 @@ export default function ShippingAdminPage() {
     try {
         const orderRef = doc(firestore, 'shippingOrders', orderToCancel.id);
 
-        // 1. 先透過原子 Transaction 鎖定狀態與退還手續費，徹底杜絕重複取消導致雙倍退款／雙倍退卡
-        const verifiedOrderData = await runTransaction(firestore, async (tx) => {
+        const buildReturnCardDoc = (cardInfo: any, userId: string, orderId: string) => ({
+            cardId: cardInfo.cardId,
+            userId,
+            name: cardInfo.name || '典藏球員卡',
+            imageUrl: cardInfo.imageUrl || '',
+            backImageUrl: cardInfo.backImageUrl || '',
+            sellPrice: Number(cardInfo.sellPrice || 0),
+            isFoil: Boolean(cardInfo.isFoil),
+            rarity: cardInfo.rarity || 'common',
+            category: cardInfo.category || '其他',
+            ...(cardInfo.source ? { source: cardInfo.source } : {}),
+            ...(cardInfo.tierCode ? { tierCode: cardInfo.tierCode } : {}),
+            ...(cardInfo.isHybridBlindSpMode ? { isHybridBlindSpMode: true } : {}),
+            ...(cardInfo.isPoints ? { isPoints: true, points: Number(cardInfo.points || 50) } : {}),
+            ...(cardInfo.serialNumber ? { serialNumber: cardInfo.serialNumber } : {}),
+            returnedFrom: orderId,
+            returnedAt: serverTimestamp(),
+            createdAt: serverTimestamp(),
+        });
+
+        // 1. 透過原子 Transaction 同時完成「鎖定取消 + 退還手續費 + 退還前 450 張卡片」，避免斷線造成單邊成功卡片遺失
+        const { verifiedOrderData, remainingCards } = await runTransaction(firestore, async (tx) => {
             const orderSnap = await tx.get(orderRef);
             if (!orderSnap.exists()) {
                 throw new Error('找不到此出貨訂單。');
@@ -692,37 +720,23 @@ export default function ShippingAdminPage() {
                 });
             }
 
-            return currentData;
+            const validCards = (Array.isArray(currentData.cardIds) ? currentData.cardIds : []).filter((c: any) => Boolean(c?.cardId));
+            const atomicBatch = validCards.slice(0, 450);
+            for (const cardInfo of atomicBatch) {
+                const newUserCardRef = doc(collection(firestore, 'users', currentData.userId, 'userCards'));
+                tx.set(newUserCardRef, buildReturnCardDoc(cardInfo, currentData.userId, orderToCancel.id));
+            }
+
+            return { verifiedOrderData: currentData, remainingCards: validCards.slice(450) };
         });
 
-        // 2. 退還卡片資產（保留完整卡片快照欄位，分批避免超過 Firestore 500 筆上限）
-        const cardIdsList = Array.isArray(verifiedOrderData.cardIds) ? verifiedOrderData.cardIds : [];
-        for (let i = 0; i < cardIdsList.length; i += 450) {
-            const slice = cardIdsList.slice(i, i + 450);
+        // 2. 若極少數大單超過 450 張卡片，分批補寫剩餘卡片
+        for (let i = 0; i < remainingCards.length; i += 450) {
+            const slice = remainingCards.slice(i, i + 450);
             const batch = writeBatch(firestore);
             for (const cardInfo of slice) {
-                if (!cardInfo?.cardId) continue;
-                const anyCard = cardInfo as any;
                 const newUserCardRef = doc(collection(firestore, 'users', verifiedOrderData.userId, 'userCards'));
-                batch.set(newUserCardRef, {
-                    cardId: cardInfo.cardId,
-                    userId: verifiedOrderData.userId,
-                    name: anyCard.name || '典藏球員卡',
-                    imageUrl: anyCard.imageUrl || '',
-                    backImageUrl: anyCard.backImageUrl || '',
-                    sellPrice: Number(anyCard.sellPrice || 0),
-                    isFoil: Boolean(cardInfo.isFoil),
-                    rarity: cardInfo.rarity || 'common',
-                    category: cardInfo.category || '其他',
-                    ...(anyCard.source ? { source: anyCard.source } : {}),
-                    ...(anyCard.tierCode ? { tierCode: anyCard.tierCode } : {}),
-                    ...(anyCard.isHybridBlindSpMode ? { isHybridBlindSpMode: true } : {}),
-                    ...(anyCard.isPoints ? { isPoints: true, points: Number(anyCard.points || 50) } : {}),
-                    ...(anyCard.serialNumber ? { serialNumber: anyCard.serialNumber } : {}),
-                    returnedFrom: orderToCancel.id,
-                    returnedAt: serverTimestamp(),
-                    createdAt: serverTimestamp(),
-                });
+                batch.set(newUserCardRef, buildReturnCardDoc(cardInfo, verifiedOrderData.userId, orderToCancel.id));
             }
             await batch.commit();
         }

@@ -204,12 +204,18 @@ export default function BetLandingPage() {
                 } as CategoryWithCount;
             }
 
-            const item = allBettingItems?.find(bi => 
-                bi.id === category.id || 
-                decodeURIComponent(bi.id) === category.id || 
-                bi.id === category.name ||
-                decodeURIComponent(bi.id) === category.name
-            );
+            const safeDecode = (s: string) => {
+                try { return decodeURIComponent(s); } catch { return s; }
+            };
+            const item = allBettingItems?.find(bi => {
+                const decoded = safeDecode(bi.id);
+                return (
+                    bi.id === category.id ||
+                    decoded === category.id ||
+                    bi.id === category.name ||
+                    decoded === category.name
+                );
+            });
             
             const allIds = item?.allCardIds || [];
             const availableCards = allIds.filter(id => {
@@ -260,7 +266,8 @@ export default function BetLandingPage() {
             c => c.name === selectedCategory || c.id === selectedCategory
         );
         const matchedItems = allBettingItems.filter(bi => {
-            const decodedId = decodeURIComponent(bi.id);
+            let decodedId = bi.id;
+            try { decodedId = decodeURIComponent(bi.id); } catch { /* ignore malformed URI */ }
             if (bi.id === selectedCategory || decodedId === selectedCategory) return true;
             if (matchedCat && (bi.id === matchedCat.id || decodedId === matchedCat.id || bi.id === matchedCat.name || decodedId === matchedCat.name)) {
                 return true;

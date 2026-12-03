@@ -121,6 +121,7 @@ const CARD_POOL_COLLECTIONS = new Set([
   'luckBags',
   'lucky_wheels',
   'group_breaks',
+  'groupBreaks',
 ]);
 
 const PRICE_SENSITIVE_FIELDS = new Set([

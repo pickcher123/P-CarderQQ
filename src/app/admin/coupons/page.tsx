@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useCollection, useDoc, useFirestore, useMemoFirebase } from "@/firebase";
-import { collection, query, orderBy, limit, addDoc, deleteDoc, updateDoc, doc, Timestamp, setDoc } from "@/lib/audited-firestore";
+import { collection, query, orderBy, limit, where, getDocs, addDoc, deleteDoc, updateDoc, doc, Timestamp, setDoc } from "@/lib/audited-firestore";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -75,18 +75,31 @@ export default function AdminCouponsPage() {
     };
 
     const handleCreateCoupon = async () => {
-        if (!firestore || !newCoupon.code.trim()) {
+        const upperCode = newCoupon.code.trim().toUpperCase();
+        if (!firestore || !upperCode) {
             toast({ variant: 'destructive', title: '請輸入優惠券代碼' });
+            return;
+        }
+        const discountVal = Number(newCoupon.discount);
+        const minSpendVal = Math.max(0, Number(newCoupon.minSpend) || 0);
+        const usageLimitVal = Math.max(0, Number(newCoupon.usageLimit) || 0);
+        if (!Number.isFinite(discountVal) || discountVal <= 0) {
+            toast({ variant: 'destructive', title: '折抵金額／比例必須大於 0' });
             return;
         }
         setIsCreating(true);
         try {
+            const dupSnap = await getDocs(query(collection(firestore, 'coupons'), where('code', '==', upperCode), limit(1)));
+            if (!dupSnap.empty) {
+                toast({ variant: 'destructive', title: '優惠碼重複', description: `代碼「${upperCode}」已存在，請使用其他代碼。` });
+                return;
+            }
             await addDoc(collection(firestore, 'coupons'), {
-                code: newCoupon.code.trim().toUpperCase(),
-                discount: Number(newCoupon.discount) || 0,
+                code: upperCode,
+                discount: discountVal,
                 type: newCoupon.type,
-                minSpend: Number(newCoupon.minSpend) || 0,
-                usageLimit: Number(newCoupon.usageLimit) || 0,
+                minSpend: minSpendVal,
+                usageLimit: usageLimitVal,
                 usageCount: 0,
                 expiresAt: newCoupon.expiresAt || null,
                 createdAt: Timestamp.now(),
@@ -116,6 +129,7 @@ export default function AdminCouponsPage() {
 
     const handleDelete = async (id: string) => {
         if (!firestore) return;
+        if (!window.confirm('確定要刪除此優惠券嗎？刪除後將無法復原。')) return;
         try {
             await deleteDoc(doc(firestore, 'coupons', id));
             toast({ title: '已刪除優惠券' });

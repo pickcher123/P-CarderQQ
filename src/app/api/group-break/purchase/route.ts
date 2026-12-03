@@ -15,8 +15,15 @@ const VIP_LEVELS = [
   { level: '新手收藏家', threshold: 0 },
 ];
 
-function calculateLevel(totalSpent: number): string {
-  for (const tier of VIP_LEVELS) {
+function calculateLevel(totalSpent: number, customBenefits?: any[]): string {
+  const validNames = new Set(VIP_LEVELS.map((l) => l.level));
+  const source = Array.isArray(customBenefits) && customBenefits.length > 0
+    ? customBenefits
+        .filter((b: any) => b && validNames.has(b.level))
+        .map((b: any) => ({ level: String(b.level), threshold: Number(b.threshold || 0) }))
+        .sort((a, b) => b.threshold - a.threshold)
+    : VIP_LEVELS;
+  for (const tier of source) {
     if (totalSpent >= tier.threshold) return tier.level;
   }
   return '新手收藏家';
@@ -53,14 +60,26 @@ export async function POST(req: Request) {
         .filter((n: number) => Number.isInteger(n) && n > 0)
     );
 
-    const breakRef = db.collection('group_breaks').doc(breakId);
+    const primaryBreakRef = db.collection('groupBreaks').doc(breakId);
+    const legacyBreakRef = db.collection('group_breaks').doc(breakId);
     const userRef = db.collection('users').doc(uid);
+    const sysRef = db.collection('systemConfig').doc('main');
 
     const result = await db.runTransaction(async (tx) => {
-      const [breakSnap, userSnap] = await Promise.all([
-        tx.get(breakRef),
+      const [primaryBreakSnap, legacyBreakSnap, userSnap, sysSnap] = await Promise.all([
+        tx.get(primaryBreakRef),
+        tx.get(legacyBreakRef),
         tx.get(userRef),
+        tx.get(sysRef),
       ]);
+
+      const sysData = sysSnap.exists ? (sysSnap.data() as any) : {};
+      if (sysData?.featureFlags?.isGroupBreakEnabled === false) {
+        throw new Error('團拆功能目前維護中，暫停購買。');
+      }
+
+      const breakRef = primaryBreakSnap.exists ? primaryBreakRef : legacyBreakRef;
+      const breakSnap = primaryBreakSnap.exists ? primaryBreakSnap : legacyBreakSnap;
 
       if (!breakSnap.exists) {
         throw new Error('此團拆活動不存在。');
@@ -136,7 +155,7 @@ export async function POST(req: Request) {
       };
       if (currency === 'diamond' && totalCost > 0) {
         userUpdates.totalSpent = FieldValue.increment(totalCost);
-        userUpdates.userLevel = calculateLevel(Number(userData.totalSpent || 0) + totalCost);
+        userUpdates.userLevel = calculateLevel(Number(userData.totalSpent || 0) + totalCost, sysData?.levelBenefits);
       }
       tx.update(userRef, userUpdates);
 

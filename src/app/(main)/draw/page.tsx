@@ -91,19 +91,6 @@ export default function DrawPage() {
     return liveCardPools ?? (cachedCardPools.length > 0 ? cachedCardPools : null);
   }, [liveCardPools]);
 
-  const categoriesWithCounts = useMemo<CategoryWithCount[]>(() => {
-      if (!categories) return cachedDrawCategories;
-      const sortedCategories = [...categories].filter(c => c.isActive !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-      const counts = sortedCategories.map(category => ({
-          ...category,
-          poolCount: cardPools ? cardPools.filter(pool => pool.categoryId === category.id).length : undefined,
-      }));
-      if (counts.length > 0) {
-          cachedDrawCategories = counts;
-      }
-      return counts;
-  }, [categories, cardPools]);
-
   const [sortOption, setSortOption] = useState<'latest' | 'oldest' | 'remaining-asc' | 'price-high' | 'price-low'>('latest');
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<string>('all');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
@@ -117,28 +104,48 @@ export default function DrawPage() {
         const ptSum = (p.pointPrizes || []).reduce((s: number, pt: any) => s + Math.max(0, Number(pt?.quantity || 0)), 0);
         return cSum + ptSum;
     };
-    const getCreatedSec = (p: any): number => {
-        if (typeof p?.createdAt?.seconds === 'number') return p.createdAt.seconds;
-        if (typeof p?.createdAt === 'string') {
-            const ms = new Date(p.createdAt).getTime();
-            return Number.isNaN(ms) ? 0 : Math.floor(ms / 1000);
+    const toEpochSec = (val: any): number => {
+        if (!val) return 0;
+        if (typeof val === 'number' && Number.isFinite(val)) return val > 1e12 ? Math.floor(val / 1000) : val;
+        if (typeof val?.seconds === 'number') return val.seconds;
+        if (typeof val?._seconds === 'number') return val._seconds;
+        if (typeof val?.toDate === 'function') return Math.floor(val.toDate().getTime() / 1000);
+        if (typeof val === 'string') {
+            const ms = Date.parse(val);
+            return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
         }
         return 0;
     };
-    const pools = cardPools.filter(p => 
-        getSafeRemaining(p) > 0 && 
-        (!p.expiresAt || p.expiresAt.seconds > now) &&
-        (p.isActive !== false)
-    );
+    const pools = cardPools.filter(p => {
+        const expSec = toEpochSec(p.expiresAt);
+        return (
+            getSafeRemaining(p) > 0 &&
+            (!expSec || expSec > now) &&
+            (p.isActive !== false)
+        );
+    });
     
     return pools.sort((a, b) => {
-        if (sortOption === 'oldest') return getCreatedSec(a) - getCreatedSec(b);
+        if (sortOption === 'oldest') return toEpochSec((a as any).createdAt) - toEpochSec((b as any).createdAt);
         if (sortOption === 'remaining-asc') return getSafeRemaining(a) - getSafeRemaining(b);
         if (sortOption === 'price-high') return (b.price ?? 0) - (a.price ?? 0);
         if (sortOption === 'price-low') return (a.price ?? 0) - (b.price ?? 0);
-        return getCreatedSec(b) - getCreatedSec(a);
+        return toEpochSec((b as any).createdAt) - toEpochSec((a as any).createdAt);
     });
   }, [cardPools, sortOption]);
+
+  const categoriesWithCounts = useMemo<CategoryWithCount[]>(() => {
+      if (!categories) return cachedDrawCategories;
+      const sortedCategories = [...categories].filter(c => c.isActive !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      const counts = sortedCategories.map(category => ({
+          ...category,
+          poolCount: cardPools ? allPools.filter(pool => pool.categoryId === category.id).length : undefined,
+      }));
+      if (counts.length > 0) {
+          cachedDrawCategories = counts;
+      }
+      return counts;
+  }, [categories, cardPools, allPools]);
 
   // 只按需載入目前開放卡池中實際用到的卡片（跨頁共享快取），取代原本整座 allCards 下載
   const allCardsMap = usePoolCardsMap(firestore, allPools);

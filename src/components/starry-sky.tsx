@@ -93,10 +93,19 @@ export function StarrySky() {
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none z-0" style={{ transform: 'translateZ(0)' }}>
-      {/* 深空星雲層 */}
-      <div className="absolute top-0 left-1/4 w-[520px] h-[420px] bg-indigo-950/30 rounded-full blur-[110px] pointer-events-none" />
-      <div className="absolute top-1/3 right-1/4 w-[460px] h-[460px] bg-sky-950/25 rounded-full blur-[115px] pointer-events-none" />
-      <div className="absolute bottom-0 left-1/3 w-[480px] h-[360px] bg-amber-950/15 rounded-full blur-[120px] pointer-events-none" />
+      {/* 深空星雲層（純徑向漸層，避免大面積 blur 造成的 GPU 負擔） */}
+      <div
+        className="absolute top-0 left-1/4 w-[560px] h-[440px] rounded-full pointer-events-none"
+        style={{ background: 'radial-gradient(circle, rgba(30,27,75,0.34) 0%, rgba(30,27,75,0) 70%)' }}
+      />
+      <div
+        className="absolute top-1/3 right-1/4 w-[500px] h-[500px] rounded-full pointer-events-none"
+        style={{ background: 'radial-gradient(circle, rgba(8,47,73,0.28) 0%, rgba(8,47,73,0) 70%)' }}
+      />
+      <div
+        className="absolute bottom-0 left-1/3 w-[520px] h-[400px] rounded-full pointer-events-none"
+        style={{ background: 'radial-gradient(circle, rgba(69,26,3,0.18) 0%, rgba(69,26,3,0) 70%)' }}
+      />
 
       {/* 遠方星系點綴 */}
       {galaxies.map((gal) => (
@@ -140,7 +149,7 @@ export function StarrySky() {
       {stars.map((star) => (
         <div
           key={star.id}
-          className="absolute rounded-full animate-pulse"
+          className="absolute rounded-full animate-pulse motion-reduce:animate-none"
           style={{
             left: `${star.x}%`,
             top: `${star.y}%`,
@@ -155,7 +164,6 @@ export function StarrySky() {
             opacity: star.opacity,
             animationDuration: `${star.duration}s`,
             animationDelay: `${star.delay}s`,
-            willChange: 'opacity',
           }}
         />
       ))}
@@ -164,7 +172,7 @@ export function StarrySky() {
       {luminousStars.map((star) => (
         <div
           key={star.id}
-          className="absolute -translate-x-1/2 -translate-y-1/2 animate-pulse pointer-events-none"
+          className="absolute -translate-x-1/2 -translate-y-1/2 animate-pulse motion-reduce:animate-none pointer-events-none"
           style={{
             top: star.top,
             left: star.left,
@@ -172,7 +180,6 @@ export function StarrySky() {
             height: `${star.size}px`,
             animationDuration: star.duration,
             animationDelay: star.delay,
-            willChange: 'opacity',
           }}
         >
           {/* 外圈柔光暈 */}

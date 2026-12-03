@@ -63,7 +63,7 @@ export default function RewardsAdminPage() {
   const [checkInPoints, setCheckInPoints] = useState<number>(10);
   const [isCheckInActive, setIsCheckInActive] = useState<boolean>(true);
   const [checkInId, setCheckInId] = useState<string | null>(null);
-  const [levelBenefits, setLevelBenefits] = useState<LevelBenefit[]>([]);
+  const [levelBenefits, setLevelBenefits] = useState<LevelBenefit[]>(DEFAULT_LEVELS);
 
   const [isRedeemDialogOpen, setIsRedeemDialogOpen] = useState(false);
   const [currentRedeem, setCurrentRedeem] = useState<Partial<RedemptionItem>>({ name: '', points: 1000, isActive: true });
@@ -200,7 +200,8 @@ export default function RewardsAdminPage() {
                 uploadTask.on('state_changed', (s) => setRedeemUploadProgress((s.bytesTransferred / s.totalBytes) * 100), reject, () => getDownloadURL(uploadTask.snapshot.ref).then(resolve).catch(reject));
             });
         }
-        const data = { ...currentRedeem, imageUrl: finalUrl, points: Number(currentRedeem.points || 0), order: Number(currentRedeem.order || 0) };
+        const { id: _ignoredId, ...redeemRest } = currentRedeem;
+        const data = { ...redeemRest, imageUrl: finalUrl, points: Math.max(0, Number(currentRedeem.points || 0)), order: Number(currentRedeem.order || 0) };
         if (isRedeemEditMode && currentRedeem.id) await updateDoc(doc(firestore, 'redemptionItems', currentRedeem.id), data);
         else await addDoc(collection(firestore, 'redemptionItems'), data);
         setRedeemFile(null);
@@ -395,17 +396,38 @@ export default function RewardsAdminPage() {
 
         <TabsContent value="levels">
             <Card className="border-slate-200 shadow-sm bg-white">
-                <CardHeader className="flex flex-row justify-between items-center"><CardTitle className="text-lg flex items-center gap-2"><Trophy className="h-5 w-5 text-slate-400" /> 等級權益矩陣</CardTitle><Button onClick={async () => { if (!systemConfigRef) return; setIsProcessing(true); try { await setDoc(systemConfigRef, { levelBenefits }, { merge: true }); toast({title:'已更新'}); } catch(e){ console.error(e); toast({ variant: 'destructive', title: '更新失敗', description: '請稍後再試。' }); } finally {setIsProcessing(false);}}} disabled={isProcessing} className="bg-slate-900 text-white font-bold h-10 px-6">確認更新</Button></CardHeader>
+                <CardHeader className="flex flex-row justify-between items-center"><CardTitle className="text-lg flex items-center gap-2"><Trophy className="h-5 w-5 text-slate-400" /> 等級權益矩陣</CardTitle><Button onClick={async () => {
+                    if (!systemConfigRef) return;
+                    const sanitized = levelBenefits.map(lb => ({
+                        ...lb,
+                        threshold: Math.max(0, Number.isFinite(Number(lb.threshold)) ? Number(lb.threshold) : 0),
+                        cashbackRate: Math.max(0, Number.isFinite(Number(lb.cashbackRate)) ? Number(lb.cashbackRate) : 0),
+                        depositBonus: Math.max(0, Number.isFinite(Number(lb.depositBonus)) ? Number(lb.depositBonus) : 0),
+                        freeShipping: Boolean(lb.freeShipping),
+                    }));
+                    setIsProcessing(true);
+                    try {
+                        await setDoc(systemConfigRef, { levelBenefits: sanitized }, { merge: true });
+                        setLevelBenefits(sanitized);
+                        toast({ title: '已更新', description: '會員等級權益已同步至前後台。' });
+                    } catch (e) {
+                        console.error(e);
+                        toast({ variant: 'destructive', title: '更新失敗', description: '請稍後再試。' });
+                    } finally {
+                        setIsProcessing(false);
+                    }
+                }} disabled={isProcessing} className="bg-slate-900 text-white font-bold h-10 px-6">確認更新</Button></CardHeader>
                 <CardContent className="p-0">
                     <Table>
-                        <TableHeader className="bg-slate-50"><TableRow><TableHead className="pl-8">等級名稱</TableHead><TableHead>門檻 (💎)</TableHead><TableHead>免運</TableHead><TableHead className="pr-8">回饋 (%)</TableHead></TableRow></TableHeader>
+                        <TableHeader className="bg-slate-50"><TableRow><TableHead className="pl-8">等級名稱</TableHead><TableHead>門檻 (💎)</TableHead><TableHead>免運</TableHead><TableHead>回饋 (%)</TableHead><TableHead className="pr-8">儲值加碼 (%)</TableHead></TableRow></TableHeader>
                         <TableBody>
                             {levelBenefits.map((lb, i) => (
                                 <TableRow key={lb.level} className="border-slate-100">
                                     <TableCell className="pl-8 font-bold text-slate-900">{lb.level}</TableCell>
-                                    <TableCell className="font-code font-bold">{lb.threshold.toLocaleString()}</TableCell>
-                                    <TableCell><Switch checked={lb.freeShipping} onCheckedChange={v => { const n = [...levelBenefits]; n[i].freeShipping = v; setLevelBenefits(n); }} /></TableCell>
-                                    <TableCell className="pr-8"><Input type="number" step="0.1" value={lb.cashbackRate} onChange={e => { const n = [...levelBenefits]; n[i].cashbackRate = Number(e.target.value); setLevelBenefits(n); }} className="h-8 w-20 bg-slate-50 border-slate-200 font-bold" /></TableCell>
+                                    <TableCell className="font-code font-bold tabular-nums">{lb.threshold.toLocaleString()}</TableCell>
+                                    <TableCell><Switch checked={lb.freeShipping} onCheckedChange={v => setLevelBenefits(prev => prev.map((item, idx) => idx === i ? { ...item, freeShipping: v } : item))} /></TableCell>
+                                    <TableCell><Input type="number" min={0} step="0.1" value={lb.cashbackRate} onChange={e => { const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)); setLevelBenefits(prev => prev.map((item, idx) => idx === i ? { ...item, cashbackRate: Number.isFinite(val) ? val : 0 } : item)); }} className="h-8 w-20 bg-slate-50 border-slate-200 font-bold tabular-nums" /></TableCell>
+                                    <TableCell className="pr-8"><Input type="number" min={0} step="0.5" value={lb.depositBonus ?? 0} onChange={e => { const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)); setLevelBenefits(prev => prev.map((item, idx) => idx === i ? { ...item, depositBonus: Number.isFinite(val) ? val : 0 } : item)); }} className="h-8 w-20 bg-slate-50 border-slate-200 font-bold tabular-nums" /></TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
@@ -434,7 +456,16 @@ export default function RewardsAdminPage() {
                                 <TableCell><Switch checked={item.isActive} onCheckedChange={() => updateDoc(doc(firestore!, 'redemptionItems', item.id), { isActive: !item.isActive })} /></TableCell>
                                 <TableCell className="text-right pr-8 space-x-1">
                                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleRedeemEdit(item)}><Edit className="h-4 w-4" /></Button>
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-red-500" onClick={() => deleteDoc(doc(firestore!, 'redemptionItems', item.id))}><Trash2 className="h-4 w-4" /></Button>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-red-500" onClick={async () => {
+                                        if (!firestore || !window.confirm(`確定要刪除兌換商品「${item.name}」嗎？`)) return;
+                                        try {
+                                            await deleteDoc(doc(firestore, 'redemptionItems', item.id));
+                                            toast({ title: '已刪除商品' });
+                                        } catch (e) {
+                                            console.error(e);
+                                            toast({ variant: 'destructive', title: '刪除失敗' });
+                                        }
+                                    }}><Trash2 className="h-4 w-4" /></Button>
                                 </TableCell>
                             </TableRow>
                         ))}

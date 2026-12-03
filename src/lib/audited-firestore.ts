@@ -40,6 +40,7 @@ const CREATOR_TRACKED_COLLECTIONS = new Set([
   'cardPools',
   'luckBags',
   'group_breaks',
+  'groupBreaks',
 ]);
 
 function attachOperatorAttribution<T>(

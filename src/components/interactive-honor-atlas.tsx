@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { 
@@ -23,14 +23,16 @@ import {
   Percent, 
   Sliders, 
   RotateCcw,
-  Sparkle
+  Sparkle,
+  Truck
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Slider } from '@/components/ui/slider';
 import { RefinedPoints } from '@/components/ui/refined-points';
 import { cn } from '@/lib/utils';
-import { userLevels } from '@/components/member-level-crown';
+import { useSystemConfig } from '@/components/providers/system-config-provider';
+import type { LevelBenefit } from '@/types/system';
 import {
   RankNoviceEmblem,
   RankAdeptEmblem,
@@ -47,6 +49,7 @@ export interface TierDetailInfo {
   subtitle: string;
   threshold: number;
   rate: number;
+  freeShipping?: boolean;
   icon: React.ElementType;
   themeColor: string;
   glowColor: string;
@@ -219,6 +222,7 @@ interface InteractiveHonorAtlasProps {
   bonusPoints?: number;
   diamondBalance?: number;
   username?: string;
+  levelBenefits?: LevelBenefit[];
 }
 
 export function InteractiveHonorAtlas({
@@ -226,16 +230,96 @@ export function InteractiveHonorAtlas({
   totalSpent,
   bonusPoints = 0,
   diamondBalance = 0,
-  username = '收藏家'
+  username = '收藏家',
+  levelBenefits,
 }: InteractiveHonorAtlasProps) {
+  const { systemConfig } = useSystemConfig();
+  const configuredBenefits = levelBenefits ?? systemConfig?.levelBenefits;
+
+  // 動態合併後台 systemConfig/main.levelBenefits 設定（門檻、回饋率、免運特權）
+  const effectiveTiers = useMemo<TierDetailInfo[]>(() => {
+    return TIER_DETAILS.map((base) => {
+      const override = configuredBenefits?.find((b) => b.level === base.level);
+      const threshold =
+        typeof override?.threshold === 'number' && Number.isFinite(override.threshold)
+          ? override.threshold
+          : base.threshold;
+      const rate =
+        typeof override?.cashbackRate === 'number' && Number.isFinite(override.cashbackRate)
+          ? override.cashbackRate
+          : base.rate;
+      const freeShipping =
+        typeof override?.freeShipping === 'boolean' ? override.freeShipping : false;
+
+      const badgeText = rate > 0 ? `${rate}% 紅利回饋` : '初始階級';
+
+      const updatedPerks = base.perks.map((perk, idx) => {
+        if (idx === 0 && (perk.icon === Percent || base.level === 'P+卡神')) {
+          return rate > 0
+            ? {
+                ...perk,
+                title: `${rate}% 紅利點數回饋`,
+                desc: `每消費 100 鑽直接賺回 ${rate} 點 P+ 紅利`,
+              }
+            : {
+                ...perk,
+                title: '常態消費累計升級',
+                desc: '全站消費皆累計晉級門檻，邁向下一榮耀階級',
+              };
+        }
+        if (base.level === '傳奇收藏家' && idx === 2) {
+          return freeShipping
+            ? { ...perk, title: '實體卡片免運保護寄送', desc: '出貨享專屬免運優惠與專人加固硬殼保護盒' }
+            : { ...perk, title: '實體卡片加固硬殼包裝', desc: '出貨享專人防折角與加固硬殼保護盒包裝' };
+        }
+        return perk;
+      });
+
+      // 若新手收藏家於後台開啟了回饋率，將第一項特權即時替換為回饋率說明
+      if (base.level === '新手收藏家' && rate > 0 && updatedPerks[0]?.icon !== Percent) {
+        updatedPerks[0] = {
+          icon: Percent,
+          title: `${rate}% 紅利點數回饋`,
+          desc: `每消費 100 鑽直接賺回 ${rate} 點 P+ 紅利`,
+        };
+      }
+
+      return {
+        ...base,
+        threshold,
+        rate,
+        freeShipping,
+        badgeText,
+        perks: updatedPerks,
+      };
+    });
+  }, [configuredBenefits]);
+
+  const maxTierThreshold = useMemo(() => {
+    const lastThreshold = effectiveTiers[effectiveTiers.length - 1]?.threshold ?? 2000000;
+    return Math.max(100000, lastThreshold);
+  }, [effectiveTiers]);
+
   // 當前用戶所在的階級 index
   const userLevelIndex = useMemo(() => {
-    const idx = TIER_DETAILS.findIndex(t => t.level === currentLevel);
+    const idx = effectiveTiers.findIndex(t => t.level === currentLevel);
     return idx >= 0 ? idx : 0;
-  }, [currentLevel]);
+  }, [effectiveTiers, currentLevel]);
 
-  // 目前被點選檢視的階級（預設選中使用者自己的階級）
+  // 目前被點選檢視的階級（預設跟隨使用者真實階級，直到手動點選其他節點）
   const [selectedTierIndex, setSelectedTierIndex] = useState<number>(userLevelIndex);
+  const hasManuallySelectedRef = useRef(false);
+
+  useEffect(() => {
+    if (!hasManuallySelectedRef.current) {
+      setSelectedTierIndex(userLevelIndex);
+    }
+  }, [userLevelIndex]);
+
+  const handleSelectTier = (idx: number) => {
+    hasManuallySelectedRef.current = true;
+    setSelectedTierIndex(idx);
+  };
 
   // 視圖模式：'pathway' (星軌天梯動態圖譜) vs 'cards' (全像階級卡冊)
   const [viewMode, setViewMode] = useState<'pathway' | 'cards'>('pathway');
@@ -250,26 +334,27 @@ export function InteractiveHonorAtlas({
   // 試算後達到的最高階級
   const simulatedLevelIndex = useMemo(() => {
     let maxIdx = 0;
-    for (let i = 0; i < TIER_DETAILS.length; i++) {
-      if (effectiveSpent >= TIER_DETAILS[i].threshold) {
+    for (let i = 0; i < effectiveTiers.length; i++) {
+      if (effectiveSpent >= effectiveTiers[i].threshold) {
         maxIdx = i;
       }
     }
     return maxIdx;
-  }, [effectiveSpent]);
+  }, [effectiveTiers, effectiveSpent]);
 
   // 當前聚焦的階級資料
-  const activeTier = TIER_DETAILS[selectedTierIndex];
+  const activeTier = effectiveTiers[selectedTierIndex] || effectiveTiers[0];
   const ActiveIcon = activeTier.icon;
 
   // 下一階級目標
-  const nextTier = userLevelIndex < TIER_DETAILS.length - 1 ? TIER_DETAILS[userLevelIndex + 1] : null;
-  const currentTier = TIER_DETAILS[userLevelIndex];
+  const nextTier = userLevelIndex < effectiveTiers.length - 1 ? effectiveTiers[userLevelIndex + 1] : null;
+  const currentTier = effectiveTiers[userLevelIndex] || effectiveTiers[0];
   
   // 計算到下一階級的進度百分比
   const nextTierProgress = useMemo(() => {
     if (!nextTier) return 100;
     const range = nextTier.threshold - currentTier.threshold;
+    if (range <= 0) return 100;
     const currentProgress = Math.max(0, effectiveSpent - currentTier.threshold);
     return Math.min(100, Math.max(0, Math.round((currentProgress / range) * 100)));
   }, [nextTier, currentTier, effectiveSpent]);
@@ -412,7 +497,7 @@ export function InteractiveHonorAtlas({
 
                 <Slider
                   value={[simulatedExtraSpend]}
-                  max={2000000}
+                  max={maxTierThreshold}
                   step={5000}
                   onValueChange={(vals) => setSimulatedExtraSpend(vals[0] || 0)}
                   className="py-1"
@@ -427,20 +512,15 @@ export function InteractiveHonorAtlas({
                     { label: '+10萬', val: 100000 },
                     { label: '+50萬', val: 500000 },
                     { label: '+100萬', val: 1000000 },
-                    { label: '直達卡神', val: Math.max(0, 2000000 - totalSpent) }
+                    { label: '直達卡神', val: Math.max(0, maxTierThreshold - totalSpent) }
                   ].map(btn => (
                     <button
                       key={btn.label}
                       type="button"
                       onClick={() => {
                         setSimulatedExtraSpend(btn.val);
-                        setSelectedTierIndex(
-                          TIER_DETAILS.findIndex(t => (totalSpent + btn.val) >= t.threshold) >= 0
-                            ? [...TIER_DETAILS].reverse().find(t => (totalSpent + btn.val) >= t.threshold)
-                              ? TIER_DETAILS.indexOf([...TIER_DETAILS].reverse().find(t => (totalSpent + btn.val) >= t.threshold)!)
-                              : 0
-                            : 0
-                        );
+                        const matchedTier = [...effectiveTiers].reverse().find(t => (totalSpent + btn.val) >= t.threshold);
+                        handleSelectTier(matchedTier ? effectiveTiers.indexOf(matchedTier) : 0);
                       }}
                       className={cn(
                         "text-[11px] font-mono px-2 py-0.5 rounded-lg border transition-all cursor-pointer",
@@ -473,7 +553,7 @@ export function InteractiveHonorAtlas({
                     <RefinedPoints value={effectiveSpent} currency="diamond" size="sm" showIcon variant="luxury" />
                   </div>
                   <span className="text-[10px] text-cyan-300 block mt-0.5">
-                    ({TIER_DETAILS[simulatedLevelIndex].level})
+                    ({effectiveTiers[simulatedLevelIndex]?.level})
                   </span>
                 </div>
 
@@ -481,7 +561,7 @@ export function InteractiveHonorAtlas({
                   <span className="text-[10px] text-amber-300 block">預估返還紅利</span>
                   <div className="mt-0.5">
                     <RefinedPoints 
-                      value={Math.floor((effectiveSpent * TIER_DETAILS[simulatedLevelIndex].rate) / 100)} 
+                      value={Math.floor((effectiveSpent * (effectiveTiers[simulatedLevelIndex]?.rate || 0)) / 100)} 
                       currency="pplus" 
                       size="sm" 
                       prefix="+" 
@@ -490,7 +570,7 @@ export function InteractiveHonorAtlas({
                     />
                   </div>
                   <span className="text-[10px] text-amber-300/80 block mt-0.5">
-                    (享 {TIER_DETAILS[simulatedLevelIndex].rate}% 回饋率)
+                    (享 {effectiveTiers[simulatedLevelIndex]?.rate || 0}% 回饋率)
                   </span>
                 </div>
               </div>
@@ -557,13 +637,13 @@ export function InteractiveHonorAtlas({
                   <div 
                     className="h-full bg-gradient-to-r from-slate-400 via-amber-400 to-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.8)] transition-all duration-700 ease-out"
                     style={{ 
-                      width: `${(Math.max(userLevelIndex, simulatedLevelIndex) / (TIER_DETAILS.length - 1)) * 100}%` 
+                      width: `${(Math.max(userLevelIndex, simulatedLevelIndex) / (effectiveTiers.length - 1)) * 100}%` 
                     }}
                   />
                 </div>
 
                 {/* 7 個節點 */}
-                {TIER_DETAILS.map((tier, idx) => {
+                {effectiveTiers.map((tier, idx) => {
                   const Icon = tier.icon;
                   const isCurrent = currentLevel === tier.level;
                   const isSimulated = simulatedLevelIndex === idx && simulatedExtraSpend > 0;
@@ -574,7 +654,7 @@ export function InteractiveHonorAtlas({
                     <div 
                       key={tier.level}
                       onClick={() => {
-                        setSelectedTierIndex(idx);
+                        handleSelectTier(idx);
                         if (isCurrent) triggerConfetti();
                       }}
                       className={cn(
@@ -699,9 +779,15 @@ export function InteractiveHonorAtlas({
                         <h3 className={cn("text-xl sm:text-2xl font-black font-headline tracking-wide", activeTier.themeColor)}>
                           {activeTier.level}
                         </h3>
-                        <Badge className={cn("text-[10px] font-mono font-bold px-2 py-0.5", activeTier.accentBg, activeTier.themeColor, activeTier.borderColor)}>
+                        <Badge className={cn("text-[10px] font-mono font-bold px-2 py-0.5 tabular-nums", activeTier.accentBg, activeTier.themeColor, activeTier.borderColor)}>
                           {activeTier.badgeText}
                         </Badge>
+                        {activeTier.freeShipping && (
+                          <Badge className="bg-emerald-500/15 text-emerald-300 border-emerald-400/40 text-[10px] font-bold px-2 py-0.5 inline-flex items-center gap-1">
+                            <Truck className="w-3 h-3" />
+                            享免運優惠
+                          </Badge>
+                        )}
                         {effectiveSpent >= activeTier.threshold ? (
                           <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[10px] font-bold">
                             ✅ 已達成
@@ -734,8 +820,15 @@ export function InteractiveHonorAtlas({
 
                     <div className="flex items-center justify-between text-xs font-mono">
                       <span className="text-slate-400">消費回饋率：</span>
-                      <span className={cn("font-bold font-mono", activeTier.themeColor)}>
+                      <span className={cn("font-bold font-mono tabular-nums", activeTier.themeColor)}>
                         {activeTier.rate}% 紅利點數
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs font-mono">
+                      <span className="text-slate-400">實體出貨運費：</span>
+                      <span className={cn("font-bold", activeTier.freeShipping ? "text-emerald-400" : "text-slate-400")}>
+                        {activeTier.freeShipping ? '免運費' : '一般運費'}
                       </span>
                     </div>
 
@@ -790,7 +883,7 @@ export function InteractiveHonorAtlas({
       ) : (
         /* 🎴 階級全像卡冊模式 (Cards Grid View) */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {TIER_DETAILS.map((tier, idx) => {
+          {effectiveTiers.map((tier, idx) => {
             const Icon = tier.icon;
             const isCurrent = currentLevel === tier.level;
             const isUnlocked = effectiveSpent >= tier.threshold;
@@ -801,7 +894,7 @@ export function InteractiveHonorAtlas({
                 key={tier.level}
                 whileHover={{ y: -4 }}
                 onClick={() => {
-                  setSelectedTierIndex(idx);
+                  handleSelectTier(idx);
                   if (isCurrent) triggerConfetti();
                 }}
                 className={cn(
@@ -862,7 +955,16 @@ export function InteractiveHonorAtlas({
                         <Percent className="w-3.5 h-3.5 text-cyan-400" />
                         消費回饋
                       </span>
-                      <span className="font-mono font-bold text-white">{tier.rate}%</span>
+                      <span className="font-mono font-bold text-white tabular-nums">{tier.rate}%</span>
+                    </div>
+                    <div className="flex items-center justify-between text-slate-300">
+                      <span className="flex items-center gap-1">
+                        <Truck className="w-3.5 h-3.5 text-emerald-400" />
+                        實體運費
+                      </span>
+                      <span className={cn("font-bold", tier.freeShipping ? "text-emerald-400" : "text-slate-500")}>
+                        {tier.freeShipping ? '享免運優惠' : '一般運費'}
+                      </span>
                     </div>
                     <div className="flex items-center justify-between text-slate-300">
                       <span className="flex items-center gap-1">

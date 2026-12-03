@@ -89,6 +89,9 @@ export default function BettingCategoryDetailPage() {
   const [selectedCards, setSelectedCards] = useState<string[]>([]);
   const [addCardCategoryFilter, setAddCardCategoryFilter] = useState('全部');
   const [addCardSearchTerm, setAddCardSearchTerm] = useState('');
+  const [addCardSortBy, setAddCardSortBy] = useState<'date-desc' | 'date-asc' | 'price-desc' | 'price-asc'>('date-desc');
+  const [addCardMinPrice, setAddCardMinPrice] = useState('');
+  const [addCardMaxPrice, setAddCardMaxPrice] = useState('');
   const [currentCategoryName, setCurrentCategoryName] = useState('');
   const [isSavingName, setIsSavingName] = useState(false);
 
@@ -172,18 +175,48 @@ export default function BettingCategoryDetailPage() {
       filtered = available.filter(card => card.category === addCardCategoryFilter);
     }
     if (addCardSearchTerm.trim()) {
-      filtered = filtered.filter(card => (card.name || '').toLowerCase().includes(addCardSearchTerm.toLowerCase()));
+      const kw = addCardSearchTerm.trim().toLowerCase();
+      filtered = filtered.filter(card =>
+        (card.name || '').toLowerCase().includes(kw) ||
+        String((card as any).inventoryCode || '').toLowerCase().includes(kw)
+      );
+    }
+    const minP = addCardMinPrice.trim() !== '' ? Number(addCardMinPrice) : null;
+    const maxP = addCardMaxPrice.trim() !== '' ? Number(addCardMaxPrice) : null;
+    if (minP !== null && Number.isFinite(minP)) {
+      filtered = filtered.filter(card => Number(card.sellPrice || 0) >= minP);
+    }
+    if (maxP !== null && Number.isFinite(maxP)) {
+      filtered = filtered.filter(card => Number(card.sellPrice || 0) <= maxP);
     }
 
-    filtered.sort((a, b) => {
-      const da = a.createdAt ? new Date(typeof a.createdAt === 'string' ? a.createdAt : a.createdAt?.seconds ? a.createdAt.seconds * 1000 : a.createdAt).getTime() : 0;
-      const db = b.createdAt ? new Date(typeof b.createdAt === 'string' ? b.createdAt : b.createdAt?.seconds ? b.createdAt.seconds * 1000 : b.createdAt).getTime() : 0;
-      if (da !== db) return db - da;
+    const getTimeMs = (c: any): number => {
+      if (!c?.createdAt) return 0;
+      if (typeof c.createdAt?.seconds === 'number') return c.createdAt.seconds * 1000;
+      if (typeof c.createdAt?.toMillis === 'function') return c.createdAt.toMillis();
+      const t = new Date(c.createdAt).getTime();
+      return Number.isNaN(t) ? 0 : t;
+    };
+
+    filtered = [...filtered].sort((a, b) => {
+      if (addCardSortBy === 'price-desc') {
+        const diff = Number(b.sellPrice || 0) - Number(a.sellPrice || 0);
+        if (diff !== 0) return diff;
+      } else if (addCardSortBy === 'price-asc') {
+        const diff = Number(a.sellPrice || 0) - Number(b.sellPrice || 0);
+        if (diff !== 0) return diff;
+      } else if (addCardSortBy === 'date-asc') {
+        const diff = getTimeMs(a) - getTimeMs(b);
+        if (diff !== 0) return diff;
+      } else {
+        const diff = getTimeMs(b) - getTimeMs(a);
+        if (diff !== 0) return diff;
+      }
       return (a.name || '').localeCompare(b.name || '');
     });
     
     return { rawCardsInBet, availableCardsToAdd: filtered, soldCardIds: soldIds };
-  }, [allCards, bettingItems, globallyAssignedCardIds, addCardCategoryFilter, addCardSearchTerm]);
+  }, [allCards, bettingItems, globallyAssignedCardIds, addCardCategoryFilter, addCardSearchTerm, addCardSortBy, addCardMinPrice, addCardMaxPrice]);
 
   // 統計數據：總數、未售出數、已售出數、總價值
   const stats = useMemo(() => {
@@ -258,6 +291,9 @@ export default function BettingCategoryDetailPage() {
     setSelectedCards([]);
     setAddCardCategoryFilter('全部');
     setAddCardSearchTerm('');
+    setAddCardMinPrice('');
+    setAddCardMaxPrice('');
+    setAddCardSortBy('date-desc');
     setIsAddCardDialogOpen(true);
   };
 
@@ -265,28 +301,44 @@ export default function BettingCategoryDetailPage() {
     if (!firestore || !bettingItemsRef || selectedCards.length === 0) return;
 
     try {
-        await updateDoc(bettingItemsRef, {
-            allCardIds: arrayUnion(...selectedCards)
-        });
-        
+        const itemsSnap = await getDoc(bettingItemsRef);
+        const batch = writeBatch(firestore);
+        if (itemsSnap.exists()) {
+            batch.update(bettingItemsRef, {
+                allCardIds: arrayUnion(...selectedCards),
+                soldCardIds: arrayRemove(...selectedCards),
+            });
+        } else {
+            batch.set(bettingItemsRef, {
+                allCardIds: selectedCards,
+                soldCardIds: [],
+            });
+        }
+
+        // 重置已回收／已售出卡片狀態，避免加入拼卡清單後立刻顯示「已售出」
+        for (const cardId of selectedCards) {
+            batch.update(doc(firestore, 'allCards', cardId), {
+                isSold: false,
+                status: 'available',
+                isRecycled: false,
+            });
+        }
+
+        await batch.commit();
+
         toast({ title: '成功', description: `已成功加入 ${selectedCards.length} 張卡片至拼卡清單。`});
         setIsAddCardDialogOpen(false);
-        if (bettingItems && setBettingItems) {
+        const addedSet = new Set(selectedCards);
+        if (setBettingItems) {
             setBettingItems({
-                ...bettingItems,
-                allCardIds: [...(bettingItems.allCardIds || []), ...selectedCards]
+                id: bettingItems?.id || decodeURIComponent(categoryName),
+                allCardIds: Array.from(new Set([...(bettingItems?.allCardIds || []), ...selectedCards])),
+                soldCardIds: (bettingItems?.soldCardIds || []).filter(id => !addedSet.has(id)),
             });
         }
     } catch (e) {
         console.error("Error adding cards to betting category:", e);
-        if ((e as any).code === 'not-found') {
-            await setDoc(bettingItemsRef, { allCardIds: selectedCards, soldCardIds: [] });
-            toast({ title: '成功', description: `已成功加入 ${selectedCards.length} 張卡片至拼卡清單。`});
-            setIsAddCardDialogOpen(false);
-            if(setBettingItems) setBettingItems({ id: decodeURIComponent(categoryName), allCardIds: selectedCards, soldCardIds: [] });
-        } else {
-            toast({ variant: 'destructive', title: '錯誤', description: '加入卡片失敗。' });
-        }
+        toast({ variant: 'destructive', title: '錯誤', description: '加入卡片失敗。' });
     }
   };
   
@@ -318,10 +370,10 @@ export default function BettingCategoryDetailPage() {
         const batch = writeBatch(firestore);
         if (currentlySold) {
             batch.update(bettingItemsRef, { soldCardIds: arrayRemove(cardId) });
-            batch.update(doc(firestore, 'allCards', cardId), { isSold: false });
+            batch.update(doc(firestore, 'allCards', cardId), { isSold: false, status: 'available' });
         } else {
             batch.update(bettingItemsRef, { soldCardIds: arrayUnion(cardId) });
-            batch.update(doc(firestore, 'allCards', cardId), { isSold: true });
+            batch.update(doc(firestore, 'allCards', cardId), { isSold: true, status: 'sold' });
         }
         await batch.commit();
 
@@ -376,19 +428,29 @@ export default function BettingCategoryDetailPage() {
 
     setIsSavingName(true);
     const decodedOldId = decodeURIComponent(categoryName);
-    const newCategoryId = currentCategoryName.toLowerCase().replace(/\s+/g, '-');
+    const newCategoryId = currentCategoryName.trim().toLowerCase().replace(/[\/\s]+/g, '-').replace(/^-+|-+$/g, '');
+    if (!newCategoryId) {
+        toast({ variant: 'destructive', title: '名稱無效', description: '分類名稱不可為空白或僅含符號。' });
+        setIsSavingName(false);
+        return;
+    }
     
     try {
         if (newCategoryId === decodedOldId) {
-            await updateDoc(doc(firestore, 'bettingCategories', decodedOldId), { name: currentCategoryName });
+            await updateDoc(doc(firestore, 'bettingCategories', decodedOldId), { name: currentCategoryName.trim() });
             toast({ title: '成功', description: '分類名稱已更新。' });
         } else {
-            const batch = writeBatch(firestore);
             const newCategoryRef = doc(firestore, 'bettingCategories', newCategoryId);
+            const existingTarget = await getDoc(newCategoryRef);
+            if (existingTarget.exists()) {
+                toast({ variant: 'destructive', title: '名稱重複', description: `已存在相同代碼的拼卡分類（${newCategoryId}），請更換名稱。` });
+                return;
+            }
+            const batch = writeBatch(firestore);
             batch.set(newCategoryRef, { 
                 ...categoryDetails, 
                 id: newCategoryId, 
-                name: currentCategoryName 
+                name: currentCategoryName.trim() 
             });
             const oldItemsRef = doc(firestore, 'betting-items', decodedOldId);
             const itemsDoc = await getDoc(oldItemsRef);
@@ -817,26 +879,93 @@ export default function BettingCategoryDetailPage() {
                 </DialogDescription>
             </DialogHeader>
 
-            <div className="flex flex-col sm:flex-row gap-3 py-3">
-                <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                    <Input 
-                        placeholder="搜尋在庫卡片名稱..." 
-                        value={addCardSearchTerm} 
-                        onChange={(e) => setAddCardSearchTerm(e.target.value)} 
-                        className="pl-9 h-10 rounded-xl bg-slate-50 border-slate-200 text-xs"
-                    />
+            <div className="space-y-2.5 py-2.5 shrink-0">
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                    <div className="relative flex-1">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                        <Input 
+                            placeholder="搜尋在庫卡片名稱或庫存編號..." 
+                            value={addCardSearchTerm} 
+                            onChange={(e) => setAddCardSearchTerm(e.target.value)} 
+                            className="pl-9 h-10 rounded-xl bg-slate-50 border-slate-200 text-xs"
+                        />
+                    </div>
+                    <Select value={addCardCategoryFilter} onValueChange={setAddCardCategoryFilter}>
+                        <SelectTrigger className="w-full sm:w-[130px] h-10 rounded-xl bg-slate-50 border-slate-200 font-bold text-xs">
+                            <SelectValue placeholder="分類" />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl">
+                            {CATEGORIES.map(cat => (
+                                <SelectItem key={cat} value={cat} className="text-xs font-medium">{cat}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <Select value={addCardSortBy} onValueChange={(v) => setAddCardSortBy(v as any)}>
+                        <SelectTrigger className="w-full sm:w-[148px] h-10 rounded-xl bg-slate-50 border-slate-200 font-bold text-xs">
+                            <SelectValue placeholder="排序方式" />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl">
+                            <SelectItem value="date-desc" className="text-xs font-bold">上架：新到舊</SelectItem>
+                            <SelectItem value="date-asc" className="text-xs font-bold">上架：舊到新</SelectItem>
+                            <SelectItem value="price-desc" className="text-xs font-bold">價格：高到低</SelectItem>
+                            <SelectItem value="price-asc" className="text-xs font-bold">價格：低到高</SelectItem>
+                        </SelectContent>
+                    </Select>
                 </div>
-                <Select value={addCardCategoryFilter} onValueChange={setAddCardCategoryFilter}>
-                    <SelectTrigger className="w-full sm:w-[160px] h-10 rounded-xl bg-slate-50 border-slate-200 font-bold text-xs">
-                        <SelectValue placeholder="分類" />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl">
-                        {CATEGORIES.map(cat => (
-                            <SelectItem key={cat} value={cat} className="text-xs font-medium">{cat}</SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+
+                {/* 價格區間篩選列 */}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-bold text-slate-500">價格篩選：</span>
+                        <Input
+                            type="number"
+                            min={0}
+                            placeholder="最低價"
+                            value={addCardMinPrice}
+                            onChange={(e) => setAddCardMinPrice(e.target.value)}
+                            className="w-24 h-8 rounded-lg bg-slate-50 border-slate-200 text-xs font-mono tabular-nums"
+                        />
+                        <span className="text-slate-400">～</span>
+                        <Input
+                            type="number"
+                            min={0}
+                            placeholder="最高價"
+                            value={addCardMaxPrice}
+                            onChange={(e) => setAddCardMaxPrice(e.target.value)}
+                            className="w-24 h-8 rounded-lg bg-slate-50 border-slate-200 text-xs font-mono tabular-nums"
+                        />
+                        {[
+                            { label: '全部', min: '', max: '' },
+                            { label: '500以下', min: '', max: '500' },
+                            { label: '500-2000', min: '500', max: '2000' },
+                            { label: '2000-5000', min: '2000', max: '5000' },
+                            { label: '5000+', min: '5000', max: '' },
+                        ].map((preset) => {
+                            const active = addCardMinPrice === preset.min && addCardMaxPrice === preset.max;
+                            return (
+                                <button
+                                    key={preset.label}
+                                    type="button"
+                                    onClick={() => {
+                                        setAddCardMinPrice(preset.min);
+                                        setAddCardMaxPrice(preset.max);
+                                    }}
+                                    className={cn(
+                                        "px-2.5 h-7 rounded-full text-[11px] font-bold border transition-colors cursor-pointer tabular-nums",
+                                        active
+                                            ? "bg-slate-900 text-white border-slate-900"
+                                            : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                                    )}
+                                >
+                                    {preset.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <span className="text-[11px] font-bold text-slate-500 tabular-nums">
+                        符合條件：{availableCardsToAdd.length} 張
+                    </span>
+                </div>
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-2 border border-slate-100 rounded-2xl p-2 bg-slate-50/50">

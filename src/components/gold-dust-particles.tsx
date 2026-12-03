@@ -154,9 +154,32 @@ export function GoldDustParticles({
       updateDimensions();
     };
 
-    window.addEventListener('resize', handleResize);
+    let isScrolling = false;
+    let scrollResumeTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastFrameTime = 0;
+    const FRAME_INTERVAL_MS = 33; // ~30fps 足夠表現緩慢飄浮金粉，同時將 GPU 負擔減半
 
-    const render = () => {
+    const handleScroll = () => {
+      isScrolling = true;
+      if (scrollResumeTimer) clearTimeout(scrollResumeTimer);
+      scrollResumeTimer = setTimeout(() => {
+        isScrolling = false;
+      }, 160);
+    };
+
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
+    const render = (now = 0) => {
+      if (!prefersReducedMotion) {
+        animationFrameId = requestAnimationFrame(render);
+      }
+
+      // 頁面滑動期間暫停重繪背景 Canvas，把 100% GPU 合成頻寬留給滑動幀率
+      if (isScrolling) return;
+      if (now && now - lastFrameTime < FRAME_INTERVAL_MS) return;
+      lastFrameTime = now;
+
       let { w, h, dpr } = sizeRef.current;
       if (w === 0 || h === 0) {
         updateDimensions();
@@ -164,10 +187,7 @@ export function GoldDustParticles({
         h = sizeRef.current.h;
         dpr = sizeRef.current.dpr;
       }
-      if (w === 0 || h === 0) {
-        animationFrameId = requestAnimationFrame(render);
-        return;
-      }
+      if (w === 0 || h === 0) return;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
@@ -175,12 +195,12 @@ export function GoldDustParticles({
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
 
-        // 緩慢祥和向上微漂浮
-        p.swayAngle += p.swaySpeed;
-        p.twinkleAngle += p.twinkleSpeed;
+        // 緩慢祥和向上微漂浮（30fps 步長補償）
+        p.swayAngle += p.swaySpeed * 1.8;
+        p.twinkleAngle += p.twinkleSpeed * 1.8;
 
-        p.x += p.speedX + Math.sin(p.swayAngle) * p.swayDist * 0.15;
-        p.y += p.speedY;
+        p.x += (p.speedX + Math.sin(p.swayAngle) * p.swayDist * 0.15) * 1.8;
+        p.y += p.speedY * 1.8;
 
         // 平緩呼吸微光（微調透明度，無突兀閃爍）
         const twinkle = (Math.sin(p.twinkleAngle) + 1) / 2;
@@ -202,10 +222,6 @@ export function GoldDustParticles({
           renderSize,
           renderSize
         );
-      }
-
-      if (!prefersReducedMotion) {
-        animationFrameId = requestAnimationFrame(render);
       }
     };
 
@@ -255,7 +271,9 @@ export function GoldDustParticles({
 
     return () => {
       cancelAnimationFrame(animationFrameId);
+      if (scrollResumeTimer) clearTimeout(scrollResumeTimer);
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('scroll', handleScroll);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [mounted, particleCount, speedMultiplier]);

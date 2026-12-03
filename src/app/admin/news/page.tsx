@@ -223,10 +223,15 @@ export default function NewsAdminPage() {
 
   const updateSystemConfig = async (data: Partial<SystemConfig>, showSavedToast = false) => {
     if (!systemConfigRef) return;
-    setSystemConfig(prev => prev ? {...prev, ...data} : null);
-    await setDoc(systemConfigRef, data, { merge: true });
-    if (showSavedToast) {
-      toast({ title: '連結設定已儲存' });
+    setSystemConfig(prev => ({ ...(prev || ({} as SystemConfig)), ...data }));
+    try {
+      await setDoc(systemConfigRef, data, { merge: true });
+      if (showSavedToast) {
+        toast({ title: '連結設定已儲存' });
+      }
+    } catch (e: any) {
+      console.error(e);
+      toast({ variant: 'destructive', title: '設定儲存失敗', description: e?.message || '請稍後再試' });
     }
   };
 
@@ -389,7 +394,7 @@ export default function NewsAdminPage() {
                 ))}
             </TableBody>
             </Table>
-            {!isLoading && newsItems?.length === 0 && (
+            {!isLoading && sortedNews.length === 0 && (
                 <div className="text-center py-20 text-slate-400 font-bold italic">目前尚無發布的消息公告</div>
             )}
         </Card>

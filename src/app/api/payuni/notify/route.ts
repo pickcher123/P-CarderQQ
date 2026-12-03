@@ -109,10 +109,21 @@ export async function POST(req: NextRequest) {
         const userRef = db.collection('users').doc(userId);
         
         let multiplier = 1;
+        let vipDepositBonusRate = 0;
         try {
-          const sysDoc = await t.get(db.collection('systemConfig').doc('main'));
-          const bonusEvent = sysDoc.data()?.bonusEvent;
-          multiplier = getBonusMultiplier(bonusEvent, 'purchase');
+          const [sysDoc, userSnap] = await Promise.all([
+            t.get(db.collection('systemConfig').doc('main')),
+            t.get(userRef),
+          ]);
+          const sysData = sysDoc.data() as any;
+          multiplier = getBonusMultiplier(sysData?.bonusEvent, 'purchase');
+          const userLevel = String(userSnap.data()?.userLevel || '新手收藏家');
+          const benefit = Array.isArray(sysData?.levelBenefits)
+            ? sysData.levelBenefits.find((b: any) => b?.level === userLevel)
+            : null;
+          if (typeof benefit?.depositBonus === 'number' && Number.isFinite(benefit.depositBonus) && benefit.depositBonus > 0) {
+            vipDepositBonusRate = benefit.depositBonus;
+          }
         } catch (e) {
           multiplier = 1; // 讀取失敗時保守降級為 1X，避免誤發加倍點數
         }
@@ -126,11 +137,14 @@ export async function POST(req: NextRequest) {
           bonus = Math.floor(bonus * multiplier);
         }
 
-        t.update(userRef, { points: admin.firestore.FieldValue.increment(amount + bonus) });
+        const vipBonus = vipDepositBonusRate > 0 ? Math.floor(amount * (vipDepositBonusRate / 100)) : 0;
+        const totalBonus = bonus + vipBonus;
+
+        t.update(userRef, { points: admin.firestore.FieldValue.increment(amount + totalBonus) });
         t.update(transactionRef, {
             status: 'completed',
             payuniTradeNo: payuniTradeId,
-            details: `線上儲值 ${amount} 點${bonus > 0 ? ` (含點數包${multiplier > 1 ? ` ${multiplier}X加倍` : ''}加贈 ${bonus} 點)` : ''}`,
+            details: `線上儲值 ${amount} 點${totalBonus > 0 ? ` (含${bonus > 0 ? `點數包${multiplier > 1 ? ` ${multiplier}X加倍` : ''}加贈 ${bonus} 點` : ''}${bonus > 0 && vipBonus > 0 ? ' + ' : ''}${vipBonus > 0 ? `VIP ${vipDepositBonusRate}% 儲值加碼 ${vipBonus} 點` : ''})` : ''}`,
             transactionDate: admin.firestore.FieldValue.serverTimestamp(),
         });
     });

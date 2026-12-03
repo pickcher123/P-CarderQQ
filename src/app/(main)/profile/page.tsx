@@ -1327,7 +1327,7 @@ export default function UnifiedMemberCenterPage() {
         return cachedProfileUserCardsByUid.get(user.uid) ?? null;
     }, [liveUserCards, user?.uid]);
     
-    const txQuery = useMemoFirebase(() => (firestore && user?.uid && isMounted) ? query(collection(firestore, 'transactions'), where('userId', '==', user.uid), limit(250)) : null, [firestore, user, isMounted]);
+    const txQuery = useMemoFirebase(() => (firestore && user?.uid && isMounted) ? query(collection(firestore, 'transactions'), where('userId', '==', user.uid), limit(1000)) : null, [firestore, user, isMounted]);
     const { data: liveTransactions, isLoading: isTxLoadingRaw } = useCollection<Transaction>(txQuery);
     const allTransactions = useMemo(() => {
         if (!user?.uid) return null;
@@ -1525,16 +1525,6 @@ export default function UnifiedMemberCenterPage() {
         }
     }, [userProfileRef]);
 
-    const currentLevelBenefits = [
-        { free: false, rate: 0 },   // 新手
-        { free: false, rate: 1 },   // 進階
-        { free: false, rate: 1.5 }, // 資深
-        { free: false, rate: 2 },   // 大師
-        { free: false, rate: 4 },   // 殿堂
-        { free: false, rate: 5 },   // 傳奇
-        { free: false, rate: 10 },  // 卡神
-    ];
-
     const handleSaveChanges = async () => {
         if (!userProfileRef || !userProfile || !firestore || !user || isSaving) return;
         
@@ -1609,6 +1599,11 @@ export default function UnifiedMemberCenterPage() {
 
     const currentLevel = userProfile.userLevel || '新手收藏家';
     const levelInfo = userLevels.find(l => l.level === currentLevel) || userLevels[0];
+    const configuredLevelBenefit = systemConfig?.levelBenefits?.find(b => b.level === currentLevel);
+    const effectiveRebateRate =
+        typeof configuredLevelBenefit?.cashbackRate === 'number' && Number.isFinite(configuredLevelBenefit.cashbackRate)
+            ? configuredLevelBenefit.cashbackRate
+            : levelInfo.rebateRate;
 
     return (
         <div className="container px-3.5 sm:px-6 py-4 sm:py-8 max-w-7xl relative text-white space-y-5 sm:space-y-7 pb-24">
@@ -1643,9 +1638,9 @@ export default function UnifiedMemberCenterPage() {
                                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[11px] font-black text-[#FDE68A] shrink-0">
                                         <Crown className="w-3.5 h-3.5 text-amber-300" />
                                         <span>{currentLevel}</span>
-                                        {levelInfo.rebateRate > 0 && (
+                                        {effectiveRebateRate > 0 && (
                                             <span className="text-amber-200/90 font-mono tabular-nums pl-1.5 border-l border-amber-300/35">
-                                                +{levelInfo.rebateRate}% 回饋
+                                                +{effectiveRebateRate}% 回饋
                                             </span>
                                         )}
                                     </span>
@@ -1790,6 +1785,7 @@ export default function UnifiedMemberCenterPage() {
                             bonusPoints={userProfile.bonusPoints || 0}
                             diamondBalance={userProfile.points ?? userProfile.diamondBalance ?? 0}
                             username={userProfile.username || '收藏家'}
+                            levelBenefits={systemConfig?.levelBenefits}
                         />
                     </TabsContent>
 

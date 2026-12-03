@@ -106,7 +106,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
   ));
 
   return (
-    <header className="sticky top-0 z-40 w-full overflow-x-clip border-b border-white/[0.08] bg-[#070b14]/90 backdrop-blur-2xl pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    <header className="sticky top-0 z-40 w-full overflow-x-clip border-b border-white/[0.08] bg-[#070b14]/94 backdrop-blur-md pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {/* 頂部柔光氛圍 */}
       <div className="absolute top-0 left-10 sm:left-1/4 w-48 sm:w-80 h-10 bg-white/[0.04] blur-2xl pointer-events-none -z-10" />
       <div className="absolute top-0 right-10 sm:right-1/4 w-36 sm:w-64 h-10 bg-amber-400/10 blur-2xl pointer-events-none -z-10" />

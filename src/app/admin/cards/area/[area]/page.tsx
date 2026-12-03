@@ -2,9 +2,16 @@
 
 import { useState, useMemo, useEffect, useRef, ChangeEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useCollection, useFirestore, useMemoFirebase, useAuth, useStorage } from '@/firebase';
+import { useFirestore, useAuth, useStorage } from '@/firebase';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
-import { collection, addDoc, updateDoc, deleteDoc, doc, writeBatch, query, orderBy, limit, serverTimestamp } from '@/lib/audited-firestore';
+import { collection, addDoc, updateDoc, deleteDoc, doc, writeBatch, serverTimestamp } from '@/lib/audited-firestore';
+import {
+  useAdminCardsDataset,
+  useAdminCardCreatorLogs,
+  patchAdminCardInCache,
+  addAdminCardToCache,
+  removeAdminCardsFromCache,
+} from '@/lib/admin-cards-cache';
 import { v4 as uuidv4 } from 'uuid';
 import { format, isToday, isYesterday, subDays, isAfter, startOfDay } from 'date-fns';
 import { Button } from '@/components/ui/button';
@@ -34,7 +41,7 @@ import {
   Edit, Trash2, ArrowLeft, Search, Loader2, 
   UploadCloud, Files, X, Archive, Ban, Calendar, CalendarDays, 
   Clock, ArrowUpDown, ArrowUp, ArrowDown, Sparkles, LayoutList, LayoutGrid, RotateCcw, RotateCw, Filter,
-  AlertTriangle, CheckSquare, UserCheck, History
+  AlertTriangle, CheckSquare, UserCheck, History, RefreshCw, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { CardHistoryDialog } from '@/components/admin/card-history-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -285,6 +292,7 @@ export default function CardAreaManagementPage() {
   const [backPreviewUrl, setBackPreviewUrl] = useState<string | null>(null);
   const [backUploadProgress, setBackUploadProgress] = useState<number | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
   const [sportFilter, setSportFilter] = useState('全部');
   const [assignmentFilter, setAssignmentFilter] = useState<'all' | 'assigned' | 'idle'>('all');
   const [dateFilter, setDateFilter] = useState('all');
@@ -292,23 +300,41 @@ export default function CardAreaManagementPage() {
   const [sortBy, setSortBy] = useState('date-desc');
   const [isGroupedByDate, setIsGroupedByDate] = useState(false);
   const [activeTab, setActiveTab] = useState('active');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearchTerm(searchTerm), 150);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearchTerm, sportFilter, assignmentFilter, creatorFilter, dateFilter, sortBy, activeTab, pageSize]);
 
   // 批量選取與移除相關狀態
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
+  const selectedCardIdSet = useMemo(() => new Set(selectedCardIds), [selectedCardIds]);
   const [isBatchDeleteDialogOpen, setIsBatchDeleteDialogOpen] = useState(false);
   const [isBatchDeleting, setIsBatchDeleting] = useState(false);
   const [batchDeleteProgress, setBatchDeleteProgress] = useState(0);
 
-  const { data: allCards, isLoading: isLoadingCards, forceRefetch } = useCollection<CardData>(useMemoFirebase(() => firestore ? collection(firestore, 'allCards') : null, [firestore]));
-  const { data: cardPools } = useCollection<{cards?: {cardId: string}[]}>(useMemoFirebase(() => firestore ? collection(firestore, 'cardPools') : null, [firestore]));
-  const { data: bettingItems } = useCollection<{allCardIds: string[]}>(useMemoFirebase(() => firestore ? collection(firestore, 'betting-items') : null, [firestore]));
-  const { data: luckBags } = useCollection<{prizes?: any, otherPrizes?: {cardId: string}[]}>(useMemoFirebase(() => firestore ? collection(firestore, 'luckBags') : null, [firestore]));
-  const { data: recentActivityLogs } = useCollection<any>(
-    useMemoFirebase(
-      () => (firestore ? query(collection(firestore, 'activityLogs'), orderBy('createdAt', 'desc'), limit(500)) : null),
-      [firestore]
-    )
-  );
+  const {
+    allCards,
+    cardPools,
+    bettingItems,
+    luckBags,
+    isLoading: isLoadingCards,
+    isRefreshing,
+    forceRefetch,
+  } = useAdminCardsDataset(firestore);
+
+  const hasLegacyCardsWithoutCreator = useMemo(() => {
+    if (!allCards || allCards.length === 0) return false;
+    return allCards.some((c: CardData) => !c.createdByName && !c.createdByEmail);
+  }, [allCards]);
+
+  const recentActivityLogs = useAdminCardCreatorLogs(firestore, hasLegacyCardsWithoutCreator);
 
   // 從操作日誌回溯早期尚未直接寫入 createdByName 欄位的卡片新增者
   const cardCreatorFallbackMap = useMemo(() => {
@@ -618,9 +644,9 @@ export default function CardAreaManagementPage() {
     }
     // activeTab === 'all' 則保留全部卡片！
 
-    // Search keyword（支援搜尋卡片名稱、庫存代碼、新增人員姓名或信箱）
-    if (searchTerm.trim()) {
-        const kw = searchTerm.trim().toLowerCase();
+    // Search keyword（支援搜尋卡片名稱、庫存代碼、新增人員姓名或信箱，已套用 150ms 防抖）
+    if (debouncedSearchTerm.trim()) {
+        const kw = debouncedSearchTerm.trim().toLowerCase();
         cards = cards.filter(c => {
             if ((c.name || '').toLowerCase().includes(kw)) return true;
             if (c.inventoryCode && c.inventoryCode.toLowerCase().includes(kw)) return true;
@@ -752,7 +778,15 @@ export default function CardAreaManagementPage() {
         }
         return 0;
     });
-  }, [areaRawCards, resolveCardCreator, searchTerm, sportFilter, assignmentFilter, creatorFilter, dateFilter, sortBy, activeTab, cardAssignmentMap]);
+  }, [areaRawCards, resolveCardCreator, debouncedSearchTerm, sportFilter, assignmentFilter, creatorFilter, dateFilter, sortBy, activeTab, cardAssignmentMap]);
+
+  // 分頁切片（預設每頁 50 張，避免 300~1000+ 張同時掛載 DOM 與圖檔造成卡頓）
+  const totalPages = Math.max(1, Math.ceil(filteredCards.length / pageSize));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedCards = useMemo(() => {
+    const start = (safeCurrentPage - 1) * pageSize;
+    return filteredCards.slice(start, start + pageSize);
+  }, [filteredCards, safeCurrentPage, pageSize]);
 
   // 統計各運動分類的卡片數量（供分類快捷膠囊顯示）
   const categoryCounts = useMemo(() => {
@@ -777,13 +811,13 @@ export default function CardAreaManagementPage() {
     return <ArrowUpDown className="w-3 h-3 text-slate-400 opacity-65 shrink-0" />;
   };
 
-  // Grouped cards when date grouping mode is enabled
+  // Grouped cards when date grouping mode is enabled (套用當前分頁切片保持流暢)
   const groupedCards = useMemo(() => {
     if (!isGroupedByDate) return [];
     
     const groupsMap = new Map<string, { title: string, date: string, isToday: boolean, isYesterday: boolean, cards: CardData[] }>();
     
-    filteredCards.forEach(card => {
+    paginatedCards.forEach(card => {
         const d = parseCardDate(card.createdAt);
         let key = 'unrecorded';
         let title = '📦 歷史舊卡 / 未記錄日期';
@@ -816,7 +850,7 @@ export default function CardAreaManagementPage() {
         if (b.date === '9999-99-99') return -1;
         return b.date.localeCompare(a.date);
     });
-  }, [filteredCards, isGroupedByDate]);
+  }, [paginatedCards, isGroupedByDate]);
 
   const [isRotatingFront, setIsRotatingFront] = useState(false);
   const [isRotatingBack, setIsRotatingBack] = useState(false);
@@ -1008,10 +1042,12 @@ export default function CardAreaManagementPage() {
                 createdAt: serverTimestamp(),
             }).catch(() => {});
 
+            patchAdminCardInCache(currentCard.id, cardData);
             toast({ title: "卡片已更新", description: `「${currentCard.name}」已儲存。` });
         } else {
             cardData.createdAt = nowIso;
             const createdRef = await addDoc(collection(firestore, 'allCards'), cardData);
+            addAdminCardToCache({ id: createdRef.id, ...cardData });
             const adminLabel = auth?.currentUser?.displayName || auth?.currentUser?.email || '管理員';
             addDoc(collection(firestore, 'allCards', createdRef.id, 'history'), {
                 type: 'admin_edit',
@@ -1047,6 +1083,7 @@ export default function CardAreaManagementPage() {
         };
         if (!newSold) updateData.isRecycled = false;
         await updateDoc(doc(firestore, 'allCards', card.id), updateData);
+        patchAdminCardInCache(card.id, updateData);
         const adminLabel = auth?.currentUser?.displayName || auth?.currentUser?.email || '管理員';
         addDoc(collection(firestore, 'allCards', card.id, 'history'), {
             type: 'admin_status',
@@ -1080,9 +1117,9 @@ export default function CardAreaManagementPage() {
             try { await deleteObject(ref(storage, card.backImageUrl)); } catch (err) { console.error(err); }
         }
         await deleteDoc(doc(firestore, 'allCards', card.id));
+        removeAdminCardsFromCache([card.id]);
         setSelectedCardIds(prev => prev.filter(id => id !== card.id));
         toast({ title: "已自 Firebase 後台刪除卡片" });
-        if (forceRefetch) forceRefetch();
     } catch (e) { toast({ variant: "destructive", title: "刪除失敗" }); }
   };
 
@@ -1172,9 +1209,9 @@ export default function CardAreaManagementPage() {
         description: `已成功自 Firebase 資料庫與雲端存儲永久移除 ${deletableSelectedCards.length} 張卡片！${assignedSelectedCards.length > 0 ? ` (已保護並保留 ${assignedSelectedCards.length} 張使用中的卡片)` : ''}`
       });
 
+      removeAdminCardsFromCache(deletableSelectedCards.map(c => c.id!).filter(Boolean));
       setSelectedCardIds([]);
       setIsBatchDeleteDialogOpen(false);
-      if (forceRefetch) forceRefetch();
     } catch (err: any) {
       console.error('Batch delete failed:', err);
       toast({
@@ -1204,9 +1241,18 @@ export default function CardAreaManagementPage() {
                 </div>
             </div>
             
-            {selectedCardIds.length > 0 && (
-                <div className="flex flex-wrap items-center gap-3">
-                    {/* 批量移除快捷按鈕 (有勾選卡片時顯著發光) */}
+            <div className="flex flex-wrap items-center gap-3">
+                <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => forceRefetch()}
+                    disabled={isRefreshing}
+                    className="h-10 rounded-xl border-slate-200 bg-white font-bold text-slate-700 hover:bg-slate-50"
+                >
+                    <RefreshCw className={cn("mr-2 h-4 w-4", isRefreshing && "animate-spin")} />
+                    {isRefreshing ? '同步中...' : '重新整理'}
+                </Button>
+                {selectedCardIds.length > 0 && (
                     <Button 
                         onClick={() => setIsBatchDeleteDialogOpen(true)}
                         className="h-10 rounded-xl font-black bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-600/30 flex items-center gap-1.5 animate-pulse"
@@ -1214,8 +1260,8 @@ export default function CardAreaManagementPage() {
                         <Trash2 className="h-4 w-4" />
                         <span>批量移除 ({selectedCardIds.length})</span>
                     </Button>
-                </div>
-            )}
+                )}
+            </div>
         </div>
 
         {/* 批量操作工具條 (當有選取卡片時顯著浮現) */}
@@ -1604,7 +1650,7 @@ export default function CardAreaManagementPage() {
                                     {group.cards.map((card) => {
                                         const dateBadge = formatCardDateBadge(card.createdAt);
                                         const creator = resolveCardCreator(card);
-                                        const isCardSelected = selectedCardIds.includes(card.id!);
+                                        const isCardSelected = selectedCardIdSet.has(card.id!);
                                         return (
                                             <div 
                                                 key={card.id}
@@ -1618,7 +1664,7 @@ export default function CardAreaManagementPage() {
                                             >
                                                 <div className="space-y-2">
                                                     <div className="aspect-[2.5/3.5] relative rounded-xl border border-slate-200 bg-slate-100 overflow-hidden shadow-sm">
-                                                        <SafeImage src={card.imageUrl} alt={card.name} fill className="object-contain p-1 group-hover:scale-105 transition-transform" />
+                                                        <SafeImage src={card.imageUrl} alt={card.name} fill sizes="(max-width: 640px) 45vw, 180px" className="object-contain p-1 group-hover:scale-105 transition-transform" />
                                                         <div className="absolute top-1.5 left-1.5">
                                                             <Badge className="bg-slate-900/90 text-white text-[9px] font-black border-none px-1.5 py-0 h-4">
                                                                 {card.category}
@@ -1792,10 +1838,10 @@ export default function CardAreaManagementPage() {
                                         <TableCell colSpan={10} className="p-6"><Skeleton className="h-12 w-full rounded-2xl" /></TableCell>
                                     </TableRow>
                                 )) : 
-                                filteredCards.map((card) => {
+                                paginatedCards.map((card) => {
                                     const dateBadge = formatCardDateBadge(card.createdAt);
                                     const creator = resolveCardCreator(card);
-                                    const isRowSelected = selectedCardIds.includes(card.id!);
+                                    const isRowSelected = selectedCardIdSet.has(card.id!);
                                     return (
                                         <TableRow 
                                             key={card.id} 
@@ -1839,7 +1885,7 @@ export default function CardAreaManagementPage() {
                                             <TableCell>
                                                 <div className="flex justify-center">
                                                     <div className="relative w-10 h-14 rounded-lg border-2 border-white bg-slate-100 overflow-hidden shadow-md group-hover:scale-110 transition-all">
-                                                        <SafeImage src={card.imageUrl} alt={card.name} fill className="object-contain p-0.5" />
+                                                        <SafeImage src={card.imageUrl} alt={card.name} fill sizes="48px" className="object-contain p-0.5" />
                                                     </div>
                                                 </div>
                                             </TableCell>
@@ -1953,6 +1999,60 @@ export default function CardAreaManagementPage() {
                             </TableBody>
                         </Table>
                     </ScrollArea>
+                </div>
+            )}
+
+            {/* 高效能分頁控制列 */}
+            {!isLoadingCards && filteredCards.length > 0 && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-sm">
+                    <div className="flex items-center gap-3 text-xs font-bold text-slate-600 tabular-nums">
+                        <span>
+                            顯示第 {((safeCurrentPage - 1) * pageSize + 1).toLocaleString()}–{Math.min(safeCurrentPage * pageSize, filteredCards.length).toLocaleString()} 張，共 {filteredCards.length.toLocaleString()} 張
+                        </span>
+                        <Select value={String(pageSize)} onValueChange={(v) => setPageSize(Number(v))}>
+                            <SelectTrigger className="h-8 w-[112px] bg-slate-50 border-slate-200 rounded-lg text-xs font-bold">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="rounded-xl">
+                                <SelectItem value="30" className="text-xs font-bold">每頁 30 張</SelectItem>
+                                <SelectItem value="50" className="text-xs font-bold">每頁 50 張</SelectItem>
+                                <SelectItem value="100" className="text-xs font-bold">每頁 100 張</SelectItem>
+                                <SelectItem value="200" className="text-xs font-bold">每頁 200 張</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={safeCurrentPage <= 1}
+                            onClick={() => {
+                                setCurrentPage((p) => Math.max(1, p - 1));
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className="h-8 px-3 rounded-lg text-xs font-bold border-slate-200"
+                        >
+                            <ChevronLeft className="w-3.5 h-3.5 mr-1" /> 上一頁
+                        </Button>
+                        <span className="px-3 text-xs font-black text-slate-800 font-code tabular-nums">
+                            {safeCurrentPage} / {totalPages}
+                        </span>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={safeCurrentPage >= totalPages}
+                            onClick={() => {
+                                setCurrentPage((p) => Math.min(totalPages, p + 1));
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className="h-8 px-3 rounded-lg text-xs font-bold border-slate-200"
+                        >
+                            下一頁 <ChevronRight className="w-3.5 h-3.5 ml-1" />
+                        </Button>
+                    </div>
                 </div>
             )}
         </Tabs>

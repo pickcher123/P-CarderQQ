@@ -151,7 +151,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
           {/* 外框暗黑曜石細邊框與深層陰影（移除底部藍色發光條） */}
           <div className="relative p-[1px] rounded-full overflow-hidden bg-gradient-to-b from-amber-300/35 via-white/[0.1] to-white/[0.06] shadow-[0_14px_36px_rgba(0,0,0,0.92)]">
             {/* 內部完全純黑不透光曜石底色 */}
-            <div className="relative w-full rounded-full bg-[#0a0f1c]/95 backdrop-blur-2xl p-1 sm:p-1.5 overflow-hidden">
+            <div className="relative w-full rounded-full bg-[#0a0f1c]/96 backdrop-blur-md p-1 sm:p-1.5 overflow-hidden">
               <nav
                 className={cn(
                   "items-center relative z-10",

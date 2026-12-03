@@ -57,9 +57,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: '請輸入正確的普特卡轉點數量。' }, { status: 400 });
     }
 
-    // 預讀 betting-items 供拼卡自動重新上架判斷
-    const bettingSnap = await db.collection('betting-items').get();
-    const bettingItemDocs = bettingSnap.docs;
+    // 僅在回收具體卡片（selected 模式）時預讀 betting-items，避免隨機球員卡回收無意義全表掃描
+    const bettingItemDocs = mode === 'selected'
+      ? (await db.collection('betting-items').get()).docs
+      : [];
 
     const result = await db.runTransaction(async (tx) => {
       const userRef = db.collection('users').doc(uid);
@@ -79,9 +80,11 @@ export async function POST(req: Request) {
         ? sysData.levelBenefits.find((b: any) => b?.level === userLevel)
         : null;
       const rebateRatePct =
-        typeof customLevelBenefit?.rebateRate === 'number'
-          ? customLevelBenefit.rebateRate
-          : (LEVEL_REBATE_RATES[userLevel] ?? 0);
+        typeof customLevelBenefit?.cashbackRate === 'number' && Number.isFinite(customLevelBenefit.cashbackRate)
+          ? customLevelBenefit.cashbackRate
+          : typeof customLevelBenefit?.rebateRate === 'number' && Number.isFinite(customLevelBenefit.rebateRate)
+            ? customLevelBenefit.rebateRate
+            : (LEVEL_REBATE_RATES[userLevel] ?? 0);
 
       // 1. 取得要回收的 userCards 文件
       let targetUserCardSnaps: FirebaseFirestore.DocumentSnapshot[] = [];

@@ -3,7 +3,7 @@
 import { motion, useMotionValue, useSpring, useTransform, useReducedMotion } from 'framer-motion';
 import { useMemo, useEffect } from 'react';
 import Image from 'next/image';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useRequest, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection, query, limit } from 'firebase/firestore';
 
 import { PLACEHOLDER_CARD_IMAGES } from '@/lib/placeholders';
@@ -19,10 +19,10 @@ export function FloatingCardsBackground() {
   const firestore = useFirestore();
   const cardsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
-    return query(collection(firestore, 'allCards'), limit(50));
+    return query(collection(firestore, 'allCards'), limit(12));
   }, [firestore]);
 
-  const { data: dbCards } = useCollection<CardData>(cardsQuery);
+  const { data: dbCards } = useRequest<CardData[]>(cardsQuery);
 
   const shouldReduceMotion = useReducedMotion();
   const mouseX = useMotionValue(0);
@@ -55,7 +55,7 @@ export function FloatingCardsBackground() {
       : FALLBACK_IMAGES;
 
     const isMobile = typeof window !== 'undefined' ? window.innerWidth < 768 : false;
-    const count = isMobile ? 4 : 7;
+    const count = isMobile ? 3 : 5;
     
     return Array.from({ length: count }).map((_, i) => ({
       id: i,
@@ -90,9 +90,15 @@ export function FloatingCardsBackground() {
         ))}
       </div>
 
-      {/* Decorative large circles for depth */}
-      <div className="absolute top-1/4 -left-20 w-[450px] h-[450px] bg-primary/15 rounded-full blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-1/4 -right-20 w-[400px] h-[400px] bg-accent/10 rounded-full blur-[80px] pointer-events-none" />
+      {/* Decorative large circles for depth (純徑向漸層，零 blur 開銷) */}
+      <div
+        className="absolute top-1/4 -left-24 w-[520px] h-[520px] rounded-full pointer-events-none"
+        style={{ background: 'radial-gradient(circle, rgba(251,191,36,0.12) 0%, transparent 68%)' }}
+      />
+      <div
+        className="absolute bottom-1/4 -right-24 w-[460px] h-[460px] rounded-full pointer-events-none"
+        style={{ background: 'radial-gradient(circle, rgba(56,189,248,0.09) 0%, transparent 68%)' }}
+      />
 
       {/* Subtle bottom soft blend that doesn't abruptly cut the floor platform */}
       <div className="absolute bottom-0 inset-x-0 h-28 bg-gradient-to-t from-slate-950/60 via-slate-950/20 to-transparent pointer-events-none z-[2]" />
@@ -117,20 +123,17 @@ function FloatingCard({ card, springX, springY, shouldReduceMotion }: { card: an
         y: shouldReduceMotion ? 0 : moveY,
         willChange: shouldReduceMotion ? 'auto' : 'transform',
       }}
-      initial={{ opacity: 0, scale: card.scale, rotate: card.rotate }}
+      initial={{ opacity: card.opacity, scale: card.scale, rotate: card.rotate }}
       animate={shouldReduceMotion ? {
-        opacity: card.opacity,
         rotate: card.rotate,
       } : {
-        opacity: [card.opacity, card.opacity * 1.4, card.opacity],
-        rotate: [card.rotate - 6, card.rotate + 6, card.rotate - 6],
+        rotate: [card.rotate - 5, card.rotate + 5, card.rotate - 5],
         translateY: [-card.floatRange, card.floatRange, -card.floatRange],
       }}
       transition={shouldReduceMotion ? {
         duration: 0.2,
         ease: [0.23, 1, 0.32, 1],
       } : {
-        opacity: { duration: 6, repeat: Infinity, ease: "linear" },
         rotate: { duration: card.duration, repeat: Infinity, ease: "easeInOut" },
         translateY: { duration: card.duration, repeat: Infinity, ease: "easeInOut", delay: card.delay },
       }}

@@ -217,14 +217,20 @@ export default function Home() {
         {/* 立體賽博光學展台底座與透視地坪材質 (Cyber-Luxe Stage Floor Material) */}
         <HeroStageFloor />
 
-        {/* Ambient Top Glow */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-amber-500/10 rounded-full blur-[140px] pointer-events-none" />
-        <div className="absolute top-1/3 left-1/3 w-[400px] h-[250px] bg-cyan-500/10 rounded-full blur-[120px] pointer-events-none" />
+        {/* Ambient Top Glow (純徑向漸層，零 GPU blur 開銷) */}
+        <div
+          className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[680px] h-[400px] rounded-full pointer-events-none"
+          style={{ background: 'radial-gradient(ellipse at center, rgba(245,158,11,0.11) 0%, transparent 70%)' }}
+        />
+        <div
+          className="absolute top-1/3 left-1/3 w-[460px] h-[300px] rounded-full pointer-events-none"
+          style={{ background: 'radial-gradient(ellipse at center, rgba(6,182,212,0.09) 0%, transparent 70%)' }}
+        />
 
         <div className="container relative z-10 text-center space-y-6 sm:space-y-8 px-4 max-w-5xl mx-auto my-auto">
           {systemConfig?.announcement && (
             <div className="max-w-2xl mx-auto mb-4 animate-fade-in-up">
-              <div className="bg-gradient-to-r from-slate-900/95 via-slate-950/95 to-slate-900/95 backdrop-blur-xl border border-amber-500/30 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3 text-left shadow-[0_4px_25px_rgba(245,158,11,0.15)] ring-1 ring-white/5">
+              <div className="bg-gradient-to-r from-[#0d1424]/95 via-[#090e1a]/95 to-[#0d1424]/95 border border-amber-500/30 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3 text-left shadow-[0_4px_20px_rgba(245,158,11,0.12)] ring-1 ring-white/5">
                 <div className="p-2.5 bg-gradient-to-br from-amber-400 to-amber-600 rounded-xl shrink-0 text-slate-950 shadow-md">
                   <Megaphone className="w-5 h-5" />
                 </div>
@@ -539,7 +545,7 @@ export default function Home() {
 
       {/* 合作夥伴 */}
       <section className="container pb-12 sm:pb-20 px-3 sm:px-4 max-w-7xl mx-auto text-white">
-        <div className="relative p-6 sm:p-10 rounded-3xl bg-slate-950/50 border border-slate-800/60 backdrop-blur-xl overflow-hidden">
+        <div className="relative p-6 sm:p-10 rounded-3xl bg-[#0a0f1c]/88 border border-slate-800/60 overflow-hidden cv-auto">
           <div className="text-center mb-8 space-y-1.5">
             <h2 className="text-xl sm:text-3xl font-bold font-headline tracking-tight text-white">
               合作夥伴
@@ -559,7 +565,7 @@ export default function Home() {
                   ? (/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`)
                   : '';
                 const cardClassName = cn(
-                  "w-48 sm:w-64 h-24 sm:h-28 flex flex-col items-center justify-center p-4 rounded-2xl bg-slate-900/70 border border-slate-800/80 hover:border-amber-300/55 shadow-xl transition-all duration-200 group relative overflow-hidden backdrop-blur-md",
+                  "w-48 sm:w-64 h-24 sm:h-28 flex flex-col items-center justify-center p-4 rounded-2xl bg-[#0d1424]/90 border border-slate-800/80 hover:border-amber-300/55 shadow-lg transition-colors duration-200 group relative overflow-hidden",
                   safeHref && "cursor-pointer hover:-translate-y-0.5 hover:bg-white/[0.05]"
                 );
                 const inner = (

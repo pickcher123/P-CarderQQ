@@ -1,7 +1,7 @@
 'use client';
 import { useState, useMemo, useEffect } from 'react';
 import { useCollection, useRequest, useFirestore, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, doc, updateDoc, setDoc, deleteDoc, writeBatch, serverTimestamp, increment, where, limit, getDocs } from '@/lib/audited-firestore';
+import { collection, query, doc, updateDoc, setDoc, deleteDoc, writeBatch, runTransaction, serverTimestamp, increment, where, limit, getDocs } from '@/lib/audited-firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -724,56 +724,58 @@ function ModifyPermissionsDialog({ user, onUpdate }: { user: UserProfile, onUpda
 
 function ModifyPointsDialog({ user, onUpdate }: { user: UserProfile, onUpdate: () => void }) {
     const [isOpen, setIsOpen] = useState(false);
-    const [points, setPoints] = useState(0);
+    const [pointsInput, setPointsInput] = useState('');
     const [currency, setCurrency] = useState<'diamond' | 'p-point' | 'free-ticket'>('diamond');
     const [isProcessing, setIsProcessing] = useState(false);
     const firestore = useFirestore();
     const { toast } = useToast();
 
+    const parsedPoints = parseInt(pointsInput.trim(), 10);
+    const isValidDelta = Number.isInteger(parsedPoints) && parsedPoints !== 0;
+
     const handleConfirm = async () => {
-        if (!firestore || points === 0) return;
+        if (!firestore || !isValidDelta) return;
         setIsProcessing(true);
         try {
-            const batch = writeBatch(firestore);
             const userRef = doc(firestore, 'users', user.id);
-            
-            if (currency === 'free-ticket') {
-                const currentTickets = user.freeDrawTickets || 0;
-                const newTotal = Math.max(0, currentTickets + points);
-                batch.update(userRef, { freeDrawTickets: newTotal });
-                batch.set(doc(collection(firestore, 'transactions')), { 
-                    userId: user.id, 
-                    transactionType: 'Deposit', 
-                    amount: points, 
-                    currency: 'free-ticket', 
-                    section: 'admin', 
-                    details: `管理員手動調整 (免費抽卡券)`, 
-                    transactionDate: serverTimestamp() 
+            const field = currency === 'free-ticket' ? 'freeDrawTickets' : (currency === 'diamond' ? 'points' : 'bonusPoints');
+            const label = currency === 'free-ticket' ? '免費抽卡券' : (currency === 'diamond' ? '鑽石' : 'P點');
+
+            const { actualDelta, nextVal } = await runTransaction(firestore, async (tx) => {
+                const snap = await tx.get(userRef);
+                if (!snap.exists()) {
+                    throw new Error('找不到此會員資料。');
+                }
+                const currentVal = Number(snap.data()?.[field] || 0);
+                const computedNext = Math.max(0, currentVal + parsedPoints);
+                const appliedDelta = computedNext - currentVal;
+
+                tx.update(userRef, { [field]: computedNext });
+                tx.set(doc(collection(firestore, 'transactions')), {
+                    userId: user.id,
+                    transactionType: 'Deposit',
+                    amount: appliedDelta,
+                    currency,
+                    section: 'admin',
+                    details: `管理員手動調整 (${label} ${appliedDelta >= 0 ? `+${appliedDelta}` : appliedDelta}，調整後餘額: ${computedNext})`,
+                    transactionDate: serverTimestamp(),
                 });
-            } else {
-                const field = currency === 'diamond' ? 'points' : 'bonusPoints';
-                batch.update(userRef, { [field]: increment(points) });
-                batch.set(doc(collection(firestore, 'transactions')), { 
-                    userId: user.id, 
-                    transactionType: 'Deposit', 
-                    amount: points, 
-                    currency, 
-                    section: 'admin', 
-                    details: `管理員手動調整 (${currency === 'diamond' ? '鑽石' : 'P點'})`, 
-                    transactionDate: serverTimestamp() 
-                });
-            }
-            await batch.commit();
-            toast({ title: '資產已更新' });
-            onUpdate(); setIsOpen(false); setPoints(0);
-        } catch (e) {
+                return { actualDelta: appliedDelta, nextVal: computedNext };
+            });
+
+            toast({
+                title: '資產已更新',
+                description: `${label} ${actualDelta >= 0 ? `+${actualDelta}` : actualDelta}（目前餘額：${nextVal.toLocaleString()}）`,
+            });
+            onUpdate(); setIsOpen(false); setPointsInput('');
+        } catch (e: any) {
             console.error(e);
-            toast({ variant: 'destructive', title: '調整失敗' });
+            toast({ variant: 'destructive', title: '調整失敗', description: e?.message || '請稍後再試' });
         } finally { setIsProcessing(false); }
     };
     
     return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <Dialog open={isOpen} onOpenChange={(open) => { setIsOpen(open); if (!open) setPointsInput(''); }}>
             <DialogTrigger asChild><Button variant="outline" size="sm" className="h-8 text-[10px] rounded-lg font-black bg-white border-slate-200 text-slate-700">資產修正</Button></DialogTrigger>
             <DialogContent className="light w-[95vw] md:max-w-md max-h-[90vh] rounded-3xl bg-white shadow-2xl border-none p-0 flex flex-col overflow-hidden text-slate-900">
                 <DialogTitle className="sr-only">資產手動修正</DialogTitle>
@@ -784,25 +786,35 @@ function ModifyPointsDialog({ user, onUpdate }: { user: UserProfile, onUpdate: (
                     <ScrollArea className="h-full p-6 md:p-8">
                         <div className="space-y-6 md:space-y-8">
                             <RadioGroup value={currency} onValueChange={(v: any) => setCurrency(v)} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div className={cn("flex flex-col items-center gap-2 p-3.5 border-2 rounded-2xl cursor-pointer transition-all", currency === 'diamond' ? 'border-cyan-600 bg-cyan-50 shadow-md' : 'border-slate-100 bg-slate-50 opacity-60')}>
+                                <div onClick={() => setCurrency('diamond')} className={cn("flex flex-col items-center gap-2 p-3.5 border-2 rounded-2xl cursor-pointer transition-all", currency === 'diamond' ? 'border-cyan-600 bg-cyan-50 shadow-md' : 'border-slate-100 bg-slate-50 opacity-60 hover:opacity-90')}>
                                     <RadioGroupItem value="diamond" id="dia" className="sr-only"/><Gem className="h-5 w-5 text-cyan-600"/><Label htmlFor="dia" className={cn("cursor-pointer font-black text-[10px] uppercase text-center", currency === 'diamond' ? "text-slate-900" : "text-slate-400")}>鑽石 💎</Label>
                                 </div>
-                                <div className={cn("flex flex-col items-center gap-2 p-3.5 border-2 rounded-2xl cursor-pointer transition-all", currency === 'p-point' ? 'border-amber-600 bg-amber-50 shadow-md' : 'border-slate-100 bg-slate-50 opacity-60')}>
+                                <div onClick={() => setCurrency('p-point')} className={cn("flex flex-col items-center gap-2 p-3.5 border-2 rounded-2xl cursor-pointer transition-all", currency === 'p-point' ? 'border-amber-600 bg-amber-50 shadow-md' : 'border-slate-100 bg-slate-50 opacity-60 hover:opacity-90')}>
                                     <RadioGroupItem value="p-point" id="pt" className="sr-only"/><PPlusIcon className="h-5 w-5"/><Label htmlFor="pt" className={cn("cursor-pointer font-black text-[10px] uppercase text-center", currency === 'p-point' ? "text-slate-900" : "text-slate-400")}>紅利 P點</Label>
                                 </div>
-                                <div className={cn("flex flex-col items-center gap-2 p-3.5 border-2 rounded-2xl cursor-pointer transition-all", currency === 'free-ticket' ? 'border-emerald-600 bg-emerald-50 shadow-md' : 'border-slate-100 bg-slate-50 opacity-60')}>
+                                <div onClick={() => setCurrency('free-ticket')} className={cn("flex flex-col items-center gap-2 p-3.5 border-2 rounded-2xl cursor-pointer transition-all", currency === 'free-ticket' ? 'border-emerald-600 bg-emerald-50 shadow-md' : 'border-slate-100 bg-slate-50 opacity-60 hover:opacity-90')}>
                                     <RadioGroupItem value="free-ticket" id="ft" className="sr-only"/><Ticket className="h-5 w-5 text-emerald-600"/><Label htmlFor="ft" className={cn("cursor-pointer font-black text-[10px] uppercase text-center", currency === 'free-ticket' ? "text-slate-900" : "text-slate-400")}>免費抽卡券 🎟️</Label>
                                 </div>
                             </RadioGroup>
                             <div className="space-y-3">
-                                <Label className="text-[9px] md:text-[10px] font-black uppercase text-slate-500 tracking-widest block text-center">調整數量 (正數增加，負數扣除)</Label>
-                                <Input type="number" value={points || ''} onChange={(e) => setPoints(parseInt(e.target.value) || 0)} className="h-14 md:h-16 rounded-2xl text-2xl md:text-3xl font-black text-center border-slate-200 bg-white text-slate-900" placeholder="0" />
+                                <Label className="text-[9px] md:text-[10px] font-black uppercase text-slate-500 tracking-widest block text-center">調整數量 (正數增加，負數扣除；扣至 0 為下限)</Label>
+                                <Input
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={pointsInput}
+                                    onChange={(e) => {
+                                        const v = e.target.value;
+                                        if (/^-?\d*$/.test(v)) setPointsInput(v);
+                                    }}
+                                    className="h-14 md:h-16 rounded-2xl text-2xl md:text-3xl font-black text-center border-slate-200 bg-white text-slate-900 tabular-nums"
+                                    placeholder="0"
+                                />
                             </div>
                         </div>
                     </ScrollArea>
                 </div>
                 <DialogFooter className="p-6 md:p-8 border-t border-slate-50">
-                    <Button onClick={handleConfirm} disabled={isProcessing} className="w-full rounded-2xl h-14 font-black bg-slate-900 text-white shadow-xl hover:bg-slate-800 transition-all text-lg">{isProcessing ? <Loader2 className="animate-spin h-5 w-5"/> : '確認執行資產變動'}</Button>
+                    <Button onClick={handleConfirm} disabled={isProcessing || !isValidDelta} className="w-full rounded-2xl h-14 font-black bg-slate-900 text-white shadow-xl hover:bg-slate-800 transition-all text-lg">{isProcessing ? <Loader2 className="animate-spin h-5 w-5"/> : '確認執行資產變動'}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -835,23 +847,24 @@ function GrantFreeTicketDialog({ user, onUpdate }: { user: UserProfile, onUpdate
         if (!firestore || ticketCount === 0) return;
         setIsProcessing(true);
         try {
-            const batch = writeBatch(firestore);
             const userRef = doc(firestore, 'users', user.id);
-            
-            const updatedTotal = Math.max(0, currentTickets + ticketCount);
-            batch.update(userRef, { freeDrawTickets: updatedTotal });
-
-            batch.set(doc(collection(firestore, 'transactions')), {
-                userId: user.id,
-                transactionType: 'GrantFreeTicket',
-                amount: ticketCount,
-                currency: 'free-ticket',
-                section: 'admin',
-                details: `管理員派發免費券: ${finalReason} (${ticketCount > 0 ? `+${ticketCount}` : ticketCount}張，現有: ${updatedTotal}張)`,
-                transactionDate: serverTimestamp()
+            const updatedTotal = await runTransaction(firestore, async (tx) => {
+                const snap = await tx.get(userRef);
+                const liveTickets = Number(snap.data()?.freeDrawTickets || 0);
+                const nextTotal = Math.max(0, liveTickets + ticketCount);
+                tx.update(userRef, { freeDrawTickets: nextTotal });
+                tx.set(doc(collection(firestore, 'transactions')), {
+                    userId: user.id,
+                    transactionType: 'GrantFreeTicket',
+                    amount: nextTotal - liveTickets,
+                    currency: 'free-ticket',
+                    section: 'admin',
+                    details: `管理員派發免費券: ${finalReason} (${ticketCount > 0 ? `+${ticketCount}` : ticketCount}張，現有: ${nextTotal}張)`,
+                    transactionDate: serverTimestamp(),
+                });
+                return nextTotal;
             });
 
-            await batch.commit();
             toast({ 
                 title: ticketCount > 0 ? '免費抽卡券已發放！🎟️' : '免費抽卡券已調整', 
                 description: `已為會員「${user.username}」${ticketCount > 0 ? `發放 ${ticketCount} 張` : `扣除 ${Math.abs(ticketCount)} 張`}免費抽卡券（現持有: ${updatedTotal} 張）` 
@@ -1023,7 +1036,7 @@ function BatchGrantFreeTicketsDialog({ onComplete }: { onComplete: () => void })
 
     const usersQuery = useMemoFirebase(() => {
         if (!firestore || !isOpen) return null;
-        return query(collection(firestore, 'users'), limit(500));
+        return query(collection(firestore, 'users'), limit(2000));
     }, [firestore, isOpen]);
     const { data: allUsers } = useCollection<UserProfile>(usersQuery);
 
@@ -1058,10 +1071,7 @@ function BatchGrantFreeTicketsDialog({ onComplete }: { onComplete: () => void })
 
                 for (const u of chunk) {
                     const userRef = doc(firestore, 'users', u.id);
-                    const currentTickets = u.freeDrawTickets || 0;
-                    const newTotal = Math.max(0, currentTickets + ticketCount);
-
-                    batch.update(userRef, { freeDrawTickets: newTotal });
+                    batch.update(userRef, { freeDrawTickets: increment(ticketCount) });
 
                     batch.set(doc(collection(firestore, 'transactions')), {
                         userId: u.id,

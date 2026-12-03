@@ -210,10 +210,14 @@ service cloud.firestore {
       allow write: if isVerifiedAdmin();
     }
 
+    match /groupBreaks/{breakId} {
+      allow read: if true;
+      allow write: if isVerifiedAdmin();
+    }
+
     match /group_break_orders/{orderId} {
       allow read: if isVerifiedAdmin() || (isSignedIn() && (resource == null || resource.data.userId == request.auth.uid));
-      allow create: if isSignedIn() && incoming().userId == request.auth.uid;
-      allow update, delete: if isVerifiedAdmin();
+      allow create, update, delete: if isVerifiedAdmin();
     }
 
     // --- 福袋集合（購格由後端 /api/lucky-bags/purchase Admin SDK 執行，杜絕免費佔位） ---
@@ -233,10 +237,10 @@ service cloud.firestore {
       allow create, update, delete: if isVerifiedAdmin();
     }
 
-    // --- 其他互動集合 ---
+    // --- 其他互動集合（大獎跑馬燈與抽卡日誌統一由後端 Admin SDK 建立） ---
     match /announcements/{id} {
       allow read: if true;
-      allow create: if isSignedIn(); // 抽到大獎時系統會建立公告
+      allow create, update, delete: if isVerifiedAdmin();
     }
 
     match /siteAnnouncements/{id} {
@@ -285,8 +289,7 @@ service cloud.firestore {
 
     match /drawnCardLogs/{logId} {
       allow read: if true;
-      allow create: if isSignedIn();
-      allow write: if isVerifiedAdmin();
+      allow create, update, delete: if isVerifiedAdmin();
     }
 
     match /wishes/{id} {

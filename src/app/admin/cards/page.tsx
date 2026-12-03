@@ -3,13 +3,13 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRequest, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
+import { useFirestore } from '@/firebase';
+import { useAdminCardsDataset } from '@/lib/admin-cards-cache';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { Package, Swords, Ticket, Users2, ChevronRight, Layers, CreditCard, Plus, UploadCloud, Wallet, Lock, Unlock, KeyRound } from 'lucide-react';
+import { Package, Swords, Ticket, Users2, ChevronRight, Layers, CreditCard, Plus, UploadCloud, Wallet, Lock, Unlock, KeyRound, RefreshCw } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -112,10 +112,7 @@ export default function CardsAdminAreaListPage() {
         }
     };
 
-    const { data: allCards, isLoading: isLoadingCards } = useRequest<CardData[]>(useMemoFirebase(() => firestore ? collection(firestore, 'allCards') : null, [firestore]));
-    const { data: cardPools } = useRequest<{cards?: {cardId: string}[], lastPrizeCardId?: string}[]>(useMemoFirebase(() => firestore ? collection(firestore, 'cardPools') : null, [firestore]));
-    const { data: bettingItems } = useRequest<{allCardIds: string[]}[]>(useMemoFirebase(() => firestore ? collection(firestore, 'betting-items') : null, [firestore]));
-    const { data: luckBags } = useRequest<{prizes?: any, otherPrizes?: {cardId: string}[]}[]>(useMemoFirebase(() => firestore ? collection(firestore, 'luckBags') : null, [firestore]));
+    const { allCards, cardPools, bettingItems, luckBags, isLoading: isLoadingCards, isRefreshing, forceRefetch } = useAdminCardsDataset(firestore);
 
     const { counts, unsoldStats } = useMemo(() => {
         const emptyStats = {
@@ -143,6 +140,9 @@ export default function CardsAdminAreaListPage() {
         cardPools?.forEach(p => {
             p.cards?.forEach(c => {
                 if (cardById.has(c.cardId)) drawIds.add(c.cardId);
+            });
+            (p as any).kujiTickets?.forEach((t: any) => {
+                if (t?.cardId && cardById.has(t.cardId)) drawIds.add(t.cardId);
             });
             if (p.lastPrizeCardId && cardById.has(p.lastPrizeCardId)) {
                 drawIds.add(p.lastPrizeCardId);
@@ -228,6 +228,16 @@ export default function CardsAdminAreaListPage() {
                 </div>
                 
                 <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                        type="button"
+                        onClick={() => forceRefetch()}
+                        disabled={isRefreshing}
+                        variant="outline"
+                        className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-bold rounded-xl shadow-xs"
+                    >
+                        <RefreshCw className={cn("mr-2 h-4 w-4", isRefreshing && "animate-spin")} />
+                        {isRefreshing ? '同步中...' : '重新整理'}
+                    </Button>
                     <Button 
                         asChild
                         className="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 text-white font-black rounded-xl shadow-xs"
