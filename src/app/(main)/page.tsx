@@ -264,8 +264,8 @@ export default function Home() {
               <div className="h-[1px] flex-1 max-w-[40px] sm:max-w-[76px] bg-gradient-to-l from-transparent via-amber-400/60 to-amber-300 shrink" />
             </div>
             
-            <p className="text-base sm:text-lg md:text-xl text-slate-200 max-w-xl mx-auto font-semibold tracking-wider leading-relaxed px-2">
-              線上抽卡 <span className="text-amber-300/60 mx-1.5">·</span> 自選拼卡 <span className="text-amber-300/60 mx-1.5">·</span> 限量福袋
+            <p className="text-base sm:text-lg md:text-xl text-slate-200 max-w-2xl mx-auto font-semibold tracking-wider leading-relaxed px-2">
+              線上抽卡 <span className="text-amber-300/60 mx-1.5">×</span> 紅利回饋 <span className="text-amber-300/60 mx-1.5">×</span> 自選拚卡
             </p>
           </div>
           
