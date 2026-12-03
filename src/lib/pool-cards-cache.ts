@@ -59,6 +59,11 @@ function collectPoolCardIds(pools: any[] | null | undefined): string[] {
  * 按需批次載入指定 cardIds 的卡片模板（附帶載入狀態），
  * 取代原本下載整座 allCards 資料庫集合，並跨頁面快取。
  */
+const cacheListeners = new Set<() => void>();
+const notifyCacheListeners = () => {
+  cacheListeners.forEach((listener) => listener());
+};
+
 export function useCardTemplatesByIdsWithState(
   firestore: Firestore | null,
   cardIds: string[] | null | undefined
@@ -78,16 +83,27 @@ export function useCardTemplatesByIdsWithState(
       setIsLoading(false);
       return;
     }
+    let cancelled = false;
     const allIds = cardIdsKey.split(',').filter(Boolean);
+
+    const onCacheUpdate = () => {
+      if (cancelled) return;
+      setVersion((v) => v + 1);
+      setIsLoading(allIds.some((id) => inFlightCardIds.has(id)));
+    };
+    cacheListeners.add(onCacheUpdate);
+
     const missingIds = allIds.filter(
       (id) => !fetchedCardIds.has(id) && !inFlightCardIds.has(id)
     );
     if (missingIds.length === 0) {
       setIsLoading(allIds.some((id) => inFlightCardIds.has(id)));
-      return;
+      return () => {
+        cancelled = true;
+        cacheListeners.delete(onCacheUpdate);
+      };
     }
 
-    let cancelled = false;
     setIsLoading(true);
     missingIds.forEach((id) => inFlightCardIds.add(id));
 
@@ -120,21 +136,19 @@ export function useCardTemplatesByIdsWithState(
     )
       .finally(() => {
         missingIds.forEach((id) => inFlightCardIds.delete(id));
-        if (!cancelled) {
-          setVersion((v) => v + 1);
-          setIsLoading(false);
-        }
+        notifyCacheListeners();
       });
 
     return () => {
       cancelled = true;
+      cacheListeners.delete(onCacheUpdate);
     };
   }, [firestore, cardIdsKey]);
 
   const cardsMap = useMemo(() => {
     void version;
     return new Map(sharedCardsCache);
-  }, [version, cardIdsKey]);
+  }, [version]);
 
   return { cardsMap, isLoading };
 }

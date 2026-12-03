@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -64,20 +64,8 @@ function LoginContent() {
   const [isResetting, setIsResetting] = useState(false);
   const [resetSent, setResetSent] = useState(false);
 
-  // Check URL parameters for referral code (e.g. /login?ref=ABC123 or /login?code=ABC123)
-  useEffect(() => {
-    const urlRef = searchParams.get('ref') || searchParams.get('code') || searchParams.get('referral');
-    if (urlRef) {
-      const clean = urlRef.trim().toUpperCase();
-      setReferralCode(clean);
-      setIsRegistering(true); // 自動切換為註冊分頁
-      // 自動驗證
-      verifyReferralCode(clean);
-    }
-  }, [searchParams]);
-
-  const verifyReferralCode = async (codeToVerify: string) => {
-    if (!codeToVerify.trim()) {
+  const verifyReferralCode = useCallback(async (codeToVerify: string) => {
+    if (!codeToVerify.trim() || !firestore) {
       setCodeVerifiedStatus(null);
       return;
     }
@@ -101,7 +89,20 @@ function LoginContent() {
     } finally {
       setIsVerifyingCode(false);
     }
-  };
+  }, [firestore]);
+
+  // Check URL parameters for referral code (e.g. /login?ref=ABC123 or /login?code=ABC123)
+  useEffect(() => {
+    const urlRef = searchParams.get('ref') || searchParams.get('code') || searchParams.get('referral');
+    if (urlRef) {
+      const clean = urlRef.trim().toUpperCase();
+      setReferralCode(clean);
+      setIsRegistering(true); // 自動切換為註冊分頁
+      if (firestore) {
+        verifyReferralCode(clean);
+      }
+    }
+  }, [searchParams, firestore, verifyReferralCode]);
 
   useEffect(() => {
     if (!resetDialogOpen) {

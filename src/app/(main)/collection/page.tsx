@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { useCardTemplatesByIds } from '@/lib/pool-cards-cache';
 import { CardItem } from '@/components/card-item';
@@ -163,7 +163,7 @@ export default function CollectionPage() {
   useEffect(() => {
     setVisibleStandardCount(36);
     setVisibleBreakCount(24);
-  }, [activeTab, filterCategory, debouncedSearchQuery, sortOption]);
+  }, [activeTab, filterCategory, filterRarity, debouncedSearchQuery, sortOption]);
 
   const userProfileRef = useMemoFirebase(() => {
     if (!firestore || !user?.uid) return null;
@@ -420,7 +420,7 @@ export default function CollectionPage() {
   }, [userProfile?.userLevel, systemConfig?.levelBenefits]);
 
   // 統一計算單張卡片買回／變現估值（依模式與賞別區分）
-  const calculateCardBuyback = (
+  const calculateCardBuyback = useCallback((
     card: Pick<MergedCard, 'name' | 'sellPrice' | 'source' | 'tierCode' | 'isHybridBlindSpMode' | 'isPoints' | 'cardId'>
   ) => {
     if (card.source === 'group-break') {
@@ -464,7 +464,7 @@ export default function CollectionPage() {
       pPoints: 0,
       rebateRatePct: 0,
     };
-  };
+  }, [memberLevelInfo.rebateRate, bonusMultiplier]);
 
   // Sort Logic (依實際顯示之買回鑽石價值排序)
   const sortedMergedCards = useMemo(() => {
@@ -477,7 +477,7 @@ export default function CollectionPage() {
       list.sort((a, b) => (a.isSold ? 1 : -1) - (b.isSold ? 1 : -1));
     }
     return list;
-  }, [filteredMergedCards, sortOption, memberLevelInfo, bonusMultiplier]);
+  }, [filteredMergedCards, sortOption, calculateCardBuyback]);
 
   const randomPlayerCards = useMemo(() => {
     return mergedCards.filter(isRandomPlayerCard);
@@ -517,7 +517,7 @@ export default function CollectionPage() {
       totalDiamonds: Math.round(totalEstimatedDiamonds),
       totalPPoints: Math.round(totalEstimatedPPoints)
     };
-  }, [mergedCards, randomPlayerCards, allUnclaimedWonPrizes, memberLevelInfo, bonusMultiplier]);
+  }, [mergedCards, randomPlayerCards, allUnclaimedWonPrizes, calculateCardBuyback]);
 
   const handleSelectRandomCards = () => {
     const randomCardIds = randomPlayerCards.map(c => c.id);
@@ -659,7 +659,7 @@ export default function CollectionPage() {
         bonusMultiplier,
         rebateRatePct,
     };
-  }, [mergedCards, selectedCardIds, bonusMultiplier, isBonusActive, memberLevelInfo]);
+  }, [mergedCards, selectedCardIds, bonusMultiplier, isBonusActive, memberLevelInfo.rebateRate, calculateCardBuyback]);
 
   const handleQuickSell = async () => {
     if (isProcessing || selectedCardIds.size === 0 || !user) return;
@@ -670,10 +670,11 @@ export default function CollectionPage() {
     }
     setIsProcessing(true);
     setConvertingOverlay({ count: cardsToSell.length, label: '卡片資產轉點結算' });
+    const succeededIds: string[] = [];
+    let totalDiamonds = 0;
+    let totalPPoints = 0;
     try {
       const idToken = await user.getIdToken();
-      let totalDiamonds = 0;
-      let totalPPoints = 0;
       const allIds = cardsToSell.map(c => c.id);
 
       for (let i = 0; i < allIds.length; i += 100) {
@@ -693,6 +694,7 @@ export default function CollectionPage() {
         if (!res.ok || !data.success) {
           throw new Error(data.error || '處理請求時發生錯誤。');
         }
+        succeededIds.push(...chunkIds);
         totalDiamonds += Number(data.diamonds || 0);
         totalPPoints += Number(data.pPoints || 0);
       }
@@ -702,7 +704,21 @@ export default function CollectionPage() {
       if (forceRefetch) forceRefetch();
     } catch (e: any) {
       console.error(e);
-      toast({ variant: "destructive", title: "轉點失敗", description: e?.message || "處理請求時發生錯誤。" });
+      if (succeededIds.length > 0) {
+        setSelectedCardIds(prev => {
+          const next = new Set(prev);
+          succeededIds.forEach(id => next.delete(id));
+          return next;
+        });
+        if (forceRefetch) forceRefetch();
+        toast({
+          variant: "destructive",
+          title: `部分轉點完成（已入帳 ${succeededIds.length} 張）`,
+          description: `已入帳 ${totalDiamonds.toLocaleString()} 💎、${totalPPoints.toLocaleString()} P點，剩餘批次失敗：${e?.message || "請稍後重試。"}`,
+        });
+      } else {
+        toast({ variant: "destructive", title: "轉點失敗", description: e?.message || "處理請求時發生錯誤。" });
+      }
     } finally {
       setIsProcessing(false);
       setConvertingOverlay(null);

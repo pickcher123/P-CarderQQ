@@ -130,7 +130,7 @@ export default function CardsAdminAreaListPage() {
         }
         const cardById = new Map<string, CardData>();
         allCards.forEach(c => cardById.set(c.id, c));
-        const isUnsold = (c: CardData) => Boolean(c.isRecycled) || (!c.isSold && c.status !== 'sold');
+        const isUnsold = (c: CardData) => !c.isSold && c.status !== 'sold';
         const safePrice = (c: CardData) => {
             const p = Number(c.sellPrice || 0);
             return Number.isFinite(p) && p > 0 ? p : 0;

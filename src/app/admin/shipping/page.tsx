@@ -273,10 +273,13 @@ export default function ShippingAdminPage() {
     }
   };
 
+  const selectedFilteredIds = useMemo(() => {
+    return filteredOrders.filter(o => selectedOrderIds.has(o.id)).map(o => o.id);
+  }, [filteredOrders, selectedOrderIds]);
+
   const handleBatchUpdateStatus = async (targetStatus: 'processing' | 'shipped') => {
-    if (!firestore || selectedOrderIds.size === 0 || isBatchUpdatingStatus) return;
-    const targetIds = filteredOrders.filter(o => selectedOrderIds.has(o.id)).map(o => o.id);
-    if (targetIds.length === 0) return;
+    if (!firestore || selectedFilteredIds.length === 0 || isBatchUpdatingStatus) return;
+    const targetIds = selectedFilteredIds;
     const statusLabel = targetStatus === 'shipped' ? '已出貨' : '處理中';
     if (typeof window !== 'undefined' && !window.confirm(`確定要將選取的 ${targetIds.length} 筆訂單批次標記為「${statusLabel}」嗎？`)) {
       return;
@@ -295,7 +298,11 @@ export default function ShippingAdminPage() {
         }
         await batch.commit();
       }
-      setSelectedOrderIds(new Set());
+      setSelectedOrderIds(prev => {
+        const next = new Set(prev);
+        targetIds.forEach(id => next.delete(id));
+        return next;
+      });
       toast({
         title: `批次更新完成（${targetIds.length} 筆）`,
         description: `已成功將選取訂單標記為「${statusLabel}」。`,
@@ -328,8 +335,8 @@ export default function ShippingAdminPage() {
       if (stores.length === 0) return null;
       const cleaned = q.replace(/7-?11|門市$|店$/gi, '').trim();
       const exact = stores.find(s => s.rawName === cleaned || s.storeId === cleaned);
-      // 優先回傳精準相符，否則若只有 1 筆唯一候選也直接採用
-      const picked = exact || (stores.length === 1 ? stores[0] : stores[0]);
+      // 優先回傳精準相符，否則僅在唯一候選時採用，避免多筆同名門市誤覆寫
+      const picked = exact || (stores.length === 1 ? stores[0] : null);
       return picked ? { storeId: picked.storeId, storeName: picked.storeName, address: picked.address } : null;
     } catch {
       return null;
@@ -824,7 +831,7 @@ export default function ShippingAdminPage() {
                         )}
                     </div>
 
-                    {selectedOrderIds.size > 0 && activeTab !== 'cancelled' && (
+                    {selectedFilteredIds.length > 0 && activeTab !== 'cancelled' && (
                         <div className="flex items-center gap-1.5">
                             {activeTab === 'pending' && (
                                 <Button
@@ -836,7 +843,7 @@ export default function ShippingAdminPage() {
                                     className="h-10 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700 font-bold text-xs gap-1.5"
                                 >
                                     {isBatchUpdatingStatus ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckSquare className="w-3.5 h-3.5" />}
-                                    <span className="tabular-nums">批次處理中 ({selectedOrderIds.size})</span>
+                                    <span className="tabular-nums">批次處理中 ({selectedFilteredIds.length})</span>
                                 </Button>
                             )}
                             {activeTab !== 'shipped' && (
@@ -848,7 +855,7 @@ export default function ShippingAdminPage() {
                                     className="h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 shadow-sm"
                                 >
                                     {isBatchUpdatingStatus ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                                    <span className="tabular-nums">批次已出貨 ({selectedOrderIds.size})</span>
+                                    <span className="tabular-nums">批次已出貨 ({selectedFilteredIds.length})</span>
                                 </Button>
                             )}
                         </div>
@@ -976,7 +983,17 @@ export default function ShippingAdminPage() {
                                             <Input 
                                                 value={currentTracking}
                                                 onChange={(e) => setTrackingNumbers(prev => ({ ...prev, [order.id]: e.target.value }))}
-                                                onBlur={() => updateDoc(doc(firestore!, 'shippingOrders', order.id), { trackingNumber: trackingNumbers[order.id] ?? order.trackingNumber ?? '' })}
+                                                onBlur={() => {
+                                                    if (!firestore) return;
+                                                    const nextTracking = (trackingNumbers[order.id] ?? order.trackingNumber ?? '').trim();
+                                                    const prevTracking = (order.trackingNumber ?? '').trim();
+                                                    if (nextTracking === prevTracking) return;
+                                                    updateDoc(doc(firestore, 'shippingOrders', order.id), { trackingNumber: nextTracking })
+                                                        .catch((err: any) => {
+                                                            console.error('儲存單號失敗:', err);
+                                                            toast({ variant: 'destructive', title: '單號儲存失敗', description: err?.message || '請稍後再試。' });
+                                                        });
+                                                }}
                                                 placeholder="輸入交貨便單號"
                                                 className="h-9 w-36 bg-slate-50 border-slate-200 text-xs font-bold font-mono tabular-nums text-slate-900"
                                                 disabled={order.status === 'cancelled'}

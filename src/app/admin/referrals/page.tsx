@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -68,7 +68,7 @@ export default function AdminReferralPage() {
     const [copied, setCopied] = useState<string | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
 
-    const fetchConfig = async () => {
+    const fetchConfig = useCallback(async () => {
         try {
             const res = await adminFetch('/api/admin/referral/config');
             const data = await res.json();
@@ -84,9 +84,9 @@ export default function AdminReferralPage() {
         } catch (e) {
             console.error('Fetch config error:', e);
         }
-    };
+    }, []);
 
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
         setIsLoadingData(true);
         try {
             await fetchConfig();
@@ -106,11 +106,11 @@ export default function AdminReferralPage() {
         } finally {
             setIsLoadingData(false);
         }
-    };
+    }, [fetchConfig, toast]);
 
     useEffect(() => {
         fetchData();
-    }, []);
+    }, [fetchData]);
 
     // 儲存全站獎勵配置
     const handleSaveConfig = async () => {

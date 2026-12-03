@@ -400,7 +400,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
         } finally {
             setIsCheckingIn(false);
         }
-    }, [user, firestore, hasClaimedCheckInToday, missionId, rewardPoints, bonusMultiplier, refetchProgress, toast]);
+    }, [user, firestore, hasClaimedCheckInToday, rewardPoints, bonusMultiplier, refetchProgress, toast]);
 
     // 載入本地兌換歷史並在開啟時自動同步至 Firestore
     useEffect(() => {

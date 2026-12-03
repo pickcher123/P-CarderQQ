@@ -363,7 +363,7 @@ export default function CardPoolDetailPage() {
         if (startDate) setStartTimeValue(format(startDate, "HH:mm"));
       }
     }
-  }, [cardPool]);
+  }, [cardPool, cardPoolRef]);
 
   // 池內卡片解析（保留已抽出 quantity === 0 的紀錄供後台檢視並鎖定 ID，防止重複加入）
   const { cardsInPool, cardsInPoolIds } = useMemo(() => {
@@ -1196,9 +1196,25 @@ export default function CardPoolDetailPage() {
     const spTier = hybridValuation.tiers.find((t) => t.code === 'SP');
     const bTier = hybridValuation.tiers.find((t) => t.code === 'B');
     const lastTier = hybridValuation.tiers.find((t) => t.code === 'LAST');
-    const heroPullQty = (aTier?.qty || 0) + (spTier?.qty || 0) + (bTier?.qty || 0);
+
+    // 也將已配置在池中的「實體 C / D 賞卡片」計入固定佔用抽數與成本，避免自動配平 C/D 盲盒時超額
+    let physicalCdQty = 0;
+    let physicalCdCost = 0;
+    (poolDetails.cards || []).forEach((c) => {
+      const qty = Math.max(0, Number(c.quantity || 0));
+      if (qty <= 0) return;
+      const tier = poolDetails.cardTiers?.[c.cardId];
+      if (tier === 'C' || tier === 'D') {
+        physicalCdQty += qty;
+        const cardInfo = allCards?.find((ac) => ac.id === c.cardId);
+        const unitCost = poolDetails.cardCosts?.[c.cardId] ?? cardInfo?.sellPrice ?? 0;
+        physicalCdCost += Math.max(0, Number(unitCost || 0)) * qty;
+      }
+    });
+
+    const heroPullQty = (aTier?.qty || 0) + (spTier?.qty || 0) + (bTier?.qty || 0) + physicalCdQty;
     const heroTotalCost =
-      (aTier?.subtotal || 0) + (spTier?.subtotal || 0) + (bTier?.subtotal || 0) + (lastTier?.subtotal || 0);
+      (aTier?.subtotal || 0) + (spTier?.subtotal || 0) + (bTier?.subtotal || 0) + (lastTier?.subtotal || 0) + physicalCdCost;
     const cPrize = (poolDetails.pointPrizes || []).find((p: any) => p.tierCode === 'C' || p.prizeId === 'hybrid_c_box') as any;
     const dPrize = (poolDetails.pointPrizes || []).find((p: any) => p.tierCode === 'D' || p.prizeId === 'hybrid_d_box') as any;
     return {
@@ -1207,7 +1223,7 @@ export default function CardPoolDetailPage() {
       cCost: cPrize?.unitCost ?? cPrize?.points ?? 1800,
       dCost: dPrize?.unitCost ?? dPrize?.points ?? 450,
     };
-  }, [hybridValuation, poolDetails.pointPrizes]);
+  }, [hybridValuation, poolDetails.pointPrizes, poolDetails.cards, poolDetails.cardTiers, poolDetails.cardCosts, allCards]);
 
   const [balancerParams, setBalancerParams] = useState({
     targetPayoutPct: 68.0,
@@ -2029,10 +2045,23 @@ export default function CardPoolDetailPage() {
                       }
                       setPoolDetails({ ...poolDetails, isActive: checked });
                       if (cardPoolRef) {
-                        updateDoc(cardPoolRef, {
+                        const statusPatch: Record<string, any> = {
                           isActive: checked,
                           status: checked ? 'published' : 'draft',
-                        }).then(() => {
+                        };
+                        if (typeof poolDetails.price === 'number' && poolDetails.price > 0) {
+                          statusPatch.price = poolDetails.price;
+                        }
+                        if (typeof poolDetails.price3Draws === 'number' && poolDetails.price3Draws > 0) {
+                          statusPatch.price3Draws = poolDetails.price3Draws;
+                        }
+                        if (typeof poolDetails.price10Draws === 'number' && poolDetails.price10Draws > 0) {
+                          statusPatch.price10Draws = poolDetails.price10Draws;
+                        }
+                        if (typeof poolDetails.totalPacks === 'number' && poolDetails.totalPacks > 0) {
+                          statusPatch.totalPacks = poolDetails.totalPacks;
+                        }
+                        updateDoc(cardPoolRef, statusPatch).then(() => {
                           toast({
                             title: checked ? '卡池已上架' : '卡池已下架為草稿',
                             description: checked ? '玩家現在可於前台抽卡大廳看到此卡池。' : '前台已隱藏此卡池，避免玩家誤抽。',

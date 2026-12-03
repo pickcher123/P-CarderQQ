@@ -301,7 +301,7 @@ export function PresetCardGroupsDialog({
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const content = typeof reader.result === 'string' ? reader.result : '';
+      const content = typeof reader.result === 'string' ? reader.result.replace(/^\uFEFF/, '') : '';
       setRawText(content);
       setParseError('');
       setParsedGroups([]);
@@ -374,6 +374,8 @@ export function PresetCardGroupsDialog({
       setParsedGroups([]);
       setParseError('');
       setActiveTab('manage');
+    } catch {
+      // 錯誤訊息由父層 onSaveNewGroups 處理並透過 toast 顯示
     } finally {
       setIsSaving(false);
     }

@@ -237,6 +237,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     };
 
     const effectiveTickets = useMemo(() => {
+        void localTicketRefresh;
         return getEffectiveTicketCount(userProfile);
     }, [userProfile, localTicketRefresh]);
 
@@ -384,7 +385,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
         }
         if (isDailyLimitReached) return { status: 'limit-reached', disabled: true, message: '今日次數已用完' };
         return { status: 'open', disabled: false, message: '' };
-    }, [pool, currentTime, user, isDailyLimitReached, isLoadingStats, isAuthReady, userProfile]);
+    }, [pool, currentTime, user, isDailyLimitReached, isLoadingStats, isAuthReady, userProfile, safeRemainingPacks]);
     
     const rarityDetails = useMemo(() => {
         const counts = { legendary: 0, rare: 0, common: 0 };
@@ -657,7 +658,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
         return availableCards;
     }, [pool, allCardsMap, hasPendingShowcaseCards]);
 
-    const currentFeaturedPrize = topPrizesPreview[selectedPrizeIndex] || topPrizesPreview[0];
+    const safePrizeIndex = topPrizesPreview.length > 0 ? Math.min(selectedPrizeIndex, topPrizesPreview.length - 1) : 0;
+    const currentFeaturedPrize = topPrizesPreview[safePrizeIndex];
     const mattedFeaturedPrizeImage = useAutoMatteImage(
         currentFeaturedPrize?.isHiddenSpShowcase ? undefined : currentFeaturedPrize?.imageUrl,
         {
@@ -1166,7 +1168,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
 
                 {/* 🏆 主卡面展示區 (消除中介框盒，背景四向羽化無縫溶入卡池機台) */}
                 {(() => {
-                    const featuredPrize = topPrizesPreview[selectedPrizeIndex] || topPrizesPreview[0];
+                    const featuredPrize = currentFeaturedPrize;
                     if (hasPendingShowcaseCards || !featuredPrize) {
                         return (
                             <div className="mb-2.5 w-full flex flex-col items-center">
@@ -1364,7 +1366,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             aria-label="上一張展示卡"
                                             onClick={(e) => {
                                                 e.stopPropagation();
-                                                setSelectedPrizeIndex((prev) => (prev - 1 + topPrizesPreview.length) % topPrizesPreview.length);
+                                                setSelectedPrizeIndex((safePrizeIndex - 1 + topPrizesPreview.length) % topPrizesPreview.length);
                                             }}
                                             className="absolute left-0.5 sm:left-1 top-1/2 -translate-y-1/2 z-40 w-8 h-8 rounded-full bg-[#0a0f1c]/90 hover:bg-amber-400/20 border border-amber-300/35 hover:border-amber-300/75 text-[#FDE68A] flex items-center justify-center shadow-lg transition-[transform,background-color,border-color] cursor-pointer active:scale-95"
                                         >
@@ -1375,7 +1377,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             aria-label="下一張展示卡"
                                             onClick={(e) => {
                                                 e.stopPropagation();
-                                                setSelectedPrizeIndex((prev) => (prev + 1) % topPrizesPreview.length);
+                                                setSelectedPrizeIndex((safePrizeIndex + 1) % topPrizesPreview.length);
                                             }}
                                             className="absolute right-0.5 sm:right-1 top-1/2 -translate-y-1/2 z-40 w-8 h-8 rounded-full bg-[#0a0f1c]/90 hover:bg-amber-400/20 border border-amber-300/35 hover:border-amber-300/75 text-[#FDE68A] flex items-center justify-center shadow-lg transition-[transform,background-color,border-color] cursor-pointer active:scale-95"
                                         >
@@ -1405,7 +1407,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             onClick={() => setSelectedPrizeIndex(idx)}
                                             className={cn(
                                                 "h-1.5 rounded-full transition-all cursor-pointer",
-                                                selectedPrizeIndex === idx
+                                                safePrizeIndex === idx
                                                     ? "w-4 bg-[#FDE68A]"
                                                     : "w-1.5 bg-white/20 hover:bg-white/40"
                                             )}

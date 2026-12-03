@@ -1457,7 +1457,15 @@ export default function CardScannerProPage() {
 
   // 儲存並匯入卡片庫（支援寫入一般卡片庫 `allCards` 或個人隔離私密卡庫 `privateVaultCards`）
   const handleSaveAllToDatabase = async (destination: 'public' | 'private' = 'public') => {
-    if (!firestore || cards.length === 0 || !frontImgRef.current) return;
+    if (!firestore || cards.length === 0) return;
+    if (!frontImgRef.current) {
+      toast({
+        variant: 'destructive',
+        title: '正面掃描圖尚未就緒',
+        description: '請返回第一步確認正面大圖已載入完成後再入庫。',
+      });
+      return;
+    }
     const isPrivateVault = destination === 'private';
     const storageFolder = isPrivateVault ? 'private-vault' : 'cards';
     const targetCollection = isPrivateVault ? 'privateVaultCards' : 'allCards';
@@ -1558,7 +1566,7 @@ export default function CardScannerProPage() {
           inventoryCode: card.inventoryCode?.trim() || null,
           name: card.name,
           category: card.category,
-          sellPrice: Number(card.sellPrice) || 100,
+          sellPrice: Number.isFinite(Number(card.sellPrice)) && Number(card.sellPrice) >= 0 ? Number(card.sellPrice) : 0,
           grade: card.grade || 'RAW',
           rarity: card.rarity || '',
           cardNumber: card.cardNumber || '',

@@ -80,28 +80,28 @@ export function HybridPoolValuationPanel({
   const [priceInput, setPriceInput] = useState<string>(String(pricePerPull || 2099));
 
   useEffect(() => {
-    if (pricePerPull > 0 && pricePerPull !== draftPrice) {
+    if (pricePerPull > 0) {
       setDraftPrice(pricePerPull);
       setPriceInput(String(pricePerPull));
     }
   }, [pricePerPull]);
 
   useEffect(() => {
-    if (totalPulls > 0 && totalPulls !== draftPulls) {
+    if (totalPulls > 0) {
       setDraftPulls(totalPulls);
       setPullsInput(String(totalPulls));
     }
   }, [totalPulls]);
 
   useEffect(() => {
-    if (initialCCost > 0 && initialCCost !== draftCCost) {
+    if (initialCCost > 0) {
       setDraftCCost(initialCCost);
       setCCostInput(String(initialCCost));
     }
   }, [initialCCost]);
 
   useEffect(() => {
-    if (initialDCost > 0 && initialDCost !== draftDCost) {
+    if (initialDCost > 0) {
       setDraftDCost(initialDCost);
       setDCostInput(String(initialDCost));
     }
@@ -534,6 +534,7 @@ export function HybridPoolValuationPanel({
               size="sm"
               onClick={() => {
                 setDraftPulls(valuation.pullItemsTotalQty);
+                setPullsInput(String(valuation.pullItemsTotalQty));
                 onTotalPullsChange?.(valuation.pullItemsTotalQty);
               }}
               className="h-7 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#120d02] font-black text-[11px] tabular-nums"
