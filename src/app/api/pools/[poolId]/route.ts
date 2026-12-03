@@ -52,6 +52,7 @@ export async function GET(
     const prizes: any[] = [];
     if (cardIds.length > 0) {
       const snaps = await Promise.all(cardIds.map((cid) => adminDb.collection('allCards').doc(cid).get()));
+      let hiddenSpSeq = 0;
       snaps.forEach((snap) => {
         if (!snap.exists) return;
         const c = snap.data()!;
@@ -66,8 +67,9 @@ export async function GET(
             : 20;
         const isUndrawnSp = tierCode === 'SP' && (!spRevealed || (stockEntry?.quantity ?? 0) > 0);
         if (isUndrawnSp) {
+          hiddenSpSeq += 1;
           prizes.push({
-            id: `hidden-sp-${snap.id}`,
+            id: `hidden-sp-${hiddenSpSeq}`,
             tierCode: 'SP',
             displayMode: 'hidden_sp',
             isHiddenSp: true,
@@ -77,7 +79,7 @@ export async function GET(
             spUnlockThresholdPct,
             spEarlyBirdBonusPPoints: Math.max(0, Number(poolData.spEarlyBirdBonusPPoints || 0)),
             remainingQty: stockEntry?.quantity ?? 0,
-            // 嚴格不公開未抽出 SP 賞之 cardName / imageUrl / certNumber
+            // 嚴格不公開未抽出 SP 賞之 cardId / cardName / imageUrl / certNumber
           });
         } else {
           prizes.push({
@@ -108,6 +110,6 @@ export async function GET(
     });
   } catch (error: any) {
     console.error('GET /api/pools/[poolId] error:', error);
-    return NextResponse.json({ error: error?.message || 'Failed to load pool' }, { status: 500 });
+    return NextResponse.json({ error: '載入卡池資訊失敗，請稍後再試' }, { status: 500 });
   }
 }

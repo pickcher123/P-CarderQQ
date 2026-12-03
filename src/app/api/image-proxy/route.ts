@@ -1,11 +1,44 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import dns from 'dns/promises';
 import net from 'net';
 
 // 記憶體快取去背處理後的圖片資料，避免重複運算
 const matteCache = new Map<string, { buffer: Buffer; contentType: string }>();
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB 上限，防 OOM DoS
+// 僅允許安全點陣圖 MIME，明確拒絕 image/svg+xml 以防同源 Reflected XSS
+const ALLOWED_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+]);
+
+async function readResponseBufferWithLimit(response: Response, maxBytes: number): Promise<Buffer> {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const ab = await response.arrayBuffer();
+    if (ab.byteLength > maxBytes) throw new Error('PAYLOAD_TOO_LARGE');
+    return Buffer.from(ab);
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error('PAYLOAD_TOO_LARGE');
+      }
+      chunks.push(value);
+    }
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c)));
+}
 
 function isPrivateOrReservedIp(ip: string): boolean {
   const normalized = ip.toLowerCase().trim();
@@ -92,6 +125,7 @@ export async function GET(req: NextRequest) {
         status: 200,
         headers: {
           'Content-Type': cached.contentType,
+          'Content-Security-Policy': "default-src 'none'; sandbox",
           'X-Content-Type-Options': 'nosniff',
           'Cache-Control': 'public, max-age=604800, s-maxage=604800, stale-while-revalidate=2592000',
         },
@@ -130,8 +164,9 @@ export async function GET(req: NextRequest) {
     }
 
     const rawContentType = (response.headers.get('content-type') || '').toLowerCase();
-    if (!rawContentType.startsWith('image/')) {
-      return new NextResponse('Target resource is not an image', { status: 415 });
+    let contentType = rawContentType.split(';')[0].trim();
+    if (!ALLOWED_IMAGE_TYPES.has(contentType)) {
+      return new NextResponse('Unsupported or unsafe image content type', { status: 415 });
     }
 
     const contentLength = Number(response.headers.get('content-length') || 0);
@@ -139,22 +174,30 @@ export async function GET(req: NextRequest) {
       return new NextResponse('Image exceeds maximum allowed size', { status: 413 });
     }
 
-    let contentType = rawContentType.split(';')[0].trim() || 'image/jpeg';
-    const arrayBuffer = await response.arrayBuffer();
-    if (arrayBuffer.byteLength > MAX_IMAGE_BYTES) {
-      return new NextResponse('Image exceeds maximum allowed size', { status: 413 });
-    }
-    let finalBuffer: Buffer = Buffer.from(arrayBuffer);
+    let finalBuffer: Buffer = await readResponseBufferWithLimit(response, MAX_IMAGE_BYTES);
 
     // 如果要求去背 (去掉卡片拍照時的黑底、暗色卡套/黑桌布邊界)
     if (shouldMatte) {
       try {
-        const cmd = 'convert - -resize 640x -fuzz 38% -transparent black -trim png:-';
-        const child = exec(cmd, {
-          encoding: 'buffer',
-          maxBuffer: 15 * 1024 * 1024,
-          timeout: 15000,
-        });
+        const child = execFile(
+          'convert',
+          [
+            '-',
+            '-limit', 'memory', '128MiB',
+            '-limit', 'map', '256MiB',
+            '-limit', 'time', '8',
+            '-resize', '640x',
+            '-fuzz', '38%',
+            '-transparent', 'black',
+            '-trim',
+            'png:-',
+          ],
+          {
+            encoding: 'buffer',
+            maxBuffer: 15 * 1024 * 1024,
+            timeout: 12000,
+          }
+        );
 
         const outputPromise = new Promise<Buffer>((resolve, reject) => {
           const chunks: Buffer[] = [];
@@ -192,12 +235,16 @@ export async function GET(req: NextRequest) {
       status: 200,
       headers: {
         'Content-Type': contentType,
+        'Content-Security-Policy': "default-src 'none'; sandbox",
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'public, max-age=604800, s-maxage=604800, stale-while-revalidate=2592000',
       },
     });
   } catch (error: any) {
     const code = String(error?.message || '');
+    if (code === 'PAYLOAD_TOO_LARGE') {
+      return new NextResponse('Image exceeds maximum allowed size', { status: 413 });
+    }
     if (['INVALID_PROTOCOL', 'CREDENTIALS_NOT_ALLOWED', 'BLOCKED_HOST', 'BLOCKED_IP', 'BLOCKED_RESOLVED_IP'].includes(code)) {
       return new NextResponse('Forbidden target URL', { status: 403 });
     }

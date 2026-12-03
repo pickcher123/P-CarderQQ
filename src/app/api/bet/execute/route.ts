@@ -336,6 +336,15 @@ export async function POST(req: Request) {
         throw new Error('此卡片已被其他玩家抽出或已售出，請重新整理後再試。');
       }
 
+      // 強制驗證此卡片確實已上架於啟用中的拼卡專區（防止越權直購抽卡池大獎、隱藏 SP 或未上架庫存卡）
+      const hasActiveBettingListing = bettingItemsSnap.docs.some((d) => {
+        const bData = d.data() || {};
+        return bData.isActive !== false;
+      });
+      if (!hasActiveBettingListing) {
+        throw new Error('此卡片尚未上架於拼卡專區，無法進行拼卡或直購。');
+      }
+
       // 檢查是否被他人鎖定中
       if (cardData.lockedBy && cardData.lockedBy !== uid && cardData.lockedAt) {
         const lockedMs =

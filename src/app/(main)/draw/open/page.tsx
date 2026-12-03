@@ -200,6 +200,149 @@ export default function OpenPackPage() {
     }, [isLegendaryRevealed]);
 
     const squeezeRef = useRef<HTMLDivElement>(null);
+    const prizeScrollRef = useRef<HTMLDivElement>(null);
+    const [isDraggingPrizeShelf, setIsDraggingPrizeShelf] = useState(false);
+    const prizeDragStateRef = useRef<{
+        isDown: boolean;
+        pointerId: number | null;
+        startX: number;
+        startScrollLeft: number;
+        lastX: number;
+        lastTime: number;
+        velocity: number;
+        hasMoved: boolean;
+        inertiaRafId: number | null;
+        suppressClickUntil: number;
+    }>({
+        isDown: false,
+        pointerId: null,
+        startX: 0,
+        startScrollLeft: 0,
+        lastX: 0,
+        lastTime: 0,
+        velocity: 0,
+        hasMoved: false,
+        inertiaRafId: null,
+        suppressClickUntil: 0,
+    });
+
+    const stopPrizeShelfInertia = useCallback(() => {
+        if (prizeDragStateRef.current.inertiaRafId !== null) {
+            cancelAnimationFrame(prizeDragStateRef.current.inertiaRafId);
+            prizeDragStateRef.current.inertiaRafId = null;
+        }
+    }, []);
+
+    useEffect(() => {
+        return () => stopPrizeShelfInertia();
+    }, [stopPrizeShelfInertia]);
+
+    const handlePrizeShelfPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+        // 觸控裝置交由瀏覽器原生橫向慣性滑動，滑鼠／觸控筆啟用 1:1 拖曳捲動
+        if (e.pointerType === 'touch' || e.button !== 0) return;
+        const el = prizeScrollRef.current;
+        if (!el || el.scrollWidth <= el.clientWidth) return;
+
+        stopPrizeShelfInertia();
+        const state = prizeDragStateRef.current;
+        state.isDown = true;
+        state.pointerId = e.pointerId;
+        state.startX = e.clientX;
+        state.startScrollLeft = el.scrollLeft;
+        state.lastX = e.clientX;
+        state.lastTime = performance.now();
+        state.velocity = 0;
+        state.hasMoved = false;
+    }, [stopPrizeShelfInertia]);
+
+    const handlePrizeShelfPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+        const state = prizeDragStateRef.current;
+        if (!state.isDown || state.pointerId !== e.pointerId) return;
+        const el = prizeScrollRef.current;
+        if (!el) return;
+
+        const dx = e.clientX - state.startX;
+        if (!state.hasMoved) {
+            if (Math.abs(dx) < 5) return;
+            state.hasMoved = true;
+            setIsDraggingPrizeShelf(true);
+            try {
+                el.setPointerCapture(e.pointerId);
+            } catch {
+                // ignore
+            }
+        }
+
+        const now = performance.now();
+        const dt = Math.max(1, now - state.lastTime);
+        const stepDx = e.clientX - state.lastX;
+        state.velocity = stepDx / dt; // px per ms
+        state.lastX = e.clientX;
+        state.lastTime = now;
+
+        el.scrollLeft = state.startScrollLeft - dx;
+    }, []);
+
+    const handlePrizeShelfPointerEnd = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+        const state = prizeDragStateRef.current;
+        if (!state.isDown || state.pointerId !== e.pointerId) return;
+        const el = prizeScrollRef.current;
+        const wasDragging = state.hasMoved;
+        const releaseVelocity = state.velocity;
+
+        state.isDown = false;
+        state.pointerId = null;
+
+        if (el) {
+            try {
+                if (el.hasPointerCapture(e.pointerId)) {
+                    el.releasePointerCapture(e.pointerId);
+                }
+            } catch {
+                // ignore
+            }
+        }
+
+        if (wasDragging) {
+            state.suppressClickUntil = Date.now() + 220;
+            // 若放開瞬間有速度，補上平滑慣性滑行
+            if (el && Math.abs(releaseVelocity) > 0.2) {
+                let v = releaseVelocity * 16; // px per frame (~60fps)
+                const stepInertia = () => {
+                    if (!prizeScrollRef.current || Math.abs(v) < 0.4) {
+                        prizeDragStateRef.current.inertiaRafId = null;
+                        setIsDraggingPrizeShelf(false);
+                        return;
+                    }
+                    prizeScrollRef.current.scrollLeft -= v;
+                    v *= 0.92;
+                    prizeDragStateRef.current.inertiaRafId = requestAnimationFrame(stepInertia);
+                };
+                prizeDragStateRef.current.inertiaRafId = requestAnimationFrame(stepInertia);
+            } else {
+                setIsDraggingPrizeShelf(false);
+            }
+        } else {
+            setIsDraggingPrizeShelf(false);
+        }
+    }, []);
+
+    const handlePrizeShelfClickCapture = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+        if (Date.now() < prizeDragStateRef.current.suppressClickUntil) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, []);
+
+    const handlePrizeShelfWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
+        const el = prizeScrollRef.current;
+        if (!el || el.scrollWidth <= el.clientWidth) return;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            stopPrizeShelfInertia();
+            el.scrollLeft += e.deltaY;
+        }
+    }, [stopPrizeShelfInertia]);
+
     const [peelCorner, setPeelCorner] = useState<PeelCorner>('tr');
     const startGestureRef = useRef<{
         x: number;
@@ -367,7 +510,7 @@ export default function OpenPackPage() {
             }
 
             setCardPool(poolData);
-            setStep(prev => (prev === 'loading' || prev === 'init-loading' ? 'waiting-to-start' : prev));
+            setStep(prev => (prev === 'init-loading' ? 'waiting-to-start' : prev));
         }, (e) => { 
             console.error(e);
             setError(e.message); 
@@ -462,12 +605,25 @@ export default function OpenPackPage() {
         }
     }, [cardPool, searchParams, step]);
 
+    const isDrawingRef = useRef(false);
+    const nextPrizeTimersRef = useRef<number[]>([]);
+
+    const clearNextPrizeTimers = useCallback(() => {
+        nextPrizeTimersRef.current.forEach((id) => window.clearTimeout(id));
+        nextPrizeTimersRef.current = [];
+    }, []);
+
+    useEffect(() => {
+        return () => clearNextPrizeTimers();
+    }, [clearNextPrizeTimers]);
+
     const performDraw = useCallback(async (
         count: number, 
         forceUseTicket?: boolean, 
         forceUseEventTicket?: boolean,
         chosenNumbers?: number[],
     ) => {
+        if (isDrawingRef.current) return;
         const rawNumbers = (chosenNumbers && chosenNumbers.length > 0) ? chosenNumbers : (selectedNumbers.length > 0 ? selectedNumbers : undefined);
         const numbersToDraw = rawNumbers ? rawNumbers.filter(num => {
             if (!cardPool?.kujiTickets) return true;
@@ -498,6 +654,7 @@ export default function OpenPackPage() {
             }
         }
 
+        isDrawingRef.current = true;
         setStep('loading');
         
         try {
@@ -1028,6 +1185,8 @@ export default function OpenPackPage() {
                     description: 'Firestore 規則可能已恢復限制，請確認 Rules 設定。' 
                 });
             }
+        } finally {
+            isDrawingRef.current = false;
         }
     }, [poolId, firestore, user, cardPool, isUsingTicket, isUsingEventTicket, toast, allCardsMap, selectedNumbers]);
 
@@ -1117,6 +1276,7 @@ export default function OpenPackPage() {
 
     const nextPrize = () => {
         if (isChanging) return;
+        clearNextPrizeTimers();
         window.getSelection()?.removeAllRanges();
         
         setIsChanging(true);
@@ -1124,23 +1284,26 @@ export default function OpenPackPage() {
         setIsSqueezing(false);
         setShowCelebration('none');
         
-        setTimeout(() => {
-            setRevealedIndex(prev => prev + 1);
+        const outerId = window.setTimeout(() => {
+            setRevealedIndex(prev => Math.min(prev + 1, Math.max(0, drawnPrizes.length - 1)));
             setStep('ready-to-reveal');
             
-            setTimeout(() => {
+            const innerId = window.setTimeout(() => {
                 setIsChanging(false);
             }, 200);
+            nextPrizeTimersRef.current.push(innerId);
         }, 400);
+        nextPrizeTimersRef.current.push(outerId);
     };
 
     const skipAllToDone = () => {
+        clearNextPrizeTimers();
         window.getSelection()?.removeAllRanges();
         setIsChanging(false);
         setIsSqueezing(false);
         setRevealPercent(100);
         setShowCelebration('none');
-        setRevealedIndex(drawnPrizes.length - 1);
+        setRevealedIndex(Math.max(0, drawnPrizes.length - 1));
         setStep('done');
     };
 
@@ -1781,11 +1944,21 @@ export default function OpenPackPage() {
                 </div>
             ) : (
                 <div className="flex-1 w-full max-w-5xl px-2 sm:px-4 z-20 min-h-0 flex flex-col justify-center relative select-none py-1">
-                    {/* Horizontal swipeable prize shelf (centered when <= 3 items) */}
+                    {/* Horizontal draggable & swipeable prize shelf (centered when <= 3 items) */}
                     <div 
-                        id="prize-scroll-container" 
+                        id="prize-scroll-container"
+                        ref={prizeScrollRef}
+                        onPointerDown={handlePrizeShelfPointerDown}
+                        onPointerMove={handlePrizeShelfPointerMove}
+                        onPointerUp={handlePrizeShelfPointerEnd}
+                        onPointerCancel={handlePrizeShelfPointerEnd}
+                        onClickCapture={handlePrizeShelfClickCapture}
+                        onWheel={handlePrizeShelfWheel}
+                        onDragStart={(e) => e.preventDefault()}
                         className={cn(
-                            "flex flex-row gap-3 sm:gap-4 py-2 px-2 overflow-x-auto snap-x snap-mandatory scrollbar-hide scroll-smooth items-center min-h-0",
+                            "flex flex-row gap-3 sm:gap-4 py-2 px-2 overflow-x-auto scrollbar-hide items-center min-h-0 touch-pan-x [&_img]:select-none [&_img]:pointer-events-none",
+                            isDraggingPrizeShelf ? "cursor-grabbing scroll-auto" : "snap-x snap-mandatory scroll-smooth",
+                            !isDraggingPrizeShelf && sessionPrizes.length > 1 && "cursor-grab",
                             sessionPrizes.length <= 3 && "justify-center"
                         )}
                     >
@@ -1801,7 +1974,10 @@ export default function OpenPackPage() {
                                     </div>
                                 )}
                                 {p.type === 'points' || p.isPoints || p.name?.includes('隨機球員') ? (
-                                    <div className="w-full aspect-[2.5/4] rounded-xl overflow-hidden shadow-2xl border border-white/[0.1] hover:border-amber-300/45 transition-all duration-200 hover:scale-[1.03] relative">
+                                    <div className={cn(
+                                        "w-full aspect-[2.5/4] rounded-xl overflow-hidden shadow-2xl border border-white/[0.1] hover:border-amber-300/45 transition-all duration-200 relative",
+                                        isDraggingPrizeShelf ? "cursor-grabbing" : "hover:scale-[1.03]"
+                                    )}>
                                         <RandomPlayerCard 
                                             rarity={p.rarity} 
                                             points={p.points}
@@ -1812,7 +1988,10 @@ export default function OpenPackPage() {
                                     </div>
                                 ) : (
                                     <div 
-                                        className="w-full aspect-[2.5/4] rounded-xl overflow-hidden shadow-2xl border border-white/[0.1] hover:border-amber-300/45 transition-all duration-200 hover:scale-[1.03] group cursor-zoom-in relative"
+                                        className={cn(
+                                            "w-full aspect-[2.5/4] rounded-xl overflow-hidden shadow-2xl border border-white/[0.1] hover:border-amber-300/45 transition-all duration-200 group relative",
+                                            isDraggingPrizeShelf ? "cursor-grabbing" : "hover:scale-[1.03] cursor-zoom-in"
+                                        )}
                                         onClick={() => setPreviewCard({ ...p, rarity: p.rarity })}
                                     >
                                         <CardItem 
@@ -1837,20 +2016,24 @@ export default function OpenPackPage() {
                     {sessionPrizes.length > 2 && (
                         <>
                             <button 
+                                type="button"
+                                aria-label="向左滑動戰利品"
                                 className="absolute left-1 top-1/2 -translate-y-1/2 z-50 bg-[#0a0f1c]/85 backdrop-blur-md p-2.5 rounded-full border border-amber-300/40 shadow-xl hover:bg-amber-400/15 transition-all hidden md:flex items-center justify-center cursor-pointer text-[#FDE68A]"
                                 onClick={() => {
-                                    const container = document.getElementById('prize-scroll-container');
-                                    if (container) container.scrollBy({ left: -260, behavior: 'smooth' });
+                                    stopPrizeShelfInertia();
+                                    prizeScrollRef.current?.scrollBy({ left: -260, behavior: 'smooth' });
                                 }}
                             >
                                 <ChevronRight className="w-5 h-5 rotate-180" />
                             </button>
 
                             <button 
+                                type="button"
+                                aria-label="向右滑動戰利品"
                                 className="absolute right-1 top-1/2 -translate-y-1/2 z-50 bg-[#0a0f1c]/85 backdrop-blur-md p-2.5 rounded-full border border-amber-300/40 shadow-xl hover:bg-amber-400/15 transition-all hidden md:flex items-center justify-center cursor-pointer text-[#FDE68A]"
                                 onClick={() => {
-                                    const container = document.getElementById('prize-scroll-container');
-                                    if (container) container.scrollBy({ left: 260, behavior: 'smooth' });
+                                    stopPrizeShelfInertia();
+                                    prizeScrollRef.current?.scrollBy({ left: 260, behavior: 'smooth' });
                                 }}
                             >
                                 <ChevronRight className="w-5 h-5" />
@@ -1859,7 +2042,7 @@ export default function OpenPackPage() {
                     )}
 
                     <p className="text-center text-[11px] text-slate-400 font-medium mt-1">
-                        {sessionPrizes.length > 1 ? '左右滑動瀏覽戰利品 • 點擊卡片放大查看' : '點擊卡片放大查看詳情'}
+                        {sessionPrizes.length > 1 ? '左右拖曳或滑動瀏覽戰利品 • 點擊卡片放大查看' : '點擊卡片放大查看詳情'}
                     </p>
                 </div>
             )}

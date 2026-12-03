@@ -943,7 +943,17 @@ export default function CardPoolDetailPage() {
       const quantityToRemove = Math.max(0, cardToRemove.quantity || 0);
       const newRemainingPacks = Math.max(0, (cardPool.remainingPacks || 0) - quantityToRemove);
 
-      if (quantityToRemove <= 0) {
+      const masterCard = allCards?.find(c => c.id === cardIdToRemove);
+      const isAlreadyReleasedByBuyback = Boolean(
+        masterCard &&
+        (
+          (masterCard as any).status === 'available' ||
+          (!masterCard.isSold && Number((masterCard as any).buybackCount || 0) > 0) ||
+          masterCard.isRecycled
+        )
+      );
+
+      if (quantityToRemove <= 0 && !isAlreadyReleasedByBuyback) {
         await updateDoc(doc(firestore, 'allCards', cardIdToRemove), {
           isSold: true,
           status: 'sold',
@@ -960,7 +970,9 @@ export default function CardPoolDetailPage() {
       toast({
         title: '成功',
         description: quantityToRemove <= 0
-          ? '已移除池內顯示紀錄（該大獎已抽出，庫存維持鎖定不可重複調用）。'
+          ? (isAlreadyReleasedByBuyback
+              ? '已移除池內顯示紀錄（該卡已由玩家買回，維持在庫可調用狀態）。'
+              : '已移除池內顯示紀錄（該大獎已抽出，庫存維持鎖定不可重複調用）。')
           : '卡片已從卡池中移除並釋回庫存。',
       });
     } catch (error) {

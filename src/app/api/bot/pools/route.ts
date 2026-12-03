@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import firebaseConfigData from '@/../firebase-applet-config.json';
 import { getAdminDb } from '@/lib/firebase-admin';
+import { verifyCronOrAdminRequest } from '@/lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,7 +94,13 @@ async function handleFetchPools(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const format = searchParams.get('format') || 'json';
-    const showAll = searchParams.get('all') === 'true' || searchParams.get('includeDraft') === 'true';
+    const requestedShowAll = searchParams.get('all') === 'true' || searchParams.get('includeDraft') === 'true';
+    // 僅允許經授權的排程金鑰或管理員查看草稿／未上架卡池
+    let showAll = false;
+    if (requestedShowAll) {
+      const authFailure = await verifyCronOrAdminRequest(req);
+      showAll = authFailure === null;
+    }
 
     const projectId = firebaseConfigData?.projectId || 'studio-8439816843-ca6d5';
     const baseUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
@@ -201,7 +208,7 @@ async function handleFetchPools(req: NextRequest) {
               const isSecretSp = tier === 'SP';
               grandPrizes.push({
                 name: isSecretSp ? '神秘隱藏 SP 大獎' : (cardData?.name || '稀有大獎卡'),
-                cardId: c.cardId,
+                ...(isSecretSp ? {} : { cardId: c.cardId }),
                 tier: tier || (rarity === 'legendary' ? 'A' : undefined),
                 remaining: qty,
               });
@@ -300,7 +307,7 @@ async function handleFetchPools(req: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error.message || '查詢失敗',
+        error: '查詢卡池失敗，請稍後再試',
         activePoolsCount: 0,
         data: [],
         pools: [],

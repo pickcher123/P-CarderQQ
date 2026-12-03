@@ -1,5 +1,42 @@
+import net from 'net';
 import nodemailer from 'nodemailer';
 import { getAdminDb, hasAdminCredentials } from '@/firebase/admin';
+
+const ALLOWED_SMTP_PORTS = new Set([25, 465, 587, 2525]);
+
+function assertSafeSmtpTarget(host: string, port: number) {
+  const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    !normalized ||
+    normalized === 'localhost' ||
+    normalized.endsWith('.localhost') ||
+    normalized.endsWith('.local') ||
+    normalized.endsWith('.internal') ||
+    normalized === 'metadata.google.internal'
+  ) {
+    throw new Error('不允許連線至本機或內部網路 SMTP 主機。');
+  }
+  if (net.isIPv4(normalized)) {
+    const [a, b] = normalized.split('.').map(Number);
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    ) {
+      throw new Error('不允許連線至私網或保留位址之 SMTP 主機。');
+    }
+  } else if (net.isIPv6(normalized)) {
+    if (normalized === '::1' || normalized === '::' || normalized.startsWith('fe80:') || normalized.startsWith('fc') || normalized.startsWith('fd')) {
+      throw new Error('不允許連線至私網或保留位址之 SMTP 主機。');
+    }
+  }
+  if (!ALLOWED_SMTP_PORTS.has(port)) {
+    throw new Error('SMTP 連接埠僅允許使用標準連接埠（25、465、587、2525）。');
+  }
+}
 
 export interface SmtpConfig {
   host?: string;
@@ -78,16 +115,16 @@ export function createTransporter(config: SmtpConfig) {
     throw new Error('尚未設定 SMTP 伺服器資訊（需填寫主機 Host、帳號與密碼），請先至「寄件伺服器設定」頁籤填寫並儲存。');
   }
 
+  const port = config.port || 587;
+  assertSafeSmtpTarget(config.host, port);
+
   return nodemailer.createTransport({
-    host: config.host,
-    port: config.port || 587,
+    host: config.host.trim(),
+    port,
     secure: config.secure || false,
     auth: {
       user: config.user,
       pass: config.pass,
-    },
-    tls: {
-      rejectUnauthorized: false,
     },
   });
 }

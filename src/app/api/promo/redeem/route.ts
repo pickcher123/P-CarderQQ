@@ -167,11 +167,13 @@ export async function POST(req: Request) {
 
       // 同時支援內建伺服器序號與 Firestore `promoCodes/{code}` 動態序號
       let promo: ServerPromoCodeDef | null = SERVER_PROMO_CODES[code] || null;
+      let isDynamicPromoDoc = false;
       if (!promo) {
         const dynDoc = await db.collection('promoCodes').doc(code).get();
         if (dynDoc.exists) {
           const d = dynDoc.data() || {};
           if (d.isActive !== false && Number(d.freePlays) > 0) {
+            isDynamicPromoDoc = true;
             promo = {
               code,
               label: String(d.label || `🎁 專屬兌換碼 ${code}`),
@@ -280,10 +282,47 @@ export async function POST(req: Request) {
       const activePromo = promo;
       const result = await db.runTransaction(async (tx) => {
         const userRef = db.collection('users').doc(uid);
-        const snap = await tx.get(userRef);
+        const dynPromoRef = isDynamicPromoDoc ? db.collection('promoCodes').doc(code) : null;
+        const [snap, dynSnap] = await Promise.all([
+          tx.get(userRef),
+          dynPromoRef ? tx.get(dynPromoRef) : Promise.resolve(null),
+        ]);
         if (!snap.exists) {
           throw new Error('找不到會員資料，請重新整理後再試。');
         }
+
+        if (dynPromoRef) {
+          if (!dynSnap || !dynSnap.exists) {
+            throw new Error('此兌換碼不存在或已下架。');
+          }
+          const dData = dynSnap.data() || {};
+          if (dData.isActive === false) {
+            throw new Error('此兌換碼目前已停用。');
+          }
+          if (dData.expiresAt) {
+            let expMs = 0;
+            if (typeof dData.expiresAt?.toMillis === 'function') {
+              expMs = dData.expiresAt.toMillis();
+            } else if (typeof dData.expiresAt?.seconds === 'number') {
+              expMs = dData.expiresAt.seconds * 1000;
+            } else if (typeof dData.expiresAt === 'string') {
+              const rawStr = dData.expiresAt.trim();
+              const parsed = /^\d{4}-\d{2}-\d{2}$/.test(rawStr)
+                ? new Date(`${rawStr}T23:59:59+08:00`)
+                : new Date(rawStr);
+              if (!Number.isNaN(parsed.getTime())) expMs = parsed.getTime();
+            }
+            if (expMs > 0 && expMs < Date.now()) {
+              throw new Error('此兌換碼已超過使用期限。');
+            }
+          }
+          const usageLimit = Number(dData.usageLimit || 0);
+          const usageCount = Number(dData.usageCount || 0);
+          if (usageLimit > 0 && usageCount >= usageLimit) {
+            throw new Error('此兌換碼已全數兌換完畢！');
+          }
+        }
+
         const data = snap.data() || {};
         const claimedCodes: string[] = Array.isArray(data.claimedPromoCodes) ? data.claimedPromoCodes : [];
         if (claimedCodes.includes(code)) {
@@ -294,6 +333,12 @@ export async function POST(req: Request) {
           freeDrawTickets: FieldValue.increment(activePromo.freePlays),
           claimedPromoCodes: FieldValue.arrayUnion(code),
         });
+
+        if (dynPromoRef) {
+          tx.update(dynPromoRef, {
+            usageCount: FieldValue.increment(1),
+          });
+        }
 
         tx.set(db.collection('transactions').doc(), {
           userId: uid,

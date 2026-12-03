@@ -19,37 +19,67 @@ export interface EmailTemplateOptions {
   siteUrl?: string;
 }
 
+function escapeHtml(raw: string): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeEmailUrl(raw: string | undefined, fallback = ''): string {
+  const val = String(raw || '').trim();
+  if (!val) return fallback;
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return escapeHtml(parsed.toString());
+    }
+  } catch {
+    // ignore invalid URL
+  }
+  return fallback;
+}
+
 export function replacePlaceholders(text: string, data: {
   username?: string;
   email?: string;
   points?: number;
   userLevel?: string;
   siteUrl?: string;
-}): string {
+}, escapeValues = false): string {
   if (!text) return '';
   const now = new Date();
   const dateStr = `${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()}`;
-  
+  const fmt = (v: string) => (escapeValues ? escapeHtml(v) : v);
+
   return text
-    .replace(/\{\{username\}\}/g, data.username || '親愛的會員')
-    .replace(/\{\{email\}\}/g, data.email || '')
-    .replace(/\{\{points\}\}/g, (data.points ?? 0).toLocaleString())
-    .replace(/\{\{level\}\}/g, data.userLevel || '一般會員')
-    .replace(/\{\{userLevel\}\}/g, data.userLevel || '一般會員')
-    .replace(/\{\{date\}\}/g, dateStr)
-    .replace(/\{\{siteUrl\}\}/g, data.siteUrl || 'https://card-platform.app');
+    .replace(/\{\{username\}\}/g, fmt(data.username || '親愛的會員'))
+    .replace(/\{\{email\}\}/g, fmt(data.email || ''))
+    .replace(/\{\{points\}\}/g, fmt((data.points ?? 0).toLocaleString()))
+    .replace(/\{\{level\}\}/g, fmt(data.userLevel || '一般會員'))
+    .replace(/\{\{userLevel\}\}/g, fmt(data.userLevel || '一般會員'))
+    .replace(/\{\{date\}\}/g, fmt(dateStr))
+    .replace(/\{\{siteUrl\}\}/g, fmt(data.siteUrl || 'https://card-platform.app'));
 }
 
 export function generateMarketingEmailHtml(options: EmailTemplateOptions): string {
-  const siteUrl = options.siteUrl || 'https://card-platform.app';
+  const safeSiteUrl = sanitizeEmailUrl(options.siteUrl, 'https://card-platform.app');
   const userData = options.userData || { username: '親愛的會員', points: 0, userLevel: 'VIP' };
-  
-  const heading = replacePlaceholders(options.heading || options.subject, userData);
-  const contentHtml = replacePlaceholders(options.contentHtml || '', userData);
-  const buttonText = replacePlaceholders(options.buttonText || '', userData);
-  const promoCode = replacePlaceholders(options.promoCode || '', userData);
-  const preheader = replacePlaceholders(options.preheader || options.subject, userData);
-  const customFooterNote = replacePlaceholders(options.customFooterNote || '', userData);
+
+  const safeSubject = escapeHtml(replacePlaceholders(options.subject || '', userData));
+  const heading = escapeHtml(replacePlaceholders(options.heading || options.subject, userData));
+  // contentHtml 允許管理員編寫基本 HTML，但強制跳脫所有會員佔位符以防止收件人名稱 HTML Injection
+  const contentHtml = replacePlaceholders(options.contentHtml || '', userData, true);
+  const buttonText = escapeHtml(replacePlaceholders(options.buttonText || '', userData));
+  const promoCode = escapeHtml(replacePlaceholders(options.promoCode || '', userData));
+  const preheader = escapeHtml(replacePlaceholders(options.preheader || options.subject, userData));
+  const customFooterNote = escapeHtml(replacePlaceholders(options.customFooterNote || '', userData));
+  const safeUsername = escapeHtml(userData.username || '親愛的藏家');
+  const safeUserLevel = userData.userLevel ? escapeHtml(userData.userLevel) : '';
+  const safeBannerUrl = sanitizeEmailUrl(options.bannerImageUrl);
+  const safeButtonUrl = sanitizeEmailUrl(options.buttonUrl);
 
   return `
 <!DOCTYPE html>
@@ -57,7 +87,7 @@ export function generateMarketingEmailHtml(options: EmailTemplateOptions): strin
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${options.subject}</title>
+  <title>${safeSubject}</title>
   <style>
     body {
       margin: 0;
@@ -221,15 +251,15 @@ export function generateMarketingEmailHtml(options: EmailTemplateOptions): strin
         <div class="logo-badge">P+Carder 玩卡人 官方行銷快訊</div>
         <h1 class="main-title">${heading}</h1>
         <div class="user-greeting">
-          會員專屬通知：<strong>${userData.username || '親愛的藏家'}</strong>
-          ${userData.userLevel ? `<span style="margin-left:8px;color:#f59e0b;font-weight:bold;">[${userData.userLevel}]</span>` : ''}
+          會員專屬通知：<strong>${safeUsername}</strong>
+          ${safeUserLevel ? `<span style="margin-left:8px;color:#f59e0b;font-weight:bold;">[${safeUserLevel}]</span>` : ''}
         </div>
       </div>
 
       <!-- Banner Image if provided -->
-      ${options.bannerImageUrl ? `
+      ${safeBannerUrl ? `
         <div class="banner-wrapper">
-          <img src="${options.bannerImageUrl}" alt="${heading}" class="banner-img" />
+          <img src="${safeBannerUrl}" alt="${heading}" class="banner-img" />
         </div>
       ` : ''}
 
@@ -249,9 +279,9 @@ export function generateMarketingEmailHtml(options: EmailTemplateOptions): strin
         ` : ''}
 
         <!-- CTA Button if provided -->
-        ${options.buttonUrl && buttonText ? `
+        ${safeButtonUrl && buttonText ? `
           <div class="cta-container">
-            <a href="${options.buttonUrl}" target="_blank" class="cta-button">
+            <a href="${safeButtonUrl}" target="_blank" rel="noopener noreferrer" class="cta-button">
               ${buttonText} ➔
             </a>
           </div>
@@ -263,8 +293,8 @@ export function generateMarketingEmailHtml(options: EmailTemplateOptions): strin
         ${customFooterNote ? `<div class="footer-note">${customFooterNote}</div>` : ''}
         <p style="margin: 0 0 6px 0;">此郵件為 P+Carder 玩卡人 官方卡牌交易系統自動發送之會員活動通訊。</p>
         <p style="margin: 0;">
-          <a href="${siteUrl}" target="_blank">造訪官方平台</a> &nbsp;|&nbsp; 
-          <a href="${siteUrl}/profile" target="_blank">會員中心</a>
+          <a href="${safeSiteUrl}" target="_blank" rel="noopener noreferrer">造訪官方平台</a> &nbsp;|&nbsp; 
+          <a href="${safeSiteUrl}/profile" target="_blank" rel="noopener noreferrer">會員中心</a>
         </p>
         <p style="margin: 12px 0 0 0; font-size: 10px; color: #475569;">
           © ${new Date().getFullYear()} P+Carder 玩卡人. All rights reserved.

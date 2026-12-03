@@ -25,99 +25,6 @@ export interface CloveSummoningAnimationProps {
   packBreakdown?: PackBreakdownItem[];
 }
 
-const WING_HYBRID_STYLES: Record<
-  HybridTierCode,
-  { bodyBg: string; border: string; accent: string; dot: string; label: string; pillClass: string; order: number }
-> = {
-  LAST: {
-    bodyBg: 'from-[#22140c] via-[#130c10] to-[#08070c]',
-    border: 'border-amber-300/80',
-    accent: 'text-[#FDE68A]',
-    dot: 'bg-gradient-to-r from-[#FDE68A] to-rose-400',
-    label: '最後賞',
-    pillClass: 'bg-amber-400/15 text-[#FDE68A] border-amber-300/50',
-    order: 6,
-  },
-  SP: {
-    bodyBg: 'from-[#161518] via-[#08080a] to-[#020203]',
-    border: 'border-amber-300/80',
-    accent: 'text-[#FDE68A]',
-    dot: 'bg-gradient-to-tr from-[#0a0f1c] via-amber-400 to-[#FDE68A] ring-1 ring-amber-300/70',
-    label: 'SP黑金包',
-    pillClass: 'bg-[#0a0f1c] text-[#FDE68A] border-amber-300/65',
-    order: 5,
-  },
-  A: {
-    bodyBg: 'from-[#FDE68A] via-[#D99B26] to-[#78480A]',
-    border: 'border-[#FEF3C7]/90',
-    accent: 'text-[#120d02]',
-    dot: 'bg-[#FDE68A]',
-    label: 'A金包',
-    pillClass: 'bg-amber-400/20 text-[#FDE68A] border-amber-300/60',
-    order: 4,
-  },
-  B: {
-    bodyBg: 'from-[#E2E8F0] via-[#94A3B8] to-[#475569]',
-    border: 'border-white/80',
-    accent: 'text-slate-900',
-    dot: 'bg-slate-200',
-    label: 'B銀包',
-    pillClass: 'bg-slate-200/15 text-slate-100 border-slate-300/45',
-    order: 3,
-  },
-  C: {
-    bodyBg: 'from-[#D98245] via-[#8C4519] to-[#3B1808]',
-    border: 'border-orange-300/70',
-    accent: 'text-orange-100',
-    dot: 'bg-orange-400',
-    label: 'C銅包',
-    pillClass: 'bg-orange-700/25 text-orange-200 border-orange-400/50',
-    order: 2,
-  },
-  D: {
-    bodyBg: 'from-[#1e2d44] via-[#101c30] to-[#091120]',
-    border: 'border-sky-200/70',
-    accent: 'text-sky-100',
-    dot: 'bg-sky-200',
-    label: 'D星光包',
-    pillClass: 'bg-sky-300/15 text-sky-100 border-sky-200/40',
-    order: 1,
-  },
-};
-
-const WING_RARITY_STYLES: Record<
-  'legendary' | 'rare' | 'common',
-  { bodyBg: string; border: string; accent: string; dot: string; label: string; pillClass: string; order: number }
-> = {
-  legendary: {
-    bodyBg: 'from-[#221a0b] via-[#120e07] to-[#08090f]',
-    border: 'border-[#FDE68A]/75',
-    accent: 'text-[#FDE68A]',
-    dot: 'bg-[#FDE68A]',
-    label: '傳奇金包',
-    pillClass: 'bg-amber-400/15 text-[#FDE68A] border-amber-300/45',
-    order: 3,
-  },
-  rare: {
-    bodyBg: 'from-[#182235] via-[#0e1624] to-[#080c15]',
-    border: 'border-cyan-300/55',
-    accent: 'text-cyan-200',
-    dot: 'bg-cyan-300',
-    label: '稀有銀包',
-    pillClass: 'bg-cyan-400/10 text-cyan-200 border-cyan-300/35',
-    order: 2,
-  },
-  common: {
-    bodyBg: 'from-[#141a28] via-[#0c111c] to-[#070a12]',
-    border: 'border-white/25',
-    accent: 'text-slate-300',
-    dot: 'bg-slate-400',
-    label: '普通卡包',
-    pillClass: 'bg-white/[0.05] text-slate-300 border-white/15',
-    order: 1,
-  },
-};
-
 type Stage = 'idle' | 'tearing' | 'burst';
 
 export function CloveSummoningAnimation({
@@ -127,7 +34,6 @@ export function CloveSummoningAnimation({
   onAnimationComplete,
   selectedNumbers,
   hybridTier,
-  packBreakdown,
 }: CloveSummoningAnimationProps) {
   const shouldReduceMotion = useReducedMotion();
   const [stage, setStage] = useState<Stage>('idle');
@@ -168,6 +74,29 @@ export function CloveSummoningAnimation({
       isLight?: boolean;
       icon: typeof Crown;
     };
+
+    // 多抽（2 抽以上）一律採用「P+ 官方神祕封包」不提前劇透最高賞色階，將驚喜保留至翻牌揭曉
+    if (drawCount > 1) {
+      return {
+        title: 'P+ 官方神祕卡包 (MYSTERY PACKS)',
+        color: 'text-[#FDE68A]',
+        badgeBg: 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black',
+        ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(253, 230, 138, 0.16) 0%, rgba(15, 23, 42, 0.14) 44%, transparent 74%)',
+        glowColor: 'rgba(253, 230, 138, 0.42)',
+        topBg: 'from-[#1a2236] via-[#101727] to-[#0a0f1c]',
+        bodyBg: 'from-[#141c2e] via-[#0c1220] to-[#060912]',
+        borderColor: 'border-amber-300/60',
+        titleText: 'text-[#FDE68A]',
+        subText: 'text-amber-200/70',
+        tearLineClass: 'from-[#FDE68A] via-amber-300 to-amber-500 shadow-[0_0_16px_rgba(253,230,138,0.85)]',
+        tearBorderClass: 'border-amber-300/60',
+        particleClass: 'bg-[#FDE68A]',
+        crimpColor: 'border-amber-300/60',
+        shimmerClass: 'via-[#FDE68A]/20',
+        crestVariant: 'black-gold',
+        icon: Sparkles,
+      } satisfies PackVisualStyle;
+    }
 
     if (hybridTier) {
       const hybridStyles: Record<HybridTierCode, PackVisualStyle> = {
@@ -353,7 +282,7 @@ export function CloveSummoningAnimation({
       crestVariant: 'starlight',
       icon: Sparkles,
     } satisfies PackVisualStyle;
-  }, [isLegendary, isRare, hybridTier]);
+  }, [drawCount, isLegendary, isRare, hybridTier]);
 
   const executeRipOpen = (dir: 'ltr' | 'rtl' = 'ltr') => {
     if (stage !== 'idle' || hasOpened) return;
@@ -441,70 +370,20 @@ export function CloveSummoningAnimation({
   const effectiveTear = stage === 'idle' ? tearProgress : 100;
   const ripRatio = effectiveTear / 100;
 
-  // 方案 A：計算多抽時的「扇形立體卡包堆」兩翼卡包與「色階預告膠囊」
-  const { wingPacks, tierSummaryPills } = useMemo(() => {
+  // 多抽時的「扇形立體神祕卡包堆」兩翼卡包（統一暗黑曜石封膜，不提前劇透色階）
+  const wingPacks = useMemo(() => {
     if (drawCount <= 1) {
-      return { wingPacks: [] as Array<{ bodyBg: string; border: string; accent: string; code: string; slotIndex: number }>, tierSummaryPills: [] as Array<{ key: string; label: string; count: number; dot: string; pillClass: string }> };
+      return [] as Array<{ bodyBg: string; border: string; accent: string; code: string; slotIndex: number }>;
     }
-
-    const isHybrid = Boolean(hybridTier);
-    const items: PackBreakdownItem[] =
-      packBreakdown && packBreakdown.length > 0
-        ? packBreakdown
-        : Array.from({ length: drawCount }, () => ({ tier: hybridTier, rarity: highestRarity }));
-
-    // 1. 色階預告膠囊統計（高階排前面）
-    const countMap = new Map<string, { key: string; label: string; count: number; dot: string; pillClass: string; order: number }>();
-    const resolvedStyles = items.map((it) => {
-      if (isHybrid) {
-        const t: HybridTierCode = it.tier || (it.rarity === 'legendary' ? 'A' : it.rarity === 'rare' ? 'B' : 'D');
-        const st = WING_HYBRID_STYLES[t] || WING_HYBRID_STYLES.D;
-        return { key: t, code: t, ...st };
-      }
-      const r: 'legendary' | 'rare' | 'common' =
-        it.rarity === 'legendary' ? 'legendary' : it.rarity === 'rare' ? 'rare' : 'common';
-      const st = WING_RARITY_STYLES[r];
-      return { key: r, code: r === 'legendary' ? 'SSR' : r === 'rare' ? 'SR' : 'N', ...st };
-    });
-
-    resolvedStyles.forEach((st) => {
-      const existing = countMap.get(st.key);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        countMap.set(st.key, {
-          key: st.key,
-          label: st.label,
-          count: 1,
-          dot: st.dot,
-          pillClass: st.pillClass,
-          order: st.order,
-        });
-      }
-    });
-
-    const summary = Array.from(countMap.values())
-      .sort((a, b) => b.order - a.order)
-      .map(({ order: _o, ...rest }) => rest);
-
-    // 2. 兩翼扇形卡包（最多顯示 4 包在主卡包兩側：3 抽顯示左右各 1 包，4 抽以上顯示左右各 2 包）
-    // 排除最頂級那 1 包（已放在正中央代表），其餘高階優先靠近內側
-    const sortedDesc = [...resolvedStyles].sort((a, b) => b.order - a.order);
-    const remaining = sortedDesc.slice(1);
-    const maxWings = drawCount >= 5 ? 4 : Math.min(2, remaining.length);
-    const picked = remaining.slice(0, maxWings);
-
-    // slotIndex: 0=左內, 1=右內, 2=左外, 3=右外
-    const wings = picked.map((st, idx) => ({
-      bodyBg: st.bodyBg,
-      border: st.border,
-      accent: st.accent,
-      code: st.code,
+    const maxWings = drawCount >= 5 ? 4 : Math.min(2, drawCount - 1);
+    return Array.from({ length: maxWings }, (_, idx) => ({
+      bodyBg: idx >= 2 ? 'from-[#101726] via-[#0a0f1c] to-[#05080f]' : 'from-[#141c2e] via-[#0c1220] to-[#060912]',
+      border: idx >= 2 ? 'border-amber-300/25' : 'border-amber-300/40',
+      accent: 'text-[#FDE68A]/85',
+      code: `NO.${idx + 2}`,
       slotIndex: idx,
     }));
-
-    return { wingPacks: wings, tierSummaryPills: summary };
-  }, [drawCount, hybridTier, highestRarity, packBreakdown]);
+  }, [drawCount]);
 
   return (
     <div
@@ -969,28 +848,11 @@ export function CloveSummoningAnimation({
             ✦ {tierConfig.title} ✦
           </div>
 
-          {/* 方案 A：本輪多抽卡包色階預告膠囊列 */}
-          {drawCount > 1 && tierSummaryPills.length > 0 && (
-            <div className="flex flex-col items-center gap-1.5">
-              <div className="flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#0a0f1c]/85 border border-white/[0.08] backdrop-blur-md shadow-lg">
-                {tierSummaryPills.map((pill) => (
-                  <span
-                    key={pill.key}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-bold tabular-nums',
-                      pill.pillClass
-                    )}
-                  >
-                    <span className={cn('w-2 h-2 rounded-full shrink-0', pill.dot)} />
-                    <span>{pill.label}</span>
-                    <span className="font-mono font-black">×{pill.count}</span>
-                  </span>
-                ))}
-              </div>
-              <p className="text-[10px] text-amber-200/80 font-bold tracking-wide tabular-nums">
-                共 {drawCount} 包 · 已為您安排大獎壓軸揭曉
-              </p>
-            </div>
+          {/* 多抽提示（不劇透各賞別與數量，保留完整開箱驚喜） */}
+          {drawCount > 1 && (
+            <p className="text-[11px] text-amber-200/80 font-bold tracking-wide tabular-nums">
+              共 {drawCount} 包密封中 · 撕開卡包逐一揭曉戰利品
+            </p>
           )}
 
           <div className="relative overflow-hidden w-full px-4 py-3 rounded-2xl bg-[#0a0f1c]/90 border border-white/[0.1] backdrop-blur-md shadow-xl flex items-center justify-between text-slate-200 text-xs font-bold">

@@ -1,14 +1,37 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model & Security Architecture (P+Carder)
+// ===============================================================
+// - admins/{adminId}: 管理員白名單，僅超管 (isSuperAdmin) 可寫入
+// - privateVaultCards/{cardId}: 站長個人私密卡庫，僅超管 (isSuperAdmin) 可讀寫
+// - users/{userId}: 會員個人資料與資產（敏感資產欄位由後端 Admin SDK 原子更新）
+//   - privatePaymentTokens/{tokenId}: PAYUNi 敏感 creditHash，徹底鎖死前端讀寫
+//   - userCards/{userCardId}: 會員收藏庫，僅本人可讀，新增/修改/刪除均由後端 Admin SDK 或管理員執行
+//   - poolStats/{poolId}, missionProgress/{missionId}: 本人可讀，後端寫入
+//   - newsPreferences/{newsId}: 本人與管理員可讀寫
+// - wishes/{id}: 玩家許願池，登入用戶可建立本人許願（限 1~1000 字），管理員可管理
+// - 預設拒絕 (Default Deny): 未明確定義之路徑一律拒絕讀寫
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
     // --- 全域輔助函式 ---
     function isSignedIn() { return request.auth != null; }
     function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
-    function isVerifiedAdmin() { 
+
+    // 站長（超級管理員）驗證：不強制 email_verified，避免 Email/Password 站長帳號被鎖出後台
+    function isSuperAdmin() {
       return isSignedIn() && (
         (request.auth.token.email != null && request.auth.token.email.lower() == "pickcher123@gmail.com") ||
-        request.auth.token.email == "pickcher123@gmail.com" ||
+        request.auth.token.email == "pickcher123@gmail.com"
+      );
+    }
+
+    function isVerifiedAdmin() {
+      return isSignedIn() && (
+        isSuperAdmin() ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
         (request.auth.token.email != null && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()))) ||
         (request.auth.token.email != null && exists(/databases/$(database)/documents/admins/$(request.auth.token.email))) ||
@@ -20,11 +43,75 @@ service cloud.firestore {
         ))
       );
     }
+
     function incoming() { return request.resource.data; }
     function existing() { return resource.data; }
     function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
 
-    // --- 管理員白名單集合（僅允許本人查詢自己是否為管理員，禁止一般用戶列舉全部管理員名單） ---
+    // --- Domain Validators ---
+    function isValidUserCreate(userId) {
+      return isOwner(userId) &&
+             incoming().role == "user" &&
+             incoming().get('isAdmin', false) == false &&
+             incoming().get('is_admin', false) == false &&
+             incoming().keys().hasAll(['id', 'points']) &&
+             incoming().id == userId &&
+             incoming().get('points', 0) == 0 &&
+             incoming().get('bonusPoints', 0) == 0 &&
+             incoming().get('freeDrawTickets', 0) == 0 &&
+             incoming().get('eventPoolTickets', 0) == 0 &&
+             // 防偽造最高 VIP 與灌水排行榜
+             incoming().get('userLevel', '新手收藏家') == '新手收藏家' &&
+             incoming().get('totalSpent', 0) == 0 &&
+             incoming().get('achievementPoints', 0) == 0 &&
+             incoming().get('referralCount', 0) == 0 &&
+             incoming().get('inviteCount', 0) == 0 &&
+             incoming().get('totalBonusEarned', 0) == 0 &&
+             !incoming().keys().hasAny([
+               'permissions', 'diamondBalance', 'claimedPromoCodes',
+               'claimedWelcomeTicket', 'claimedCommunityTicket', 'claimedAchievements'
+             ]);
+    }
+
+    function isValidUserUpdate(userId) {
+      return isOwner(userId) &&
+             incoming().get('role', 'user') == existing().get('role', 'user') &&
+             incoming().get('id', userId) == existing().get('id', userId) &&
+             // 🚨 資產與權限防禦鐵壁：前端用戶絕對不可修改任何點數、紅利、票券、鑽石、等級、領獎紀錄或管理員權限
+             !incoming().diff(existing()).affectedKeys().hasAny([
+               'isAdmin', 'is_admin', 'points', 'bonusPoints', 'freeDrawTickets',
+               'eventPoolTickets', 'totalSpent', 'userLevel', 'referralCount',
+               'inviteCount', 'claimedPromoCodes', 'claimedWelcomeTicket',
+               'claimedCommunityTicket', 'claimedAchievements', 'invitedBy',
+               'referredBy', 'totalBonusEarned', 'achievementPoints',
+               'lastCheckInDate', 'permissions', 'diamondBalance'
+             ]) &&
+             // 防無限次改名繞過：禁止將 hasChangedUsername 從 true 改回 false
+             (!existing().get('hasChangedUsername', false) || incoming().get('hasChangedUsername', false) == true) &&
+             // 更名限制：若使用者名稱改變，才檢查單次更名與長度限制
+             (incoming().get('username', '') == existing().get('username', '') || (
+               !existing().get('hasChangedUsername', false) &&
+               incoming().hasChangedUsername == true &&
+               incoming().username is string &&
+               incoming().username.size() >= 2 &&
+               incoming().username.size() <= 12
+             ));
+    }
+
+    function isValidWishCreate() {
+      return isSignedIn() &&
+             incoming().get('userId', '') == request.auth.uid &&
+             incoming().get('content', '') is string &&
+             incoming().get('content', '').size() > 0 &&
+             incoming().get('content', '').size() <= 1000;
+    }
+
+    // --- 預設拒絕所有未明確授權之存取（Default Deny，防止通配規則 OR 繞過高敏集合） ---
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- 管理員白名單集合（僅允許本人查詢自己是否為管理員；寫入嚴格限超級管理員） ---
     match /admins/{adminId} {
       allow read: if isVerifiedAdmin() || (
         isSignedIn() && (
@@ -35,55 +122,30 @@ service cloud.firestore {
           ))
         )
       );
-      allow write: if isVerifiedAdmin();
+      allow write: if isSuperAdmin();
     }
 
-    // --- 預設拒絕所有存取 ---
-    match /{document=**} {
-      allow read, write: if isVerifiedAdmin();
+    // --- 站長個人私密卡庫（完全隔離：一般會員與受限子管理員皆無法讀寫） ---
+    match /privateVaultCards/{cardId} {
+      allow read, write: if isSuperAdmin();
     }
 
     // --- 使用者資料管理 (防作弊與資產嚴格保護) ---
     match /users/{userId} {
       allow read: if isOwner(userId) || isVerifiedAdmin();
-      allow create: if isOwner(userId) && 
-                      incoming().role == "user" && 
-                      incoming().get('isAdmin', false) == false &&
-                      incoming().get('is_admin', false) == false &&
-                      incoming().keys().hasAll(['id', 'points']) &&
-                      incoming().get('points', 0) == 0 &&
-                      incoming().get('bonusPoints', 0) == 0 &&
-                      incoming().get('freeDrawTickets', 0) == 0 &&
-                      incoming().get('eventPoolTickets', 0) == 0;
-                      
-      allow update: if (isOwner(userId) && 
-                       incoming().get('role', 'user') == existing().get('role', 'user') && 
-                       incoming().get('id', userId) == existing().get('id', userId) &&
-                       // 🚨 資產與權限防禦鐵壁：前端用戶絕對不可自行增加鑽石、紅利點數、免費券、活動券或篡改等級／領獎紀錄／管理員權限
-                       !incoming().diff(existing()).affectedKeys().hasAny([
-                         'isAdmin', 'is_admin', 'eventPoolTickets', 'totalSpent', 'userLevel',
-                         'referralCount', 'inviteCount', 'claimedPromoCodes', 'claimedWelcomeTicket',
-                         'claimedCommunityTicket', 'claimedAchievements', 'invitedBy', 'referredBy',
-                         'totalBonusEarned', 'achievementPoints', 'lastCheckInDate'
-                       ]) &&
-                       (!incoming().diff(existing()).affectedKeys().hasAny(['points']) || incoming().get('points', 0) <= existing().get('points', 0)) &&
-                       (!incoming().diff(existing()).affectedKeys().hasAny(['bonusPoints']) || incoming().get('bonusPoints', 0) <= existing().get('bonusPoints', 0)) &&
-                       (!incoming().diff(existing()).affectedKeys().hasAny(['freeDrawTickets']) || incoming().get('freeDrawTickets', 0) <= existing().get('freeDrawTickets', 0)) &&
-                       // 更名限制：若使用者名稱改變，才檢查限制
-                       (incoming().get('username', '') == existing().get('username', '') || (
-                         !existing().get('hasChangedUsername', false) && 
-                         incoming().hasChangedUsername == true &&
-                         incoming().username is string &&
-                         incoming().username.size() >= 2 &&
-                         incoming().username.size() <= 12
-                       ))
-                      ) || isVerifiedAdmin();
-      
-      // 收藏庫卡片子集合：徹底鎖死前端新增與修改（抽卡、拼卡、直購與退單均由後端 Admin SDK 原子寫入），杜絕偽造神卡
+      allow create: if isValidUserCreate(userId) || isVerifiedAdmin();
+      allow update: if isValidUserUpdate(userId) || isVerifiedAdmin();
+      allow delete: if isVerifiedAdmin();
+
+      // 敏感金流綁卡 Token（PAYUNi creditHash）：徹底鎖死前端讀寫，僅允許後端 Admin SDK 存取
+      match /privatePaymentTokens/{tokenId} {
+        allow read, write: if false;
+      }
+
+      // 收藏庫卡片子集合：抽卡、拼卡、直購、回收與出貨均由後端 Admin SDK 原子執行，徹底鎖死前端寫入與刪除
       match /userCards/{userCardId} {
         allow read: if isOwner(userId) || isVerifiedAdmin();
-        allow create, update: if isVerifiedAdmin();
-        allow delete: if isOwner(userId) || isVerifiedAdmin();
+        allow create, update, delete: if isVerifiedAdmin();
       }
 
       // 抽卡限額統計與每日簽到進度：僅允許本人讀取，寫入一律由後端 Admin SDK 原子更新（防繞過每日上限與重複簽到）
@@ -102,10 +164,10 @@ service cloud.firestore {
         allow read, write: if isOwner(userId) || isVerifiedAdmin();
       }
 
-      // 其他使用者個人偏好子集合
+      // 其他使用者個人偏好子集合（明確排除 privatePaymentTokens，防通配規則 OR 繞過）
       match /{subcollection}/{docId} {
-        allow read: if isOwner(userId) || isVerifiedAdmin();
-        allow write: if isVerifiedAdmin();
+        allow read: if subcollection != 'privatePaymentTokens' && (isOwner(userId) || isVerifiedAdmin());
+        allow write: if subcollection != 'privatePaymentTokens' && isVerifiedAdmin();
       }
     }
 
@@ -127,6 +189,7 @@ service cloud.firestore {
     // --- 卡池管理 (核心防作弊：抽卡扣包與鎖池一律由後端 /api/draw/execute Admin SDK 執行，前端僅允許鎖定者提前解除自己的保護鎖) ---
     match /cardPools/{poolId} {
       allow read: if true; // 所有人可看卡池
+      allow create, delete: if isVerifiedAdmin();
       allow update: if isVerifiedAdmin() || (
         isSignedIn() &&
         existing().get('lockedBy', '') == request.auth.uid &&
@@ -136,8 +199,32 @@ service cloud.firestore {
       );
     }
 
-    // --- 系統設定集合 (SMTP 郵件伺服器與後台配置) ---
+    // --- 系統設定與後台專屬集合 ---
     match /systemSettings/{settingId} {
+      allow read, write: if isVerifiedAdmin();
+    }
+
+    match /system/{docId} {
+      allow read, write: if isVerifiedAdmin();
+    }
+
+    match /activityLogs/{logId} {
+      allow read, write: if isVerifiedAdmin();
+    }
+
+    match /agents/{agentId} {
+      allow read, write: if isVerifiedAdmin();
+    }
+
+    match /alerts/{alertId} {
+      allow read, write: if isVerifiedAdmin();
+    }
+
+    match /coupons/{couponId} {
+      allow read, write: if isVerifiedAdmin();
+    }
+
+    match /presetCardGroups/{groupId} {
       allow read, write: if isVerifiedAdmin();
     }
 
@@ -189,7 +276,7 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isVerifiedAdmin();
     }
-    
+
     match /news/{newsId} {
       allow read: if true;
       allow write: if isVerifiedAdmin();
@@ -231,6 +318,11 @@ service cloud.firestore {
       }
     }
 
+    // 支援 collectionGroup('luckBagPurchases') 查詢
+    match /{path=**}/luckBagPurchases/{spotId} {
+      allow read: if true;
+    }
+
     // --- 出貨訂單集合（建立由後端 /api/shipping/create Admin SDK 執行，取消由 /api/shipping/cancel 執行） ---
     match /shippingOrders/{orderId} {
       allow read: if isVerifiedAdmin() || (isSignedIn() && (resource == null || resource.data.userId == request.auth.uid));
@@ -257,7 +349,7 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isVerifiedAdmin();
     }
-    
+
     match /predictionEvents/{eventId} {
       allow read: if true;
       allow write: if isVerifiedAdmin();
@@ -281,7 +373,7 @@ service cloud.firestore {
                       get(/databases/$(database)/documents/predictionEvents/$(existing().eventId)).data.bettingEndTime > request.time;
       allow delete: if isVerifiedAdmin();
     }
-    
+
     match /transactions/{txId} {
       allow read: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid) || isVerifiedAdmin();
       allow create, update, delete: if isVerifiedAdmin();
@@ -292,9 +384,14 @@ service cloud.firestore {
       allow create, update, delete: if isVerifiedAdmin();
     }
 
+    // 支援 collectionGroup('drawnCardLogs') 查詢
+    match /{path=**}/drawnCardLogs/{logId} {
+      allow read: if true;
+    }
+
     match /wishes/{id} {
-      allow create: if isSignedIn();
-      allow read: if isVerifiedAdmin();
+      allow create: if isValidWishCreate();
+      allow read, update, delete: if isVerifiedAdmin();
     }
 
     match /eventTicketDispatches/{dispatchId} {

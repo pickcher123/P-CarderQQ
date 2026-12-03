@@ -68,6 +68,7 @@ interface CardData {
     status?: string;
     buybackCount?: number;
     lastBuybackAt?: any;
+    soldAt?: any;
     lastBuybackSource?: string;
     lastBuybackDiamonds?: number;
     dailyLimit?: number;
@@ -98,6 +99,18 @@ function parseCardDate(createdAt: any): Date | null {
         return createdAt;
     }
     return null;
+}
+
+// 判斷卡片是否因舊版邏輯／移池操作在「玩家買回後」被誤鎖回 isSold: true
+function shouldRestoreBuybackCard(c: CardData): boolean {
+    if (c.isRecycled) return true;
+    if (!c.isSold) return false;
+    const buybackCount = Number(c.buybackCount || 0);
+    if (buybackCount <= 0) return false;
+    const buybackMs = parseCardDate(c.lastBuybackAt)?.getTime() || 0;
+    const soldMs = parseCardDate(c.soldAt)?.getTime() || 0;
+    // 若最後一次紀錄為買回（買回時間晚於或等於抽出時間，或無抽出時間戳），代表買回後尚未再售出，應回歸未售出庫存
+    return buybackMs > 0 && (soldMs === 0 || buybackMs >= soldMs);
 }
 
 function formatCardDateBadge(createdAt: any) {
@@ -494,15 +507,15 @@ export default function CardAreaManagementPage() {
   const hasSyncedDrawnRef = useRef(false);
   const hasMigratedRecycledRef = useRef(false);
 
-  // 將舊版標記為 isRecycled: true 的已買回卡片，自動回歸為未售出在庫並保留已買回次數紀錄
+  // 將舊版 isRecycled 或「已買回但仍卡在已售出」的卡片，自動回歸為未售出在庫並保留已買回次數紀錄
   useEffect(() => {
     if (!firestore || !allCards || allCards.length === 0 || hasMigratedRecycledRef.current) return;
-    const legacyRecycled = allCards.filter(c => c.id && c.isRecycled);
+    const toRestore = allCards.filter(c => c.id && shouldRestoreBuybackCard(c));
     hasMigratedRecycledRef.current = true;
-    if (legacyRecycled.length === 0) return;
+    if (toRestore.length === 0) return;
 
     Promise.allSettled(
-      legacyRecycled.map(c =>
+      toRestore.map(c =>
         updateDoc(doc(firestore, 'allCards', c.id!), {
           isSold: false,
           isRecycled: false,
@@ -534,7 +547,7 @@ export default function CardAreaManagementPage() {
   const areaRawCards = useMemo(() => {
     if (!allCards) return [];
     let cards = allCards.map(c => {
-      if (c.isRecycled) {
+      if (shouldRestoreBuybackCard(c)) {
         return {
           ...c,
           isSold: false,
@@ -1080,10 +1093,14 @@ export default function CardAreaManagementPage() {
         const updateData: any = {
             isSold: newSold,
             status: newSold ? 'sold' : 'available',
+            ...(newSold ? { soldAt: serverTimestamp() } : {}),
         };
         if (!newSold) updateData.isRecycled = false;
         await updateDoc(doc(firestore, 'allCards', card.id), updateData);
-        patchAdminCardInCache(card.id, updateData);
+        patchAdminCardInCache(card.id, {
+            ...updateData,
+            ...(newSold ? { soldAt: { seconds: Math.floor(Date.now() / 1000) } } : {}),
+        });
         const adminLabel = auth?.currentUser?.displayName || auth?.currentUser?.email || '管理員';
         addDoc(collection(firestore, 'allCards', card.id, 'history'), {
             type: 'admin_status',

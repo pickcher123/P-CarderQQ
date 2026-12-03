@@ -1,5 +1,14 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
+
+function timingSafeEqualStr(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 const SUPER_ADMIN_EMAILS = ['pickcher123@gmail.com'];
 
@@ -130,8 +139,8 @@ export async function verifyCronOrAdminRequest(req: Request): Promise<NextRespon
   const authHeader = req.headers.get('authorization') || '';
   const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
 
-  // 若請求攜帶正確的 CRON_SECRET，直接放行
-  if (cronSecret && (keyParam === cronSecret || bearer === cronSecret)) {
+  // 若請求攜帶正確的 CRON_SECRET，採用常數時間比對防時序攻擊
+  if (cronSecret && (timingSafeEqualStr(keyParam, cronSecret) || timingSafeEqualStr(bearer, cronSecret))) {
     return null;
   }
 

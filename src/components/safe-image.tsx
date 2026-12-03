@@ -23,6 +23,33 @@ function isValidSrc(source: unknown): boolean {
   return false;
 }
 
+const OPTIMIZED_REMOTE_HOSTS = new Set([
+  'firebasestorage.googleapis.com',
+  'storage.googleapis.com',
+  'lh3.googleusercontent.com',
+  'a.espncdn.com',
+  'images.unsplash.com',
+  'picsum.photos',
+  'i.ytimg.com',
+  'img.youtube.com',
+  'p-carder.com',
+  'card-platform.app',
+]);
+
+function isConfiguredRemoteHost(source: string): boolean {
+  if (!source.startsWith('http://') && !source.startsWith('https://')) {
+    return true;
+  }
+  try {
+    const parsed = new URL(source);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return OPTIMIZED_REMOTE_HOSTS.has(host) || host.endsWith('.p-carder.com');
+  } catch {
+    return false;
+  }
+}
+
 function getGuaranteedFallback(fallback?: string): string {
   if (typeof fallback === 'string' && fallback.trim().length > 0) {
     return fallback.trim();
@@ -78,7 +105,12 @@ export function SafeImage({
 
   const safePriority = Boolean(priority && isPreloadable);
 
-  const shouldUnoptimize = props.unoptimized ?? (typeof effectiveSrc === 'string' && (effectiveSrc.startsWith('/api/') || effectiveSrc.startsWith('data:')));
+  const shouldUnoptimize =
+    props.unoptimized ??
+    (typeof effectiveSrc === 'string' &&
+      (effectiveSrc.startsWith('/api/') ||
+        effectiveSrc.startsWith('data:') ||
+        !isConfiguredRemoteHost(effectiveSrc)));
 
   return (
     <>

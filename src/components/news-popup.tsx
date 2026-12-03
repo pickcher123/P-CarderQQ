@@ -209,12 +209,18 @@ export function NewsPopup() {
                         <DialogDescription className="sr-only">最新消息彈窗內容</DialogDescription>
                     </DialogHeader>
 
-                    {/* 消息詳細內容 (支援富文本) */}
+                    {/* 消息詳細內容 (支援安全富文本，剝除腳本與危險事件屬性防 XSS) */}
                     {latestNews.content && (
                         <div className="pt-2 border-t border-white/[0.08]">
                             <div
                                 className="text-slate-300 leading-relaxed text-xs sm:text-sm font-medium break-words space-y-3"
-                                dangerouslySetInnerHTML={{ __html: latestNews.content || '' }}
+                                dangerouslySetInnerHTML={{
+                                    __html: (latestNews.content || '')
+                                        .replace(/<\s*(script|iframe|object|embed|style|form|meta|link|base)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+                                        .replace(/<\s*(script|iframe|object|embed|style|form|meta|link|base)[^>]*\/?>/gi, '')
+                                        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+                                        .replace(/(href|src)\s*=\s*(["'])\s*(?:javascript|vbscript|data:text\/html)[^"']*\2/gi, '$1="#"'),
+                                }}
                             />
                         </div>
                     )}
