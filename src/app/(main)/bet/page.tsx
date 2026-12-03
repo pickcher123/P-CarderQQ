@@ -207,7 +207,8 @@ export default function BetLandingPage() {
             const safeDecode = (s: string) => {
                 try { return decodeURIComponent(s); } catch { return s; }
             };
-            const item = allBettingItems?.find(bi => {
+            // 與 activeCategoryCardIds 一致：使用 filter 合併所有符合該分類 id/name（含 URL 編碼）的 betting-items 文件，避免 .find() 命中空文件顯示 0
+            const matchedItems = allBettingItems?.filter(bi => {
                 const decoded = safeDecode(bi.id);
                 return (
                     bi.id === category.id ||
@@ -215,10 +216,12 @@ export default function BetLandingPage() {
                     bi.id === category.name ||
                     decoded === category.name
                 );
-            });
-            
-            const allIds = item?.allCardIds || [];
-            const availableCards = allIds.filter(id => {
+            }) || [];
+
+            const uniqueAllIds = Array.from(
+                new Set(matchedItems.flatMap(bi => bi.allCardIds || []))
+            );
+            const availableCards = uniqueAllIds.filter(id => {
                 const card = cardMap.get(id);
                 if (!card) return false;
                 if (card.isSold || card.status === 'sold') return false;
@@ -229,7 +232,7 @@ export default function BetLandingPage() {
             return {
                 ...category,
                 itemCount: availableCards.length,
-                totalCount: allIds.length,
+                totalCount: uniqueAllIds.length,
             };
         });
 

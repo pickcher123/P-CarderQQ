@@ -1,5 +1,5 @@
 'use client';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useCollection, useRequest, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection, query, where, orderBy, limit, Timestamp } from 'firebase/firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -104,8 +104,8 @@ export default function OrdersAdminPage() {
 
   const { data: transactions, isLoading } = useCollection<Transaction>(transactionsQuery);
 
-  const usersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]);
-  const { data: users } = useCollection<UserProfile>(usersQuery);
+  const usersQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'users'), limit(2000)) : null, [firestore]);
+  const { data: users } = useRequest<UserProfile[]>(usersQuery);
 
   const userMap = useMemo(() => {
       const map: Record<string, string> = {};

@@ -11,6 +11,11 @@ import {
 } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import {
+  getFirestoreTargetCacheKey,
+  getCachedFirestoreData,
+  setCachedFirestoreData,
+} from '@/firebase/firestore/query-cache';
 
 /** Utility type to add an 'id' field to a given type T. */
 export type WithId<T> = T & { id: string };
@@ -47,8 +52,11 @@ export function useCollection<T = any>(
   type ResultItemType = WithId<T>;
   type StateDataType = ResultItemType[] | null;
 
-  const [data, setData] = useState<StateDataType>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const cacheKey = getFirestoreTargetCacheKey(memoizedTargetRefOrQuery);
+  const initialCached = cacheKey ? getCachedFirestoreData<ResultItemType[]>(cacheKey) : null;
+
+  const [data, setData] = useState<StateDataType>(() => initialCached?.data ?? null);
+  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(memoizedTargetRefOrQuery) && !initialCached);
   const [error, setError] = useState<FirestoreError | Error | null>(null);
   const [tick, setTick] = useState(0);
 
@@ -62,7 +70,14 @@ export function useCollection<T = any>(
       return;
     }
 
-    setIsLoading(true);
+    const cached = getCachedFirestoreData<ResultItemType[]>(cacheKey);
+    if (cached) {
+      // 命中記憶體快取：0ms 立即顯示，同時背景掛載 onSnapshot 無縫同步最新資料
+      setData(cached.data);
+      setIsLoading(false);
+    } else {
+      setIsLoading(true);
+    }
     setError(null);
 
     const unsubscribe = onSnapshot(
@@ -72,6 +87,7 @@ export function useCollection<T = any>(
         for (const doc of snapshot.docs) {
           results.push({ ...(doc.data() as T), id: doc.id });
         }
+        setCachedFirestoreData(cacheKey, results);
         setData(results);
         setError(null);
         setIsLoading(false);

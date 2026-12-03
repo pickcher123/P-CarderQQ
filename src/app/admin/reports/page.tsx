@@ -2,7 +2,7 @@
 
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
 import { useRequest, useFirestore, useMemoFirebase, useUser, useCollection } from "@/firebase";
-import { collection, collectionGroup, query, orderBy, where, Timestamp, doc } from "firebase/firestore";
+import { collection, collectionGroup, query, orderBy, where, Timestamp, doc, limit } from "firebase/firestore";
 import { useMemo, useState, useEffect } from "react";
 import { ShoppingCart, Users, BarChart, Calendar, ArrowDownRight, TrendingUp, ArrowUpRight, Loader2, Download, Briefcase, Layers, Sparkles } from 'lucide-react';
 import { getYear, getMonth, startOfMonth, endOfMonth, format } from 'date-fns';
@@ -149,17 +149,17 @@ export default function ReportsPage() {
     }, [firestore, monthStart, monthEnd]);
     const { data: allTransactions, isLoading: isLoadingTx } = useRequest<Transaction[]>(transactionsQuery);
 
-    // 抽卡 Log Group Query（改用單次查詢 useRequest 避免持續全庫即時監聽耗費讀取量）
+    // 抽卡 Log Group Query（改用單次查詢 useRequest + 上限 2000 筆避免無限全庫掃描）
     const drawLogsQuery = useMemoFirebase(() => {
         if (!firestore) return null;
-        return query(collectionGroup(firestore, 'drawnCardLogs'));
+        return query(collectionGroup(firestore, 'drawnCardLogs'), limit(2000));
     }, [firestore]);
     const { data: rawDrawLogs, isLoading: isLoadingDraws } = useRequest<DrawLog[]>(drawLogsQuery);
 
-    // 福袋購買 Group Query（改用單次查詢 useRequest）
+    // 福袋購買 Group Query（改用單次查詢 useRequest + 上限 2000 筆）
     const purchasesQuery = useMemoFirebase(() => {
         if (!firestore) return null;
-        return query(collectionGroup(firestore, 'luckBagPurchases'));
+        return query(collectionGroup(firestore, 'luckBagPurchases'), limit(2000));
     }, [firestore]);
     const { data: rawPurchases, isLoading: isLoadingPurchases } = useRequest<LuckBagPurchase[]>(purchasesQuery);
 

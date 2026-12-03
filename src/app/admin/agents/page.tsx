@@ -1,7 +1,7 @@
 'use client';
 
 import { useCollection, useFirestore, useMemoFirebase, useUser, useRequest } from '@/firebase';
-import { collection, collectionGroup, query, addDoc, doc, deleteDoc } from '@/lib/audited-firestore';
+import { collection, collectionGroup, query, addDoc, doc, deleteDoc, limit } from '@/lib/audited-firestore';
 import type { UserProfile } from '@/types/user-profile';
 import { useEffect } from 'react';
 
@@ -118,16 +118,16 @@ export default function AgentsAdminPage() {
     }, [firestore]);
     const { data: luckBags } = useRequest<LuckBagItem[]>(luckBagsQuery);
 
-    // 抽卡日誌 query
+    // 抽卡日誌 query（與營業報表共用快取鍵，避免無限全庫掃描）
     const drawLogsQuery = useMemoFirebase(() => {
         if (!firestore) return null;
-        return query(collectionGroup(firestore, 'drawnCardLogs'));
+        return query(collectionGroup(firestore, 'drawnCardLogs'), limit(2000));
     }, [firestore]);
 
     // 福袋購買 query
     const purchasesQuery = useMemoFirebase(() => {
         if (!firestore) return null;
-        return query(collectionGroup(firestore, 'luckBagPurchases'));
+        return query(collectionGroup(firestore, 'luckBagPurchases'), limit(2000));
     }, [firestore]);
 
     const { data: purchases, isLoading: isLoadingPurchases } = useRequest<LuckBagPurchase[]>(purchasesQuery);

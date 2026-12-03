@@ -2,7 +2,8 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useCollection, useFirestore, useMemoFirebase, useStorage, useDoc } from '@/firebase';
+import { useFirestore, useMemoFirebase, useStorage, useDoc } from '@/firebase';
+import { useAdminCardsDataset, patchAdminCardInCache, invalidateAdminCardsCache } from '@/lib/admin-cards-cache';
 import { collection, doc, updateDoc, arrayUnion, arrayRemove, setDoc, writeBatch, getDoc } from '@/lib/audited-firestore';
 import { Button } from '@/components/ui/button';
 import {
@@ -114,16 +115,14 @@ export default function BettingCategoryDetailPage() {
   }, [firestore, categoryName]);
   const { data: bettingItems, isLoading: isLoadingBettingItems, setData: setBettingItems } = useDoc<BettingItems>(bettingItemsRef);
 
-  const allCardsCollectionRef = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return collection(firestore, 'allCards');
-  }, [firestore]);
-  const { data: allCards, isLoading: isLoadingAllCards } = useCollection<CardData>(allCardsCollectionRef);
-
-  // Global cross-area assignment check
-  const { data: allCardPools } = useCollection<any>(useMemoFirebase(() => firestore ? collection(firestore, 'cardPools') : null, [firestore]));
-  const { data: allBettingItems } = useCollection<any>(useMemoFirebase(() => firestore ? collection(firestore, 'betting-items') : null, [firestore]));
-  const { data: luckBags } = useCollection<any>(useMemoFirebase(() => firestore ? collection(firestore, 'luckBags') : null, [firestore]));
+  // 共用後台卡片記憶體快取（取代 4 條全表即時監聽，點進分類 0ms 秒開）
+  const {
+    allCards,
+    cardPools: allCardPools,
+    bettingItems: allBettingItems,
+    luckBags,
+    isLoading: isLoadingAllCards,
+  } = useAdminCardsDataset(firestore);
 
   const globallyAssignedCardIds = useMemo(() => {
     const ids = new Set<string>();
@@ -325,6 +324,8 @@ export default function BettingCategoryDetailPage() {
         }
 
         await batch.commit();
+        selectedCards.forEach((cid) => patchAdminCardInCache(cid, { isSold: false, status: 'available', isRecycled: false }));
+        invalidateAdminCardsCache();
 
         toast({ title: '成功', description: `已成功加入 ${selectedCards.length} 張卡片至拼卡清單。`});
         setIsAddCardDialogOpen(false);
@@ -376,6 +377,8 @@ export default function BettingCategoryDetailPage() {
             batch.update(doc(firestore, 'allCards', cardId), { isSold: true, status: 'sold' });
         }
         await batch.commit();
+        patchAdminCardInCache(cardId, { isSold: !currentlySold, status: currentlySold ? 'available' : 'sold' });
+        invalidateAdminCardsCache();
 
         toast({
             title: currentlySold ? '已恢復為「未售出 (販售中)」' : '已標記為「已售出」',
@@ -402,6 +405,7 @@ export default function BettingCategoryDetailPage() {
     try {
         const cardRef = doc(firestore, 'allCards', cardId);
         await updateDoc(cardRef, { sellPrice: newPrice });
+        patchAdminCardInCache(cardId, { sellPrice: newPrice });
         toast({ title: '成功', description: '卡片價值已更新。' });
     } catch(e) {
         console.error(e);
@@ -414,6 +418,7 @@ export default function BettingCategoryDetailPage() {
     try {
         const cardRef = doc(firestore, 'allCards', cardId);
         await updateDoc(cardRef, { minLevel: newLevel });
+        patchAdminCardInCache(cardId, { minLevel: newLevel });
         toast({ title: '階級門檻已更新', description: `「${cardName}」拼卡門檻已設定為：${newLevel}` });
     } catch (e: any) {
         console.error(e);
@@ -461,6 +466,7 @@ export default function BettingCategoryDetailPage() {
             }
             batch.delete(doc(firestore, 'bettingCategories', decodedOldId));
             await batch.commit();
+            invalidateAdminCardsCache();
             toast({ title: '成功', description: `分類已重新命名為「${currentCategoryName}」。` });
             router.replace(`/admin/betting/${encodeURIComponent(newCategoryId)}`);
         }

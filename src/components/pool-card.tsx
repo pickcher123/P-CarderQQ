@@ -599,7 +599,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
             availableCards.push({
                 id: `hidden-sp-showcase-${activeSpCard.cardId}`,
                 name: '神秘隱藏 SP 大獎',
-                imageUrl: '/secret_sp_card.jpg',
+                imageUrl: '/secret_sp_card.jpg?v=2',
                 rarity: 'legendary',
                 quantity: activeSpCard.quantity || 1,
                 cardVal: spMarketVal,
@@ -2394,11 +2394,11 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                 key={`hidden-sp-${c.id}`}
                                                                 className="relative flex flex-col items-center p-2.5 rounded-xl border border-amber-300/55 bg-[#0a0f1c] shadow-[0_0_20px_rgba(253,230,138,0.12)]"
                                                             >
-                                                                <div className="w-full aspect-[2.5/3.5] mb-2 rounded-lg bg-[#0a0f1c] border border-amber-300/45 overflow-hidden relative shadow-[0_10px_28px_rgba(0,0,0,0.75)]">
+                                                                <div className="w-full max-w-[148px] mx-auto aspect-[2.5/3.5] mb-2 rounded-lg bg-[#080d18] border border-amber-300/40 overflow-hidden relative shadow-[0_8px_22px_rgba(0,0,0,0.7)]">
                                                                     <img
-                                                                        src="/secret_sp_card.jpg"
+                                                                        src="/secret_sp_card.jpg?v=2"
                                                                         alt="神秘隱藏 SP 大獎"
-                                                                        className="w-full h-full object-cover scale-[1.02] select-none"
+                                                                        className="w-full h-full object-cover select-none"
                                                                         draggable={false}
                                                                     />
                                                                     <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/75 via-black/25 to-transparent pointer-events-none" />
@@ -2511,11 +2511,11 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                             key={`hidden-sp-${c.id}`}
                                                             className="relative flex flex-col items-center p-2.5 rounded-xl border border-amber-300/55 bg-[#0a0f1c] shadow-[0_0_20px_rgba(253,230,138,0.12)]"
                                                         >
-                                                            <div className="w-full aspect-[2.5/3.5] mb-2 rounded-lg bg-[#0a0f1c] border border-amber-300/45 overflow-hidden relative shadow-[0_10px_28px_rgba(0,0,0,0.75)]">
+                                                            <div className="w-full max-w-[148px] mx-auto aspect-[2.5/3.5] mb-2 rounded-lg bg-[#080d18] border border-amber-300/40 overflow-hidden relative shadow-[0_8px_22px_rgba(0,0,0,0.7)]">
                                                                 <img
-                                                                    src="/secret_sp_card.jpg"
+                                                                    src="/secret_sp_card.jpg?v=2"
                                                                     alt="神秘隱藏 SP 大獎"
-                                                                    className="w-full h-full object-cover scale-[1.02] select-none"
+                                                                    className="w-full h-full object-cover select-none"
                                                                     draggable={false}
                                                                 />
                                                                 <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/75 via-black/25 to-transparent pointer-events-none" />

@@ -1,6 +1,6 @@
 'use client';
 import { useRequest, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, query, where } from 'firebase/firestore';
+import { collection, query, where, limit } from 'firebase/firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format, startOfMonth, endOfMonth, getYear, getMonth } from 'date-fns';
@@ -48,13 +48,14 @@ export default function ConversionsAdminPage() {
     if (!firestore) return null;
     return query(
         collection(firestore, 'transactions'), 
-        where('transactionType', '==', 'QuickSell')
+        where('transactionType', '==', 'QuickSell'),
+        limit(1000)
     );
   }, [firestore]);
 
   const { data: transactions, isLoading: isLoadingTx } = useRequest<Transaction[]>(conversionsQuery);
 
-  const usersQuery = useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]);
+  const usersQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'users'), limit(2000)) : null, [firestore]);
   const { data: users, isLoading: isLoadingUsers } = useRequest<UserProfile[]>(usersQuery);
 
   const userMap = useMemo(() => {

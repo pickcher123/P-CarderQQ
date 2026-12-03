@@ -12,6 +12,13 @@ import {
 } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import {
+  getFirestoreTargetCacheKey,
+  getCachedFirestoreData,
+  setCachedFirestoreData,
+} from '@/firebase/firestore/query-cache';
+
+const REQUEST_FRESH_TTL_MS = 45 * 1000;
 
 /** Utility type to add an 'id' field to a given type T. */
 type WithId<T> = T & { id: string };
@@ -30,8 +37,11 @@ export interface UseRequestResult<T> {
 export function useRequest<T = any>(
   memoizedTarget: CollectionReference<DocumentData> | Query<DocumentData> | DocumentReference<DocumentData> | null | undefined
 ): UseRequestResult<T> {
-  const [data, setData] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const cacheKey = getFirestoreTargetCacheKey(memoizedTarget);
+  const initialCached = cacheKey ? getCachedFirestoreData<T>(cacheKey) : null;
+
+  const [data, setData] = useState<any>(() => initialCached?.data ?? null);
+  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(memoizedTarget) && !initialCached);
   const [error, setError] = useState<FirestoreError | Error | null>(null);
   const [tick, setTick] = useState(0);
 
@@ -45,8 +55,22 @@ export function useRequest<T = any>(
       return;
     }
 
+    const cached = getCachedFirestoreData<T>(cacheKey);
+    const isForced = tick > 0;
+
+    if (cached && !isForced) {
+      setData(cached.data);
+      setIsLoading(false);
+      setError(null);
+      // 45 秒內直接命中快取，免網路往返
+      if (Date.now() - cached.ts < REQUEST_FRESH_TTL_MS) {
+        return;
+      }
+    } else if (!cached) {
+      setIsLoading(true);
+    }
+
     let isMounted = true;
-    setIsLoading(true);
     setError(null);
 
     const fetchData = async () => {
@@ -67,6 +91,7 @@ export function useRequest<T = any>(
           }
         }
 
+        setCachedFirestoreData(cacheKey, result);
         if (isMounted) {
           setData(result);
           setError(null);
