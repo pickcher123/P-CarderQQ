@@ -4,7 +4,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCollection, useFirestore, useStorage, useMemoFirebase } from '@/firebase';
-import { collection, doc, updateDoc, deleteDoc, serverTimestamp } from '@/lib/audited-firestore';
+import { collection, doc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from '@/lib/audited-firestore';
+import { invalidateAdminCardsCache } from '@/lib/admin-cards-cache';
 import { ref, deleteObject } from 'firebase/storage';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -45,6 +46,8 @@ import {
   RotateCw,
   Loader2,
   KeyRound,
+  Building2,
+  BarChart3,
 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -98,6 +101,8 @@ export default function PrivateVaultAdminPage() {
   const [editingCard, setEditingCard] = useState<PrivateVaultCard | null>(null);
   const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false);
   const [deletingCardId, setDeletingCardId] = useState<string | null>(null);
+  const [transferCard, setTransferCard] = useState<{ card: PrivateVaultCard; category: string; sellPrice: number } | null>(null);
+  const [isTransferring, setIsTransferring] = useState<boolean>(false);
 
   useEffect(() => {
     try {
@@ -145,6 +150,30 @@ export default function PrivateVaultAdminPage() {
     }, 0);
     return { count: list.length, totalValue };
   }, [vaultCards]);
+
+  // 各運動／分類張數與總估值統計（依總金額由高到低排序）
+  const categoryStats = useMemo(() => {
+    const list = vaultCards || [];
+    const map = new Map<string, { category: string; count: number; totalValue: number }>();
+    for (const c of list) {
+      const cat = (c.category || '其他').trim() || '其他';
+      const price = Number(c.sellPrice || 0);
+      const validPrice = Number.isFinite(price) && price > 0 ? price : 0;
+      const existing = map.get(cat);
+      if (existing) {
+        existing.count += 1;
+        existing.totalValue += validPrice;
+      } else {
+        map.set(cat, { category: cat, count: 1, totalValue: validPrice });
+      }
+    }
+    return Array.from(map.values())
+      .map((item) => ({
+        ...item,
+        percent: stats.totalValue > 0 ? Math.round((item.totalValue / stats.totalValue) * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.totalValue - a.totalValue || b.count - a.count);
+  }, [vaultCards, stats.totalValue]);
 
   const filteredCards = useMemo(() => {
     let list = [...(vaultCards || [])];
@@ -221,6 +250,53 @@ export default function PrivateVaultAdminPage() {
       toast({ variant: 'destructive', title: '刪除失敗', description: err?.message || '請稍後再試' });
     } finally {
       setDeletingCardId(null);
+    }
+  };
+
+  // 將私人卡片原子轉移至公司主卡庫（allCards）並從 privateVaultCards 移除（保留原圖檔不刪 Storage）
+  const handleConfirmTransferToCompany = async () => {
+    if (!firestore || !transferCard || isTransferring) return;
+    const { card, category, sellPrice } = transferCard;
+    setIsTransferring(true);
+    try {
+      const batch = writeBatch(firestore);
+      const newCompanyCardRef = doc(collection(firestore, 'allCards'));
+      batch.set(newCompanyCardRef, {
+        name: card.name?.trim() || '未命名卡片',
+        inventoryCode: card.inventoryCode || null,
+        category: category || card.category || '其他',
+        sellPrice: Math.max(0, Number(sellPrice) || 0),
+        grade: card.grade || 'RAW',
+        rarity: card.rarity || 'rare',
+        cardNumber: card.cardNumber || '',
+        certNumber: card.certNumber || null,
+        imageUrl: card.imageUrl || '',
+        backImageUrl: card.backImageUrl || null,
+        description: card.description || '',
+        isSold: false,
+        isRecycled: false,
+        status: 'available',
+        source: 'private-vault-transfer',
+        createdAt: serverTimestamp(),
+        transferredFromPrivateAt: serverTimestamp(),
+      });
+      batch.delete(doc(firestore, 'privateVaultCards', card.id));
+      await batch.commit();
+      invalidateAdminCardsCache();
+      setTransferCard(null);
+      toast({
+        title: '已轉移至公司卡庫',
+        description: `「${card.name}」已移入公司【${category || '其他'}】卡庫，可立即配置至卡池或拼卡。`,
+      });
+    } catch (err: any) {
+      console.error(err);
+      toast({
+        variant: 'destructive',
+        title: '轉移失敗',
+        description: err?.message || '請稍後再試',
+      });
+    } finally {
+      setIsTransferring(false);
     }
   };
 
@@ -377,6 +453,65 @@ export default function PrivateVaultAdminPage() {
         </div>
       </div>
 
+      {/* 各運動分類統計儀表板 */}
+      {!isLoading && categoryStats.length > 0 && (
+        <div className="rounded-2xl bg-[#0a0f1c] border border-white/[0.08] p-4 sm:p-5 text-white shadow-lg space-y-3.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="w-[3px] h-5 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
+              <BarChart3 className="w-4 h-4 text-[#FDE68A]" />
+              <h2 className="text-sm font-black text-white tracking-tight">各運動分類資產統計儀表板</h2>
+            </div>
+            <span className="text-[11px] text-slate-400">
+              點擊分類卡片可快速篩選{sportFilter !== '全部' ? `（目前篩選：${sportFilter}）` : ''}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
+            {categoryStats.map((item) => {
+              const isSelected = sportFilter === item.category;
+              return (
+                <button
+                  key={item.category}
+                  type="button"
+                  onClick={() => setSportFilter(isSelected ? '全部' : item.category)}
+                  className={`text-left rounded-xl p-3 border transition-all cursor-pointer space-y-2 ${
+                    isSelected
+                      ? 'bg-amber-400/[0.12] border-amber-300/60 shadow-[0_0_20px_rgba(251,191,36,0.12)]'
+                      : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className={`text-xs font-black ${isSelected ? 'text-[#FDE68A]' : 'text-slate-100'}`}>
+                      {item.category}
+                    </span>
+                    <span className="text-[11px] font-bold font-code text-slate-300 bg-black/40 border border-white/10 px-2 py-0.5 rounded-full tabular-nums">
+                      {item.count.toLocaleString()} 張
+                    </span>
+                  </div>
+
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span className="text-sm sm:text-base font-black font-code text-[#FDE68A] tabular-nums truncate">
+                      {hideValue ? 'NT$ •••' : `NT$ ${item.totalValue.toLocaleString()}`}
+                    </span>
+                    <span className="text-[10px] font-code font-bold text-slate-400 tabular-nums shrink-0">
+                      {item.percent}%
+                    </span>
+                  </div>
+
+                  <div className="h-1.5 w-full rounded-full bg-black/50 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-500 transition-all duration-300"
+                      style={{ width: `${Math.max(4, Math.min(100, item.percent))}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Filter Toolbar */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px]">
@@ -495,6 +630,22 @@ export default function PrivateVaultAdminPage() {
                         type="button"
                         variant="ghost"
                         size="icon"
+                        onClick={() =>
+                          setTransferCard({
+                            card,
+                            category: card.category || '其他',
+                            sellPrice: Number(card.sellPrice || 0),
+                          })
+                        }
+                        className="h-7 w-7 text-slate-500 hover:text-blue-600"
+                        title="轉移至公司卡庫"
+                      >
+                        <Building2 className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
                         onClick={() => setEditingCard(card)}
                         className="h-7 w-7 text-slate-500 hover:text-slate-900"
                         title="編輯"
@@ -558,6 +709,94 @@ export default function PrivateVaultAdminPage() {
                   </Button>
                 </div>
               )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* 轉移至公司卡庫 Dialog */}
+      <Dialog open={Boolean(transferCard)} onOpenChange={(open) => { if (!open && !isTransferring) setTransferCard(null); }}>
+        <DialogContent className="light max-w-md bg-white text-slate-900 border border-slate-200 rounded-2xl shadow-2xl">
+          {transferCard && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-base font-black text-slate-900 flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-blue-600" />
+                  <span>轉移卡片至公司卡庫</span>
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-500">
+                  轉移後此卡片將加入公司主卡庫（可上架至卡池、拼卡或福袋），並從私人空間移除。
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-3 py-2">
+                <div className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="relative w-12 h-16 rounded-lg overflow-hidden bg-slate-200 shrink-0">
+                    <SafeImage
+                      src={transferCard.card.imageUrl || '/placeholder.png'}
+                      alt={transferCard.card.name}
+                      fill
+                      className="object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-black text-slate-900 line-clamp-2">{transferCard.card.name}</p>
+                    {transferCard.card.inventoryCode && (
+                      <p className="text-[10px] font-mono text-slate-500 mt-0.5">代碼：{transferCard.card.inventoryCode}</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs font-bold text-slate-700">公司卡庫分類</Label>
+                    <Select
+                      value={transferCard.category}
+                      onValueChange={(v) => setTransferCard({ ...transferCard, category: v })}
+                    >
+                      <SelectTrigger className="h-9 text-xs font-bold bg-white border-slate-300 text-slate-900">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="light bg-white text-slate-900 border-slate-200 shadow-xl">
+                        {SPORT_CATEGORIES.filter((c) => c !== '全部').map((c) => (
+                          <SelectItem key={c} value={c} className="text-xs font-bold">
+                            {c}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs font-bold text-slate-700">公司售價 (鑽石)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={transferCard.sellPrice}
+                      onChange={(e) => setTransferCard({ ...transferCard, sellPrice: Number(e.target.value) })}
+                      className="h-9 text-xs font-mono font-bold bg-white border-slate-300 text-slate-900"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <DialogFooter>
+                <Button
+                  variant="outline"
+                  disabled={isTransferring}
+                  onClick={() => setTransferCard(null)}
+                  className="h-9 text-xs font-bold bg-white border-slate-300 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                >
+                  取消
+                </Button>
+                <Button
+                  onClick={handleConfirmTransferToCompany}
+                  disabled={isTransferring}
+                  className="h-9 text-xs font-black bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  {isTransferring ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <Building2 className="w-3.5 h-3.5 mr-1" />}
+                  確認轉移至公司
+                </Button>
+              </DialogFooter>
             </>
           )}
         </DialogContent>
