@@ -116,8 +116,8 @@ export default function AboutPage() {
   const coreFeatures = [
     {
       icon: ShieldCheck,
-      title: "絕對公平與看盤透明",
-      desc: "卡池「看盤明細」100% 公開五色卡包剩餘張數與抽取機率，並採 Provably Fair 密碼學驗證。",
+      title: "看盤透明與可驗證亂數",
+      desc: "卡池「看盤明細」公開五色卡包剩餘張數與抽取機率，開獎亂數採 Provably Fair 先承諾、後公開，可自行重算驗證。",
       color: "text-[#FDE68A] bg-amber-400/10 border-amber-300/30"
     },
     {

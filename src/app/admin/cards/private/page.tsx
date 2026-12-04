@@ -393,7 +393,7 @@ export default function PrivateVaultAdminPage() {
           <SelectTrigger className="w-[120px] h-10 rounded-xl bg-slate-50 border-slate-200 text-xs font-bold">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent className="light bg-white text-slate-900 border-slate-200 shadow-xl">
             {SPORT_CATEGORIES.map((c) => (
               <SelectItem key={c} value={c} className="text-xs font-bold">
                 {c}
@@ -406,7 +406,7 @@ export default function PrivateVaultAdminPage() {
           <SelectTrigger className="w-[140px] h-10 rounded-xl bg-slate-50 border-slate-200 text-xs font-bold">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent className="light bg-white text-slate-900 border-slate-200 shadow-xl">
             <SelectItem value="date-desc" className="text-xs font-bold">最新入庫優先</SelectItem>
             <SelectItem value="price-desc" className="text-xs font-bold">估值高到低</SelectItem>
             <SelectItem value="price-asc" className="text-xs font-bold">估值低到高</SelectItem>
@@ -565,41 +565,41 @@ export default function PrivateVaultAdminPage() {
 
       {/* 編輯私密卡片 Dialog */}
       <Dialog open={Boolean(editingCard)} onOpenChange={(open) => { if (!open) setEditingCard(null); }}>
-        <DialogContent className="max-w-md bg-white text-slate-900 rounded-2xl">
+        <DialogContent className="light max-w-md bg-white text-slate-900 border border-slate-200 rounded-2xl shadow-2xl">
           {editingCard && (
             <>
               <DialogHeader>
-                <DialogTitle className="text-base font-black">編輯私密卡片</DialogTitle>
+                <DialogTitle className="text-base font-black text-slate-900">編輯私密卡片</DialogTitle>
               </DialogHeader>
               <div className="space-y-3 py-2">
                 <div className="space-y-1">
-                  <Label className="text-xs font-bold">卡片名稱</Label>
+                  <Label className="text-xs font-bold text-slate-700">卡片名稱</Label>
                   <Input
                     value={editingCard.name}
                     onChange={(e) => setEditingCard({ ...editingCard, name: e.target.value })}
-                    className="h-9 text-xs font-bold"
+                    className="h-9 text-xs font-bold bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <Label className="text-xs font-bold">估價 (NT$)</Label>
+                    <Label className="text-xs font-bold text-slate-700">估價 (NT$)</Label>
                     <Input
                       type="number"
                       value={editingCard.sellPrice ?? 0}
                       onChange={(e) => setEditingCard({ ...editingCard, sellPrice: Number(e.target.value) })}
-                      className="h-9 text-xs font-mono font-bold"
+                      className="h-9 text-xs font-mono font-bold bg-white border-slate-300 text-slate-900"
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs font-bold">分類</Label>
+                    <Label className="text-xs font-bold text-slate-700">分類</Label>
                     <Select
                       value={editingCard.category || '籃球'}
                       onValueChange={(v) => setEditingCard({ ...editingCard, category: v })}
                     >
-                      <SelectTrigger className="h-9 text-xs font-bold">
+                      <SelectTrigger className="h-9 text-xs font-bold bg-white border-slate-300 text-slate-900">
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className="light bg-white text-slate-900 border-slate-200 shadow-xl">
                         {SPORT_CATEGORIES.filter((c) => c !== '全部').map((c) => (
                           <SelectItem key={c} value={c} className="text-xs font-bold">
                             {c}
@@ -610,32 +610,36 @@ export default function PrivateVaultAdminPage() {
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs font-bold">庫存代碼</Label>
+                  <Label className="text-xs font-bold text-slate-700">庫存代碼</Label>
                   <Input
                     value={editingCard.inventoryCode || ''}
                     onChange={(e) => setEditingCard({ ...editingCard, inventoryCode: e.target.value })}
-                    className="h-9 text-xs font-mono"
+                    className="h-9 text-xs font-mono bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
                     placeholder="選填"
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs font-bold">個人備註</Label>
+                  <Label className="text-xs font-bold text-slate-700">個人備註</Label>
                   <Textarea
                     value={editingCard.description || ''}
                     onChange={(e) => setEditingCard({ ...editingCard, description: e.target.value })}
-                    className="text-xs min-h-[72px]"
+                    className="text-xs min-h-[72px] bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
                     placeholder="例如：購入價格、卡展入手來源..."
                   />
                 </div>
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setEditingCard(null)} className="h-9 text-xs font-bold">
+                <Button
+                  variant="outline"
+                  onClick={() => setEditingCard(null)}
+                  className="h-9 text-xs font-bold bg-white border-slate-300 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                >
                   取消
                 </Button>
                 <Button
                   onClick={handleSaveEdit}
                   disabled={isSavingEdit}
-                  className="h-9 text-xs font-black bg-slate-900 text-white"
+                  className="h-9 text-xs font-black bg-slate-900 hover:bg-slate-800 text-white"
                 >
                   {isSavingEdit ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
                   儲存變更

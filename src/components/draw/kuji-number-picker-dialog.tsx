@@ -26,6 +26,7 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { PoolRuleDisclosure } from '@/components/draw/pool-rule-disclosure';
 
 interface KujiNumberPickerDialogProps {
   isOpen: boolean;
@@ -200,6 +201,8 @@ export function KujiNumberPickerDialog({
             </div>
           </div>
         </DialogHeader>
+
+        <PoolRuleDisclosure pool={cardPool as any} />
 
         {/* 系統選號工具列 */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">

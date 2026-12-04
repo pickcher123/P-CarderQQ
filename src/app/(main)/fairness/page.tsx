@@ -212,12 +212,12 @@ function FairnessContent() {
           <h1 className="text-2xl sm:text-4xl md:text-5xl font-black tracking-tight text-white">
             每一抽、每一局拼卡 <br className="sm:hidden" />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400">
-              皆具備 100% 密碼學防偽與事後核驗
+              開獎亂數可由您獨立重算核驗
             </span>
           </h1>
 
           <p className="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
-            我們拒絕任何黑箱黑幕。平台採用國際標準的 SHA-256 與 HMAC 加密演算法，抽獎結果在開獎前就已鎖定雜湊，並融入您自訂的隨機種子。任何玩家皆可隨時於線上或使用獨立腳本自行核實！
+            平台採用 SHA-256 與 HMAC-SHA256：開獎前先向您出示伺服器種子的雜湊承諾，開獎時混入瀏覽器為您產生的 Client Seed，開獎後公開種子。每一次開獎用到的亂數都記錄在交易紀錄中，您可以在瀏覽器中自行重算，確認亂數沒有被事後更動。
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -249,10 +249,10 @@ function FairnessContent() {
             <div>
               <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
                 <Cpu className="w-5 h-5 text-emerald-400" />
-                三步封存機制：平台為何絕對「無法作弊」？
+                三步封存機制：開獎亂數如何被鎖定與核驗？
               </h2>
               <p className="text-xs text-slate-400 mt-1">
-                這套演算法被廣泛應用於全球最高規格的數位競賽與抽卡認證，數學上保證雙方皆無法操控結果。
+                這是業界通用的 commit-reveal（先承諾、後公開）流程。下方也清楚列出「哪些可以驗證、哪些目前還不能」。
               </p>
             </div>
           </div>
@@ -274,11 +274,11 @@ function FairnessContent() {
                   伺服器生成種子並雜湊封存
                 </h3>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  在您點擊抽卡或拼卡之前，系統即刻在後端產生一組長度 64 位的安全隨機密鑰（Server Seed），並立即將其計算為 <code className="text-emerald-300 bg-emerald-950/40 px-1 py-0.5 rounded">SHA-256(ServerSeed)</code> 公開給全體玩家。
+                  每位會員都有一組尚未公開的 64 位 Server Seed。在您抽卡或拼卡之前，系統會先提供 <code className="text-emerald-300 bg-emerald-950/40 px-1 py-0.5 rounded">SHA-256(ServerSeed)</code> 給<strong>您</strong>（抽卡時瀏覽器會自動取得並一併送出）。
                 </p>
               </div>
               <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-emerald-400/90 font-medium">
-                🛡️ 防作弊保證：因 SHA-256 不可逆，玩家事前無法猜出結果，但平台事後也絕對不可能偷偷調包種子（一旦偷改，雜湊對不上將立即穿幫）。
+                🛡️ 保證範圍：SHA-256 不可逆，您事前無法得知種子；開獎後公開的種子若與開獎前拿到的雜湊不符，畫面會立即警示。每局開獎後種子會輪換，並預先公布下一局的雜湊。
               </div>
             </div>
 
@@ -298,11 +298,11 @@ function FairnessContent() {
                   玩家自訂 Client Seed
                 </h3>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  每局遊戲都會混入您的專屬客戶端種子（Client Seed，您隨時可以在個人設定或開獎前更改為任意幸運字串），並附帶局數序號（Nonce）。
+                  每局遊戲都會混入一組客戶端種子（Client Seed，目前由您的瀏覽器隨機產生，尚未提供手動輸入），並附帶局數序號（Nonce）。所有亂數皆由 HMAC-SHA256(ServerSeed, ClientSeed:Nonce) 串流產生。
                 </p>
               </div>
               <div className="mt-4 pt-3 border-t border-white/[0.08] text-[11px] text-amber-200/90 font-medium">
-                🛡️ 防作弊保證：即使伺服器知道自己的 Server Seed，但在開獎前「平台根本不知道玩家會輸入什麼 Client Seed」，因此平台絕無可能事先設計勝負！
+                🛡️ 保證範圍：伺服器的種子在收到您的 Client Seed 之前就已經固定，因此無法在看到 Client Seed 後挑選對平台有利的種子。
               </div>
             </div>
 
@@ -322,12 +322,51 @@ function FairnessContent() {
                   解密種子並供任何人反查
                 </h3>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  局數結束後，原始未加密的 Server Seed 立即完全公開在您的對局紀錄中。利用公式 <code className="text-amber-300 bg-amber-950/40 px-1 py-0.5 rounded">HMAC-SHA256(ServerSeed, ClientSeed:Nonce)</code> 即可 100% 重現運算結果！
+                  局數結束後，Server Seed 會公開在您的交易紀錄中。到「交易紀錄 → 開獎參數」即可在瀏覽器中重算整條亂數串流，確認每一次抽取都與紀錄一致；拼卡的開獎格數也可直接由亂數重現。
                 </p>
               </div>
               <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-amber-400/90 font-medium">
-                🛡️ 防作弊保證：所有數學規則開源固定，任何人（包括完全不懂程式的玩家）都能複製代碼或直接在驗證器中點擊查核。
+                🛡️ 驗證範圍：可驗證「亂數確實來自已承諾的種子」。卡池抽卡將亂數對應到獎項時，會依當下庫存與開池規則換算，這一步目前無法僅憑交易紀錄完整重現。
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 中獎規則揭露：哪些規則會影響中獎權重、哪些目前無法由玩家驗證 */}
+        <section id="rule-disclosure" className="space-y-4 pt-2 scroll-mt-20">
+          <div className="border-b border-white/10 pb-3">
+            <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-amber-400" />
+              中獎規則揭露與驗證範圍
+            </h2>
+            <p className="text-xs text-slate-400 mt-1">
+              可驗證的是「亂數來源」。以下規則會影響亂數如何對應到獎項，我們明確公開。
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="p-4 rounded-xl bg-amber-400/[0.05] border border-amber-300/25 space-y-2">
+              <h3 className="font-bold text-[#FDE68A] text-sm">SP 解鎖門檻</h3>
+              <p className="text-slate-300 leading-relaxed">
+                有 SP 大獎的卡池會設定「解鎖門檻」（預設全池已抽進度 20%，各卡池頁面會顯示實際數字）。進度未達門檻前，SP 大獎不會被抽出（若池內僅剩 SP 則不受此限）；達標後與其他獎項一起依剩餘數量抽出。
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-amber-400/[0.05] border border-amber-300/25 space-y-2">
+              <h3 className="font-bold text-[#FDE68A] text-sm">一番賞指定 SP 號碼換籤</h3>
+              <p className="text-slate-300 leading-relaxed">
+                一番賞玩家指定的號碼若是 SP，而進度尚未達到解鎖門檻，系統會先把該號碼與另一張非 SP 籤互換再開出。達標前指定號碼的實際獎項可能與原本不同，達標後則以原本號碼為準。
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-slate-900/60 border border-white/10 space-y-2">
+              <h3 className="font-bold text-white text-sm">拼卡開獎</h3>
+              <p className="text-slate-300 leading-relaxed">
+                拼卡的開出格數完全由 HMAC 亂數決定，沒有任何事後覆寫，可在「開獎參數」直接重算驗證。
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-slate-900/60 border border-white/10 space-y-2">
+              <h3 className="font-bold text-white text-sm">目前尚不能由玩家驗證的部分</h3>
+              <p className="text-slate-300 leading-relaxed">
+                卡池亂數對應到具體獎項時使用的庫存權重，以及一番賞籤表的事前承諾，目前無法僅憑交易紀錄完整重現；福袋也尚未納入亂數核驗。這些是我們持續改進的項目。
+              </p>
             </div>
           </div>
         </section>
@@ -365,7 +404,7 @@ function FairnessContent() {
                   value="pack"
                   className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-amber-500 data-[state=active]:to-yellow-500 data-[state=active]:text-black font-black text-[11px] sm:text-xs md:text-sm py-2 px-1 sm:px-3 text-center whitespace-normal sm:whitespace-nowrap leading-tight transition-all"
                 >
-                  ① 卡包落點與中獎 🔥
+                  ① 卡包落點（舊版示意）
                 </TabsTrigger>
                 <TabsTrigger
                   value="bet"
@@ -377,12 +416,15 @@ function FairnessContent() {
                   value="draw"
                   className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] font-bold text-[11px] sm:text-xs md:text-sm py-2 px-1 sm:px-3 text-center whitespace-normal sm:whitespace-nowrap leading-tight transition-all"
                 >
-                  ③ 一番賞籤號 🏷️
+                  ③ 一番賞籤號（舊版示意）
                 </TabsTrigger>
               </TabsList>
 
               {/* Tab 0: 卡包機率落點與中獎核算 */}
               <TabsContent value="pack" className="space-y-6">
+                <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-[11px] text-amber-200 leading-relaxed">
+                  此分頁為舊版示意演算法，不等同於目前實際開獎的對應方式。要核驗新的抽卡紀錄，請到「交易紀錄」點選該筆的<strong>「開獎參數」</strong>，系統會在您的瀏覽器重算完整亂數串流。
+                </div>
                 <div className="p-3.5 rounded-xl bg-slate-950/60 border border-white/5 flex items-center gap-2.5 text-xs text-slate-400">
                   <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
                   <span>
@@ -776,6 +818,9 @@ function FairnessContent() {
 
               {/* Tab 2: 卡池抽卡籤號驗證 */}
               <TabsContent value="draw" className="space-y-6">
+                <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-[11px] text-amber-200 leading-relaxed">
+                  此分頁為舊版示意演算法，一番賞實際抽出的籤號由新的亂數串流決定。要核驗新的紀錄，請到「交易紀錄」點選該筆的<strong>「開獎參數」</strong>，系統會在您的瀏覽器重算完整亂數串流。
+                </div>
                 <div className="p-3.5 rounded-xl bg-slate-950/60 border border-white/5 flex items-center gap-2.5 text-xs text-slate-400">
                   <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" />
                   <span>
@@ -973,28 +1018,28 @@ function FairnessContent() {
             <div className="p-4 rounded-xl bg-slate-900/40 border border-white/5 space-y-2">
               <h4 className="font-bold text-white text-sm">Q1：如果平台想作弊，不能偷偷改結果嗎？</h4>
               <p className="text-slate-400 leading-relaxed">
-                絕對不能。因為在您按下抽卡按鈕前，伺服器已經把種子的 SHA-256 雜湊公開在畫面上（如同一封被蓋上蠟印密封的信）。開獎後公開的種子必須與該雜湊 100% 吻合，只要平台私自改動任何一個字元，雜湊值就會全然不同，作弊會當場被戳破。
+                無法偷改種子：開獎前您已拿到種子的 SHA-256 雜湊，開獎後公開的種子必須與它吻合，不符時畫面會警示。目前尚未涵蓋的是「亂數如何對應到卡池獎項」這一步（取決於當下庫存），這是我們持續改進的部分。
               </p>
             </div>
 
             <div className="p-4 rounded-xl bg-slate-900/40 border border-white/5 space-y-2">
               <h4 className="font-bold text-white text-sm">Q2：我可以自己決定 Client Seed 嗎？</h4>
               <p className="text-slate-400 leading-relaxed">
-                可以！系統預設會由瀏覽器提供隨機字串，但您也可以在個人設定隨時更換為您的幸運字母、生日或任意字符。這代表最終開獎的隨機性是由「您」與「平台」共同提供，平台無法單方面支配。
+                目前 Client Seed 由您的瀏覽器隨機產生並隨每次開獎送出，尚未提供手動輸入。後端已支援自訂字串，未來會開放介面。
               </p>
             </div>
 
             <div className="p-4 rounded-xl bg-slate-900/40 border border-white/5 space-y-2">
               <h4 className="font-bold text-white text-sm">Q3：一番賞或福袋怎麼保證大獎在裡面？</h4>
               <p className="text-slate-400 leading-relaxed">
-                每套一番賞或福袋上架時，所有籤號（例如 80 抽）在後台都會一次性生成對應的籤單雜湊表（Ticket Hash Commitment），並鎖定總獎項配比，杜絕藏籤或臨時插籤。
+                一番賞的籤表由後台在上架時產生，開獎時依序標記已抽出的籤。目前尚未提供籤表的事前雜湊承諾，福袋也尚未納入本次的亂數核驗，這兩項還不能由玩家獨立驗證。
               </p>
             </div>
 
             <div className="p-4 rounded-xl bg-slate-900/40 border border-white/5 space-y-2">
               <h4 className="font-bold text-white text-sm">Q4：扣點後如果斷線，結果會有差嗎？</h4>
               <p className="text-slate-400 leading-relaxed">
-                完全不影響。因為點擊當下，伺服器與您的種子就已經立即算出唯一結果並寫入資料庫與您的收藏庫。即便手機突然沒電或網路中斷，重新登入後至「收藏庫」即可查看到完整的開獎卡片與驗證數據。
+                不影響。扣點、開獎與入庫在伺服器同一筆交易中完成，結果與驗證數據都已寫入資料庫。重新登入後至「收藏庫」與「交易紀錄」即可查看。
               </p>
             </div>
           </div>
@@ -1002,7 +1047,7 @@ function FairnessContent() {
 
         {/* 底部行動呼籲 */}
         <div className="p-6 rounded-2xl bg-gradient-to-r from-emerald-950/40 via-teal-950/30 to-slate-900 border border-emerald-500/20 text-center space-y-4">
-          <h3 className="text-lg font-bold text-white">準備好親自體驗 100% 公開透明的卡牌樂趣了嗎？</h3>
+          <h3 className="text-lg font-bold text-white">準備好親自核驗您的開獎紀錄了嗎？</h3>
           <p className="text-xs text-slate-300 max-w-xl mx-auto">
             立即挑選心儀主題卡池或挑戰 1/10 幸運拼卡，中獎卡片可直接在收藏庫申請寄送實體卡到府！
           </p>

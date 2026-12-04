@@ -18,6 +18,7 @@ import { RandomPlayerCard } from '@/components/random-player-card';
 import { userLevels } from '@/components/member-level-crown';
 import { getEffectiveTicketCount, syncLocalPromoClaimsToFirestore } from '@/lib/promo-draw-service';
 import { BlindBoxVisual } from '@/components/draw/BlindBoxVisual';
+import { PoolRuleDisclosure } from '@/components/draw/pool-rule-disclosure';
 import { HYBRID_TIER_META } from '@/lib/hybrid-pool-preset';
 import type { HybridTierCode } from '@/types/draw';
 import { useAutoMatteImage } from '@/hooks/use-auto-matte-image';
@@ -1996,6 +1997,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     <span className="text-[9px] text-slate-400">入庫自由切換</span>
                                 </div>
                             </div>
+
+                            <PoolRuleDisclosure pool={pool as any} />
 
                             {/* 1. 五色卡包賞別圖鑑（迷你卡包外袋視覺化） */}
                             <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-3">

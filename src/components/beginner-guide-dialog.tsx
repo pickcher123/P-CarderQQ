@@ -236,8 +236,8 @@ export function BeginnerGuideDialog({
                     },
                     {
                       icon: Lock,
-                      title: 'Provably Fair 密碼學防偽',
-                      desc: '每一抽與每一局拼卡皆採公開雜湊演算法生成，交易紀錄內隨時可驗證開獎參數。',
+                      title: 'Provably Fair 可驗證亂數',
+                      desc: '每一抽與每一局拼卡的開獎亂數皆先承諾後公開，交易紀錄內隨時可驗證開獎參數。',
                     },
                   ].map((feat) => {
                     const Icon = feat.icon;
@@ -443,7 +443,7 @@ export function BeginnerGuideDialog({
                   <h4 className="text-base sm:text-lg font-black text-white">密碼學可驗證公平演算法 (Provably Fair)</h4>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  每抽均採用國際權威 SHA-256 加密演算法。開獎前系統即公開雜湊碼（Server Hash），開獎後公布原始明文種子與 Nonce，任何人皆可自主驗證，杜絕黑箱與調包。
+                  抽卡與拼卡採 SHA-256 / HMAC-SHA256。開獎前系統先提供雜湊承諾（Server Hash），開獎後公布原始種子與每次亂數紀錄，可至交易紀錄的「開獎參數」自行重算核對。
                 </p>
               </div>
 
@@ -452,17 +452,17 @@ export function BeginnerGuideDialog({
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-1 text-center">
                   <Lock className="w-5 h-5 text-[#FDE68A] mx-auto mb-1" />
                   <div className="text-xs font-black text-white">1. 開獎前預鎖</div>
-                  <div className="text-[11px] text-slate-400">產生 Server Hash，任何人都無法在抽卡中途修改結果。</div>
+                  <div className="text-[11px] text-slate-400">產生 Server Hash 承諾，開獎後種子必須與它吻合。</div>
                 </div>
                 <div className="p-3.5 rounded-xl bg-amber-400/[0.08] border border-amber-300/35 space-y-1 text-center">
                   <Cpu className="w-5 h-5 text-[#FDE68A] mx-auto mb-1" />
                   <div className="text-xs font-black text-[#FDE68A]">2. 用戶隨機介入</div>
-                  <div className="text-[11px] text-slate-400">注入玩家專屬 Client Seed，杜絕平台單方面作弊。</div>
+                  <div className="text-[11px] text-slate-400">混入玩家端 Client Seed，伺服器無法事後挑選種子。</div>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-1 text-center">
                   <FileCheck className="w-5 h-5 text-emerald-400 mx-auto mb-1" />
                   <div className="text-xs font-black text-white">3. 公開透明複算</div>
-                  <div className="text-[11px] text-slate-400">公式開源，帶入種子碼即可 100% 複算還原當局數字。</div>
+                  <div className="text-[11px] text-slate-400">可在瀏覽器重算整串亂數，確認與紀錄完全一致。</div>
                 </div>
               </div>
 

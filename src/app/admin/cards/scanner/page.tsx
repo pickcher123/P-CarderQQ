@@ -2286,7 +2286,7 @@ export default function CardScannerProPage() {
                       <SelectTrigger className="h-8 text-xs font-bold bg-white border-slate-300 rounded-xl flex-1">
                         <SelectValue placeholder="選擇組別（例如：籃球正反10、籃球正反13...）" />
                       </SelectTrigger>
-                      <SelectContent className="max-h-72">
+                      <SelectContent className="light max-h-72 bg-white text-slate-900 border-slate-200 shadow-xl">
                         <SelectItem value="__none__" className="text-xs text-slate-500">
                           — 不使用預查組別（手動或 AI 辨識）—
                         </SelectItem>
@@ -2591,7 +2591,7 @@ export default function CardScannerProPage() {
                               <SelectTrigger className="h-7 text-[11px] font-bold">
                                 <SelectValue placeholder="分類" />
                               </SelectTrigger>
-                              <SelectContent>
+                              <SelectContent className="light bg-white text-slate-900 border-slate-200 shadow-xl">
                                 {CATEGORIES.map(c => <SelectItem key={c} value={c} className="text-xs">{c}</SelectItem>)}
                               </SelectContent>
                             </Select>
@@ -3194,7 +3194,7 @@ export default function CardScannerProPage() {
       {/* 🌟 步驟 7 專用：【入庫前再次詢問檢查與品質防呆確認對話框 (QC Modal)】       */}
       {/* ========================================================================= */}
       <Dialog open={isQcModalOpen} onOpenChange={setIsQcModalOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto bg-white text-slate-900 border-slate-200 p-6">
+        <DialogContent className="light max-w-4xl max-h-[90vh] overflow-y-auto bg-white text-slate-900 border-slate-200 p-6">
           <DialogHeader className="border-b border-slate-100 pb-4">
             <div className="flex items-center gap-2 mb-1">
               <Badge className="bg-blue-100 text-blue-800 border-blue-200 text-xs font-black">
@@ -3498,7 +3498,7 @@ export default function CardScannerProPage() {
       {/* 🌟 卡片高清放大檢視器與貼紙消除前後對比視窗 (Card Zoom & Inspection Modal) */}
       {/* ========================================================================= */}
       <Dialog open={zoomCardIdx !== null} onOpenChange={(open) => { if (!open) setZoomCardIdx(null); }}>
-        <DialogContent className="max-w-2xl bg-white text-slate-900 border-slate-200 p-5 overflow-hidden">
+        <DialogContent className="light max-w-2xl bg-white text-slate-900 border-slate-200 p-5 overflow-hidden">
           {zoomCardIdx !== null && cards[zoomCardIdx] && (() => {
             const zCard = cards[zoomCardIdx];
             const hasStickerRemoved = Boolean(zCard.hasRemovedSticker);

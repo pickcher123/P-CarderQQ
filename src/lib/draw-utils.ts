@@ -30,6 +30,17 @@ function secureRandomInt(maxExclusive: number): number {
   return Math.floor(Math.random() * maxExclusive);
 }
 
+/**
+ * 可注入的亂數來源。正式開獎由伺服器注入「種子可重現」的 HMAC 串流（src/lib/fair-server.ts）；
+ * 未注入時（試玩、前端預覽）退回密碼學安全亂數。
+ */
+export interface FairRng {
+  /** 回傳 [0, bound) 的浮點數（加權抽取用，bound = 總權重） */
+  float(bound?: number): number;
+  /** 回傳 [0, maxExclusive) 的無偏整數 */
+  int(maxExclusive: number): number;
+}
+
 export interface CardMapItem {
   id: string;
   name: string;
@@ -118,7 +129,8 @@ export function drawKujiTickets(
   poolData: Partial<CardPool>,
   selectedNumbers?: number[],
   count: number = 1,
-  cardsMap?: Map<string, CardMapItem> | Record<string, CardMapItem>
+  cardsMap?: Map<string, CardMapItem> | Record<string, CardMapItem>,
+  rng?: FairRng
 ): {
   drawn: DrawnPrize[];
   updatedTickets: KujiTicketItem[];
@@ -170,13 +182,15 @@ export function drawKujiTickets(
   if (selectedNumbers && selectedNumbers.length > 0) {
     targetNumbers = [...selectedNumbers];
   } else {
-    // 未指定號碼，從未開出 (isDrawn === false) 的號碼中隨機挑選 count 個
+    // 未指定號碼，從未開出 (isDrawn === false) 的號碼中隨機挑選 count 個（部分 Fisher-Yates，僅消耗 count 個亂數）
+    const randInt = (max: number) => (rng ? rng.int(max) : secureRandomInt(max));
     const availableNumbers = currentTickets.filter(t => !t.isDrawn).map(t => t.number);
-    for (let i = availableNumbers.length - 1; i > 0; i--) {
-      const j = secureRandomInt(i + 1);
+    const take = Math.min(count, availableNumbers.length);
+    for (let i = 0; i < take; i++) {
+      const j = i + randInt(availableNumbers.length - i);
       [availableNumbers[i], availableNumbers[j]] = [availableNumbers[j], availableNumbers[i]];
     }
-    targetNumbers = availableNumbers.slice(0, count);
+    targetNumbers = availableNumbers.slice(0, take);
   }
 
   const getCardRarity = (cardId: string): Rarity => {
@@ -210,7 +224,7 @@ export function drawKujiTickets(
           (!t.cardId || poolData.cardTiers?.[t.cardId] !== 'SP')
       );
       if (swapCandidates.length > 0) {
-        const swapTarget = swapCandidates[secureRandomInt(swapCandidates.length)];
+        const swapTarget = swapCandidates[rng ? rng.int(swapCandidates.length) : secureRandomInt(swapCandidates.length)];
         const tempCardId = ticket.cardId;
         const tempPointPrizeId = ticket.pointPrizeId;
         if (swapTarget.cardId) ticket.cardId = swapTarget.cardId;
@@ -302,7 +316,7 @@ export function drawFromPool(
   count: number,
   cardsMap?: Map<string, CardMapItem> | Record<string, CardMapItem>,
   isTrial: boolean = false,
-  storeProtection?: { enabled?: boolean; poolMinProgressPct?: number }
+  rng?: FairRng
 ): { 
   drawn: DrawnPrize[]; 
   updatedCards: { cardId: string; quantity: number }[];
@@ -400,35 +414,12 @@ export function drawFromPool(
       }
     }
 
-    // 2) 店家保護機制：當啟用時，卡池已抽進度未達門檻（預設 30%）前不出大獎（若非大獎已抽完則放行防死池）
-    const minProgressPct = storeProtection?.poolMinProgressPct ?? 30;
-    const shouldSuppressTopHits = !isTrial && Boolean(storeProtection?.enabled) && progressPct < minProgressPct;
-
-    if (shouldSuppressTopHits) {
-      const isTopHitCard = (cardId: string, r: Rarity) => {
-        const tier = poolData.cardTiers?.[cardId];
-        return tier === 'A' || tier === 'SP' || r === 'legendary';
-      };
-      const nonTopWeight =
-        cardEntries.reduce((s, e) => s + (isTopHitCard(e.card.cardId, e.rarity) ? 0 : e.weight), 0) +
-        pointEntries.reduce((s, e) => s + (e.rarity === 'legendary' ? 0 : e.weight), 0);
-
-      if (nonTopWeight > 0) {
-        cardEntries.forEach((e) => {
-          if (isTopHitCard(e.card.cardId, e.rarity)) e.weight = 0;
-        });
-        pointEntries.forEach((e) => {
-          if (e.rarity === 'legendary') e.weight = 0;
-        });
-      }
-    }
-
     const totalWeight = cardEntries.reduce((sum, e) => sum + e.weight, 0) +
                         pointEntries.reduce((sum, e) => sum + e.weight, 0);
 
     if (totalWeight <= 0) break;
 
-    let rand = secureRandomFloat() * totalWeight;
+    let rand = rng ? rng.float(totalWeight) : secureRandomFloat() * totalWeight;
     let drawnFound = false;
 
     // Check cards first

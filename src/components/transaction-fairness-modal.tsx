@@ -24,7 +24,7 @@ import {
   UserCheck,
   Hash
 } from 'lucide-react';
-import { ProvablyFairData, getOrDeriveProvablyFairForTx } from '@/lib/provably-fair';
+import { ProvablyFairData, getOrDeriveProvablyFairForTx, verifyFairRolls, type FairRollsVerification } from '@/lib/provably-fair';
 
 interface TransactionFairnessModalProps {
   transaction: {
@@ -44,6 +44,7 @@ export function TransactionFairnessModal({
 }: TransactionFairnessModalProps) {
   const [open, setOpen] = useState(false);
   const [fairData, setFairData] = useState<ProvablyFairData | null>(null);
+  const [rollCheck, setRollCheck] = useState<FairRollsVerification | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
@@ -55,6 +56,18 @@ export function TransactionFairnessModal({
       try {
         const data = await getOrDeriveProvablyFairForTx(transaction);
         setFairData(data);
+        if (data.rolls && data.rolls.length > 0) {
+          // 在瀏覽器端以 Web Crypto 獨立重算整條 HMAC 亂數串流，不依賴伺服器回傳的任何「已驗證」標記
+          setRollCheck(
+            await verifyFairRolls({
+              serverSeed: data.serverSeed,
+              serverHash: data.serverHash,
+              clientSeed: data.clientSeed,
+              nonce: data.nonce,
+              rolls: data.rolls,
+            })
+          );
+        }
       } catch (err) {
         console.error('Failed to load fairness data:', err);
       } finally {
@@ -77,6 +90,8 @@ export function TransactionFairnessModal({
       `Server Hash: ${fairData.serverHash}\n` +
       `Client Seed: ${fairData.clientSeed}\n` +
       `Nonce: ${fairData.nonce}\n` +
+      (fairData.nextServerHash ? `下一局承諾 Hash: ${fairData.nextServerHash}\n` : '') +
+      (fairData.rolls?.length ? `亂數抽取紀錄 (rolls): ${JSON.stringify(fairData.rolls)}\n` : '') +
       `驗證網址: https://pcarder.com/fairness?serverSeed=${fairData.serverSeed}&serverHash=${fairData.serverHash}&clientSeed=${fairData.clientSeed}&nonce=${fairData.nonce}`;
     navigator.clipboard.writeText(allText);
     setCopiedAll(true);
@@ -152,6 +167,36 @@ export function TransactionFairnessModal({
                     {fairData.matchedTier.name}
                   </Badge>
                 )}
+              </div>
+            )}
+
+            {/* 亂數串流重算驗證結果（僅 commit-reveal 新紀錄有 rolls） */}
+            {rollCheck && (
+              <div
+                className={`p-3 rounded-xl border text-[11px] space-y-1 ${
+                  rollCheck.isValidHash && rollCheck.rollsValid
+                    ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+                    : 'bg-rose-950/40 border-rose-500/40 text-rose-200'
+                }`}
+              >
+                <div className="font-bold flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  {rollCheck.isValidHash && rollCheck.rollsValid
+                    ? '獨立重算通過：種子承諾與 HMAC 亂數串流完全吻合'
+                    : '重算未通過：種子或亂數紀錄不符，請截圖聯繫客服'}
+                </div>
+                <ul className="list-disc pl-4 space-y-0.5 text-[10.5px] opacity-90">
+                  <li>SHA-256(Server Seed) {rollCheck.isValidHash ? '等於' : '不等於'} Server Hash</li>
+                  <li>已重算 {rollCheck.checkedRolls} 次亂數抽取，{rollCheck.mismatches.length === 0 ? '全數吻合' : `${rollCheck.mismatches.length} 次不符`}</li>
+                  {fairData.precommitted === false && <li>此局為首次建立種子，開獎前無已公開承諾可比對</li>}
+                  {fairData.nextServerHash && <li className="break-all">下一局承諾：{fairData.nextServerHash}（下一筆開獎公開的種子雜湊必須等於此值）</li>}
+                </ul>
+              </div>
+            )}
+
+            {fairData.protectionOverride && (
+              <div className="p-3 rounded-xl border border-amber-500/40 bg-amber-950/30 text-[11px] text-amber-200">
+                此局觸發店家保護機制：密碼學亂數原始推導格數為 #{fairData.naturalSpot}，實際開出 #{fairData.winningSpot}。
               </div>
             )}
 

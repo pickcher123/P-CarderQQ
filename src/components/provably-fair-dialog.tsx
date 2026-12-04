@@ -63,10 +63,10 @@ export function ProvablyFairDialog({ trigger, variant = 'badge' }: ProvablyFairD
             Cryptographic Provably Fair System
           </div>
           <DialogTitle className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-emerald-200 to-emerald-400 flex items-center justify-between">
-            <span>公開驗證演算法：100% 拒絕暗箱操作</span>
+            <span>公開驗證演算法：開獎亂數可自行重算</span>
           </DialogTitle>
           <p className="text-xs text-slate-400 mt-1">
-            我們採用國際加密頂級標準的 Provably Fair（可驗證公平）架構，抽獎與拼卡結果由「伺服器雜湊承諾」與「玩家自訂種子」共同計算，任何人皆無法在事前預知或事後竄改！
+            我們採用國際加密頂級標準的 Provably Fair（可驗證公平）架構，抽獎與拼卡結果由「伺服器雜湊承諾」與「玩家自訂種子」共同計算，開獎後公開種子與每次亂數紀錄，您可在瀏覽器自行重算核對（卡池亂數對應到獎項的換算依當下庫存進行）。
           </p>
         </DialogHeader>
 
@@ -82,7 +82,7 @@ export function ProvablyFairDialog({ trigger, variant = 'badge' }: ProvablyFairD
                 開獎前雜湊封存
               </div>
               <p className="text-slate-400 text-[11px] leading-relaxed">
-                平台在遊戲前先生成種子，並以 SHA-256 雜湊公開承諾。這保證了開獎後絕無法偷偷調換種子。
+                平台在遊戲前先生成種子，並以 SHA-256 雜湊公開承諾。平台在遊戲前先生成種子，並以 SHA-256 雜湊承諾（抽卡時自動取得並比對）。開獎後公開的種子必須與承諾一致，不符即警示。
               </p>
             </div>
 
@@ -95,7 +95,7 @@ export function ProvablyFairDialog({ trigger, variant = 'badge' }: ProvablyFairD
                 玩家種子注入
               </div>
               <p className="text-slate-400 text-[11px] leading-relaxed">
-                抽卡與拼卡結果混入玩家自訂的 Client Seed。在伺服器不知道您種子的情況下，完全無法控制輸贏。
+                抽卡與拼卡結果混入玩家自訂的 Client Seed。伺服器種子在收到您的 Client Seed 前就已鎖定，無法事後挑選種子（Client Seed 目前由瀏覽器自動產生）。
               </p>
             </div>
 
@@ -117,7 +117,7 @@ export function ProvablyFairDialog({ trigger, variant = 'badge' }: ProvablyFairD
           <div className="p-3 rounded-xl bg-black/60 border border-emerald-500/20 font-mono text-[11px] text-slate-300 space-y-1">
             <div className="text-emerald-400 font-semibold flex items-center gap-1 text-xs">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-              開獎判定數學公式（100% 開源無可更動）
+              開獎亂數產生公式（公開固定）
             </div>
             <div className="text-slate-400 text-[11px]">
               <span className="text-emerald-300">HMAC-SHA256</span>(ServerSeed, <span className="text-cyan-300">ClientSeed</span> + &quot;:&quot; + <span className="text-amber-300">Nonce</span>)

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { drawFromPool, drawKujiTickets } from '@/lib/draw-utils';
-import { createProvablyFairRound } from '@/lib/provably-fair';
+import { prepareFairRound, commitFairRound } from '@/lib/fair-server';
 import { cleanFirestoreData } from '@/lib/utils';
 import { getBonusMultiplier } from '@/lib/bonus-event';
 import { format } from 'date-fns';
@@ -110,6 +110,12 @@ export async function POST(req: Request) {
                 transaction.get(poolStatsRef),
                 transaction.get(sysConfigRef),
             ]);
+
+            // 事前承諾（commit）種子：必須在任何寫入前讀取
+            const fairRound = await prepareFairRound(transaction, adminDb, uid, {
+                clientSeed: body.clientSeed,
+                expectedServerHash: body.expectedServerHash,
+            });
 
             if (!poolSnap.exists) {
                 throw new Error('此卡池已下架或不存在。');
@@ -330,7 +336,7 @@ export async function POST(req: Request) {
                         if (found.isDrawn) throw new Error(`號碼 #${num} 剛剛已被其他玩家抽走，請重新挑選其他號碼！`);
                     }
                 }
-                const kujiRes = drawKujiTickets(poolData, effectiveNumbersToDraw, actualDrawCount, txCardsMap);
+                const kujiRes = drawKujiTickets(poolData, effectiveNumbersToDraw, actualDrawCount, txCardsMap, fairRound.rng);
                 drawn = kujiRes.drawn;
                 updatedCards = kujiRes.updatedCards;
                 updatedPointPrizes = kujiRes.updatedPointPrizes;
@@ -339,8 +345,7 @@ export async function POST(req: Request) {
                     throw new Error('部分指定號碼已無法抽取，請重新選號後再試！');
                 }
             } else {
-                const storeProtection = sysSnap.exists ? (sysSnap.data() as any)?.storeProtection : undefined;
-                const normalRes = drawFromPool(poolData, actualDrawCount, txCardsMap, false, storeProtection);
+                const normalRes = drawFromPool(poolData, actualDrawCount, txCardsMap, false, fairRound.rng);
                 drawn = normalRes.drawn;
                 updatedCards = normalRes.updatedCards;
                 updatedPointPrizes = normalRes.updatedPointPrizes;
@@ -640,10 +645,9 @@ export async function POST(req: Request) {
                 });
             }
 
-            // 紀錄交易日誌與 Provably Fair
-            const pfRound = await createProvablyFairRound({
-                clientSeed: `${uid.substring(0, 8)}_${Date.now()}`,
-                outcomeType: 'draw',
+            // 紀錄交易日誌與 Provably Fair（commit-reveal：公開本局 serverSeed、輪換下一局承諾、保存每次亂數紀錄）
+            const pfRound = commitFairRound(transaction, fairRound, {
+                outcomeType: 'pack',
                 poolSize: poolData.totalPacks || 80,
             });
 
@@ -672,14 +676,8 @@ export async function POST(req: Request) {
                 transactionDate: FieldValue.serverTimestamp(),
                 section: 'draw',
                 provablyFair: {
-                    serverSeed: pfRound.serverSeed,
-                    serverHash: pfRound.serverHash,
-                    clientSeed: pfRound.clientSeed,
-                    nonce: pfRound.nonce,
-                    outcomeType: 'pack',
+                    ...pfRound,
                     cardName: primaryCardName,
-                    poolSize: poolData.totalPacks || 80,
-                    timestamp: Date.now(),
                 },
             }));
 
@@ -719,6 +717,7 @@ export async function POST(req: Request) {
                 isBlindBoxMode: Boolean(poolData.isBlindBoxMode),
                 poolName: poolData.name || '',
                 winnerName: userData?.username || decodedToken.name || '神秘藏家',
+                fairness: pfRound,
             };
         });
 
@@ -760,6 +759,7 @@ export async function POST(req: Request) {
             totalEarlyBirdPPoints: txResult.totalEarlyBirdPPoints,
             earlyBirdEligiblePacks: txResult.earlyBirdEligiblePacks,
             winnerName: txResult.winnerName,
+            fairness: txResult.fairness,
         });
     } catch (err: any) {
         if (isAdminCredentialError(err)) {

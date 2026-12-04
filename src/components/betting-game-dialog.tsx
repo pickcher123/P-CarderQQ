@@ -31,6 +31,7 @@ import type { UserProfile } from '@/types/user-profile';
 import type { LevelBenefit } from '@/types/system';
 import Link from 'next/link';
 import { createProvablyFairRound, sanitizeFirestorePayload, type ProvablyFairData } from '@/lib/provably-fair';
+import { fetchFairCommitment, generateClientSeed, revealMatchesCommitment } from '@/lib/fair-client';
 
 interface CardData {
     id: string;
@@ -307,6 +308,7 @@ export function BettingGameDialog({
 
         try {
             const idToken = await user.getIdToken();
+            const committedHash = await fetchFairCommitment(idToken);
             const res = await fetch('/api/bet/execute', {
                 method: 'POST',
                 headers: {
@@ -319,11 +321,20 @@ export function BettingGameDialog({
                     categoryName,
                     paymentCurrency,
                     selectedNumbers,
+                    clientSeed: generateClientSeed(),
+                    expectedServerHash: committedHash || undefined,
                 }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok || !data.success) {
                 throw new Error(data.error || '拼卡挑戰失敗，請稍後再試。');
+            }
+            if (!(await revealMatchesCommitment(committedHash, data.fairness))) {
+                toast({
+                    variant: 'destructive',
+                    title: '公平驗證警示',
+                    description: '開獎公開的伺服器種子與開獎前的承諾雜湊不符，請截圖並聯繫客服。',
+                });
             }
             const transactionResult = {
                 won: Boolean(data.won),

@@ -25,6 +25,7 @@ const BoxOpeningStage = dynamic(() => import('@/components/draw/BoxOpeningStage'
 import { rarityVisuals, pointPrizeRarityStyles } from '@/lib/draw-constants';
 import { drawFromPool, drawKujiTickets } from '@/lib/draw-utils';
 import { createProvablyFairRound } from '@/lib/provably-fair';
+import { fetchFairCommitment, generateClientSeed, revealMatchesCommitment } from '@/lib/fair-client';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useUser, useAuth, useDoc, useFirestore, useMemoFirebase, useCollection } from '@/firebase';
@@ -683,6 +684,7 @@ export default function OpenPackPage() {
             // 1. 優先透過後端防作弊 API (/api/draw/execute) 進行伺服器端身分驗證、扣款與抽卡運算
             try {
                 const idToken = await user.getIdToken();
+                const committedHash = await fetchFairCommitment(idToken);
                 const apiRes = await fetch('/api/draw/execute', {
                     method: 'POST',
                     headers: {
@@ -695,6 +697,8 @@ export default function OpenPackPage() {
                         useTicketMode,
                         useEventTicketMode,
                         numbersToDraw,
+                        clientSeed: generateClientSeed(),
+                        expectedServerHash: committedHash || undefined,
                     }),
                 });
                 const apiData = await apiRes.json().catch(() => null);
@@ -702,6 +706,13 @@ export default function OpenPackPage() {
                 if (apiRes.ok && apiData?.success) {
                     usedServerApi = true;
                     result = apiData;
+                    if (!(await revealMatchesCommitment(committedHash, apiData.fairness))) {
+                        toast({
+                            variant: 'destructive',
+                            title: '公平驗證警示',
+                            description: '開獎公開的伺服器種子與開獎前的承諾雜湊不符，請截圖並聯繫客服。',
+                        });
+                    }
                 } else if (apiData?.code === 'ADMIN_UNAVAILABLE' && apiData?.allowDevFallback) {
                     // 僅於本機開發環境且未設定 Firebase Admin 憑證時自動降級，正式環境絕不允許降級
                     console.info('[Dev] Firebase Admin 尚未配置本地憑證，暫時使用本地開發模式抽卡；部署至正式環境後將自動啟用 100% 後端防作弊運算。');
@@ -869,9 +880,7 @@ export default function OpenPackPage() {
                     updatedPointPrizes = kujiRes.updatedPointPrizes;
                     updatedTickets = kujiRes.updatedTickets;
                 } else {
-                    const sysSnap = await transaction.get(doc(firestore, 'systemConfig', 'main'));
-                    const storeProtection = sysSnap.exists() ? (sysSnap.data() as any)?.storeProtection : undefined;
-                    const normalRes = drawFromPool(poolData, actualDrawCount, txCardsMap, false, storeProtection);
+                    const normalRes = drawFromPool(poolData, actualDrawCount, txCardsMap, false);
                     drawn = normalRes.drawn;
                     updatedCards = normalRes.updatedCards;
                     updatedPointPrizes = normalRes.updatedPointPrizes;
@@ -1801,7 +1810,7 @@ export default function OpenPackPage() {
                             damping: 18,
                             mass: 0.9
                         }}
-                        className="flex flex-col items-center w-[min(65vw,215px)] sm:w-[235px] relative transform-gpu will-change-transform"
+                        className="flex flex-col items-center w-[min(62vw,200px,28dvh)] sm:w-[min(200px,27dvh)] relative transform-gpu will-change-transform"
                     >
                         {/* 依卡包顏色發散的能量衝擊波（金包發金光、黑包發紫金光、銀包發銀光、銅包發銅光、白包發白光） */}
                         {(isLegendaryRevealed || (revealPercent === 100 && Boolean(currentPrize?.tierCode))) && (
@@ -2021,7 +2030,7 @@ export default function OpenPackPage() {
                         {sessionPrizes.map((p, i) => (
                             <div 
                                 key={i} 
-                                className="animate-fade-in-up snap-center w-[145px] sm:w-[175px] md:w-[200px] flex-shrink-0 relative flex flex-col gap-1.5" 
+                                className="animate-fade-in-up snap-center w-[min(135px,24dvh)] sm:w-[min(150px,23dvh)] md:w-[min(165px,24dvh)] flex-shrink-0 relative flex flex-col gap-1.5" 
                                 style={{ animationDelay: `${i * 70}ms` }}
                             >
                                 {p.ticketNumber && (
@@ -2031,7 +2040,7 @@ export default function OpenPackPage() {
                                 )}
                                 {p.type === 'points' || p.isPoints || p.name?.includes('隨機球員') ? (
                                     <div className={cn(
-                                        "w-full aspect-[2.5/4] rounded-xl overflow-hidden shadow-2xl border border-white/[0.1] hover:border-amber-300/45 transition-all duration-200 relative",
+                                        "w-full aspect-[2.5/4] shrink-0 rounded-xl overflow-hidden shadow-2xl border border-white/[0.1] hover:border-amber-300/45 transition-all duration-200 relative",
                                         isDraggingPrizeShelf ? "cursor-grabbing" : "hover:scale-[1.03]"
                                     )}>
                                         <RandomPlayerCard 
@@ -2045,7 +2054,7 @@ export default function OpenPackPage() {
                                 ) : (
                                     <div 
                                         className={cn(
-                                            "w-full aspect-[2.5/4] rounded-xl overflow-hidden shadow-2xl border border-white/[0.1] hover:border-amber-300/45 transition-all duration-200 group relative",
+                                            "w-full aspect-[2.5/4] shrink-0 rounded-xl overflow-hidden shadow-2xl border border-white/[0.1] hover:border-amber-300/45 transition-all duration-200 group relative",
                                             isDraggingPrizeShelf ? "cursor-grabbing" : "hover:scale-[1.03] cursor-zoom-in"
                                         )}
                                         onClick={() => setPreviewCard({ ...p, rarity: p.rarity })}
@@ -2061,7 +2070,7 @@ export default function OpenPackPage() {
                                         />
                                     </div>
                                 )}
-                                <div className="px-2 py-1 rounded-lg bg-[#0a0f1c]/90 border border-white/[0.08] text-center">
+                                <div className="shrink-0 px-2 py-1 rounded-lg bg-[#0a0f1c]/90 border border-white/[0.08] text-center">
                                     <p className="text-[11px] font-bold text-slate-200 truncate">{p.name || '戰利品'}</p>
                                 </div>
                             </div>

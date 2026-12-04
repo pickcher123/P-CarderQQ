@@ -117,11 +117,35 @@ export const DEFAULT_PACK_TIERS: PackTierRange[] = [
   },
 ];
 
+/**
+ * 單次亂數抽取紀錄（可由玩家以種子重算驗證）
+ * - k: 'f' 加權浮點抽取（落點 = word / 2^32 * bound）；'i' 無偏整數抽取（value = word % bound，採拒絕取樣）
+ * - idx: 該 32-bit 亂數字在 HMAC 串流中的序號（每個 HMAC 區塊含 8 個字）
+ * - word: 取用的 32-bit 無號整數
+ */
+export interface FairRoll {
+  k: 'f' | 'i';
+  idx: number;
+  word: number;
+  bound: number;
+  value?: number;
+}
+
 export interface ProvablyFairData {
   serverSeed: string;
   serverHash: string;
   clientSeed: string;
   nonce: number;
+  /** 抽取前已公開承諾（玩家在開獎前可取得此 serverHash） */
+  precommitted?: boolean;
+  /** 下一局預先承諾的 SHA-256（開獎後公開，作為種子鏈驗證） */
+  nextServerHash?: string;
+  /** 本局所有亂數抽取紀錄 */
+  rolls?: FairRoll[];
+  /** \u82e5\u5e97\u5bb6\u4fdd\u8b77\u6a5f\u5236\u8986\u5beb\u4e86\u4e82\u6578\u7d50\u679c\u5247\u6a19\u8a18\u70ba true\uff08\u900f\u660e\u63ed\u9732\uff09 */
+  protectionOverride?: boolean;
+  /** \u5bc6\u78bc\u5b78\u4e82\u6578\u539f\u59cb\u63a8\u5c0e\u7684\u683c\u6578\uff08\u672a\u7d93\u4fdd\u8b77\u6a5f\u5236\u8986\u5beb\u524d\uff09 */
+  naturalSpot?: number;
   outcomeType?: 'bet' | 'draw' | 'lucky-bag' | 'pack';
   luckyNumber?: number;
   luckyPercent?: number;
@@ -153,13 +177,10 @@ export interface VerificationResult {
  */
 export function generateRandomHexSeed(): string {
   const bytes = new Uint8Array(32);
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < 32; i++) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
+  if (typeof crypto === 'undefined' || !crypto.getRandomValues) {
+    throw new Error('目前環境不支援密碼學安全亂數，無法產生種子。');
   }
+  crypto.getRandomValues(bytes);
   return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
@@ -192,8 +213,74 @@ export function sanitizeFirestorePayload<T>(val: T): T {
   return cleaned as T;
 }
 
+export interface FairRollsVerification {
+  isValidHash: boolean;
+  rollsValid: boolean;
+  checkedRolls: number;
+  /** 不符合的 roll 索引（0-based） */
+  mismatches: number[];
+  isValidChain?: boolean;
+}
+
+/**
+ * 驗證 HMAC 亂數串流與紀錄的抽取是否完全吻合。
+ * 串流定義：區塊 0 = HMAC-SHA256(serverSeed, `${clientSeed}:${nonce}`)，
+ * 區塊 k (k>=1) = HMAC-SHA256(serverSeed, `${clientSeed}:${nonce}:${k}`)；
+ * 每個區塊切成 8 個 big-endian 32-bit 字，序號 idx 對應 區塊 floor(idx/8) 的第 (idx%8) 個字。
+ */
+export async function verifyFairRolls(params: {
+  serverSeed: string;
+  serverHash: string;
+  clientSeed: string;
+  nonce: number;
+  rolls: FairRoll[];
+  previousNextServerHash?: string;
+}): Promise<FairRollsVerification> {
+  const serverSeed = params.serverSeed.trim();
+  const clientSeed = params.clientSeed.trim();
+  const computed = await sha256(serverSeed);
+  const isValidHash = computed.toLowerCase() === params.serverHash.trim().toLowerCase();
+  const blockCache = new Map<number, string>();
+  const getBlock = async (k: number) => {
+    const cached = blockCache.get(k);
+    if (cached) return cached;
+    const msg = k === 0 ? `${clientSeed}:${params.nonce}` : `${clientSeed}:${params.nonce}:${k}`;
+    const digest = await hmacSha256(serverSeed, msg);
+    blockCache.set(k, digest);
+    return digest;
+  };
+  const mismatches: number[] = [];
+  let lastIdx = -1;
+  for (let i = 0; i < params.rolls.length; i++) {
+    const r = params.rolls[i];
+    let ok = Number.isInteger(r.idx) && r.idx > lastIdx && r.bound > 0;
+    if (ok) {
+      lastIdx = r.idx;
+      const block = await getBlock(Math.floor(r.idx / 8));
+      const offset = (r.idx % 8) * 8;
+      const word = parseInt(block.substring(offset, offset + 8), 16);
+      ok = word === r.word;
+      if (ok && r.k === 'i') {
+        ok = r.value === word % r.bound && word < Math.floor(0x100000000 / r.bound) * r.bound;
+      }
+    }
+    if (!ok) mismatches.push(i);
+  }
+  return {
+    isValidHash,
+    rollsValid: mismatches.length === 0,
+    checkedRolls: params.rolls.length,
+    mismatches,
+    isValidChain:
+      params.previousNextServerHash !== undefined
+        ? params.previousNextServerHash.trim().toLowerCase() === params.serverHash.trim().toLowerCase()
+        : undefined,
+  };
+}
+
 /**
  * 建立全新一局的 Provably Fair 開獎參數
+ * （注意：此函式僅供前端試玩／開發降級使用；正式開獎一律使用伺服器端 commit-reveal 流程 src/lib/fair-server.ts）
  */
 export async function createProvablyFairRound(options?: {
   clientSeed?: string;

@@ -26,7 +26,7 @@ const PILLAR_ITEMS: PillarCardItem[] = [
     num: '01',
     tag: 'PROVABLY FAIR',
     title: '全公開機率獨立驗證',
-    subtitle: '後端加密抽獎＋雜湊種子，每一抽皆可獨立複算驗證',
+    subtitle: '後端加密抽獎＋雜湊承諾種子，每一抽的開獎亂數皆可獨立複算驗證',
     image: '/images/why-choose/provably-fair.jpg',
     href: '/fairness',
     actionLabel: '線上公平驗證',

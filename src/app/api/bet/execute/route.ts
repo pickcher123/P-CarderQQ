@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { verifyUserRequest } from '@/lib/server-auth';
-import { createProvablyFairRound } from '@/lib/provably-fair';
+import { prepareFairRound, commitFairRound } from '@/lib/fair-server';
 import type { LevelBenefit } from '@/types/system';
 
 export const dynamic = 'force-dynamic';
@@ -185,13 +185,13 @@ export async function POST(req: Request) {
           throw new Error('錢包餘額不足，請調整格數或補充點數。');
         }
 
-        const pfData = await createProvablyFairRound({
-          clientSeed: `${uid.substring(0, 8)}_${Date.now()}`,
-          outcomeType: 'bet',
-          poolSize: 10,
+        // 事前承諾種子（commit）：必須在任何寫入前讀取；格數由 HMAC 亂數串流直接推導，玩家可獨立重算
+        const betRound = await prepareFairRound(tx, db, uid, {
+          clientSeed: body.clientSeed,
+          expectedServerHash: body.expectedServerHash,
         });
-        // 由密碼學雜湊直接推導 1~10 格，確保 /fairness 獨立重算 100% 相符
-        const winningSpot = Math.min(10, Math.max(1, Math.floor((pfData.luckyPercent ?? 0) / 10) + 1));
+        const luckyNumber = betRound.rng.int(10000); // 0 ~ 9999
+        const winningSpot = Math.min(10, Math.floor(luckyNumber / 1000) + 1); // 1 ~ 10
         const didWin = selectedNumbers.includes(winningSpot);
 
         const userUpdates: Record<string, any> = {
@@ -204,12 +204,14 @@ export async function POST(req: Request) {
         }
         tx.update(userRef, userUpdates);
 
-        const fullFairness = {
-          ...pfData,
+        const fullFairness = commitFairRound(tx, betRound, {
+          outcomeType: 'bet',
           poolSize: 10,
+          luckyNumber,
+          luckyPercent: luckyNumber / 100,
           winningSpot,
           isWin: didWin,
-        };
+        });
 
         const winText = didWin ? '中獎' : '未中獎';
         const currencyLabel = paymentCurrency === 'p-point' ? 'P+' : '鑽石';
@@ -461,26 +463,17 @@ export async function POST(req: Request) {
         throw new Error('錢包餘額不足，請先儲值或調整格數。');
       }
 
-      const storeProtection = sysData.storeProtection;
       const prevSpinCount = Number(cardData.bettingSpinCount || 0);
       const nextSpinCount = prevSpinCount + 1;
-      const minSpinRequired = Number(storeProtection?.bettingMinSpin ?? 3);
 
-      // 由密碼學安全 Provably Fair 雜湊推導開獎格數，確保公平驗證 100% 相符
-      const pfData = await createProvablyFairRound({
-        clientSeed: `${uid.substring(0, 8)}_${Date.now()}`,
-        outcomeType: 'bet',
-        poolSize: 10,
+      // 事前承諾種子（commit）：必須在任何寫入前讀取；格數由 HMAC 亂數串流直接推導，玩家可獨立重算
+      const betRound = await prepareFairRound(tx, db, uid, {
+        clientSeed: body.clientSeed,
+        expectedServerHash: body.expectedServerHash,
       });
-      let winningSpot = Math.min(10, Math.max(1, Math.floor((pfData.luckyPercent ?? 0) / 10) + 1)); // 1 ~ 10
-      if (storeProtection?.enabled && nextSpinCount < minSpinRequired) {
-        const nonWinningSpots = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(
-          (n) => !selectedNumbers.includes(n)
-        );
-        if (nonWinningSpots.length > 0) {
-          winningSpot = nonWinningSpots[crypto.randomInt(0, nonWinningSpots.length)];
-        }
-      }
+      const luckyNumber = betRound.rng.int(10000); // 0 ~ 9999
+      // 開獎格數完全由密碼學亂數決定，不存在任何事後覆寫或人為介入
+      const winningSpot = Math.min(10, Math.floor(luckyNumber / 1000) + 1); // 1 ~ 10
       const didWin = selectedNumbers.includes(winningSpot);
 
       const userUpdates: Record<string, any> = {
@@ -493,12 +486,14 @@ export async function POST(req: Request) {
       }
       tx.update(userRef, userUpdates);
 
-      const fullFairness = {
-        ...pfData,
+      const fullFairness = commitFairRound(tx, betRound, {
+        outcomeType: 'bet',
         poolSize: 10,
+        luckyNumber,
+        luckyPercent: luckyNumber / 100,
         winningSpot,
         isWin: didWin,
-      };
+      });
 
       const winText = didWin ? '中獎' : '未中獎';
       const currencyLabel = paymentCurrency === 'diamond' ? '鑽石' : 'P+';
