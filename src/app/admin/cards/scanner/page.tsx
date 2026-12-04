@@ -777,11 +777,19 @@ export default function CardScannerProPage() {
       let cloudErrorMsg = '';
 
       try {
-        const res = await adminFetch('/api/admin/scan-cards', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ image: base64, mode: 'detect' }),
-        });
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 35000);
+        let res: Response;
+        try {
+          res = await adminFetch('/api/admin/scan-cards', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image: base64, mode: 'detect' }),
+            signal: controller.signal,
+          });
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
 
         const data = await res.json().catch(() => ({}));
 

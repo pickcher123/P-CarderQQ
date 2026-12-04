@@ -126,9 +126,30 @@ export default function DrawPage() {
         );
     });
     
+    const isUpcoming = (p: CardPool): boolean => {
+        const startSec = toEpochSec((p as any).startsAt);
+        return Boolean(startSec && startSec > now);
+    };
+
+    const getSafeTotal = (p: CardPool): number => {
+        if (typeof p.totalPacks === 'number' && Number.isFinite(p.totalPacks) && p.totalPacks > 0) {
+            return p.totalPacks;
+        }
+        return Math.max(1, getSafeRemaining(p));
+    };
+
     return pools.sort((a, b) => {
         if (sortOption === 'oldest') return toEpochSec((a as any).createdAt) - toEpochSec((b as any).createdAt);
-        if (sortOption === 'remaining-asc') return getSafeRemaining(a) - getSafeRemaining(b);
+        if (sortOption === 'remaining-asc') {
+            // 搶尾盤優先：進行中的卡池永遠排在尚未開賣的預定池前面，再依剩餘比例由低到高排序
+            const aUp = isUpcoming(a) ? 1 : 0;
+            const bUp = isUpcoming(b) ? 1 : 0;
+            if (aUp !== bUp) return aUp - bUp;
+            const aRatio = getSafeRemaining(a) / getSafeTotal(a);
+            const bRatio = getSafeRemaining(b) / getSafeTotal(b);
+            if (Math.abs(aRatio - bRatio) > 0.0001) return aRatio - bRatio;
+            return getSafeRemaining(a) - getSafeRemaining(b);
+        }
         if (sortOption === 'price-high') return (b.price ?? 0) - (a.price ?? 0);
         if (sortOption === 'price-low') return (a.price ?? 0) - (b.price ?? 0);
         return toEpochSec((b as any).createdAt) - toEpochSec((a as any).createdAt);
@@ -161,9 +182,14 @@ export default function DrawPage() {
   const snipeAlertPools = useMemo(
     () =>
       trackedActivePools.filter((p) => {
-        const rem = p.remainingPacks ?? 0;
-        const tot = Math.max(1, p.totalPacks ?? 1);
-        return rem > 0 && (rem / tot <= 0.2 || rem <= 15);
+        const rem =
+          typeof p.remainingPacks === 'number' && Number.isFinite(p.remainingPacks)
+            ? Math.max(0, p.remainingPacks)
+            : (p.cards || []).reduce((s, c) => s + Math.max(0, Number(c?.quantity || 0)), 0) +
+              (p.pointPrizes || []).reduce((s, pp) => s + Math.max(0, Number(pp?.quantity || 0)), 0);
+        const tot = Math.max(1, typeof p.totalPacks === 'number' && p.totalPacks > 0 ? p.totalPacks : rem);
+        const threshold = typeof (p as any).snipeAlertThreshold === 'number' ? (p as any).snipeAlertThreshold : 15;
+        return rem > 0 && (rem / tot <= 0.2 || rem <= threshold);
       }),
     [trackedActivePools]
   );
@@ -172,17 +198,29 @@ export default function DrawPage() {
     let list = allPools;
     if (selectedCategoryTab === 'favorites') {
       list = list.filter(p => favoriteIds.includes(p.id));
-    } else if (selectedCategoryTab === 'featured') {
-      list = list.filter(p => p.isFeatured);
     } else if (selectedCategoryTab !== 'all') {
       list = list.filter(p => p.categoryId === selectedCategoryTab);
     }
     if (searchKeyword.trim()) {
-      const q = searchKeyword.toLowerCase();
-      list = list.filter(p => p.name?.toLowerCase().includes(q) || p.description?.toLowerCase().includes(q));
+      const q = searchKeyword.trim().toLowerCase();
+      list = list.filter((p) => {
+        if (p.name?.toLowerCase().includes(q) || p.description?.toLowerCase().includes(q)) {
+          return true;
+        }
+        // 支援直接搜尋卡池內公開實體大獎的球星／系列／評級名稱（嚴格排除未解封之神秘 SP 卡）
+        if (Array.isArray(p.cards)) {
+          for (const c of p.cards) {
+            if (!c?.cardId) continue;
+            if ((p as any).cardTiers?.[c.cardId] === 'SP' && !(p as any).spRevealed) continue;
+            const cardData = allCardsMap.get(c.cardId);
+            if (cardData?.name?.toLowerCase().includes(q)) return true;
+          }
+        }
+        return false;
+      });
     }
     return list;
-  }, [allPools, selectedCategoryTab, searchKeyword, favoriteIds]);
+  }, [allPools, selectedCategoryTab, searchKeyword, favoriteIds, allCardsMap]);
 
   const activeCategoryObj = useMemo(
     () => categoriesWithCounts.find((c) => c.id === selectedCategoryTab) || null,
@@ -322,7 +360,11 @@ export default function DrawPage() {
                             </div>
                             <button
                                 type="button"
-                                onClick={() => setSelectedCategoryTab('favorites')}
+                                onClick={() => {
+                                    setSearchKeyword('');
+                                    setSelectedCategoryTab('favorites');
+                                    setSortOption('remaining-asc');
+                                }}
                                 className="self-start sm:self-auto px-3 py-1 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-[11px] font-black shrink-0 cursor-pointer hover:brightness-105 transition-[filter]"
                             >
                                 立即狙擊
@@ -423,13 +465,13 @@ export default function DrawPage() {
 
                         {/* 右側：精巧搜尋框 × 排序下拉選單 */}
                         <div className="flex items-center gap-1.5 shrink-0 w-full lg:w-auto">
-                            <div className="relative flex-1 lg:w-44 xl:w-52">
+                            <div className="relative flex-1 lg:w-48 xl:w-56">
                                 <Search className="w-3.5 h-3.5 text-amber-200/60 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                                 <input
                                     type="text"
                                     value={searchKeyword}
                                     onChange={(e) => setSearchKeyword(e.target.value)}
-                                    placeholder="搜尋卡池..."
+                                    placeholder="搜尋卡池、球星、PSA 10..."
                                     className="w-full h-8 bg-white/[0.04] text-[11px] text-white pl-8 pr-6 rounded-xl border border-white/[0.09] hover:border-white/[0.18] focus:border-amber-300/55 focus:outline-none transition-colors placeholder:text-slate-500"
                                 />
                                 {searchKeyword && (

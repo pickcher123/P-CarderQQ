@@ -26,6 +26,13 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import {
     Dialog,
     DialogContent,
     DialogHeader,
@@ -699,12 +706,9 @@ export function UnifiedEventCalendar({
                                             </span>
                                         </div>
                                         <div className="min-w-0 flex-1">
-                                            <h3 className="text-sm sm:text-lg font-black font-headline text-white group-hover:text-emerald-200 transition-colors line-clamp-1 sm:line-clamp-2 leading-snug">
+                                            <h3 className="text-sm sm:text-lg font-black font-headline text-white group-hover:text-emerald-200 transition-colors line-clamp-2 leading-snug">
                                                 {spotlightTaiwanExhibition.title}
                                             </h3>
-                                            <p className="text-[11px] text-slate-400 truncate mt-0.5 sm:hidden">
-                                                {spotlightTaiwanExhibition.timeStr} · {spotlightTaiwanExhibition.location}
-                                            </p>
                                         </div>
                                     </div>
 
@@ -798,12 +802,9 @@ export function UnifiedEventCalendar({
                                             </span>
                                         </div>
                                         <div className="min-w-0 flex-1">
-                                            <h3 className={cn("text-sm sm:text-lg font-black font-headline text-white transition-colors line-clamp-1 sm:line-clamp-2 leading-snug", isUsa ? "group-hover:text-[#FDE68A]" : "group-hover:text-cyan-200")}>
+                                            <h3 className={cn("text-sm sm:text-lg font-black font-headline text-white transition-colors line-clamp-2 leading-snug", isUsa ? "group-hover:text-[#FDE68A]" : "group-hover:text-cyan-200")}>
                                                 {spotlightInternationalExhibition.title}
                                             </h3>
-                                            <p className="text-[11px] text-slate-400 truncate mt-0.5 sm:hidden">
-                                                {spotlightInternationalExhibition.timeStr} · {spotlightInternationalExhibition.location}
-                                            </p>
                                         </div>
                                     </div>
 
@@ -959,97 +960,78 @@ export function UnifiedEventCalendar({
                     </div>
                 </div>
 
-                {/* 第三列：緊湊整合之「年份 × 月份」快速分類列 */}
+                {/* 第三列：極簡「年份 × 月份」下拉篩選選單 */}
                 {baseFilteredEvents.length > 0 && (
-                    <div className="pt-3 border-t border-white/[0.08] flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-3">
-                        {/* 年份 */}
-                        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0">
-                            <span className="text-[11px] font-bold text-slate-400 shrink-0">年份</span>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setSelectedYear('all');
+                    <div className="pt-3 border-t border-white/[0.08] grid grid-cols-2 sm:flex sm:items-center gap-2.5">
+                        {/* 年份下拉選單 */}
+                        <div className="flex items-center gap-2 sm:w-auto">
+                            <span className="text-[11px] font-bold text-slate-400 shrink-0 hidden sm:inline">年份</span>
+                            <Select
+                                value={effectiveYear === 'all' ? 'all' : String(effectiveYear)}
+                                onValueChange={(val) => {
+                                    setSelectedYear(val === 'all' ? 'all' : Number(val));
                                     setSelectedMonth('all');
                                 }}
-                                className={cn(
-                                    "flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer border shrink-0",
-                                    effectiveYear === 'all'
-                                        ? "bg-amber-400/[0.14] text-[#FDE68A] border-amber-300/50"
-                                        : "bg-white/[0.03] text-slate-300 hover:text-white border-white/[0.08] hover:border-white/[0.18]"
-                                )}
                             >
-                                <span>全部</span>
-                            </button>
-                            {availableYears.map(({ year, count }) => {
-                                const isActive = effectiveYear === year;
-                                return (
-                                    <button
-                                        key={year}
-                                        type="button"
-                                        onClick={() => {
-                                            setSelectedYear(year);
-                                            setSelectedMonth('all');
-                                        }}
-                                        className={cn(
-                                            "flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer border shrink-0 tabular-nums",
-                                            isActive
-                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200 shadow-[0_2px_10px_rgba(253,230,138,0.22)]"
-                                                : "bg-white/[0.03] text-slate-300 hover:text-white border-white/[0.08] hover:border-amber-300/35"
-                                        )}
-                                    >
-                                        <span>{year}</span>
-                                        <span className={cn(
-                                            "text-[10px] font-mono tabular-nums",
-                                            isActive ? "text-[#120d02]/75" : "text-slate-500"
-                                        )}>
-                                            {count}
-                                        </span>
-                                    </button>
-                                );
-                            })}
+                                <SelectTrigger
+                                    className={cn(
+                                        "h-9 w-full sm:w-[150px] rounded-xl bg-white/[0.03] border text-xs font-bold tabular-nums focus:ring-0 focus:ring-offset-0 transition-colors",
+                                        effectiveYear !== 'all'
+                                            ? "border-amber-300/50 text-[#FDE68A] bg-amber-400/[0.08]"
+                                            : "border-white/[0.1] text-slate-200 hover:border-amber-300/35"
+                                    )}
+                                >
+                                    <SelectValue placeholder="選擇年份" />
+                                </SelectTrigger>
+                                <SelectContent className="bg-[#0a0f1c] border border-white/[0.1] border-t-amber-300/50 text-slate-200 rounded-xl shadow-[0_18px_48px_rgba(0,0,0,0.88)]">
+                                    <SelectItem value="all" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">
+                                        全部年份
+                                    </SelectItem>
+                                    {availableYears.map(({ year, count }) => (
+                                        <SelectItem
+                                            key={year}
+                                            value={String(year)}
+                                            className="text-xs font-bold tabular-nums focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer"
+                                        >
+                                            {year} 年（{count} 場）
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
 
-                        <div className="hidden lg:block w-px h-4 bg-white/[0.1] shrink-0" />
-
-                        {/* 月份 */}
-                        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none min-w-0">
-                            <span className="text-[11px] font-bold text-slate-400 shrink-0">月份</span>
-                            <button
-                                type="button"
-                                onClick={() => setSelectedMonth('all')}
-                                className={cn(
-                                    "flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer border shrink-0",
-                                    effectiveMonth === 'all'
-                                        ? "bg-amber-400/[0.14] text-[#FDE68A] border-amber-300/50"
-                                        : "bg-white/[0.03] text-slate-400 hover:text-white border-white/[0.08] hover:border-white/[0.18]"
-                                )}
+                        {/* 月份下拉選單 */}
+                        <div className="flex items-center gap-2 sm:w-auto">
+                            <span className="text-[11px] font-bold text-slate-400 shrink-0 hidden sm:inline">月份</span>
+                            <Select
+                                value={effectiveMonth === 'all' ? 'all' : String(effectiveMonth)}
+                                onValueChange={(val) => setSelectedMonth(val === 'all' ? 'all' : Number(val))}
                             >
-                                <span>全部</span>
-                            </button>
-                            {availableMonths.map(({ month, count }) => {
-                                const isActive = effectiveMonth === month;
-                                return (
-                                    <button
-                                        key={month}
-                                        type="button"
-                                        onClick={() => setSelectedMonth(month)}
-                                        className={cn(
-                                            "flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer border shrink-0 tabular-nums",
-                                            isActive
-                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200 font-bold shadow-[0_2px_10px_rgba(253,230,138,0.22)]"
-                                                : "bg-white/[0.03] text-slate-300 hover:text-white border-white/[0.08] hover:border-amber-300/35"
-                                        )}
-                                    >
-                                        <span>{month}月</span>
-                                        <span className={cn(
-                                            "text-[10px] font-mono tabular-nums",
-                                            isActive ? "text-[#120d02]/75" : "text-slate-500"
-                                        )}>
-                                            {count}
-                                        </span>
-                                    </button>
-                                );
-                            })}
+                                <SelectTrigger
+                                    className={cn(
+                                        "h-9 w-full sm:w-[150px] rounded-xl bg-white/[0.03] border text-xs font-bold tabular-nums focus:ring-0 focus:ring-offset-0 transition-colors",
+                                        effectiveMonth !== 'all'
+                                            ? "border-amber-300/50 text-[#FDE68A] bg-amber-400/[0.08]"
+                                            : "border-white/[0.1] text-slate-200 hover:border-amber-300/35"
+                                    )}
+                                >
+                                    <SelectValue placeholder="選擇月份" />
+                                </SelectTrigger>
+                                <SelectContent className="bg-[#0a0f1c] border border-white/[0.1] border-t-amber-300/50 text-slate-200 rounded-xl shadow-[0_18px_48px_rgba(0,0,0,0.88)] max-h-64">
+                                    <SelectItem value="all" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">
+                                        全部月份
+                                    </SelectItem>
+                                    {availableMonths.map(({ month, count }) => (
+                                        <SelectItem
+                                            key={month}
+                                            value={String(month)}
+                                            className="text-xs font-bold tabular-nums focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer"
+                                        >
+                                            {month} 月（{count} 場）
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
                     </div>
                 )}

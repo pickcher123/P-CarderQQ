@@ -87,7 +87,7 @@ export default function BetLandingPage() {
     const [searchTerm, setSearchTerm] = useState('');
     const [prizeSearchTerm, setPrizeSearchTerm] = useState('');
     const [filterTab, setFilterTab] = useState<'all' | 'available' | 'featured'>('all');
-    const [sortOption, setSortOption] = useState<'latest' | 'price-high' | 'price-low' | 'unsold'>('latest');
+    const [sortOption, setSortOption] = useState<'latest' | 'newest' | 'oldest' | 'price-high' | 'price-low' | 'unsold'>('latest');
     const [previewCard, setPreviewCard] = useState<CardData | null>(null);
 
     useEffect(() => {
@@ -299,16 +299,41 @@ export default function BetLandingPage() {
             baseCards = baseCards.filter(c => c.name?.toLowerCase().includes(term));
         }
 
+        const toEpochMs = (val: any): number => {
+            if (!val) return 0;
+            if (typeof val === 'number' && Number.isFinite(val)) return val > 1e12 ? val : val * 1000;
+            if (typeof val?.seconds === 'number') return val.seconds * 1000;
+            if (typeof val?.toMillis === 'function') {
+                try { return val.toMillis(); } catch { return 0; }
+            }
+            if (typeof val === 'string') {
+                const parsed = Date.parse(val);
+                return Number.isNaN(parsed) ? 0 : parsed;
+            }
+            return 0;
+        };
+
+        const getListedTimeMs = (card: any): number =>
+            toEpochMs(card?.listedAt) ||
+            toEpochMs(card?.bettingAddedAt) ||
+            toEpochMs(card?.createdAt) ||
+            toEpochMs(card?.updatedAt) ||
+            0;
+
         return baseCards.sort((a, b) => {
+            if (sortOption === 'newest') return getListedTimeMs(b) - getListedTimeMs(a);
+            if (sortOption === 'oldest') return getListedTimeMs(a) - getListedTimeMs(b);
             if (sortOption === 'price-high') return (b.sellPrice || 0) - (a.sellPrice || 0);
             if (sortOption === 'price-low') return (a.sellPrice || 0) - (b.sellPrice || 0);
             if (sortOption === 'unsold') {
                 const aSold = soldCardIds.has(a.id) || a.isSold || a.status === 'sold';
                 const bSold = soldCardIds.has(b.id) || b.isSold || b.status === 'sold';
-                if (aSold === bSold) return 0;
+                if (aSold === bSold) return getListedTimeMs(b) - getListedTimeMs(a);
                 return aSold ? 1 : -1;
             }
-            return (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
+            const featuredDiff = (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
+            if (featuredDiff !== 0) return featuredDiff;
+            return getListedTimeMs(b) - getListedTimeMs(a);
         });
     }, [allCards, allBettingItems, activeCategoryCardIds, searchTerm, sortOption, filterTab, soldCardIds]);
 
@@ -579,11 +604,13 @@ export default function BetLandingPage() {
                                             value={sortOption} 
                                             onValueChange={(val) => setSortOption(val as any)}
                                         >
-                                            <SelectTrigger className="h-9 bg-black/45 border-white/[0.1] hover:border-amber-300/45 rounded-xl font-bold text-slate-200 text-xs w-[110px] sm:w-[125px] shadow-sm shrink-0 cursor-pointer">
+                                            <SelectTrigger className="h-9 bg-black/45 border-white/[0.1] hover:border-amber-300/45 rounded-xl font-bold text-slate-200 text-xs w-[132px] sm:w-[146px] shadow-sm shrink-0 cursor-pointer">
                                                 <SelectValue placeholder="排序方式" />
                                             </SelectTrigger>
                                             <SelectContent className="bg-[#0a0f1c] border border-white/[0.12] text-white rounded-xl shadow-2xl">
                                                 <SelectItem value="latest" className="font-bold cursor-pointer focus:bg-amber-400/15 focus:text-[#FDE68A]">推薦排序</SelectItem>
+                                                <SelectItem value="newest" className="font-bold cursor-pointer focus:bg-amber-400/15 focus:text-[#FDE68A]">上架時間：新至舊</SelectItem>
+                                                <SelectItem value="oldest" className="font-bold cursor-pointer focus:bg-amber-400/15 focus:text-[#FDE68A]">上架時間：舊至新</SelectItem>
                                                 <SelectItem value="price-high" className="font-bold cursor-pointer focus:bg-amber-400/15 focus:text-[#FDE68A]">價值：高至低</SelectItem>
                                                 <SelectItem value="price-low" className="font-bold cursor-pointer focus:bg-amber-400/15 focus:text-[#FDE68A]">價值：低至高</SelectItem>
                                                 <SelectItem value="unsold" className="font-bold cursor-pointer focus:bg-amber-400/15 focus:text-[#FDE68A]">未抽出優先</SelectItem>

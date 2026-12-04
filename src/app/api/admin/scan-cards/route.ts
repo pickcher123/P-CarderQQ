@@ -2,7 +2,11 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminRequest } from '@/lib/server-auth';
 
-const GEMINI_VISION_MODEL = 'gemini-4-neon';
+const VISION_MODELS = ['gemini-4-neon', 'gemini-2.5-flash'] as const;
+const GEMINI_VISION_MODEL = VISION_MODELS[0];
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 interface NormalizedBox {
   ymin: number;
@@ -13,7 +17,7 @@ interface NormalizedBox {
 }
 
 function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_GENAI_API_KEY;
   if (!apiKey) {
     throw Object.assign(new Error('伺服器未配置 GEMINI_API_KEY，請至 Settings > Secrets 確認金鑰設定'), {
       statusCode: 500,
@@ -27,6 +31,58 @@ function getAiClient(): GoogleGenAI {
       },
     },
   });
+}
+
+function supportsThinkingLevel(model: string): boolean {
+  return /^gemini-(3|4)/i.test(model);
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(Object.assign(new Error(`${label} 回應逾時 (${Math.round(ms / 1000)}s)`), { statusCode: 504 })),
+          ms
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * 依序嘗試多個 Gemini 視覺模型（含單模型逾時保護），
+ * 若主模型滿載、404、503 或卡頓逾時，立即無縫切換至穩定備援模型（gemini-2.5-flash）。
+ */
+async function generateWithModelFallback(
+  ai: GoogleGenAI,
+  buildParams: (model: string) => Parameters<GoogleGenAI['models']['generateContent']>[0],
+  perModelTimeoutMs: number = 16000
+): Promise<{ response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>>; model: string }> {
+  let lastErr: unknown;
+  for (const model of VISION_MODELS) {
+    try {
+      const params = buildParams(model);
+      if (params.config && !supportsThinkingLevel(model) && 'thinkingConfig' in params.config) {
+        const { thinkingConfig: _removed, ...restConfig } = params.config as Record<string, any>;
+        params.config = restConfig;
+      }
+      const response = await withTimeout(
+        ai.models.generateContent(params),
+        perModelTimeoutMs,
+        `AI 模型 (${model})`
+      );
+      return { response, model };
+    } catch (err: any) {
+      lastErr = err;
+      console.warn(`[scan-cards] Model ${model} failed, trying fallback:`, err?.message || err);
+    }
+  }
+  throw lastErr;
 }
 
 function safeParseJson<T>(rawText: string | undefined, fallback: T): T {
@@ -344,9 +400,10 @@ STRICT DETECTION RULES:
 6. Double-check that every card in the image is accounted for without missing any card or creating duplicate overlapping boxes.
 7. Order cards row-by-row from top to bottom, and left to right within each row.`;
 
-      const response = await callWithRetry(() =>
-        ai.models.generateContent({
-          model: GEMINI_VISION_MODEL,
+      const { response, model: usedModel } = await generateWithModelFallback(
+        ai,
+        (model) => ({
+          model,
           contents: {
             parts: [
               {
@@ -388,7 +445,8 @@ STRICT DETECTION RULES:
               required: ['boxes'],
             },
           },
-        })
+        }),
+        16000
       );
 
       const parsed = safeParseJson<{ boxes?: any[] }>(response.text, { boxes: [] });
@@ -398,7 +456,7 @@ STRICT DETECTION RULES:
       return NextResponse.json({
         boxes: filteredBoxes,
         source: 'gemini',
-        model: GEMINI_VISION_MODEL,
+        model: usedModel,
       });
     }
 
@@ -446,19 +504,23 @@ ${JSON.stringify(cardList, null, 2)}
 
       let usedLiveSearch = false;
       let responseText: string | undefined;
+      let usedPriceModel: string = GEMINI_VISION_MODEL;
 
       try {
         // 注意：Gemini 啟用 googleSearch 工具時不可同時設定 responseMimeType / responseSchema，否則會觸發 400 錯誤
-        const searchResp = await callWithRetry(() =>
-          ai.models.generateContent({
-            model: GEMINI_VISION_MODEL,
+        const { response: searchResp, model } = await generateWithModelFallback(
+          ai,
+          (m) => ({
+            model: m,
             contents: pricePrompt,
             config: {
               tools: [{ googleSearch: {} }],
               thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             },
-          })
+          }),
+          22000
         );
+        usedPriceModel = model;
         const candidateText = searchResp.text;
         const testParsed = safeParseJson<{ estimates?: any[] }>(candidateText, { estimates: [] });
         if (Array.isArray(testParsed.estimates) && testParsed.estimates.length > 0) {
@@ -469,17 +531,20 @@ ${JSON.stringify(cardList, null, 2)}
         }
       } catch (searchErr) {
         console.warn('[scan-cards] Google Search price grounding fallback:', searchErr);
-        const fallbackResp = await callWithRetry(() =>
-          ai.models.generateContent({
-            model: GEMINI_VISION_MODEL,
+        const { response: fallbackResp, model } = await generateWithModelFallback(
+          ai,
+          (m) => ({
+            model: m,
             contents: pricePrompt,
             config: {
               thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
               responseMimeType: 'application/json',
               responseSchema: priceResponseSchema,
             },
-          })
+          }),
+          18000
         );
+        usedPriceModel = model;
         responseText = fallbackResp.text;
       }
 
@@ -494,7 +559,7 @@ ${JSON.stringify(cardList, null, 2)}
       return NextResponse.json({
         estimates: normalizedEstimates,
         usedLiveSearch,
-        model: GEMINI_VISION_MODEL,
+        model: usedPriceModel,
       });
     }
 
@@ -549,9 +614,10 @@ ${hasBackImage ? '【本次提供正反面雙圖：第 1 張為卡片正面、�
     }
     recognizeParts.push({ text: recognizePrompt });
 
-    const response = await callWithRetry(() =>
-      ai.models.generateContent({
-        model: GEMINI_VISION_MODEL,
+    const { response } = await generateWithModelFallback(
+      ai,
+      (model) => ({
+        model,
         contents: {
           parts: recognizeParts,
         },
@@ -588,7 +654,8 @@ ${hasBackImage ? '【本次提供正反面雙圖：第 1 張為卡片正面、�
             required: ['name', 'category', 'grade', 'features', 'suggestedPrice'],
           },
         },
-      })
+      }),
+      22000
     );
 
     const parsed = safeParseJson(response.text, {});

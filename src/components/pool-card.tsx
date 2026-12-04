@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, memo } from 'react';
+import { useState, useEffect, useMemo, useId, memo } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
@@ -24,10 +24,11 @@ import { useAutoMatteImage } from '@/hooks/use-auto-matte-image';
 import { isCardIdSettled } from '@/lib/pool-cards-cache';
 import { useToast } from '@/hooks/use-toast';
 import { useFavoritePools } from '@/hooks/use-favorite-pools';
+import { useSystemConfig } from '@/components/providers/system-config-provider';
+import { getBonusMultiplier } from '@/lib/bonus-event';
 
 const VerifyAgeModal = dynamic(() => import('@/components/verify-age-modal').then(m => m.VerifyAgeModal), { ssr: false });
 const PromoRedeemModal = dynamic(() => import('@/components/events/PromoRedeemModal').then(m => m.PromoRedeemModal), { ssr: false });
-const KujiNumberPickerDialog = dynamic(() => import('@/components/draw/kuji-number-picker-dialog').then(m => m.KujiNumberPickerDialog), { ssr: false });
 const BeginnerGuideDialog = dynamic(() => import('@/components/beginner-guide-dialog').then(m => m.BeginnerGuideDialog), { ssr: false });
 const PurchasePointsDialog = dynamic(() => import('@/components/purchase-points-dialog').then(m => m.PurchasePointsDialog), { ssr: false });
 
@@ -385,14 +386,19 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
              return { status: 'level-too-low', disabled: true, message: `需等級 ${pool.minLevel} 以上` };
         }
         if (isDailyLimitReached) return { status: 'limit-reached', disabled: true, message: '今日次數已用完' };
+        const eventCap = Number((pool as any).eventMaxDrawsPerUser || 0);
+        const totalDrawnByUser = Number(poolStats?.totalCount ?? poolStats?.count ?? 0);
+        if (pool.isEventPool && eventCap > 0 && totalDrawnByUser >= eventCap) {
+            return { status: 'limit-reached', disabled: true, message: `已達活動上限 (${eventCap} 抽)` };
+        }
         return { status: 'open', disabled: false, message: '' };
-    }, [pool, currentTime, user, isDailyLimitReached, isLoadingStats, isAuthReady, userProfile, safeRemainingPacks]);
+    }, [pool, currentTime, user, isDailyLimitReached, isLoadingStats, isAuthReady, userProfile, safeRemainingPacks, poolStats]);
     
     const rarityDetails = useMemo(() => {
         const counts = { legendary: 0, rare: 0, common: 0 };
         let total = 0;
         
-        if ((pool.remainingPacks ?? 0) > 0) {
+        if (safeRemainingPacks > 0) {
             pool.cards?.forEach(c => {
                 const r = pool.cardRarities?.[c.cardId] || 'common';
                 const cardData = allCardsMap.get(c.cardId);
@@ -491,6 +497,44 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
             { count: 1, label: '1 抽', isAllIn: true, isMax: true },
         ];
     }, [remainingPacks]);
+
+    const { systemConfig } = useSystemConfig();
+    const foilGradientId = `foilGold-${useId().replace(/:/g, '')}`;
+
+    // 🎯 伺服器同步之 SP 解封與破冰 P+ 加碼計算（精確浮點比對，杜絕四捨五入提早顯示解封）
+    const spEarlyBirdInfo = useMemo(() => {
+        const spUnlockPct = typeof pool.spUnlockProgressPct === 'number' && Number.isFinite(pool.spUnlockProgressPct)
+            ? Math.max(0, Math.min(50, pool.spUnlockProgressPct))
+            : 20;
+        const earlyBirdPct = Math.max(0, Math.min(100, Number(pool.spEarlyBirdBonusPct || 0)));
+        const baseEarlyBird = earlyBirdPct > 0
+            ? Math.round(Number(pool.price || 0) * (earlyBirdPct / 100))
+            : Math.round(Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0)));
+        const drawBonusMult = getBonusMultiplier(systemConfig?.bonusEvent, 'drawBonus');
+        const earlyBirdPPoints = Math.round(baseEarlyBird * drawBonusMult);
+
+        const drawnPacks = Math.max(0, totalPacks - remainingPacks);
+        const exactDrawnPct = totalPacks > 0 ? (drawnPacks / totalPacks) * 100 : 100;
+        const isSpUnlocked = spUnlockPct === 0 || exactDrawnPct >= spUnlockPct;
+        const displayDrawnPct = isSpUnlocked
+            ? Math.min(100, Math.round(exactDrawnPct))
+            : Math.min(Math.max(0, spUnlockPct - 1), Math.floor(exactDrawnPct));
+        const unlockThresholdPacks = Math.ceil((spUnlockPct / 100) * totalPacks);
+        const eligiblePacksLeft = isSpUnlocked ? 0 : Math.max(0, unlockThresholdPacks - drawnPacks);
+        const showEarlyBird = remainingPacks > 0 && spUnlockPct > 0 && earlyBirdPPoints > 0 && !isSpUnlocked;
+
+        return {
+            spUnlockPct,
+            earlyBirdPct,
+            earlyBirdPPoints,
+            drawBonusMult,
+            exactDrawnPct,
+            displayDrawnPct,
+            isSpUnlocked,
+            eligiblePacksLeft,
+            showEarlyBird,
+        };
+    }, [pool.spUnlockProgressPct, pool.spEarlyBirdBonusPct, pool.spEarlyBirdBonusPPoints, pool.price, totalPacks, remainingPacks, systemConfig?.bonusEvent]);
 
     const lastPrizeCard = pool.lastPrizeCardId ? allCardsMap.get(pool.lastPrizeCardId) : null;
     
@@ -712,10 +756,14 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
         return list;
     }, [pool, allCardsMap]);
 
-    const executeDraw = (draws: number, useTicket: boolean = false) => {
+    const executeDraw = (draws: number, useTicket: boolean = false, useEventTicket: boolean = false) => {
         setIsFreeTicketConfirmOpen(false);
         const targetDraws = useTicket ? 1 : draws;
-        const ticketQuery = useTicket ? '&useTicket=true' : '';
+        const ticketQuery = useEventTicket
+            ? '&useEventTicket=true'
+            : useTicket
+                ? '&useTicket=true'
+                : '';
 
         if (useTicket && user?.uid && firestore) {
             syncLocalPromoClaimsToFirestore(firestore, user.uid);
@@ -754,6 +802,47 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
         }
     };
 
+    const handlePayWithCurrency = (draws: number) => {
+        const isPPoint = pool.currency === 'p-point';
+        const baseCost = (pool.price || 0) * draws;
+        const requiredPrice = draws === 1
+            ? (pool.price || 0)
+            : draws === 3
+                ? (pool.price3Draws || baseCost)
+                : draws === 10
+                    ? (pool.price10Draws || baseCost)
+                    : baseCost;
+
+        if (user && requiredPrice > 0) {
+            if (isPPoint) {
+                const currentPPoints = userProfile?.bonusPoints ?? 0;
+                if (currentPPoints < requiredPrice) {
+                    const shortfall = requiredPrice - currentPPoints;
+                    toast({
+                        variant: 'destructive',
+                        title: 'P+ 紅利點數不足',
+                        description: `本次 ${draws} 抽需要 ${requiredPrice.toLocaleString()} P+，尚缺 ${shortfall.toLocaleString()} P+。`,
+                    });
+                    setIsFreeTicketConfirmOpen(false);
+                    return;
+                }
+            } else {
+                const currentDiamonds = userProfile?.points ?? 0;
+                if (currentDiamonds < requiredPrice) {
+                    const shortfall = requiredPrice - currentDiamonds;
+                    toast({
+                        title: '鑽石餘額不足',
+                        description: `本次 ${draws} 抽需要 ${requiredPrice.toLocaleString()} 💎，尚缺 ${shortfall.toLocaleString()} 💎，已為您開啟快速儲值！`,
+                    });
+                    setIsFreeTicketConfirmOpen(false);
+                    setIsPurchaseDialogOpen(true);
+                    return;
+                }
+            }
+        }
+        executeDraw(draws, false);
+    };
+
     const handleDraw = (draws: number) => {
         if (poolStatus.disabled) {
             toast({
@@ -769,30 +858,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
             setIsFreeTicketConfirmOpen(true);
             return;
         }
-        // 鑽石餘額不足時直接開啟儲值彈窗，保持流暢體驗不斷流
-        const isPPoint = pool.currency === 'p-point';
-        const baseCost = (pool.price || 0) * draws;
-        const requiredPrice = draws === 1
-            ? (pool.price || 0)
-            : draws === 3
-                ? (pool.price3Draws || baseCost)
-                : draws === 10
-                    ? (pool.price10Draws || baseCost)
-                    : baseCost;
-
-        if (user && !isPPoint && requiredPrice > 0) {
-            const currentDiamonds = userProfile?.points ?? 0;
-            if (currentDiamonds < requiredPrice) {
-                const shortfall = requiredPrice - currentDiamonds;
-                toast({
-                    title: '鑽石餘額不足',
-                    description: `本次 ${draws} 抽需要 ${requiredPrice.toLocaleString()} 💎，尚缺 ${shortfall.toLocaleString()} 💎，已為您開啟快速儲值！`,
-                });
-                setIsPurchaseDialogOpen(true);
-                return;
-            }
-        }
-        executeDraw(draws, false);
+        handlePayWithCurrency(draws);
     };
 
     const handleDrawWithTicket = () => {
@@ -894,7 +960,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
 
                             <Button
                                 variant="outline"
-                                onClick={() => executeDraw(1, false)}
+                                onClick={() => handlePayWithCurrency(1)}
                                 className="w-full h-10 sm:h-11 text-xs font-black rounded-xl border-slate-700 bg-slate-900/80 text-slate-200 hover:bg-slate-800 hover:text-white active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1.5"
                             >
                                 {pool.currency === 'p-point' ? (
@@ -1047,21 +1113,21 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         </div>
 
                         {/* 4. 卡包幾何防偽線條與金屬折角飾線 (Booster Pack Prismatic Geometric Lines) */}
-                        <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-30 group-hover:opacity-45 transition-opacity duration-500" xmlns="http://www.w3.org/2000/svg">
+                        <svg viewBox="0 0 380 200" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none opacity-30 group-hover:opacity-45 transition-opacity duration-500" xmlns="http://www.w3.org/2000/svg">
                             <defs>
-                                <linearGradient id="foilGoldGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <linearGradient id={foilGradientId} x1="0%" y1="0%" x2="100%" y2="100%">
                                     <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.8" />
                                     <stop offset="50%" stopColor="#fde047" stopOpacity="1" />
                                     <stop offset="100%" stopColor="#d97706" stopOpacity="0.5" />
                                 </linearGradient>
                             </defs>
                             {/* 左上方幾何折角紋路 */}
-                            <path d="M 0 45 L 35 45 L 55 25 L 90 25" stroke="url(#foilGoldGradient)" strokeWidth="0.8" fill="none" />
+                            <path d="M 0 45 L 35 45 L 55 25 L 90 25" stroke={`url(#${foilGradientId})`} strokeWidth="0.8" fill="none" />
                             {/* 右上方幾何折角紋路 */}
-                            <path d="M 380 45 L 345 45 L 325 25 L 290 25" stroke="url(#foilGoldGradient)" strokeWidth="0.8" fill="none" />
+                            <path d="M 380 45 L 345 45 L 325 25 L 290 25" stroke={`url(#${foilGradientId})`} strokeWidth="0.8" fill="none" />
                             {/* 中央展台兩側防偽輔助線 */}
-                            <line x1="20" y1="180" x2="60" y2="180" stroke="url(#foilGoldGradient)" strokeWidth="0.6" strokeDasharray="2 3" />
-                            <line x1="340" y1="180" x2="380" y2="180" stroke="url(#foilGoldGradient)" strokeWidth="0.6" strokeDasharray="2 3" />
+                            <line x1="20" y1="180" x2="60" y2="180" stroke={`url(#${foilGradientId})`} strokeWidth="0.6" strokeDasharray="2 3" />
+                            <line x1="340" y1="180" x2="380" y2="180" stroke={`url(#${foilGradientId})`} strokeWidth="0.6" strokeDasharray="2 3" />
                             {/* 幾何微光飾點 */}
                             <circle cx="55" cy="25" r="1.5" fill="#fde047" />
                             <circle cx="325" cy="25" r="1.5" fill="#fde047" />
@@ -1205,7 +1271,6 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                 onMouseMove={handleCardMouseMove}
                                 onMouseLeave={handleCardMouseLeave}
                                 style={{
-                                    willChange: 'transform',
                                     transition: 'transform 0.15s ease-out',
                                 }}
                                 className="group/card relative w-full h-[250px] xs:h-[280px] sm:h-[315px] overflow-visible cursor-pointer flex items-center justify-center select-none"
@@ -1599,34 +1664,22 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                     </div>
                 )}
 
-                {/* 🔥 開套破冰加碼提示條（SP 封印尚未解封且後台有設定破冰 P+ 回饋時自動顯示，消除開套觀望） */}
-                {(() => {
-                    const spUnlockPct = typeof pool.spUnlockProgressPct === 'number' && Number.isFinite(pool.spUnlockProgressPct)
-                        ? Math.max(0, Math.min(50, pool.spUnlockProgressPct))
-                        : 20;
-                    const earlyBirdPct = Math.max(0, Math.min(100, Number(pool.spEarlyBirdBonusPct || 0)));
-                    const earlyBirdPPoints = earlyBirdPct > 0
-                        ? Math.round(Number(pool.price || 0) * (earlyBirdPct / 100))
-                        : Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0));
-                    const drawnPct = Math.min(100, Math.max(0, Math.round(((totalPacks - remainingPacks) / Math.max(1, totalPacks)) * 100)));
-                    const showEarlyBird = remainingPacks > 0 && spUnlockPct > 0 && earlyBirdPPoints > 0 && drawnPct < spUnlockPct;
-                    if (!showEarlyBird) return null;
-                    return (
-                        <div className="mb-2 px-2.5 py-1.5 rounded-xl bg-amber-400/[0.1] border border-amber-300/40 flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums">
-                            <span className="text-[#FDE68A] flex items-center gap-1.5 min-w-0 truncate">
-                                <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#FDE68A]" />
-                                <span className="truncate">
-                                    {earlyBirdPct > 0
-                                        ? `破冰加碼 +${earlyBirdPct}%（每抽送 +${earlyBirdPPoints.toLocaleString()} P+）`
-                                        : `開套破冰加碼 · 每抽送 +${earlyBirdPPoints.toLocaleString()} P+`}
-                                </span>
+                {/* 🔥 開套破冰加碼提示條（SP 封印尚未解封且後台有設定破冰 P+ 回饋時自動顯示，精確對齊後端進度與加倍活動） */}
+                {spEarlyBirdInfo.showEarlyBird && (
+                    <div className="mb-2 px-2.5 py-1.5 rounded-xl bg-amber-400/[0.1] border border-amber-300/40 flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums">
+                        <span className="text-[#FDE68A] flex items-center gap-1.5 min-w-0 truncate">
+                            <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#FDE68A]" />
+                            <span className="truncate">
+                                {spEarlyBirdInfo.earlyBirdPct > 0
+                                    ? `破冰加碼 +${spEarlyBirdInfo.earlyBirdPct}%（每抽送 +${spEarlyBirdInfo.earlyBirdPPoints.toLocaleString()} P+${spEarlyBirdInfo.drawBonusMult > 1 ? ` · ${spEarlyBirdInfo.drawBonusMult}X` : ''}）`
+                                    : `開套破冰加碼 · 每抽送 +${spEarlyBirdInfo.earlyBirdPPoints.toLocaleString()} P+`}
                             </span>
-                            <span className="text-[10px] font-mono text-amber-200/85 shrink-0">
-                                {drawnPct}%/{spUnlockPct}%
-                            </span>
-                        </div>
-                    );
-                })()}
+                        </span>
+                        <span className="text-[10px] font-mono text-amber-200/85 shrink-0">
+                            {spEarlyBirdInfo.displayDrawnPct}%/{spEarlyBirdInfo.spUnlockPct}%
+                        </span>
+                    </div>
+                )}
 
                 {/* 📢 卡池即時狀態說明提示條 (當卡池處於保護、售罄、尚未開放等狀態時，清晰告知客人，文字穩定不閃爍) */}
                 {(poolStatus.disabled || poolStatus.status === 'locked-by-me') && poolStatus.message && (
@@ -1705,12 +1758,12 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             return (
                                 <div className="grid grid-cols-2 gap-2">
                                     <Button
-                                        disabled={poolStatus.disabled || isDrawing || eventTickets < 1}
-                                        onClick={() => router.push(`/draw/open?poolId=${pool.id}&draws=1&useEventTicket=true`)}
+                                        disabled={poolStatus.disabled || isDrawing || eventTickets < 1 || remainingPacks < 1}
+                                        onClick={() => executeDraw(1, false, true)}
                                         className={cn(
                                             "h-10 rounded-xl font-black text-xs shadow flex items-center justify-center gap-1.5",
-                                            eventTickets >= 1
-                                                ? "bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950"
+                                            eventTickets >= 1 && remainingPacks >= 1
+                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02]"
                                                 : "bg-slate-900 text-slate-500 border border-slate-800"
                                         )}
                                     >
@@ -1719,12 +1772,12 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     </Button>
 
                                     <Button
-                                        disabled={poolStatus.disabled || isDrawing || eventTickets < 3}
-                                        onClick={() => router.push(`/draw/open?poolId=${pool.id}&draws=3&useEventTicket=true`)}
+                                        disabled={poolStatus.disabled || isDrawing || eventTickets < 3 || remainingPacks < 3}
+                                        onClick={() => executeDraw(3, false, true)}
                                         className={cn(
                                             "h-10 rounded-xl font-black text-xs shadow flex items-center justify-center gap-1.5",
-                                            eventTickets >= 3
-                                                ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white"
+                                            eventTickets >= 3 && remainingPacks >= 3
+                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02]"
                                                 : "bg-slate-900 text-slate-500 border border-slate-800"
                                         )}
                                     >
@@ -1821,6 +1874,23 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             <DiamondIcon className={cn("w-3.5 h-3.5 ml-0.5 shrink-0", isHighlighted ? "text-[#120d02]" : "text-cyan-300")} />
                                         )}
                                     </span>
+
+                                    {/* 破冰期間額外回饋 P+ 紅利微標籤 */}
+                                    {spEarlyBirdInfo.showEarlyBird && spEarlyBirdInfo.eligiblePacksLeft > 0 && (() => {
+                                        const eligibleCount = Math.min(drawCount, spEarlyBirdInfo.eligiblePacksLeft);
+                                        const totalBonusP = eligibleCount * spEarlyBirdInfo.earlyBirdPPoints;
+                                        if (totalBonusP <= 0) return null;
+                                        return (
+                                            <span className={cn(
+                                                "mt-1 text-[9px] font-mono font-black leading-none px-1.5 py-0.5 rounded-full tabular-nums",
+                                                isHighlighted
+                                                    ? "bg-[#120d02]/15 text-[#120d02]"
+                                                    : "bg-amber-400/15 text-[#FDE68A]"
+                                            )}>
+                                                +{totalBonusP.toLocaleString()} P+
+                                            </span>
+                                        );
+                                    })()}
                                 </Button>
                             )
                         })}
@@ -2456,15 +2526,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                 {prizes.map((c: any) => {
                                                     const isMaskedSp = Boolean(tierCode === 'SP' && c.type !== 'points' && (!pool.spRevealed || (c.quantity ?? 0) > 0));
                                                     const spMarketValue = Number(pool.cardCosts?.[c.id] ?? c.sellPrice ?? 0);
-                                                    const spUnlockPct = typeof pool.spUnlockProgressPct === 'number' && Number.isFinite(pool.spUnlockProgressPct)
-                                                        ? Math.max(0, Math.min(50, pool.spUnlockProgressPct))
-                                                        : 20;
-                                                    const earlyBirdPct = Math.max(0, Math.min(100, Number(pool.spEarlyBirdBonusPct || 0)));
-                                                    const earlyBirdPPoints = earlyBirdPct > 0
-                                                        ? Math.round(Number(pool.price || 0) * (earlyBirdPct / 100))
-                                                        : Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0));
-                                                    const drawnProgressPct = Math.min(100, Math.max(0, Math.round(((totalPacks - remainingPacks) / Math.max(1, totalPacks)) * 100)));
-                                                    const isSpUnlocked = spUnlockPct === 0 || drawnProgressPct >= spUnlockPct;
+                                                    const { spUnlockPct, earlyBirdPct, earlyBirdPPoints, displayDrawnPct: drawnProgressPct, isSpUnlocked } = spEarlyBirdInfo;
 
                                                     if (isMaskedSp) {
                                                         return (
@@ -2764,7 +2826,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         ? undefined
                                         : (previewCard.tierCode || (previewCard.id ? pool.cardTiers?.[previewCard.id] : undefined) || (
                                             pool.isHybridBlindSpMode
-                                                ? (previewCard.rarity === 'legendary' ? 'A' : previewCard.rarity === 'rare' ? 'B' : 'D')
+                                                ? (previewCard.rarity === 'legendary' ? 'A' : previewCard.rarity === 'rare' ? 'B' : 'C')
                                                 : undefined
                                         ));
 
@@ -2798,8 +2860,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         </span>
                                     );
                                 })()}
-                                {previewCard.quantity !== undefined && (
-                                    <span className="text-[10px] font-bold text-slate-400 bg-white/5 border border-white/10 px-2 py-0.5 rounded-full font-mono">
+                                {previewCard.quantity !== undefined && !pool.isBlindBoxMode && !pool.isHybridBlindSpMode && (
+                                    <span className="text-[10px] font-bold text-slate-400 bg-white/5 border border-white/10 px-2 py-0.5 rounded-full font-mono tabular-nums">
                                         庫存 {previewCard.quantity} 包
                                     </span>
                                 )}
@@ -2843,36 +2905,6 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 </div>,
                 document.body
             )}
-
-            {/* 一番賞自選號碼挑籤彈窗 (挑完號碼後再進入抽卡) */}
-            <KujiNumberPickerDialog
-                isOpen={isPickNumberOpen}
-                onClose={() => {
-                    setIsPickNumberOpen(false);
-                }}
-                cardPool={pool as any}
-                userBalance={
-                    userProfile 
-                        ? (pool.currency === 'p-point' ? (userProfile.bonusPoints || 0) : (userProfile.points || 0))
-                        : 0
-                }
-                isDrawing={isDrawing}
-                initialSelectedNumbers={[]}
-                onSelectNumbersOnly={(chosenNumbers) => {
-                    setIsPickNumberOpen(false);
-                    const numbersParam = chosenNumbers.join(',');
-                    router.push(`/draw/open?poolId=${pool.id}&numbers=${numbersParam}&draws=${chosenNumbers.length}`);
-                }}
-                onConfirmDraw={(chosenNumbers, asTrial) => {
-                    setIsPickNumberOpen(false);
-                    const numbersParam = chosenNumbers.join(',');
-                    if (asTrial) {
-                        router.push(`/draw/open?poolId=${pool.id}&numbers=${numbersParam}&draws=${chosenNumbers.length}&trial=true`);
-                    } else {
-                        router.push(`/draw/open?poolId=${pool.id}&numbers=${numbersParam}&draws=${chosenNumbers.length}`);
-                    }
-                }}
-            />
         </div>
     );
 });

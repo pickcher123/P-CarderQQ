@@ -345,11 +345,19 @@ export async function POST(req: Request) {
             const packsConsumed = drawn.length;
             let claimLastPrize = false;
 
+            // 從實際剩餘卡片與點數賞重算真實剩餘包數，避免 isSold 清理或異常 remainingPacks 導致幽靈包數或漏發最後賞
+            const computedRemainingFromItems = updatedTickets
+                ? updatedTickets.filter((t: any) => !t?.isSold).length
+                : (updatedCards || []).reduce((sum: number, c: any) => sum + Math.max(0, Number(c?.quantity || 0)), 0) +
+                  (updatedPointPrizes || []).reduce((sum: number, p: any) => sum + Math.max(0, Number(p?.quantity || 0)), 0);
+            const rawPrevRemaining = typeof poolData.remainingPacks === 'number' && Number.isFinite(poolData.remainingPacks)
+                ? poolData.remainingPacks
+                : computedRemainingFromItems + packsConsumed;
+            const nextRemainingPacks = Math.max(0, Math.min(rawPrevRemaining - packsConsumed, computedRemainingFromItems));
+
             // 檢查並派發最後賞 (Last One Prize)
             if (
-                poolData.remainingPacks !== undefined &&
-                poolData.remainingPacks !== null &&
-                poolData.remainingPacks - packsConsumed <= 0 &&
+                nextRemainingPacks <= 0 &&
                 poolData.lastPrizeCardId &&
                 !(poolData as any).lastPrizeClaimed
             ) {
@@ -556,14 +564,7 @@ export async function POST(req: Request) {
                 }));
             }
 
-            // 更新卡池庫存與 120 秒保護鎖（從更新後的實際庫存重算，同步自動修復異常欄位）
-            const computedRemainingFromItems =
-                (updatedCards || []).reduce((sum: number, c: any) => sum + Math.max(0, Number(c?.quantity || 0)), 0) +
-                (updatedPointPrizes || []).reduce((sum: number, p: any) => sum + Math.max(0, Number(p?.quantity || 0)), 0);
-            const rawPrevRemaining = typeof poolData.remainingPacks === 'number' && Number.isFinite(poolData.remainingPacks)
-                ? poolData.remainingPacks
-                : computedRemainingFromItems + packsConsumed;
-            const nextRemainingPacks = Math.max(0, rawPrevRemaining - packsConsumed);
+            // 更新卡池庫存與 120 秒保護鎖（使用已對齊實際庫存的 nextRemainingPacks）
             const poolUpdates: any = {
                 remainingPacks: nextRemainingPacks,
                 cards: updatedCards,
@@ -693,6 +694,8 @@ export async function POST(req: Request) {
                 updatedPointPrizes,
                 updatedTickets,
                 nextRemainingPacks,
+                totalEarlyBirdPPoints,
+                earlyBirdEligiblePacks,
                 hasProtection: poolData.hasProtection !== false,
                 isBlindBoxMode: Boolean(poolData.isBlindBoxMode),
                 poolName: poolData.name || '',
@@ -735,6 +738,8 @@ export async function POST(req: Request) {
             updatedPointPrizes: txResult.updatedPointPrizes,
             updatedTickets: txResult.updatedTickets,
             nextRemainingPacks: txResult.nextRemainingPacks,
+            totalEarlyBirdPPoints: txResult.totalEarlyBirdPPoints,
+            earlyBirdEligiblePacks: txResult.earlyBirdEligiblePacks,
             winnerName: txResult.winnerName,
         });
     } catch (err: any) {
