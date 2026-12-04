@@ -62,6 +62,7 @@ export async function POST(req: Request) {
         cardCount: 1,
         cardIds: [],
         redemptionItem: `${prizeName} (命運轉盤中獎)`,
+        wonPrizeClaimId: claimId,
         status: 'pending',
         shippingMethod,
         createdAt: FieldValue.serverTimestamp(),

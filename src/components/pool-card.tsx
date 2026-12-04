@@ -1671,8 +1671,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#FDE68A]" />
                             <span className="truncate">
                                 {spEarlyBirdInfo.earlyBirdPct > 0
-                                    ? `破冰加碼 +${spEarlyBirdInfo.earlyBirdPct}%（每抽送 +${spEarlyBirdInfo.earlyBirdPPoints.toLocaleString()} P+${spEarlyBirdInfo.drawBonusMult > 1 ? ` · ${spEarlyBirdInfo.drawBonusMult}X` : ''}）`
-                                    : `開套破冰加碼 · 每抽送 +${spEarlyBirdInfo.earlyBirdPPoints.toLocaleString()} P+`}
+                                    ? `破冰加碼 消費金額 ${spEarlyBirdInfo.earlyBirdPct}% 紅利回饋${spEarlyBirdInfo.drawBonusMult > 1 ? ` · ${spEarlyBirdInfo.drawBonusMult}X` : ''}`
+                                    : '破冰加碼 紅利回饋'}
                             </span>
                         </span>
                         <span className="text-[10px] font-mono text-amber-200/85 shrink-0">
@@ -1874,23 +1874,6 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             <DiamondIcon className={cn("w-3.5 h-3.5 ml-0.5 shrink-0", isHighlighted ? "text-[#120d02]" : "text-cyan-300")} />
                                         )}
                                     </span>
-
-                                    {/* 破冰期間額外回饋 P+ 紅利微標籤 */}
-                                    {spEarlyBirdInfo.showEarlyBird && spEarlyBirdInfo.eligiblePacksLeft > 0 && (() => {
-                                        const eligibleCount = Math.min(drawCount, spEarlyBirdInfo.eligiblePacksLeft);
-                                        const totalBonusP = eligibleCount * spEarlyBirdInfo.earlyBirdPPoints;
-                                        if (totalBonusP <= 0) return null;
-                                        return (
-                                            <span className={cn(
-                                                "mt-1 text-[9px] font-mono font-black leading-none px-1.5 py-0.5 rounded-full tabular-nums",
-                                                isHighlighted
-                                                    ? "bg-[#120d02]/15 text-[#120d02]"
-                                                    : "bg-amber-400/15 text-[#FDE68A]"
-                                            )}>
-                                                +{totalBonusP.toLocaleString()} P+
-                                            </span>
-                                        );
-                                    })()}
                                 </Button>
                             )
                         })}
@@ -2103,11 +2086,13 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         if (ebPts <= 0) return null;
                                         return (
                                             <p className="text-[10.5px] text-emerald-300 font-semibold">
-                                                🔥 開套破冰加碼：封印解除前每抽再額外回饋{' '}
-                                                {ebPct > 0 && <span className="font-mono font-black text-[#FDE68A] tabular-nums">{ebPct}%（</span>}
-                                                <span className="font-mono font-black text-[#FDE68A] tabular-nums">+{ebPts.toLocaleString()} P+</span>
-                                                {ebPct > 0 && <span className="font-mono font-black text-[#FDE68A]">）</span>}
-                                                {' '}紅利！
+                                                🔥 破冰加碼：封印解除前享{' '}
+                                                {ebPct > 0 ? (
+                                                    <span className="font-mono font-black text-[#FDE68A] tabular-nums">消費金額 {ebPct}% 紅利回饋</span>
+                                                ) : (
+                                                    <span className="font-mono font-black text-[#FDE68A] tabular-nums">額外紅利回饋</span>
+                                                )}
+                                                ！
                                             </p>
                                         );
                                     })()}
@@ -2563,8 +2548,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                 {!isSpUnlocked && earlyBirdPPoints > 0 && (
                                                                     <span className="mt-1 text-[9.5px] font-bold text-emerald-400 font-mono tabular-nums text-center">
                                                                         {earlyBirdPct > 0
-                                                                            ? `🔥 破冰回饋 +${earlyBirdPct}%（+${earlyBirdPPoints.toLocaleString()} P+）`
-                                                                            : `🔥 破冰期每抽再送 +${earlyBirdPPoints.toLocaleString()} P+`}
+                                                                            ? `🔥 破冰加碼 消費金額 ${earlyBirdPct}% 紅利回饋`
+                                                                            : '🔥 破冰加碼 紅利回饋'}
                                                                     </span>
                                                                 )}
                                                             </div>
@@ -2685,8 +2670,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                             {!isSpUnlocked && earlyBirdPPoints > 0 && (
                                                                 <span className="mt-1 text-[9.5px] font-bold text-emerald-400 font-mono tabular-nums text-center">
                                                                     {earlyBirdPct > 0
-                                                                        ? `🔥 破冰回饋 +${earlyBirdPct}%（+${earlyBirdPPoints.toLocaleString()} P+）`
-                                                                        : `🔥 破冰期每抽再送 +${earlyBirdPPoints.toLocaleString()} P+`}
+                                                                        ? `🔥 破冰加碼 消費金額 ${earlyBirdPct}% 紅利回饋`
+                                                                        : '🔥 破冰加碼 紅利回饋'}
                                                                 </span>
                                                             )}
                                                         </div>

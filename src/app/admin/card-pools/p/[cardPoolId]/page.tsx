@@ -595,10 +595,35 @@ export default function CardPoolDetailPage() {
     if (!cardPoolRef) return;
     try {
       setIsSaving(true);
+      // 僅送「設定類欄位」：庫存類欄位（卡片數量、剩餘包數、籤位抽出狀態、鎖定）由玩家抽卡即時異動，
+      // 用載入當下的過期快照覆蓋會還原已抽出的庫存，造成超賣或重複中獎。
+      const {
+        cards: _cards,
+        pointPrizes: _pointPrizes,
+        remainingPacks: _remainingPacks,
+        totalPacks: _totalPacks,
+        kujiTickets: _kujiTickets,
+        lockedBy: _lockedBy,
+        lockedAt: _lockedAt,
+        lockedUntil: _lockedUntil,
+        lastPrizeClaimed: _lastPrizeClaimed,
+        ...settingsOnly
+      } = poolDetails as Record<string, any>;
+      void _cards; void _pointPrizes; void _remainingPacks; void _totalPacks; void _kujiTickets;
+      void _lockedBy; void _lockedAt; void _lockedUntil; void _lastPrizeClaimed;
+      const priceFields: Array<'price' | 'price3Draws' | 'price10Draws'> = ['price', 'price3Draws', 'price10Draws'];
+      for (const f of priceFields) {
+        const v = Number((settingsOnly as any)[f] ?? 0);
+        if (!Number.isFinite(v) || v < 0) {
+          toast({ variant: 'destructive', title: '價格設定無效', description: '抽卡價格必須為大於等於 0 的數字。' });
+          setIsSaving(false);
+          return;
+        }
+      }
       await updateDoc(
         cardPoolRef,
         cleanFirestoreData({
-          ...poolDetails,
+          ...settingsOnly,
           status: poolDetails.isActive !== false ? 'published' : 'draft',
         })
       );

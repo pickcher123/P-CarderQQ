@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useFirestore, useMemoFirebase, useStorage, useDoc } from '@/firebase';
 import { useAdminCardsDataset, patchAdminCardInCache, invalidateAdminCardsCache } from '@/lib/admin-cards-cache';
@@ -95,6 +95,8 @@ export default function BettingCategoryDetailPage() {
   const [addCardMaxPrice, setAddCardMaxPrice] = useState('');
   const [currentCategoryName, setCurrentCategoryName] = useState('');
   const [isSavingName, setIsSavingName] = useState(false);
+  const [isAddingCards, setIsAddingCards] = useState(false);
+  const initializedCategoryIdRef = useRef<string | null>(null);
 
   // 拼卡管理專屬分類與篩選狀態
   const [statusFilter, setStatusFilter] = useState<'all' | 'available' | 'sold'>('all');
@@ -146,12 +148,13 @@ export default function BettingCategoryDetailPage() {
     return ids;
   }, [allCardPools, allBettingItems, luckBags]);
 
-  // 同步分類名稱
+  // 同步分類名稱（僅在載入或切換分類時初始化一次，避免清空輸入框時被強制彈回）
   useEffect(() => {
-    if (categoryDetails && currentCategoryName === '') {
+    if (categoryDetails && initializedCategoryIdRef.current !== categoryDetails.id) {
+        initializedCategoryIdRef.current = categoryDetails.id;
         setCurrentCategoryName(categoryDetails.name);
     }
-  }, [categoryDetails, currentCategoryName]);
+  }, [categoryDetails]);
 
   const { rawCardsInBet, availableCardsToAdd, soldCardIds } = useMemo(() => {
     if (!allCards) {
@@ -297,33 +300,40 @@ export default function BettingCategoryDetailPage() {
   };
 
   const handleConfirmAddCards = async () => {
-    if (!firestore || !bettingItemsRef || selectedCards.length === 0) return;
+    if (!firestore || !bettingItemsRef || selectedCards.length === 0 || isAddingCards) return;
 
+    setIsAddingCards(true);
     try {
         const itemsSnap = await getDoc(bettingItemsRef);
-        const batch = writeBatch(firestore);
-        if (itemsSnap.exists()) {
-            batch.update(bettingItemsRef, {
-                allCardIds: arrayUnion(...selectedCards),
-                soldCardIds: arrayRemove(...selectedCards),
-            });
-        } else {
-            batch.set(bettingItemsRef, {
-                allCardIds: selectedCards,
-                soldCardIds: [],
-            });
+        // Firestore 單一 WriteBatch 上限 500 筆，分批以每批 450 筆寫入避免超限
+        const CHUNK_SIZE = 450;
+        for (let i = 0; i < selectedCards.length; i += CHUNK_SIZE) {
+            const chunk = selectedCards.slice(i, i + CHUNK_SIZE);
+            const batch = writeBatch(firestore);
+            if (i === 0) {
+                if (itemsSnap.exists()) {
+                    batch.update(bettingItemsRef, {
+                        allCardIds: arrayUnion(...selectedCards),
+                        soldCardIds: arrayRemove(...selectedCards),
+                    });
+                } else {
+                    batch.set(bettingItemsRef, {
+                        allCardIds: selectedCards,
+                        soldCardIds: [],
+                    });
+                }
+            }
+            // 重置已回收／已售出卡片狀態與保底計數，避免加入拼卡清單後立刻顯示「已售出」或殘留舊保底進度
+            for (const cardId of chunk) {
+                batch.update(doc(firestore, 'allCards', cardId), {
+                    isSold: false,
+                    status: 'available',
+                    isRecycled: false,
+                    bettingSpinCount: 0,
+                });
+            }
+            await batch.commit();
         }
-
-        // 重置已回收／已售出卡片狀態，避免加入拼卡清單後立刻顯示「已售出」
-        for (const cardId of selectedCards) {
-            batch.update(doc(firestore, 'allCards', cardId), {
-                isSold: false,
-                status: 'available',
-                isRecycled: false,
-            });
-        }
-
-        await batch.commit();
         selectedCards.forEach((cid) => patchAdminCardInCache(cid, { isSold: false, status: 'available', isRecycled: false }));
         invalidateAdminCardsCache();
 
@@ -340,6 +350,8 @@ export default function BettingCategoryDetailPage() {
     } catch (e) {
         console.error("Error adding cards to betting category:", e);
         toast({ variant: 'destructive', title: '錯誤', description: '加入卡片失敗。' });
+    } finally {
+        setIsAddingCards(false);
     }
   };
   
@@ -350,6 +362,7 @@ export default function BettingCategoryDetailPage() {
           allCardIds: arrayRemove(cardId),
           soldCardIds: arrayRemove(cardId),
         });
+        invalidateAdminCardsCache();
         toast({ title: '成功', description: '卡片已從拼卡項目中移除。' });
         if (bettingItems && setBettingItems) {
             setBettingItems({
@@ -371,7 +384,7 @@ export default function BettingCategoryDetailPage() {
         const batch = writeBatch(firestore);
         if (currentlySold) {
             batch.update(bettingItemsRef, { soldCardIds: arrayRemove(cardId) });
-            batch.update(doc(firestore, 'allCards', cardId), { isSold: false, status: 'available' });
+            batch.update(doc(firestore, 'allCards', cardId), { isSold: false, status: 'available', bettingSpinCount: 0 });
         } else {
             batch.update(bettingItemsRef, { soldCardIds: arrayUnion(cardId) });
             batch.update(doc(firestore, 'allCards', cardId), { isSold: true, status: 'sold' });
@@ -396,12 +409,13 @@ export default function BettingCategoryDetailPage() {
     }
   };
 
-  const handleValueChange = async (cardId: string, newPrice: number) => {
+  const handleValueChange = async (cardId: string, newPrice: number, currentPrice?: number) => {
     if(!firestore) return;
-    if (isNaN(newPrice) || newPrice < 0) {
-        toast({ variant: 'destructive', title: '錯誤', description: '請輸入有效的價格。' });
+    if (!Number.isFinite(newPrice) || newPrice <= 0) {
+        toast({ variant: 'destructive', title: '錯誤', description: '請輸入大於 0 的有效價格。' });
         return;
     }
+    if (currentPrice !== undefined && newPrice === currentPrice) return;
     try {
         const cardRef = doc(firestore, 'allCards', cardId);
         await updateDoc(cardRef, { sellPrice: newPrice });
@@ -815,9 +829,14 @@ export default function BettingCategoryDetailPage() {
                                              <Gem className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary opacity-50" />
                                              <Input 
                                                  type="number" 
+                                                 min={1}
                                                  defaultValue={card.sellPrice} 
                                                  className="pl-8 h-8 bg-white border-slate-200 rounded-lg font-code font-bold text-xs text-slate-900"
-                                                 onBlur={(e) => handleValueChange(card.id, Number(e.target.value))}
+                                                 onBlur={(e) => {
+                                                     const raw = e.target.value.trim();
+                                                     if (!raw) return;
+                                                     handleValueChange(card.id, Number(raw), card.sellPrice);
+                                                 }}
                                              />
                                         </div>
                                     </TableCell>
@@ -1043,8 +1062,8 @@ export default function BettingCategoryDetailPage() {
                     <Button variant="ghost" onClick={() => setIsAddCardDialogOpen(false)} className="rounded-xl font-bold">
                         取消
                     </Button>
-                    <Button onClick={handleConfirmAddCards} disabled={selectedCards.length === 0} className="rounded-xl font-bold bg-primary text-white">
-                        確認加入拼卡清單 ({selectedCards.length})
+                    <Button onClick={handleConfirmAddCards} disabled={selectedCards.length === 0 || isAddingCards} className="rounded-xl font-bold bg-primary text-white">
+                        {isAddingCards ? '加入中...' : `確認加入拼卡清單 (${selectedCards.length})`}
                     </Button>
                 </div>
             </div>

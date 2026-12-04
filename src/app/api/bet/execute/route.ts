@@ -185,7 +185,13 @@ export async function POST(req: Request) {
           throw new Error('錢包餘額不足，請調整格數或補充點數。');
         }
 
-        const winningSpot = crypto.randomInt(1, 11); // 1 ~ 10
+        const pfData = await createProvablyFairRound({
+          clientSeed: `${uid.substring(0, 8)}_${Date.now()}`,
+          outcomeType: 'bet',
+          poolSize: 10,
+        });
+        // 由密碼學雜湊直接推導 1~10 格，確保 /fairness 獨立重算 100% 相符
+        const winningSpot = Math.min(10, Math.max(1, Math.floor((pfData.luckyPercent ?? 0) / 10) + 1));
         const didWin = selectedNumbers.includes(winningSpot);
 
         const userUpdates: Record<string, any> = {
@@ -198,18 +204,11 @@ export async function POST(req: Request) {
         }
         tx.update(userRef, userUpdates);
 
-        const pfData = await createProvablyFairRound({
-          clientSeed: `${uid.substring(0, 8)}_${Date.now()}`,
-          outcomeType: 'bet',
-          poolSize: 10,
-        });
         const fullFairness = {
           ...pfData,
           poolSize: 10,
           winningSpot,
           isWin: didWin,
-          luckyNumber: (winningSpot - 1) * 1000 + 500,
-          luckyPercent: Number((((winningSpot - 1) * 10) + 5).toFixed(2)),
         };
 
         const winText = didWin ? '中獎' : '未中獎';
@@ -332,7 +331,10 @@ export async function POST(req: Request) {
         throw new Error('拼卡專區維護升級中，請稍後再試。');
       }
 
-      if (cardData.isSold) {
+      const isMarkedSoldInBetting = bettingItemsSnap.docs.some(
+        (d) => Array.isArray(d.data()?.soldCardIds) && d.data().soldCardIds.includes(cardId)
+      );
+      if (cardData.isSold || cardData.status === 'sold' || isMarkedSoldInBetting) {
         throw new Error('此卡片已被其他玩家抽出或已售出，請重新整理後再試。');
       }
 
@@ -464,8 +466,13 @@ export async function POST(req: Request) {
       const nextSpinCount = prevSpinCount + 1;
       const minSpinRequired = Number(storeProtection?.bettingMinSpin ?? 3);
 
-      // 使用 Node.js 密碼學安全隨機數 (crypto.randomInt)
-      let winningSpot = crypto.randomInt(1, 11); // 1 ~ 10
+      // 由密碼學安全 Provably Fair 雜湊推導開獎格數，確保公平驗證 100% 相符
+      const pfData = await createProvablyFairRound({
+        clientSeed: `${uid.substring(0, 8)}_${Date.now()}`,
+        outcomeType: 'bet',
+        poolSize: 10,
+      });
+      let winningSpot = Math.min(10, Math.max(1, Math.floor((pfData.luckyPercent ?? 0) / 10) + 1)); // 1 ~ 10
       if (storeProtection?.enabled && nextSpinCount < minSpinRequired) {
         const nonWinningSpots = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(
           (n) => !selectedNumbers.includes(n)
@@ -486,18 +493,11 @@ export async function POST(req: Request) {
       }
       tx.update(userRef, userUpdates);
 
-      const pfData = await createProvablyFairRound({
-        clientSeed: `${uid.substring(0, 8)}_${Date.now()}`,
-        outcomeType: 'bet',
-        poolSize: 10,
-      });
       const fullFairness = {
         ...pfData,
         poolSize: 10,
         winningSpot,
         isWin: didWin,
-        luckyNumber: (winningSpot - 1) * 1000 + 500,
-        luckyPercent: Number((((winningSpot - 1) * 10) + 5).toFixed(2)),
       };
 
       const winText = didWin ? '中獎' : '未中獎';

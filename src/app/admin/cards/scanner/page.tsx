@@ -91,6 +91,7 @@ import {
 } from '@/lib/card-scanner-utils';
 import { InteractiveCropOverlay } from '@/components/admin/InteractiveCropOverlay';
 import { BASKETBALL_PRESET_GROUPS, type PresetCardEntry, type PresetCardGroup } from '@/data/basketball-preset-cards';
+import { FOOTBALL_PRESET_GROUPS } from '@/data/football-preset-cards';
 import { PresetCardGroupsDialog, type ManagedPresetCardGroup } from '@/components/admin/preset-card-groups-dialog';
 import { adminFetch } from '@/lib/admin-audit';
 
@@ -190,7 +191,7 @@ export default function CardScannerProPage() {
       })
       .map((g) => ({ ...g, isCustom: true }));
 
-    const builtinList: ManagedPresetCardGroup[] = BASKETBALL_PRESET_GROUPS
+    const builtinList: ManagedPresetCardGroup[] = [...FOOTBALL_PRESET_GROUPS, ...BASKETBALL_PRESET_GROUPS]
       .filter((g) => !deletedBuiltinIds.has(g.id))
       .map((g) => ({ ...g, isCustom: false }));
 
@@ -268,6 +269,45 @@ export default function CardScannerProPage() {
       toast({
         variant: 'destructive',
         title: '刪除失敗',
+        description: err?.message || '刪除時發生錯誤，請稍後再試。',
+      });
+    }
+  };
+
+  const handleBatchDeletePresetGroups = async (groups: ManagedPresetCardGroup[]) => {
+    if (!firestore || groups.length === 0) return;
+    try {
+      const customGroups = groups.filter((g) => g.isCustom);
+      const builtinIds = groups.filter((g) => !g.isCustom).map((g) => g.id);
+
+      const tasks: Promise<any>[] = customGroups.map((g) =>
+        deleteDoc(doc(firestore, 'presetCardGroups', g.id))
+      );
+      if (builtinIds.length > 0) {
+        tasks.push(
+          setDoc(
+            doc(firestore, 'systemConfig', 'presetCardGroupsMeta'),
+            { deletedIds: arrayUnion(...builtinIds), updatedAt: serverTimestamp() },
+            { merge: true }
+          )
+        );
+      }
+
+      await Promise.all(tasks);
+
+      const deletedIdSet = new Set(groups.map((g) => g.id));
+      if (selectedPresetGroupId && deletedIdSet.has(selectedPresetGroupId)) {
+        setSelectedPresetGroupId('');
+      }
+      toast({
+        title: `已批次刪除 ${groups.length} 組預查卡表`,
+        description: `共移除 ${groups.reduce((s, g) => s + g.cards.length, 0)} 張預查卡片紀錄。`,
+      });
+    } catch (err: any) {
+      console.error('批次刪除預查卡組失敗:', err);
+      toast({
+        variant: 'destructive',
+        title: '批次刪除失敗',
         description: err?.message || '刪除時發生錯誤，請稍後再試。',
       });
     }
@@ -351,13 +391,17 @@ export default function CardScannerProPage() {
     }
 
     const groupCards = selectedPresetGroup.cards;
-    // 預查表順序為 上排右(1)、上排中(2)、上排左(3)、下排右(4)、下排中(5)、下排左(6)
-    // 掃描自動排序為由左而右：上排左(0)、上排中(1)、上排右(2)、下排左(3)、下排中(4)、下排右(5)
+    // 新版預查表順序為由左而右：上排左(1)、上排中(2)、上排右(3)、下排左(4)、下排中(5)、下排右(6)
+    // 掃描自動排序同為由左而右：上排左(0)、上排中(1)、上排右(2)、下排左(3)、下排中(4)、下排右(5)
+    // 若為舊版由右而左（首張標註「上排右」）之預查卡表，則自動依排反轉對齊，確保新舊表皆 100% 精準
     let orderedEntries: PresetCardEntry[] = [...groupCards];
     if (mode === 'position') {
-      const topRow = groupCards.slice(0, 3).reverse(); // 左→中→右
-      const bottomRow = groupCards.slice(3).reverse(); // 左→中→右（若是 5 張則為 中→右）
-      orderedEntries = [...topRow, ...bottomRow];
+      const isLegacyRightToLeft = Boolean(groupCards[0]?.position?.includes('上排右'));
+      if (isLegacyRightToLeft) {
+        const topRow = groupCards.slice(0, 3).reverse(); // 左→中→右
+        const bottomRow = groupCards.slice(3).reverse(); // 左→中→右
+        orderedEntries = [...topRow, ...bottomRow];
+      }
     }
 
     let appliedCount = 0;
@@ -2263,7 +2307,7 @@ export default function CardScannerProPage() {
                           size="sm"
                           onClick={() => handleApplyPresetGroup('position')}
                           className="h-7 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[11px] gap-1 shadow-2xs"
-                          title="自動依掃描位置對齊（上排右1→右邊框、上排左3→左邊框）"
+                          title="自動依掃描位置對齊（上排左1→左邊框、上排中2→中間框、上排右3→右邊框；自動相容舊表）"
                         >
                           <Zap className="w-3 h-3" />
                           <span>依掃描位置一鍵帶入</span>
@@ -2307,6 +2351,7 @@ export default function CardScannerProPage() {
                   deletedBuiltinCount={deletedBuiltinIds.size}
                   onSaveNewGroups={handleSaveNewPresetGroups}
                   onDeleteGroup={handleDeletePresetGroup}
+                  onBatchDeleteGroups={handleBatchDeletePresetGroups}
                   onRestoreBuiltinGroups={handleRestoreBuiltinPresetGroups}
                 />
 

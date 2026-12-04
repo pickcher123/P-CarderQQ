@@ -386,18 +386,21 @@ export function PrizeWheelDialog({
         }
     };
 
+    const isUnpriced = !(item?.points && item.points > 0);
+    const handleDialogClose = (open: boolean) => {
+        if (isSpinning) return;
+        setIsOpen(open);
+        if (!open) {
+            setFinalResult(null);
+            setCurrentRoundFairness(null);
+            setHasClaimedCurrentWin(false);
+        }
+    };
+
     return (
         <Dialog
             open={isOpen}
-            onOpenChange={(open) => {
-                if (isSpinning) return;
-                setIsOpen(open);
-                if (!open) {
-                    setFinalResult(null);
-                    setCurrentRoundFairness(null);
-                    setHasClaimedCurrentWin(false);
-                }
-            }}
+            onOpenChange={handleDialogClose}
         >
             <DialogTrigger asChild>{children}</DialogTrigger>
             <DialogContent className="max-w-4xl w-[95vw] max-h-[92vh] flex flex-col gap-0 overflow-hidden p-0 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] border border-amber-300/25 text-slate-100 rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.9)] [&>button]:hidden">
@@ -406,14 +409,14 @@ export function PrizeWheelDialog({
                     <DialogTitle>{item.name} - 獎品命運轉盤與紅利兌換</DialogTitle>
                 </VisuallyHidden>
 
-                {/* 固定頂部列：標題 + 餘額 + 關閉 */}
-                <div className="relative z-30 shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 bg-black/40 border-b border-amber-300/15">
-                    <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-[3px] h-7 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" aria-hidden="true" />
+                {/* 固定頂部列：標題 + 餘額 + 關閉（手機版將餘額整合進頂部列） */}
+                <div className="relative z-30 shrink-0 flex items-center justify-between gap-2 px-3 sm:px-6 py-2.5 sm:py-3.5 bg-black/40 border-b border-amber-300/15">
+                    <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                        <span className="w-[3px] h-5 sm:h-7 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" aria-hidden="true" />
                         <div className="min-w-0">
-                            <h3 className="text-base sm:text-lg font-bold tracking-wide truncate flex items-center gap-1.5">
-                                <span className="text-white">實體獎品</span>
-                                <span className="text-amber-400/70 font-normal">·</span>
+                            <h3 className="text-xs sm:text-lg font-bold tracking-wide truncate flex items-center gap-1 sm:gap-1.5">
+                                <span className="text-white hidden xs:inline">實體獎品</span>
+                                <span className="text-amber-400/70 font-normal hidden xs:inline">·</span>
                                 <span className="text-[#FDE68A]">命運轉盤與兌換</span>
                             </h3>
                             <p className="text-[11px] text-slate-400 tracking-wide hidden sm:block">
@@ -422,22 +425,22 @@ export function PrizeWheelDialog({
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
-                        <div className="hidden sm:flex items-center gap-2.5 text-xs font-mono font-semibold tabular-nums bg-black/35 border border-white/[0.08] rounded-lg px-3 py-1.5">
+                    <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+                        <div className="flex items-center gap-2 sm:gap-2.5 text-[11px] sm:text-xs font-mono font-semibold tabular-nums bg-black/35 border border-white/[0.08] rounded-lg px-2 sm:px-3 py-1 sm:py-1.5">
                             <span className="flex items-center gap-1 text-amber-300">
-                                <PPlusIcon className="w-3.5 h-3.5 text-amber-400" />
+                                <PPlusIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
                                 {pplusBalance.toLocaleString()}
                             </span>
                             <span className="h-3 w-px bg-white/[0.12]" />
                             <span className="flex items-center gap-1 text-cyan-300">
-                                <DiamondIcon className="w-3.5 h-3.5" />
+                                <DiamondIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                                 {diamondBalance.toLocaleString()}
                             </span>
                         </div>
 
                         <button
                             type="button"
-                            onClick={() => !isSpinning && setIsOpen(false)}
+                            onClick={() => handleDialogClose(false)}
                             disabled={isSpinning}
                             className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
                             aria-label="關閉對話框"
@@ -448,10 +451,41 @@ export function PrizeWheelDialog({
                 </div>
 
                 <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col lg:flex-row">
-                    {/* 左欄：獎品展示與價格摘要 */}
-                    <div className="w-full lg:w-[38%] p-5 sm:p-6 flex flex-col items-center justify-between bg-[#070b14] border-b lg:border-b-0 lg:border-r border-white/[0.08] gap-5">
+                    {/* 手機／平板專屬：精簡橫向獎品摘要條 */}
+                    <div className="flex lg:hidden items-center gap-3 px-3 py-2 bg-[#070b14] border-b border-white/[0.08] shrink-0">
+                        <div className="relative w-12 h-12 rounded-lg overflow-hidden border border-white/[0.12] bg-black/50 shrink-0">
+                            <SafeImage
+                                src={item.imageUrl}
+                                alt={item.name}
+                                fill
+                                className="object-cover"
+                                sizes="48px"
+                            />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                            <h2 className="text-xs font-bold text-white leading-tight line-clamp-1">
+                                {item.name}
+                            </h2>
+                            <div className="flex items-center gap-2.5 text-[11px] font-mono tabular-nums">
+                                <span className="inline-flex items-center gap-1 text-slate-400">
+                                    <span className="font-sans">直兌</span>
+                                    <PPlusIcon className="w-3 h-3 text-amber-400" />
+                                    <strong className="text-amber-300 font-bold">{item.points.toLocaleString()}</strong>
+                                </span>
+                                <span className="text-white/15">|</span>
+                                <span className="inline-flex items-center gap-1 text-slate-400">
+                                    <span className="font-sans">單格</span>
+                                    <PPlusIcon className="w-3 h-3 text-amber-400" />
+                                    <strong className="text-rose-300 font-bold">{pplusUnitPrice.toLocaleString()}</strong>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 桌機版左欄：獎品展示與價格摘要 */}
+                    <div className="hidden lg:flex w-[38%] p-6 flex-col items-center justify-between bg-[#070b14] border-r border-white/[0.08] gap-5">
                         <div className="w-full flex flex-col items-center space-y-4">
-                            <div className="relative w-full max-w-[200px] sm:max-w-[230px] aspect-square rounded-xl overflow-hidden border border-white/[0.12] bg-black/50">
+                            <div className="relative w-full max-w-[230px] aspect-square rounded-xl overflow-hidden border border-white/[0.12] bg-black/50">
                                 <SafeImage
                                     src={item.imageUrl}
                                     alt={item.name}
@@ -466,7 +500,7 @@ export function PrizeWheelDialog({
                             </div>
 
                             <div className="text-center space-y-2.5 w-full">
-                                <h2 className="text-base sm:text-lg font-bold text-white leading-snug line-clamp-2">
+                                <h2 className="text-lg font-bold text-white leading-snug line-clamp-2">
                                     {item.name}
                                 </h2>
                                 {item.description && (
@@ -501,22 +535,7 @@ export function PrizeWheelDialog({
                     </div>
 
                     {/* 右欄：雙模式互動區 (命運轉盤 / 直接兌換) */}
-                    <div className="w-full lg:w-[62%] p-5 sm:p-6 space-y-4">
-                        {/* 手機版餘額列 */}
-                        <div className="flex sm:hidden items-center justify-between px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.08] text-xs font-mono tabular-nums">
-                            <span className="text-slate-400 font-sans">我的餘額</span>
-                            <div className="flex items-center gap-3">
-                                <span className="flex items-center gap-1 text-amber-300 font-semibold">
-                                    <PPlusIcon className="w-3.5 h-3.5 text-amber-400" />
-                                    {pplusBalance.toLocaleString()}
-                                </span>
-                                <span className="flex items-center gap-1 text-cyan-300 font-semibold">
-                                    <DiamondIcon className="w-3.5 h-3.5" />
-                                    {diamondBalance.toLocaleString()}
-                                </span>
-                            </div>
-                        </div>
-
+                    <div className="w-full lg:w-[62%] p-3 sm:p-6 space-y-2.5 sm:space-y-4">
                         {/* 模式切換器 */}
                         <div className="grid grid-cols-2 p-1 rounded-xl bg-black/40 border border-white/[0.08] gap-1">
                             <button
@@ -524,13 +543,13 @@ export function PrizeWheelDialog({
                                 disabled={isSpinning}
                                 onClick={() => setMode('wheel')}
                                 className={cn(
-                                    'py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer',
+                                    'py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer',
                                     mode === 'wheel'
                                         ? 'bg-white/[0.1] text-white border border-rose-400/35'
                                         : 'text-slate-400 hover:text-slate-200 border border-transparent'
                                 )}
                             >
-                                <Disc3 className={cn('w-4 h-4', mode === 'wheel' ? 'text-rose-400' : 'text-slate-400')} />
+                                <Disc3 className={cn('w-3.5 h-3.5 sm:w-4 sm:h-4', mode === 'wheel' ? 'text-rose-400' : 'text-slate-400')} />
                                 <span>命運轉盤拼獎品</span>
                             </button>
                             <button
@@ -538,19 +557,19 @@ export function PrizeWheelDialog({
                                 disabled={isSpinning}
                                 onClick={() => setMode('redeem')}
                                 className={cn(
-                                    'py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer',
+                                    'py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer',
                                     mode === 'redeem'
                                         ? 'bg-white/[0.1] text-white border border-amber-400/35'
                                         : 'text-slate-400 hover:text-slate-200 border border-transparent'
                                 )}
                             >
-                                <ShoppingBag className={cn('w-4 h-4', mode === 'redeem' ? 'text-amber-300' : 'text-slate-400')} />
+                                <ShoppingBag className={cn('w-3.5 h-3.5 sm:w-4 sm:h-4', mode === 'redeem' ? 'text-amber-300' : 'text-slate-400')} />
                                 <span>P+ 全額直接兌換</span>
                             </button>
                         </div>
 
                         {mode === 'wheel' ? (
-                            <div className="space-y-4">
+                            <div className="space-y-2.5 sm:space-y-4">
                                 {/* 精工機械腕錶風格 10 等分命運轉盤 */}
                                 <FortuneWheel
                                     idPrefix="prize-wheel"
@@ -558,6 +577,7 @@ export function PrizeWheelDialog({
                                     wheelRotation={wheelRotation}
                                     spinTransition={spinTransition}
                                     disabled={isSpinning}
+                                    sizeClassName="w-[184px] h-[184px] sm:w-[240px] sm:h-[240px] lg:w-[276px] lg:h-[276px]"
                                     onToggleNumber={toggleNumber}
                                 />
 
@@ -753,7 +773,7 @@ export function PrizeWheelDialog({
                                             <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400">
                                                 <span className="font-mono truncate max-w-[220px]">Hash: {currentRoundFairness.serverHash.slice(0, 18)}...</span>
                                                 <Link
-                                                    href={`/fairness?serverSeed=${encodeURIComponent(currentRoundFairness.serverSeed)}&serverHash=${encodeURIComponent(currentRoundFairness.serverHash)}&clientSeed=${encodeURIComponent(currentRoundFairness.clientSeed)}&nonce=${currentRoundFairness.nonce}&tab=bet&prob=10`}
+                                                    href={`/fairness?serverSeed=${encodeURIComponent(currentRoundFairness.serverSeed)}&serverHash=${encodeURIComponent(currentRoundFairness.serverHash)}&clientSeed=${encodeURIComponent(currentRoundFairness.clientSeed)}&nonce=${currentRoundFairness.nonce}&tab=bet&prob=${winProbability}`}
                                                     target="_blank"
                                                     className="text-emerald-400 hover:underline font-bold shrink-0"
                                                 >
@@ -769,10 +789,10 @@ export function PrizeWheelDialog({
                                     <AlertDialogTrigger asChild>
                                         <button
                                             type="button"
-                                            disabled={selectedNumbers.length === 0 || isSpinning || isInsufficientFunds}
+                                            disabled={selectedNumbers.length === 0 || isSpinning || isInsufficientFunds || isUnpriced}
                                             className={cn(
                                                 "w-full py-3.5 rounded-2xl font-black tracking-wider flex items-center justify-center gap-2 transition-all text-sm cursor-pointer select-none",
-                                                isInsufficientFunds
+                                                isInsufficientFunds || isUnpriced
                                                     ? "bg-rose-950/60 border border-rose-500/40 text-rose-300 cursor-not-allowed"
                                                     : selectedNumbers.length > 0 && !isSpinning
                                                     ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-[0_8px_24px_rgba(245,158,11,0.3)] border border-amber-200/70"
@@ -781,6 +801,8 @@ export function PrizeWheelDialog({
                                         >
                                             {isSpinning ? (
                                                 <><Sparkles className="w-5 h-5 animate-spin" /> 命運轉盤高速旋轉中...</>
+                                            ) : isUnpriced ? (
+                                                <><AlertCircle className="w-5 h-5" /> 此獎品尚未設定點數</>
                                             ) : isInsufficientFunds ? (
                                                 <><AlertCircle className="w-5 h-5" /> 點數餘額不足 (共需 {totalPrice.toLocaleString()} {paymentCurrency === 'pplus' ? 'P+' : '💎'})</>
                                             ) : selectedNumbers.length === 0 ? (
@@ -874,7 +896,7 @@ export function PrizeWheelDialog({
                                     <Button
                                         type="button"
                                         onClick={handleDirectRedeem}
-                                        disabled={isSubmittingClaim || pplusBalance < item.points}
+                                        disabled={isSubmittingClaim || isUnpriced || pplusBalance < item.points}
                                         className="w-full h-12 rounded-xl font-black text-sm bg-gradient-to-r from-amber-400 to-yellow-500 hover:brightness-110 text-slate-950 shadow-[0_0_25px_rgba(245,158,11,0.3)] cursor-pointer"
                                     >
                                         {isSubmittingClaim ? (

@@ -50,8 +50,8 @@ export async function POST(req: Request) {
     if (mode === 'selected' && requestedIds.length === 0) {
       return NextResponse.json({ success: false, error: '請先選擇要轉點的卡片。' }, { status: 400 });
     }
-    if (mode === 'selected' && requestedIds.length > 100) {
-      return NextResponse.json({ success: false, error: '單次最多可轉點 100 張卡片。' }, { status: 400 });
+    if (mode === 'selected' && requestedIds.length > 50) {
+      return NextResponse.json({ success: false, error: '單次最多可轉點 50 張卡片。' }, { status: 400 });
     }
     if (mode === 'random_count' && requestedCount <= 0) {
       return NextResponse.json({ success: false, error: '請輸入正確的普特卡轉點數量。' }, { status: 400 });
@@ -131,6 +131,26 @@ export async function POST(req: Request) {
       let totalPPoints = 0;
       const soldNames: string[] = [];
       const soldUserCardIds: string[] = [];
+      // 合併對同一份 betting-items 文件的更新，避免每張卡重複寫入突破 Transaction 上限
+      const bettingItemUpdates = new Map<
+        string,
+        { ref: FirebaseFirestore.DocumentReference; removeAll: Set<string>; removeSold: Set<string> }
+      >();
+      const queueBettingItemUpdate = (
+        itemDoc: FirebaseFirestore.QueryDocumentSnapshot,
+        cardId: string,
+        opts: { removeAll?: boolean; removeSold?: boolean }
+      ) => {
+        let entry = bettingItemUpdates.get(itemDoc.id);
+        if (!entry) {
+          entry = { ref: itemDoc.ref, removeAll: new Set(), removeSold: new Set() };
+          bettingItemUpdates.set(itemDoc.id, entry);
+        }
+        if (opts.removeAll) entry.removeAll.add(cardId);
+        if (opts.removeSold) entry.removeSold.add(cardId);
+      };
+
+      const BETTING_SOURCES = new Set(['betting', 'bet', 'direct-buy']);
 
       for (const ucSnap of targetUserCardSnaps) {
         const uc = ucSnap.data() || {};
@@ -146,30 +166,42 @@ export async function POST(req: Request) {
 
         let cardDiamonds = 0;
         let cardPPoints = 0;
+        const rawPoints = Number(uc.points);
 
-        if (Boolean(uc.isPoints) && Number(uc.points || 0) > 50) {
-          cardDiamonds = Math.round(Number(uc.points));
+        if (Boolean(uc.isPoints) && Number.isFinite(rawPoints) && rawPoints > 50) {
+          cardDiamonds = Math.max(0, Math.round(rawPoints));
           cardPPoints = 0;
         } else if (isRandom) {
           cardDiamonds = 40;
           cardPPoints = 0;
         } else {
-          const basePrice = Number(master?.sellPrice ?? uc.sellPrice ?? 10);
+          const masterPrice = Number(master?.sellPrice);
+          const ucPrice = Number(uc.sellPrice);
+          const basePrice =
+            Number.isFinite(masterPrice) && masterPrice >= 0
+              ? masterPrice
+              : Number.isFinite(ucPrice) && ucPrice >= 0
+                ? ucPrice
+                : 10;
           const isGodPack = Boolean(uc.isHybridBlindSpMode || uc.tierCode);
-          const isBetting = uc.source === 'betting' || uc.source === 'bet';
+          const isBetting = typeof uc.source === 'string' && BETTING_SOURCES.has(uc.source);
 
           if (isGodPack) {
             const isTierCD = uc.tierCode === 'C' || uc.tierCode === 'D';
             const rate = isTierCD ? 0.9 : 0.8;
-            cardDiamonds = Math.round(basePrice * rate);
-            cardPPoints = Math.round(basePrice * (rebateRatePct / 100) * (bonusMultiplier || 1));
+            cardDiamonds = Math.max(0, Math.round(basePrice * rate));
+            cardPPoints = Math.max(0, Math.round(basePrice * (rebateRatePct / 100) * (bonusMultiplier || 1)));
           } else if (isBetting) {
-            cardDiamonds = Math.round(basePrice * 0.9);
+            cardDiamonds = Math.max(0, Math.round(basePrice * 0.9));
             cardPPoints = 0;
           } else {
-            cardDiamonds = Math.round(basePrice * 0.8);
+            cardDiamonds = Math.max(0, Math.round(basePrice * 0.8));
             cardPPoints = 0;
           }
+        }
+
+        if (!Number.isFinite(cardDiamonds) || !Number.isFinite(cardPPoints)) {
+          throw new Error('卡片估值資料異常，已中止轉點以保障資產安全。');
         }
 
         totalDiamonds += cardDiamonds;
@@ -185,8 +217,7 @@ export async function POST(req: Request) {
           const masterCardRef = db.collection('allCards').doc(uc.cardId);
           const sellerName = String(userData?.username || userData?.displayName || '會員');
           const isBettingCard =
-            uc.source === 'betting' ||
-            uc.source === 'direct-buy' ||
+            (typeof uc.source === 'string' && BETTING_SOURCES.has(uc.source)) ||
             bettingItemDocs.some((d) => Array.isArray(d.data()?.allCardIds) && d.data().allCardIds.includes(uc.cardId));
 
           if (isBettingCard && autoRelistBetting) {
@@ -194,6 +225,7 @@ export async function POST(req: Request) {
               isSold: false,
               isRecycled: false,
               status: 'available',
+              bettingSpinCount: 0,
               soldVia: FieldValue.delete(),
               buybackCount: FieldValue.increment(1),
               lastBuybackAt: FieldValue.serverTimestamp(),
@@ -205,9 +237,7 @@ export async function POST(req: Request) {
             for (const itemDoc of bettingItemDocs) {
               const itemData = itemDoc.data();
               if (Array.isArray(itemData?.soldCardIds) && itemData.soldCardIds.includes(uc.cardId)) {
-                tx.update(itemDoc.ref, {
-                  soldCardIds: FieldValue.arrayRemove(uc.cardId),
-                });
+                queueBettingItemUpdate(itemDoc, uc.cardId, { removeSold: true });
               }
             }
           } else {
@@ -215,6 +245,7 @@ export async function POST(req: Request) {
               isSold: false,
               isRecycled: false,
               status: 'available',
+              bettingSpinCount: 0,
               soldVia: FieldValue.delete(),
               buybackCount: FieldValue.increment(1),
               lastBuybackAt: FieldValue.serverTimestamp(),
@@ -227,15 +258,13 @@ export async function POST(req: Request) {
             if (isBettingCard) {
               for (const itemDoc of bettingItemDocs) {
                 const itemData = itemDoc.data();
-                const updates: Record<string, any> = {};
-                if (Array.isArray(itemData?.allCardIds) && itemData.allCardIds.includes(uc.cardId)) {
-                  updates.allCardIds = FieldValue.arrayRemove(uc.cardId);
-                }
-                if (Array.isArray(itemData?.soldCardIds) && itemData.soldCardIds.includes(uc.cardId)) {
-                  updates.soldCardIds = FieldValue.arrayRemove(uc.cardId);
-                }
-                if (Object.keys(updates).length > 0) {
-                  tx.update(itemDoc.ref, updates);
+                const shouldRemoveAll = Array.isArray(itemData?.allCardIds) && itemData.allCardIds.includes(uc.cardId);
+                const shouldRemoveSold = Array.isArray(itemData?.soldCardIds) && itemData.soldCardIds.includes(uc.cardId);
+                if (shouldRemoveAll || shouldRemoveSold) {
+                  queueBettingItemUpdate(itemDoc, uc.cardId, {
+                    removeAll: shouldRemoveAll,
+                    removeSold: shouldRemoveSold,
+                  });
                 }
               }
             }
@@ -251,6 +280,20 @@ export async function POST(req: Request) {
             details: `玩家 ${sellerName} 將卡片賣回轉點，回收獲得 ${cardDiamonds.toLocaleString()} 鑽石（卡片已自動釋放回庫存）`,
             createdAt: FieldValue.serverTimestamp(),
           });
+        }
+      }
+
+      // 一次性套用合併後的 betting-items 更新
+      for (const entry of bettingItemUpdates.values()) {
+        const updates: Record<string, any> = {};
+        if (entry.removeAll.size > 0) {
+          updates.allCardIds = FieldValue.arrayRemove(...Array.from(entry.removeAll));
+        }
+        if (entry.removeSold.size > 0) {
+          updates.soldCardIds = FieldValue.arrayRemove(...Array.from(entry.removeSold));
+        }
+        if (Object.keys(updates).length > 0) {
+          tx.update(entry.ref, updates);
         }
       }
 

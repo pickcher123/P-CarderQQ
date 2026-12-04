@@ -118,7 +118,7 @@ export default function BettingAdminPage() {
         });
 
         return categories.map(cat => {
-            const data = itemsMap.get(cat.id!) || { total: 0, sold: 0, available: 0 };
+            const data = itemsMap.get(cat.id!) || itemsMap.get(cat.name) || { total: 0, sold: 0, available: 0 };
             return {
                 ...cat,
                 cardCount: data.total,
@@ -473,7 +473,14 @@ export default function BettingAdminPage() {
                                         type="number"
                                         defaultValue={category.order}
                                         className="h-8 w-14 text-center font-code text-xs mx-auto bg-white border-slate-200 rounded-lg"
-                                        onBlur={(e) => handleOrderChange(category.id!, parseInt(e.target.value))}
+                                        onBlur={(e) => {
+                                            const raw = e.target.value.trim();
+                                            if (!raw) return;
+                                            const parsed = parseInt(raw, 10);
+                                            if (Number.isFinite(parsed) && parsed !== category.order) {
+                                                handleOrderChange(category.id!, parsed);
+                                            }
+                                        }}
                                     />
                                 </TableCell>
                                 <TableCell className="pl-6 font-bold text-slate-900">

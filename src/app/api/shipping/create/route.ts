@@ -75,6 +75,9 @@ export async function POST(req: Request) {
           throw new Error('部分選擇的卡片已不存在或已被出貨／轉點，請重新整理後再試。');
         }
         const c = snap.data() as any;
+        if (c.isRecycled || c.redeemedAsPoints || c.status === 'recycled') {
+          throw new Error('部分選擇的卡片已完成轉點，無法重複出貨，請重新整理後再試。');
+        }
         verifiedCards.push({
           cardId: c.cardId || snap.id,
           name: c.name || '典藏球員卡',
@@ -89,6 +92,12 @@ export async function POST(req: Request) {
           ...(c.isHybridBlindSpMode ? { isHybridBlindSpMode: true } : {}),
           ...(c.isPoints ? { isPoints: true, points: Number(c.points || 50) } : {}),
           ...(c.serialNumber ? { serialNumber: c.serialNumber } : {}),
+          ...(c.teamName ? { teamName: c.teamName } : {}),
+          ...(c.breakTitle ? { breakTitle: c.breakTitle } : {}),
+          ...(c.poolId ? { poolId: c.poolId } : {}),
+          ...(c.poolName ? { poolName: c.poolName } : {}),
+          ...(c.createdAt ? { createdAt: c.createdAt } : {}),
+          ...(c.acquiredAt ? { acquiredAt: c.acquiredAt } : {}),
         });
       }
 

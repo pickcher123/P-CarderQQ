@@ -39,14 +39,28 @@ export async function POST(req: Request) {
       }
 
       const refundBonusPoints = Number(order.refundBonusPoints || 0);
-      if (order.redemptionItem && refundBonusPoints <= 0) {
+      const wonPrizeClaimId = typeof order.wonPrizeClaimId === 'string' ? order.wonPrizeClaimId.trim() : '';
+      if (order.redemptionItem && refundBonusPoints <= 0 && !wonPrizeClaimId) {
         throw new Error('此紅利獎品兌換訂單無法自助取消，請聯繫官方客服協助處理。');
       }
+
+      const wonPrizeRef = wonPrizeClaimId
+        ? db.collection('users').doc(uid).collection('wonPrizes').doc(wonPrizeClaimId)
+        : null;
+      const wonPrizeSnap = wonPrizeRef ? await tx.get(wonPrizeRef) : null;
 
       tx.update(orderRef, {
         status: 'cancelled',
         cancelledAt: FieldValue.serverTimestamp(),
       });
+
+      if (wonPrizeRef && wonPrizeSnap?.exists) {
+        tx.update(wonPrizeRef, {
+          status: 'unclaimed',
+          shippingOrderId: FieldValue.delete(),
+          claimedAt: FieldValue.delete(),
+        });
+      }
 
       if (refundBonusPoints > 0) {
         tx.update(db.collection('users').doc(uid), {
@@ -86,11 +100,11 @@ export async function POST(req: Request) {
           cardId: cardInfo.cardId || null,
           userId: uid,
           isFoil: Boolean(cardInfo.isFoil),
-          rarity: cardInfo.rarity || 'unknown',
+          rarity: cardInfo.rarity || 'common',
           category: cardInfo.category || 'all',
           restoredFromOrderId: orderId,
-          createdAt: FieldValue.serverTimestamp(),
-          acquiredAt: FieldValue.serverTimestamp(),
+          createdAt: cardInfo.createdAt || FieldValue.serverTimestamp(),
+          acquiredAt: cardInfo.acquiredAt || cardInfo.createdAt || FieldValue.serverTimestamp(),
         };
         if (cardInfo.name) restoredPayload.name = cardInfo.name;
         if (cardInfo.imageUrl) restoredPayload.imageUrl = cardInfo.imageUrl;
@@ -104,6 +118,10 @@ export async function POST(req: Request) {
           restoredPayload.points = Number(cardInfo.points || 50);
         }
         if (cardInfo.serialNumber) restoredPayload.serialNumber = cardInfo.serialNumber;
+        if (cardInfo.teamName) restoredPayload.teamName = cardInfo.teamName;
+        if (cardInfo.breakTitle) restoredPayload.breakTitle = cardInfo.breakTitle;
+        if (cardInfo.poolId) restoredPayload.poolId = cardInfo.poolId;
+        if (cardInfo.poolName) restoredPayload.poolName = cardInfo.poolName;
 
         tx.set(db.collection('users').doc(uid).collection('userCards').doc(), restoredPayload);
       }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { useCardTemplatesByIds } from '@/lib/pool-cards-cache';
 import { CardItem } from '@/components/card-item';
@@ -135,6 +135,9 @@ export default function CollectionPage() {
   const [randomShipQty, setRandomShipQty] = useState<number>(1);
   const [isRandomCardsExpanded, setIsRandomCardsExpanded] = useState<boolean>(false);
   const [isRandomSellDialogOpen, setIsRandomSellDialogOpen] = useState<boolean>(false);
+  const [isQuickSellDialogOpen, setIsQuickSellDialogOpen] = useState<boolean>(false);
+  const [isShippingDialogOpen, setIsShippingDialogOpen] = useState<boolean>(false);
+  const hasPrefilledShippingRef = useRef<boolean>(false);
 
   const [shippingMethod, setShippingMethod] = useState<ShippingMethod>('7-11');
   const [shippingName, setShippingName] = useState('');
@@ -180,7 +183,8 @@ export default function CollectionPage() {
   }, [systemConfig]);
 
   useEffect(() => {
-    if (userProfile) {
+    if (userProfile && !hasPrefilledShippingRef.current) {
+      hasPrefilledShippingRef.current = true;
       setShippingName(userProfile.realName || userProfile.username || '');
       setShippingPhone(userProfile.phone || '');
       const savedAddr = userProfile.address || '';
@@ -437,7 +441,7 @@ export default function CollectionPage() {
     const rebateRatePct = memberLevelInfo.rebateRate || 0;
     const mult = bonusMultiplier || 1;
     const isGodPack = Boolean(card.isHybridBlindSpMode || card.tierCode);
-    const isBetting = card.source === 'betting' || card.source === 'bet';
+    const isBetting = card.source === 'betting' || card.source === 'bet' || card.source === 'direct-buy';
 
     if (isGodPack) {
       const isTierCD = card.tierCode === 'C' || card.tierCode === 'D';
@@ -466,7 +470,7 @@ export default function CollectionPage() {
     };
   }, [memberLevelInfo.rebateRate, bonusMultiplier]);
 
-  // Sort Logic (依實際顯示之買回鑽石價值排序)
+  // Sort Logic (依實際顯示之買回鑽石價值或最新加入時間排序)
   const sortedMergedCards = useMemo(() => {
     const list = [...filteredMergedCards];
     if (sortOption === 'price_desc') {
@@ -475,13 +479,45 @@ export default function CollectionPage() {
       list.sort((a, b) => calculateCardBuyback(a).diamonds - calculateCardBuyback(b).diamonds);
     } else if (sortOption === 'unsold') {
       list.sort((a, b) => (a.isSold ? 1 : -1) - (b.isSold ? 1 : -1));
+    } else if (sortOption === 'latest') {
+      const getTimeSec = (c: any) =>
+        Number(c?.createdAt?.seconds ?? c?.acquiredAt?.seconds ?? 0);
+      list.sort((a, b) => getTimeSec(b) - getTimeSec(a));
     }
     return list;
   }, [filteredMergedCards, sortOption, calculateCardBuyback]);
 
+  // 當卡片清單變動或切換篩選條件時，自動移除已不存在或已被篩掉隱藏的選取 ID，避免誤賣／誤出貨
+  useEffect(() => {
+    const visibleIdSet = new Set(filteredMergedCards.map((c) => c.id));
+    setSelectedCardIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (visibleIdSet.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [filteredMergedCards]);
+
   const randomPlayerCards = useMemo(() => {
     return mergedCards.filter(isRandomPlayerCard);
   }, [mergedCards]);
+
+  const randomTotalDiamonds = useMemo(() => {
+    return randomPlayerCards.reduce((sum, c) => sum + calculateCardBuyback(c).diamonds, 0);
+  }, [randomPlayerCards, calculateCardBuyback]);
+
+  const randomSellPreviewDiamonds = useMemo(() => {
+    return randomPlayerCards
+      .slice(0, Math.max(0, randomSellQty))
+      .reduce((sum, c) => sum + calculateCardBuyback(c).diamonds, 0);
+  }, [randomPlayerCards, randomSellQty, calculateCardBuyback]);
 
   // Keep randomSellQty and randomShipQty within bounds
   useEffect(() => {
@@ -574,6 +610,7 @@ export default function CollectionPage() {
         title: "普特卡轉點成功！",
         description: `已成功將 ${totalSold} 張普特卡買回，獲得 +${totalDiamonds.toLocaleString()} 鑽石！`,
       });
+      if (user?.uid) cachedUserCardsByUid.delete(user.uid);
       setIsRandomSellDialogOpen(false);
       setSelectedCardIds(prev => {
         const next = new Set(prev);
@@ -640,6 +677,7 @@ export default function CollectionPage() {
 
   const conversionValues = useMemo(() => {
     const cardsToSell = mergedCards.filter(c => selectedCardIds.has(c.id) && c.source !== 'group-break');
+    const ineligibleCount = mergedCards.filter(c => selectedCardIds.has(c.id) && c.source === 'group-break').length;
     let diamonds = 0;
     let pPoints = 0;
     const rebateRatePct = memberLevelInfo.rebateRate || 0;
@@ -654,7 +692,7 @@ export default function CollectionPage() {
         diamonds: Math.round(diamonds),
         pPoints: Math.round(pPoints),
         eligibleCount: cardsToSell.length,
-        ineligibleCount: selectedCardIds.size - cardsToSell.length,
+        ineligibleCount,
         isBonusActive: isBonusActive && (bonusMultiplier > 1),
         bonusMultiplier,
         rebateRatePct,
@@ -677,8 +715,8 @@ export default function CollectionPage() {
       const idToken = await user.getIdToken();
       const allIds = cardsToSell.map(c => c.id);
 
-      for (let i = 0; i < allIds.length; i += 100) {
-        const chunkIds = allIds.slice(i, i + 100);
+      for (let i = 0; i < allIds.length; i += 50) {
+        const chunkIds = allIds.slice(i, i + 50);
         const res = await fetch('/api/collection/recycle', {
           method: 'POST',
           headers: {
@@ -699,12 +737,15 @@ export default function CollectionPage() {
         totalPPoints += Number(data.pPoints || 0);
       }
 
+      if (user?.uid) cachedUserCardsByUid.delete(user.uid);
       toast({ title: "快速轉點成功！", description: `已將卡片資產轉換為 ${totalDiamonds.toLocaleString()} 💎 與 ${totalPPoints.toLocaleString()} P點。` });
+      setIsQuickSellDialogOpen(false);
       setSelectedCardIds(new Set());
       if (forceRefetch) forceRefetch();
     } catch (e: any) {
       console.error(e);
       if (succeededIds.length > 0) {
+        if (user?.uid) cachedUserCardsByUid.delete(user.uid);
         setSelectedCardIds(prev => {
           const next = new Set(prev);
           succeededIds.forEach(id => next.delete(id));
@@ -799,9 +840,18 @@ export default function CollectionPage() {
         toast({ variant: 'destructive', title: '錯誤', description: '所有收件資訊與出貨卡片皆為必填。'});
         return;
     }
+    if (cardsToShip.length > 400) {
+        toast({ variant: 'destructive', title: '超過單筆出貨上限', description: '單筆運單最多可寄送 400 張卡片，請分批申請出貨。' });
+        return;
+    }
+
+    const fee = (shippingMethod === '面交自取' || hasFreeShipping) ? 0 : SHIPPING_FEE;
+    if (fee > 0 && (userProfile?.points ?? 0) < fee) {
+        toast({ variant: 'destructive', title: '鑽石餘額不足', description: `出貨手續費需要 ${fee} 鑽石，目前僅有 ${(userProfile?.points ?? 0).toLocaleString()} 鑽石。` });
+        return;
+    }
 
     setIsProcessing(true);
-    const fee = (shippingMethod === '面交自取' || hasFreeShipping) ? 0 : SHIPPING_FEE;
     try {
       // 若客人只輸入門市名稱忘了填店號（或只輸入店號未填名稱），送出前自動向 7-11 官方資料庫補抓一次
       if (shippingMethod === '7-11' && ((!cleanStoreId && cleanStoreName) || (cleanStoreId && !cleanStoreName))) {
@@ -851,7 +901,9 @@ export default function CollectionPage() {
         return;
       }
 
+      if (user?.uid) cachedUserCardsByUid.delete(user.uid);
       toast({ title: "出貨請求已提交！", description: "我們將盡快為您備貨出貨，請至會員中心追蹤物流進度。" });
+      setIsShippingDialogOpen(false);
       setSelectedCardIds(new Set());
       if (forceRefetch) forceRefetch();
     } catch (e: any) {
@@ -1154,6 +1206,7 @@ export default function CollectionPage() {
                       key={claim.id}
                       claim={claim}
                       onClaimed={() => {
+                        if (user?.uid) cachedWonPrizesByUid.delete(user.uid);
                         if (refetchWonPrizes) refetchWonPrizes();
                       }}
                     >
@@ -1455,7 +1508,7 @@ export default function CollectionPage() {
 
                         <div className="flex items-center gap-3 text-xs font-code pt-0.5 flex-wrap">
                           <span className="text-cyan-400 font-bold flex items-center gap-1 tabular-nums">
-                            <Gem className="w-3.5 h-3.5" /> 總值 {(randomPlayerCards.length * 40).toLocaleString()} 鑽石（40 鑽 / 張）
+                            <Gem className="w-3.5 h-3.5" /> 預估總值 {randomTotalDiamonds.toLocaleString()} 鑽石
                           </span>
                         </div>
                       </div>
@@ -1551,8 +1604,8 @@ export default function CollectionPage() {
                             {/* Reward Preview */}
                             <div className="pt-2 border-t border-white/10 text-center">
                               <div className="p-2.5 rounded-lg bg-cyan-950/40 border border-cyan-500/30">
-                                <span className="text-[10px] text-slate-400 block font-bold">獲得鑽石（每張 40 鑽）</span>
-                                <span className="text-cyan-400 font-code font-black text-sm sm:text-base tabular-nums">+{(randomSellQty * 40).toLocaleString()} 💎</span>
+                                <span className="text-[10px] text-slate-400 block font-bold">預計獲得鑽石</span>
+                                <span className="text-cyan-400 font-code font-black text-sm sm:text-base tabular-nums">+{randomSellPreviewDiamonds.toLocaleString()} 💎</span>
                               </div>
                             </div>
                           </div>
@@ -1979,7 +2032,7 @@ export default function CollectionPage() {
                     </Button>
 
                     {/* Quick Sell Modal */}
-                    <AlertDialog>
+                    <AlertDialog open={isQuickSellDialogOpen} onOpenChange={(open) => { if (!isProcessing) setIsQuickSellDialogOpen(open); }}>
                       <AlertDialogTrigger asChild>
                         <Button 
                           variant="outline" 
@@ -2032,7 +2085,10 @@ export default function CollectionPage() {
                             取消
                           </AlertDialogCancel>
                           <AlertDialogAction
-                            onClick={handleQuickSell}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              handleQuickSell();
+                            }}
                             disabled={isProcessing}
                             className="flex-1 sm:flex-initial h-10 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs shadow-lg whitespace-nowrap"
                           >
@@ -2043,7 +2099,7 @@ export default function CollectionPage() {
                     </AlertDialog>
 
                     {/* Batch Shipping Modal */}
-                    <AlertDialog>
+                    <AlertDialog open={isShippingDialogOpen} onOpenChange={(open) => { if (!isProcessing) setIsShippingDialogOpen(open); }}>
                       <AlertDialogTrigger asChild>
                         <Button 
                           className="h-10 flex-1 sm:flex-initial px-3.5 sm:px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] text-xs font-black gap-1 sm:gap-1.5 transition-all shadow-lg active:scale-95 justify-center whitespace-nowrap tabular-nums"
@@ -2290,7 +2346,10 @@ export default function CollectionPage() {
                             取消
                           </AlertDialogCancel>
                           <AlertDialogAction
-                            onClick={handleShipping}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              handleShipping();
+                            }}
                             disabled={isProcessing}
                             className="flex-1 sm:flex-initial h-10 px-5 sm:px-6 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs shadow-lg whitespace-nowrap"
                           >

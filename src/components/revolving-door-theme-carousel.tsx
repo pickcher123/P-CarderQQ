@@ -22,6 +22,10 @@ interface RevolvingDoorThemeCarouselProps {
   isLoading?: boolean;
   baseHref?: string; // e.g. '/draw' or '/bet'
   onSelectCategory?: (category: ThemeCategoryItem) => void;
+  onActiveChange?: (category: ThemeCategoryItem, index: number) => void;
+  activeId?: string;
+  autoRotate?: boolean;
+  hideEnterButton?: boolean;
   className?: string;
   headerAction?: React.ReactNode;
 }
@@ -55,12 +59,17 @@ export function RevolvingDoorThemeCarousel({
   isLoading = false,
   baseHref = '/draw',
   onSelectCategory,
+  onActiveChange,
+  activeId,
+  autoRotate = true,
+  hideEnterButton = false,
   className,
   headerAction,
 }: RevolvingDoorThemeCarouselProps) {
   const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
   const [currentIndex, setCurrentIndex] = useState(0);
+  const currentIndexRef = useRef(0);
   const [isHovered, setIsHovered] = useState(false);
 
   // Drag / Touch handling
@@ -70,15 +79,49 @@ export function RevolvingDoorThemeCarousel({
 
   const total = categories.length;
 
-  const handleNext = useCallback(() => {
+  useEffect(() => {
+    currentIndexRef.current = currentIndex;
+  }, [currentIndex]);
+
+  // 外部透過 activeId 同步旋轉門位置（例如 ?tab=prizes 或返回拼卡按鈕）
+  useEffect(() => {
+    if (!activeId || total === 0) return;
+    const targetIdx = categories.findIndex((c) => c.id === activeId || c.name === activeId);
+    if (targetIdx >= 0 && targetIdx !== currentIndexRef.current) {
+      currentIndexRef.current = targetIdx;
+      setCurrentIndex(targetIdx);
+    }
+  }, [activeId, categories, total]);
+
+  const selectIndex = useCallback((nextIdx: number, notifyUserAction = true) => {
     if (total === 0) return;
-    setCurrentIndex((prev) => (prev + 1) % total);
-  }, [total]);
+    const normalized = ((nextIdx % total) + total) % total;
+    currentIndexRef.current = normalized;
+    setCurrentIndex(normalized);
+    if (notifyUserAction && onActiveChange && categories[normalized]) {
+      onActiveChange(categories[normalized], normalized);
+    }
+  }, [total, onActiveChange, categories]);
+
+  const handleNext = useCallback((fromAuto = false) => {
+    if (total === 0) return;
+    const next = (currentIndexRef.current + 1) % total;
+    currentIndexRef.current = next;
+    setCurrentIndex(next);
+    if (!fromAuto && onActiveChange && categories[next]) {
+      onActiveChange(categories[next], next);
+    }
+  }, [total, onActiveChange, categories]);
 
   const handlePrev = useCallback(() => {
     if (total === 0) return;
-    setCurrentIndex((prev) => (prev - 1 + total) % total);
-  }, [total]);
+    const next = (currentIndexRef.current - 1 + total) % total;
+    currentIndexRef.current = next;
+    setCurrentIndex(next);
+    if (onActiveChange && categories[next]) {
+      onActiveChange(categories[next], next);
+    }
+  }, [total, onActiveChange, categories]);
 
   // 預載所有主題卡池圖片至瀏覽器快取，避免切換或首次開啟時等待
   useEffect(() => {
@@ -95,12 +138,12 @@ export function RevolvingDoorThemeCarousel({
 
   // Subtle auto-rotation when user is not hovering or interacting
   useEffect(() => {
-    if (isHovered || total <= 1 || shouldReduceMotion) return;
+    if (!autoRotate || isHovered || total <= 1 || shouldReduceMotion) return;
     const timer = setInterval(() => {
-      handleNext();
+      handleNext(true);
     }, 5000);
     return () => clearInterval(timer);
-  }, [isHovered, total, handleNext, shouldReduceMotion]);
+  }, [autoRotate, isHovered, total, handleNext, shouldReduceMotion]);
 
   // Keyboard navigation
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -164,8 +207,8 @@ export function RevolvingDoorThemeCarousel({
   const handleCardClick = (category: ThemeCategoryItem, index: number) => {
     const offset = getOffset(index);
     if (offset !== 0) {
-      // Rotate side card into center
-      setCurrentIndex(index);
+      // Rotate side card into center & sync active category immediately
+      selectIndex(index, true);
       return;
     }
 
@@ -227,7 +270,7 @@ export function RevolvingDoorThemeCarousel({
         {/* 右側旋轉切換箭頭 */}
         <button
           type="button"
-          onClick={handleNext}
+          onClick={() => handleNext(false)}
           className="absolute right-2 sm:right-5 z-40 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#0a0f1c]/85 hover:bg-amber-400/15 border border-amber-300/35 hover:border-amber-300/75 text-[#FDE68A] flex items-center justify-center backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-[transform,background-color,border-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer [@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-[0.95]"
           aria-label="下一主題"
         >
@@ -395,15 +438,17 @@ export function RevolvingDoorThemeCarousel({
                       {category.name}
                     </h3>
 
-                    <div className={cn(
-                      "text-xs sm:text-[13px] font-black tracking-wide flex items-center justify-center gap-1 transition-[transform,filter,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] rounded-full px-4 py-1.5",
-                      isCenter
-                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_6px_20px_rgba(245,158,11,0.4)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:brightness-105"
-                        : "bg-[#0a0f1c]/75 text-amber-200 border border-amber-300/35 group-hover:bg-amber-400/15"
-                    )}>
-                      <span>進入專區</span>
-                      <ChevronRight className="w-3.5 h-3.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 transition-transform duration-150" />
-                    </div>
+                    {!hideEnterButton && (
+                      <div className={cn(
+                        "text-xs sm:text-[13px] font-black tracking-wide flex items-center justify-center gap-1 transition-[transform,filter,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] rounded-full px-4 py-1.5",
+                        isCenter
+                          ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_6px_20px_rgba(245,158,11,0.4)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:brightness-105"
+                          : "bg-[#0a0f1c]/75 text-amber-200 border border-amber-300/35 group-hover:bg-amber-400/15"
+                      )}>
+                        <span>進入專區</span>
+                        <ChevronRight className="w-3.5 h-3.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 transition-transform duration-150" />
+                      </div>
+                    )}
                   </div>
                 </div>
               </motion.div>
@@ -421,7 +466,7 @@ export function RevolvingDoorThemeCarousel({
               <button
                 key={cat.id || cat.name}
                 type="button"
-                onClick={() => setCurrentIndex(idx)}
+                onClick={() => selectIndex(idx, true)}
                 className={cn(
                   "px-2.5 py-1 rounded-full text-[11px] font-bold transition-[background-color,border-color,color,transform] duration-150 cursor-pointer border",
                   active

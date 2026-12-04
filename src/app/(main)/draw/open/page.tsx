@@ -506,8 +506,11 @@ export default function OpenPackPage() {
 
                 // 檢查是否由其他玩家鎖定（非試抽模式一律阻擋）
                 if (!isTrialParam && (!user || poolData.lockedBy !== user.uid)) {
-                    setError(`此卡池正處於 120 秒開獎保護中（由其他玩家鎖定中，剩餘 ${remaining} 秒），請稍後再試。`);
-                    setStep('error');
+                    // 玩家抽卡/開獎動畫進行中時，不因他人鎖定而把畫面切成錯誤頁
+                    if (!isDrawingRef.current) {
+                        setError(`此卡池正處於 120 秒開獎保護中（由其他玩家鎖定中，剩餘 ${remaining} 秒），請稍後再試。`);
+                        setStep('error');
+                    }
                     return;
                 }
 
@@ -642,6 +645,10 @@ export default function OpenPackPage() {
             const t = cardPool.kujiTickets.find(ticket => ticket.number === num);
             return !t || !t.isDrawn;
         }) : undefined;
+        if (rawNumbers && numbersToDraw && numbersToDraw.length === 0) {
+            toast({ variant: 'destructive', title: '選取的號碼已被抽走', description: '您所選的號碼已被其他玩家抽出，請重新選號後再試。' });
+            return;
+        }
         const isEventExclusive = !!(cardPool?.isEventPool && cardPool?.exclusiveTicketOnly);
         const useEventTicketMode = forceUseEventTicket !== undefined 
             ? forceUseEventTicket 

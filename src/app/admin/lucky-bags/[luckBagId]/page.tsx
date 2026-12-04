@@ -106,7 +106,8 @@ export default function LuckBagDetailPage() {
   const handleResetParticipants = async () => {
     if (!auth?.currentUser?.uid || !luckBagId) return;
     try {
-      const res = await resetLuckyBagParticipants(auth.currentUser.uid, luckBagId);
+      const idToken = await auth.currentUser.getIdToken();
+      const res = await resetLuckyBagParticipants(idToken, luckBagId);
       if (res.success) {
         if (firestore) {
           void recordAdminActivityLog(firestore, {

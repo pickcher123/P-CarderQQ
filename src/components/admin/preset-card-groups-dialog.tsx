@@ -46,16 +46,17 @@ interface PresetCardGroupsDialogProps {
   deletedBuiltinCount: number;
   onSaveNewGroups: (groups: PresetCardGroup[]) => Promise<void>;
   onDeleteGroup: (group: ManagedPresetCardGroup) => Promise<void>;
+  onBatchDeleteGroups?: (groups: ManagedPresetCardGroup[]) => Promise<void>;
   onRestoreBuiltinGroups: () => Promise<void>;
 }
 
 const DEFAULT_POSITIONS = [
-  '上排右（1）',
+  '上排左（1）',
   '上排中（2）',
-  '上排左（3）',
-  '下排右（4）',
+  '上排右（3）',
+  '下排左（4）',
   '下排中（5）',
-  '下排左（6）',
+  '下排右（6）',
 ];
 
 const CATEGORIES = ['籃球', '棒球', '足球', '女孩卡', '女優', 'TCG', '其他'];
@@ -267,6 +268,7 @@ export function PresetCardGroupsDialog({
   deletedBuiltinCount,
   onSaveNewGroups,
   onDeleteGroup,
+  onBatchDeleteGroups,
   onRestoreBuiltinGroups,
 }: PresetCardGroupsDialogProps) {
   const [activeTab, setActiveTab] = useState<'import' | 'manage'>('import');
@@ -277,15 +279,30 @@ export function PresetCardGroupsDialog({
   const [isAiParsing, setIsAiParsing] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [deletingGroupId, setDeletingGroupId] = useState<string | null>(null);
+  const [isBatchDeleting, setIsBatchDeleting] = useState<boolean>(false);
+  const [selectedGroupIds, setSelectedGroupIds] = useState<Set<string>>(new Set());
+  const [manageCategoryFilter, setManageCategoryFilter] = useState<string>('all');
   const [isRestoring, setIsRestoring] = useState<boolean>(false);
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const manageCategories = useMemo(() => {
+    const counts = new Map<string, number>();
+    allGroups.forEach((g) => {
+      const cat = g.category || '其他';
+      counts.set(cat, (counts.get(cat) || 0) + 1);
+    });
+    return Array.from(counts.entries()).map(([category, count]) => ({ category, count }));
+  }, [allGroups]);
+
   const filteredExistingGroups = useMemo(() => {
     const kw = searchKeyword.trim().toLowerCase();
-    if (!kw) return allGroups;
-    return allGroups.filter(
-      (g) =>
+    return allGroups.filter((g) => {
+      if (manageCategoryFilter !== 'all' && (g.category || '其他') !== manageCategoryFilter) {
+        return false;
+      }
+      if (!kw) return true;
+      return (
         (g.label || '').toLowerCase().includes(kw) ||
         (g.category || '').toLowerCase().includes(kw) ||
         (g.cards || []).some(
@@ -293,8 +310,43 @@ export function PresetCardGroupsDialog({
             (c.inventoryCode || '').toLowerCase().includes(kw) ||
             (c.name || '').toLowerCase().includes(kw)
         )
-    );
-  }, [allGroups, searchKeyword]);
+      );
+    });
+  }, [allGroups, searchKeyword, manageCategoryFilter]);
+
+  const selectedFilteredGroups = useMemo(
+    () => filteredExistingGroups.filter((g) => selectedGroupIds.has(g.id)),
+    [filteredExistingGroups, selectedGroupIds]
+  );
+
+  const isAllFilteredSelected =
+    filteredExistingGroups.length > 0 &&
+    selectedFilteredGroups.length === filteredExistingGroups.length;
+
+  const toggleSelectGroup = (id: string) => {
+    setSelectedGroupIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleToggleSelectAllFiltered = () => {
+    if (isAllFilteredSelected) {
+      setSelectedGroupIds((prev) => {
+        const next = new Set(prev);
+        filteredExistingGroups.forEach((g) => next.delete(g.id));
+        return next;
+      });
+    } else {
+      setSelectedGroupIds((prev) => {
+        const next = new Set(prev);
+        filteredExistingGroups.forEach((g) => next.add(g.id));
+        return next;
+      });
+    }
+  };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -392,8 +444,43 @@ export function PresetCardGroupsDialog({
     setDeletingGroupId(group.id);
     try {
       await onDeleteGroup(group);
+      setSelectedGroupIds((prev) => {
+        const next = new Set(prev);
+        next.delete(group.id);
+        return next;
+      });
     } finally {
       setDeletingGroupId(null);
+    }
+  };
+
+  const handleBatchDeleteClick = async () => {
+    if (isBatchDeleting || selectedFilteredGroups.length === 0) return;
+    const totalCards = selectedFilteredGroups.reduce((sum, g) => sum + g.cards.length, 0);
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        `確定要批次刪除已勾選的 ${selectedFilteredGroups.length} 組預查卡表（共 ${totalCards} 張卡片）嗎？`
+      )
+    ) {
+      return;
+    }
+    setIsBatchDeleting(true);
+    try {
+      if (onBatchDeleteGroups) {
+        await onBatchDeleteGroups(selectedFilteredGroups);
+      } else {
+        for (const g of selectedFilteredGroups) {
+          await onDeleteGroup(g);
+        }
+      }
+      setSelectedGroupIds((prev) => {
+        const next = new Set(prev);
+        selectedFilteredGroups.forEach((g) => next.delete(g.id));
+        return next;
+      });
+    } finally {
+      setIsBatchDeleting(false);
     }
   };
 
@@ -482,7 +569,7 @@ export function PresetCardGroupsDialog({
               <Textarea
                 value={rawText}
                 onChange={(e) => setRawText(e.target.value)}
-                placeholder={`直接從 Excel / Google Sheets / 表格複製貼上即可（支援單組或多組）...\n\n範例：\n籃球正反60\n60-1BK\t上排右（1）\t2023-24 Panini Prizm Victor Wembanyama #136 RC\t45.5\t1952\t\n60-2BK\t上排中（2）\t2022-23 Panini Optic Paolo Banchero Auto RC\t80\t3432\t【成交過舊】`}
+                placeholder={`直接從 Excel / Google Sheets / 表格複製貼上即可（支援單組或多組）...\n\n範例：\n足球正反3\n3-1SC\t上排左（1）\t2023-24 Topps Chrome Lamine Yamal RC #64\t45.5\t1952\t\n3-2SC\t上排中（2）\t2022-23 Panini Prizm Erling Haaland Silver\t80\t3432\t【成交過舊】`}
                 className="min-h-[150px] font-mono text-xs bg-slate-50 border-slate-300 rounded-xl"
               />
               <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -632,7 +719,7 @@ export function PresetCardGroupsDialog({
             )}
           </TabsContent>
 
-          {/* 分頁 2：管理 / 刪除現有卡組 */}
+          {/* 分頁 2：管理 / 批次刪除現有卡組 */}
           <TabsContent value="manage" className="flex-1 overflow-y-auto px-6 py-4 space-y-3 mt-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="relative flex-1 min-w-[200px] max-w-sm">
@@ -644,18 +731,83 @@ export function PresetCardGroupsDialog({
                   className="h-8 pl-8 text-xs"
                 />
               </div>
-              {deletedBuiltinCount > 0 && (
-                <Button
+              <div className="flex items-center gap-2 flex-wrap">
+                {selectedFilteredGroups.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleBatchDeleteClick}
+                    disabled={isBatchDeleting}
+                    className="h-8 text-xs font-bold gap-1.5 bg-rose-600 hover:bg-rose-700 text-white"
+                  >
+                    {isBatchDeleting ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-3.5 h-3.5" />
+                    )}
+                    <span className="tabular-nums">批次刪除 ({selectedFilteredGroups.length} 組)</span>
+                  </Button>
+                )}
+                {deletedBuiltinCount > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleRestoreClick}
+                    disabled={isRestoring}
+                    className="h-8 text-xs font-bold gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50"
+                  >
+                    {isRestoring ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                    <span>還原已刪除的內建組別 ({deletedBuiltinCount})</span>
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {/* 分類快速篩選 ＋ 全選切換列 */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
                   type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={handleRestoreClick}
-                  disabled={isRestoring}
-                  className="h-8 text-xs font-bold gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50"
+                  onClick={() => setManageCategoryFilter('all')}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer tabular-nums ${
+                    manageCategoryFilter === 'all'
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
+                  }`}
                 >
-                  {isRestoring ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
-                  <span>還原已刪除的內建組別 ({deletedBuiltinCount})</span>
-                </Button>
+                  全部 ({allGroups.length})
+                </button>
+                {manageCategories.map(({ category, count }) => (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => setManageCategoryFilter(category)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer tabular-nums ${
+                      manageCategoryFilter === category
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
+                    }`}
+                  >
+                    {category} ({count})
+                  </button>
+                ))}
+              </div>
+
+              {filteredExistingGroups.length > 0 && (
+                <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={isAllFilteredSelected}
+                    onChange={handleToggleSelectAllFiltered}
+                    className="w-4 h-4 rounded border-slate-300 accent-rose-600 cursor-pointer"
+                  />
+                  <span className="tabular-nums">
+                    {isAllFilteredSelected
+                      ? `取消全選 (${filteredExistingGroups.length})`
+                      : `全選目前顯示 (${filteredExistingGroups.length})`}
+                  </span>
+                </label>
               )}
             </div>
 
@@ -665,49 +817,68 @@ export function PresetCardGroupsDialog({
               </div>
             ) : (
               <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden bg-white">
-                {filteredExistingGroups.map((group) => (
-                  <div
-                    key={group.id}
-                    className="px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors"
-                  >
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-black text-slate-900">{group.label}</span>
-                        <Badge
-                          variant="outline"
-                          className={
-                            group.isCustom
-                              ? 'text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 font-bold'
-                              : 'text-[10px] bg-slate-100 text-slate-600 border-slate-200 font-bold'
-                          }
-                        >
-                          {group.isCustom ? '自訂新增' : '內建'}
-                        </Badge>
-                        <Badge variant="secondary" className="text-[10px]">
-                          {group.category}
-                        </Badge>
-                        <span className="text-[11px] font-mono text-slate-500">
-                          {group.cards.length} 張（{group.cards[0]?.inventoryCode} ~ {group.cards[group.cards.length - 1]?.inventoryCode}）
-                        </span>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={deletingGroupId === group.id}
-                      onClick={() => handleDeleteClick(group)}
-                      className="h-7 px-2.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 shrink-0"
+                {filteredExistingGroups.map((group) => {
+                  const isChecked = selectedGroupIds.has(group.id);
+                  return (
+                    <div
+                      key={group.id}
+                      onClick={() => toggleSelectGroup(group.id)}
+                      className={`px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                        isChecked ? 'bg-rose-50/70 hover:bg-rose-50' : 'hover:bg-slate-50'
+                      }`}
                     >
-                      {deletingGroupId === group.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Trash2 className="w-3.5 h-3.5 mr-1" />
-                      )}
-                      <span>刪除</span>
-                    </Button>
-                  </div>
-                ))}
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleSelectGroup(group.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label={`選取 ${group.label}`}
+                          className="w-4 h-4 rounded border-slate-300 accent-rose-600 shrink-0 cursor-pointer"
+                        />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-black text-slate-900">{group.label}</span>
+                            <Badge
+                              variant="outline"
+                              className={
+                                group.isCustom
+                                  ? 'text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 font-bold'
+                                  : 'text-[10px] bg-slate-100 text-slate-600 border-slate-200 font-bold'
+                              }
+                            >
+                              {group.isCustom ? '自訂新增' : '內建'}
+                            </Badge>
+                            <Badge variant="secondary" className="text-[10px]">
+                              {group.category}
+                            </Badge>
+                            <span className="text-[11px] font-mono text-slate-500">
+                              {group.cards.length} 張（{group.cards[0]?.inventoryCode} ~ {group.cards[group.cards.length - 1]?.inventoryCode}）
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={deletingGroupId === group.id || isBatchDeleting}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteClick(group);
+                        }}
+                        className="h-7 px-2.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 shrink-0"
+                      >
+                        {deletingGroupId === group.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5 mr-1" />
+                        )}
+                        <span>刪除</span>
+                      </Button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </TabsContent>

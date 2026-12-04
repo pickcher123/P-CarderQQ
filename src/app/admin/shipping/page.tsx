@@ -1,6 +1,6 @@
 'use client';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, doc, updateDoc, writeBatch, serverTimestamp, increment, getDoc, setDoc, runTransaction, query, where, limit } from '@/lib/audited-firestore';
+import { collection, doc, updateDoc, writeBatch, serverTimestamp, increment, deleteField, getDoc, setDoc, runTransaction, query, where, limit } from '@/lib/audited-firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -33,6 +33,9 @@ type OrderStatus = 'pending' | 'processing' | 'shipped' | 'cancelled';
 
 interface ShippedCard {
     cardId: string;
+    name?: string;
+    imageUrl?: string;
+    serialNumber?: string;
     rarity: string;
     isFoil: boolean;
     category: string;
@@ -54,6 +57,8 @@ interface ShippingOrder {
     createdAt: { seconds: number };
     trackingNumber?: string;
     redemptionItem?: string;
+    refundBonusPoints?: number;
+    wonPrizeClaimId?: string;
     fee?: number;
 }
 
@@ -135,13 +140,20 @@ function OrderDetailsDialog({ order, cardMap, isOpen, onOpenChange }: {
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
                             {order.cardIds?.map((c, i) => {
                                 const cardInfo = cardMap.get(c.cardId);
+                                const displayName = cardInfo?.name || c.name || '未知卡片';
+                                const displayImage = cardInfo?.imageUrl || c.imageUrl || '';
                                 return (
                                     <div key={i} className="space-y-2">
                                         <div className="relative aspect-[2.5/3.5] rounded-xl border border-slate-100 bg-slate-50 overflow-hidden shadow-sm">
-                                            {cardInfo ? <SafeImage src={cardInfo.imageUrl} alt="c" fill className="object-cover" /> : <ImageIcon className="absolute inset-0 m-auto text-slate-200" />}
+                                            {displayImage ? <SafeImage src={displayImage} alt={displayName} fill className="object-cover" /> : <ImageIcon className="absolute inset-0 m-auto text-slate-200" />}
                                         </div>
-                                        <p className="text-[10px] font-bold text-slate-900 truncate">{cardInfo?.name || '未知卡片'}</p>
-                                        <Badge className="text-[8px] h-4 uppercase font-bold" variant="outline">{c.rarity}</Badge>
+                                        <p className="text-[10px] font-bold text-slate-900 truncate" title={displayName}>{displayName}</p>
+                                        <div className="flex items-center gap-1 flex-wrap">
+                                            <Badge className="text-[8px] h-4 uppercase font-bold" variant="outline">{c.rarity}</Badge>
+                                            {c.serialNumber && (
+                                                <Badge className="text-[8px] h-4 font-mono font-bold" variant="secondary">#{c.serialNumber}</Badge>
+                                            )}
+                                        </div>
                                     </div>
                                 );
                             })}
@@ -690,12 +702,17 @@ export default function ShippingAdminPage() {
             ...(cardInfo.isHybridBlindSpMode ? { isHybridBlindSpMode: true } : {}),
             ...(cardInfo.isPoints ? { isPoints: true, points: Number(cardInfo.points || 50) } : {}),
             ...(cardInfo.serialNumber ? { serialNumber: cardInfo.serialNumber } : {}),
+            ...(cardInfo.teamName ? { teamName: cardInfo.teamName } : {}),
+            ...(cardInfo.breakTitle ? { breakTitle: cardInfo.breakTitle } : {}),
+            ...(cardInfo.poolId ? { poolId: cardInfo.poolId } : {}),
+            ...(cardInfo.poolName ? { poolName: cardInfo.poolName } : {}),
             returnedFrom: orderId,
             returnedAt: serverTimestamp(),
-            createdAt: serverTimestamp(),
+            createdAt: cardInfo.createdAt || serverTimestamp(),
+            acquiredAt: cardInfo.acquiredAt || cardInfo.createdAt || serverTimestamp(),
         });
 
-        // 1. 透過原子 Transaction 同時完成「鎖定取消 + 退還手續費 + 退還前 450 張卡片」，避免斷線造成單邊成功卡片遺失
+        // 1. 透過原子 Transaction 同時完成「鎖定取消 + 退還手續費／紅利 P+ + 還原轉盤中獎資格 + 退還前 450 張卡片」
         const { verifiedOrderData, remainingCards } = await runTransaction(firestore, async (tx) => {
             const orderSnap = await tx.get(orderRef);
             if (!orderSnap.exists()) {
@@ -706,10 +723,41 @@ export default function ShippingAdminPage() {
                 throw new Error('此訂單已經取消過，已阻止重複退款與重複退卡。');
             }
 
+            // Transaction 規定所有讀取須在寫入前完成
+            const wonPrizeClaimId = typeof currentData.wonPrizeClaimId === 'string' ? currentData.wonPrizeClaimId.trim() : '';
+            const wonPrizeRef = wonPrizeClaimId
+                ? doc(firestore, 'users', currentData.userId, 'wonPrizes', wonPrizeClaimId)
+                : null;
+            const wonPrizeSnap = wonPrizeRef ? await tx.get(wonPrizeRef) : null;
+
             tx.update(orderRef, {
                 status: 'cancelled',
                 cancelledAt: serverTimestamp(),
             });
+
+            if (wonPrizeRef && wonPrizeSnap?.exists()) {
+                tx.update(wonPrizeRef, {
+                    status: 'unclaimed',
+                    shippingOrderId: deleteField(),
+                    claimedAt: deleteField(),
+                });
+            }
+
+            const refundBonusPoints = Number(currentData.refundBonusPoints || 0);
+            if (refundBonusPoints > 0) {
+                tx.update(doc(firestore, 'users', currentData.userId), {
+                    bonusPoints: increment(refundBonusPoints),
+                });
+                tx.set(doc(collection(firestore, 'transactions')), {
+                    userId: currentData.userId,
+                    transactionType: 'Refund',
+                    section: 'shipping',
+                    currency: 'p-point',
+                    amount: refundBonusPoints,
+                    details: `管理員取消獎品兌換單 ${orderToCancel.id} 退還紅利 P+ (${currentData.redemptionItem || ''})`,
+                    transactionDate: serverTimestamp(),
+                });
+            }
 
             const refundFee = Number(currentData.fee || 0);
             if (refundFee > 0) {

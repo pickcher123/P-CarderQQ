@@ -85,6 +85,9 @@ export async function POST(req: Request) {
                 )
               ).slice(0, 100)
             : undefined;
+        if (Array.isArray(body.numbersToDraw) && body.numbersToDraw.length > 0 && (!numbersToDraw || numbersToDraw.length === 0)) {
+            return NextResponse.json({ success: false, error: '指定的號碼格式無效，請重新選號。' }, { status: 400 });
+        }
 
         if (!poolId) {
             return NextResponse.json({ success: false, error: '缺少卡池 ID。' }, { status: 400 });
@@ -271,16 +274,24 @@ export async function POST(req: Request) {
             }
 
             // 計算與驗證費用／抽卡券
-            const basePrice = poolData.price || 0;
+            const basePrice = Number(poolData.price ?? 0);
+            const bundle3 = Number(poolData.price3Draws || 0);
+            const bundle10 = Number(poolData.price10Draws || 0);
+            if (!Number.isFinite(basePrice) || basePrice < 0 || !Number.isFinite(bundle3) || bundle3 < 0 || !Number.isFinite(bundle10) || bundle10 < 0) {
+                throw new Error('卡池價格設定異常，請聯繫客服。');
+            }
             const cost = (useEventTicketMode || effectiveUseTicket)
                 ? 0
                 : (actualDrawCount === 1
                     ? basePrice
                     : actualDrawCount === 3
-                        ? (poolData.price3Draws || basePrice * 3)
+                        ? (bundle3 || basePrice * 3)
                         : actualDrawCount === 10
-                            ? (poolData.price10Draws || basePrice * 10)
+                            ? (bundle10 || basePrice * 10)
                             : basePrice * actualDrawCount);
+            if (!Number.isFinite(cost) || cost < 0) {
+                throw new Error('卡池價格設定異常，請聯繫客服。');
+            }
 
             const currencyField = poolData.currency === 'p-point' ? 'bonusPoints' : 'points';
             const balance = Number(userData[currencyField] || 0);
@@ -347,7 +358,7 @@ export async function POST(req: Request) {
 
             // 從實際剩餘卡片與點數賞重算真實剩餘包數，避免 isSold 清理或異常 remainingPacks 導致幽靈包數或漏發最後賞
             const computedRemainingFromItems = updatedTickets
-                ? updatedTickets.filter((t: any) => !t?.isSold).length
+                ? updatedTickets.filter((t: any) => !t?.isDrawn && !t?.isSold).length
                 : (updatedCards || []).reduce((sum: number, c: any) => sum + Math.max(0, Number(c?.quantity || 0)), 0) +
                   (updatedPointPrizes || []).reduce((sum: number, p: any) => sum + Math.max(0, Number(p?.quantity || 0)), 0);
             const rawPrevRemaining = typeof poolData.remainingPacks === 'number' && Number.isFinite(poolData.remainingPacks)
@@ -475,15 +486,13 @@ export async function POST(req: Request) {
                 });
             });
 
-            // 計算「開套破冰加碼 P+ 紅利」：在 SP 解鎖門檻前抽卡，每抽額外贈送管理員設定之 P+ 紅利
+            // 計算「開套破冰加碼 P+ 紅利」：在 SP 解鎖門檻前抽卡，依實際消費金額之百分比（或舊版固定點數）回饋 P+ 紅利
             const spUnlockPct =
                 typeof (poolData as any).spUnlockProgressPct === 'number' && Number.isFinite((poolData as any).spUnlockProgressPct)
                     ? Math.max(0, Math.min(50, (poolData as any).spUnlockProgressPct))
                     : 20;
             const earlyBirdBonusPct = Math.max(0, Math.min(100, Number((poolData as any).spEarlyBirdBonusPct || 0)));
-            const earlyBirdBonusPerPack = earlyBirdBonusPct > 0
-                ? Math.round(Number(poolData.price || 0) * (earlyBirdBonusPct / 100))
-                : Math.max(0, Math.round(Number((poolData as any).spEarlyBirdBonusPPoints || 0)));
+            const legacyEarlyBirdPerPack = Math.max(0, Math.round(Number((poolData as any).spEarlyBirdBonusPPoints || 0)));
             const totalPacksForEarlyBird = Math.max(1, Number(poolData.totalPacks || poolData.remainingPacks || 100));
             const prevRemainingForEarlyBird = typeof poolData.remainingPacks === 'number' && Number.isFinite(poolData.remainingPacks)
                 ? poolData.remainingPacks
@@ -491,7 +500,7 @@ export async function POST(req: Request) {
             const drawnBeforeThisPull = Math.max(0, totalPacksForEarlyBird - prevRemainingForEarlyBird);
 
             let earlyBirdEligiblePacks = 0;
-            if (spUnlockPct > 0 && earlyBirdBonusPerPack > 0) {
+            if (spUnlockPct > 0 && (earlyBirdBonusPct > 0 || legacyEarlyBirdPerPack > 0)) {
                 for (let stepIdx = 0; stepIdx < packsConsumed; stepIdx++) {
                     const progressBeforePack = ((drawnBeforeThisPull + stepIdx) / totalPacksForEarlyBird) * 100;
                     if (progressBeforePack < spUnlockPct) {
@@ -500,7 +509,17 @@ export async function POST(req: Request) {
                 }
             }
             const drawBonusMult = getBonusMultiplier(sysSnap.exists ? (sysSnap.data() as any)?.bonusEvent : undefined, 'drawBonus');
-            const totalEarlyBirdPPoints = Math.round(earlyBirdEligiblePacks * earlyBirdBonusPerPack * drawBonusMult);
+            let totalEarlyBirdPPoints = 0;
+            if (earlyBirdEligiblePacks > 0) {
+                if (earlyBirdBonusPct > 0) {
+                    // 依本次實際消費金額（含 3 抽／10 抽優惠價）按符合破冰抽數比例回饋紅利；免費券／活動券消費為 0 則不重複贈送
+                    const effectiveSpend = !useEventTicketMode && !effectiveUseTicket ? Math.max(0, Number(cost || 0)) : 0;
+                    const eligibleSpend = packsConsumed > 0 ? effectiveSpend * (earlyBirdEligiblePacks / packsConsumed) : 0;
+                    totalEarlyBirdPPoints = Math.round(eligibleSpend * (earlyBirdBonusPct / 100) * drawBonusMult);
+                } else if (legacyEarlyBirdPerPack > 0) {
+                    totalEarlyBirdPPoints = Math.round(earlyBirdEligiblePacks * legacyEarlyBirdPerPack * drawBonusMult);
+                }
+            }
 
             // 扣除使用者資產（已在原子交易內讀取最新餘額，直接寫入精確數值避免任何 FieldValue 序列化風險）
             const updateFields: any = {};

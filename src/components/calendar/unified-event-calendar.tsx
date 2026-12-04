@@ -87,15 +87,15 @@ export interface RegionConfig {
 export const REGION_CONFIGS: Record<CardExhibitionRegion, RegionConfig> = {
     all: {
         id: 'all',
-        label: '全部區域',
+        label: '全球',
         flag: '🌐',
-        shortName: '全區',
+        shortName: '全球',
         dotClass: 'bg-cyan-400',
         pillClass: 'bg-cyan-400/12 text-cyan-200 border-cyan-400/35',
     },
     taiwan: {
         id: 'taiwan',
-        label: '台灣卡展',
+        label: '台灣',
         flag: '🇹🇼',
         shortName: '台灣',
         dotClass: 'bg-emerald-400',
@@ -103,7 +103,7 @@ export const REGION_CONFIGS: Record<CardExhibitionRegion, RegionConfig> = {
     },
     asia: {
         id: 'asia',
-        label: '亞洲卡展',
+        label: '亞洲',
         flag: '🌏',
         shortName: '亞洲',
         dotClass: 'bg-cyan-300',
@@ -111,7 +111,7 @@ export const REGION_CONFIGS: Record<CardExhibitionRegion, RegionConfig> = {
     },
     usa: {
         id: 'usa',
-        label: '美國卡展',
+        label: '美國',
         flag: '🇺🇸',
         shortName: '美國',
         dotClass: 'bg-amber-300',
@@ -874,7 +874,7 @@ export function UnifiedEventCalendar({
                                     type="button"
                                     onClick={() => setActiveRegion(regId)}
                                     className={cn(
-                                        "flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border shrink-0",
+                                        "flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border shrink-0",
                                         isSelected
                                             ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200 shadow-[0_4px_14px_rgba(253,230,138,0.28)]"
                                             : "bg-white/[0.04] text-slate-200 hover:text-white border-white/[0.08] hover:border-amber-300/35 hover:bg-white/[0.08]"

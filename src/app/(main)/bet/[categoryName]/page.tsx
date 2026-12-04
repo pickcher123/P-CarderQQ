@@ -109,9 +109,17 @@ function DirectPurchaseDialog({ card, children, categoryName }: { card: CardData
     const pPointPrice = diamondPrice * 10;
 
     const handlePurchase = async () => {
-        if (!user || !card.sellPrice || !userProfile) return;
+        if (!user || !userProfile) return;
+        if (!card.sellPrice || card.sellPrice <= 0) {
+            toast({ variant: 'destructive', title: '無法購買', description: '此卡片尚未設定售價。' });
+            return;
+        }
         const levelNames = userLevels.map(l => l.level);
-        if (levelNames.indexOf(userProfile.userLevel) < (card.minLevel ? levelNames.indexOf(card.minLevel) : 0)) {
+        const userLevelIdx = Math.max(0, levelNames.indexOf(userProfile.userLevel || '新手收藏家'));
+        const minLevelIdx = card.minLevel && card.minLevel !== '不限' && card.minLevel !== '新手收藏家'
+            ? levelNames.indexOf(card.minLevel)
+            : 0;
+        if (minLevelIdx > 0 && userLevelIdx < minLevelIdx) {
             toast({ variant: 'destructive', title: '權限不足', description: `僅限「${card.minLevel}」以上購買。` });
             return;
         }
@@ -235,7 +243,11 @@ export default function BettingCategoryPage() {
         return categories.find(c => c.id === decodedCategory || c.name === decodedCategory);
     }, [categories, decodedCategory]);
 
-    const bettingItemsRef = useMemoFirebase(() => (firestore && categoryName) ? doc(firestore, 'betting-items', decodedCategory) : null, [firestore, categoryName, decodedCategory]);
+    const targetBettingDocId = currentCategoryInfo?.id || decodedCategory;
+    const bettingItemsRef = useMemoFirebase(
+        () => (firestore && targetBettingDocId) ? doc(firestore, 'betting-items', targetBettingDocId) : null,
+        [firestore, targetBettingDocId]
+    );
     const { data: bettingItems } = useDoc<BettingItems>(bettingItemsRef);
     
     // 僅按需批次載入此分類實際包含的卡片（取代全表監聽 allCards，與 /bet 大廳共用記憶體快取）

@@ -109,8 +109,14 @@ export async function POST(req: Request) {
 
       // 與前台及退款邏輯一致：未指定幣別時預設為 'p-point'
       const currency: 'diamond' | 'p-point' = bagData.currency === 'diamond' ? 'diamond' : 'p-point';
-      const unitPrice = Math.max(0, Number(bagData.price || 0));
+      const unitPrice = Number(bagData.price ?? 0);
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+        throw new Error('福袋價格設定異常，請聯繫客服。');
+      }
       const totalCost = uniqueSpots.length * unitPrice;
+      if (!Number.isFinite(totalCost)) {
+        throw new Error('福袋價格設定異常，請聯繫客服。');
+      }
 
       const userData = userSnap.data() as any;
       const walletBalance = currency === 'diamond' ? Number(userData.points || 0) : Number(userData.bonusPoints || 0);
@@ -134,6 +140,8 @@ export async function POST(req: Request) {
           username: userData.username || userData.displayName || '神秘藏友',
           luckBagId,
           spotNumber: uniqueSpots[i],
+          unitPrice,
+          currency,
           purchasedAt: FieldValue.serverTimestamp(),
         });
       }

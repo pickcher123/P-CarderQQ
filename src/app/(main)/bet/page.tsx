@@ -344,11 +344,13 @@ export default function BetLandingPage() {
         if (allCards && allBettingItems) {
             activeCategoryCardIds.forEach(id => {
                 const card = cardMap.get(id);
-                if (card && !card.isSold && card.status !== 'sold' && !soldCardIds.has(id)) {
-                    availableItems++;
+                if (card) {
+                    totalItems++;
+                    if (!card.isSold && card.status !== 'sold' && !soldCardIds.has(id)) {
+                        availableItems++;
+                    }
                 }
             });
-            totalItems = activeCategoryCardIds.size;
         }
 
         return {
@@ -357,6 +359,21 @@ export default function BetLandingPage() {
             availableItems,
         };
     }, [allCards, allBettingItems, activeCategoryCardIds, cardMap, soldCardIds, categoriesWithCounts]);
+
+    // 初始進入時將下方分類與上方旋轉門第一項對齊（避免上方亮籃球、下方卻顯示全部分類）
+    useEffect(() => {
+        if (activeSection === 'cards' && selectedCategory === 'all' && categoriesWithCounts.length > 0) {
+            setSelectedCategory(categoriesWithCounts[0].name);
+        }
+    }, [activeSection, selectedCategory, categoriesWithCounts]);
+
+    const activeCarouselThemeId = useMemo(() => {
+        if (activeSection === 'prizes') return 'prizes-theme';
+        const matched = categoriesWithCounts.find(
+            (c) => c.name === selectedCategory || c.id === selectedCategory
+        );
+        return matched?.id || categoriesWithCounts[0]?.id;
+    }, [activeSection, selectedCategory, categoriesWithCounts]);
 
     const finalIsLoading = isLoadingCategories || isLoadingCards || isLoadingBettingItems;
 
@@ -393,6 +410,17 @@ export default function BetLandingPage() {
                         categories={carouselThemes}
                         isLoading={isLoadingCategories && categoriesWithCounts.length === 0}
                         baseHref="/bet"
+                        activeId={activeCarouselThemeId}
+                        autoRotate={false}
+                        hideEnterButton={true}
+                        onActiveChange={(cat) => {
+                            if (cat.id === 'prizes-theme') {
+                                setActiveSection('prizes');
+                                return;
+                            }
+                            setActiveSection('cards');
+                            setSelectedCategory(cat.name);
+                        }}
                         onSelectCategory={(cat) => {
                             if (cat.id === 'prizes-theme') {
                                 setActiveSection('prizes');
@@ -514,47 +542,7 @@ export default function BetLandingPage() {
                         <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
 
                         {/* 內嵌控制列 */}
-                        <div className="relative z-10 p-3.5 sm:p-5 bg-black/35 border-b border-amber-300/15 space-y-3">
-                            {/* 主題專區快速切換膠囊 */}
-                            {categoriesWithCounts.length > 0 && (
-                                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                                    <button
-                                        type="button"
-                                        onClick={() => setSelectedCategory('all')}
-                                        className={cn(
-                                            "px-3 py-1.5 rounded-full text-xs font-black transition-all shrink-0 cursor-pointer border",
-                                            selectedCategory === 'all'
-                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent shadow-sm"
-                                                : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-slate-300 hover:text-[#FDE68A]"
-                                        )}
-                                    >
-                                        全部主題
-                                    </button>
-                                    {categoriesWithCounts.map((cat) => {
-                                        const isSelected = selectedCategory === cat.name || selectedCategory === cat.id;
-                                        return (
-                                            <button
-                                                key={cat.id}
-                                                type="button"
-                                                onClick={() => setSelectedCategory(cat.name)}
-                                                className={cn(
-                                                    "px-3 py-1.5 rounded-full text-xs font-black transition-all shrink-0 cursor-pointer border inline-flex items-center gap-1.5 tabular-nums",
-                                                    isSelected
-                                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent shadow-sm"
-                                                        : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-slate-300 hover:text-[#FDE68A]"
-                                                )}
-                                            >
-                                                <span>{cat.name}</span>
-                                                {typeof cat.itemCount === 'number' && (
-                                                    <span className={cn("text-[10px] font-mono", isSelected ? "text-[#120d02]/80" : "text-slate-400")}>
-                                                        {cat.itemCount}
-                                                    </span>
-                                                )}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
+                        <div className="relative z-10 p-3.5 sm:p-5 bg-black/35 border-b border-amber-300/15">
                             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 w-full">
                                     <div className="grid grid-cols-3 p-1 rounded-xl bg-black/45 border border-white/[0.08] shadow-inner">
@@ -621,7 +609,7 @@ export default function BetLandingPage() {
                                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
                                             <Input 
                                                 placeholder="搜尋球員/卡名..." 
-                                                className="pl-8.5 pr-7 h-9 bg-black/45 rounded-xl border-white/[0.1] hover:border-amber-300/45 text-xs text-white placeholder:text-slate-500 focus-visible:ring-amber-300/50 shadow-inner w-full" 
+                                                className="pl-9 pr-7 h-9 bg-black/45 rounded-xl border-white/[0.1] hover:border-amber-300/45 text-xs text-white placeholder:text-slate-500 focus-visible:ring-amber-300/50 shadow-inner w-full" 
                                                 value={searchTerm} 
                                                 onChange={(e) => setSearchTerm(e.target.value)}
                                             />
@@ -781,10 +769,15 @@ export default function BetLandingPage() {
                                     </div>
                                     <button
                                         type="button"
-                                        onClick={() => setActiveSection('cards')}
+                                        onClick={() => {
+                                            setActiveSection('cards');
+                                            if (categoriesWithCounts.length > 0) {
+                                                setSelectedCategory(categoriesWithCounts[0].name);
+                                            }
+                                        }}
                                         className="px-3 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.1] text-xs font-bold text-slate-300 hover:text-[#FDE68A] transition-colors cursor-pointer whitespace-nowrap"
                                     >
-                                        ← 返回全部拼卡
+                                        ← 返回拼卡專區
                                     </button>
                                 </div>
 
@@ -793,7 +786,7 @@ export default function BetLandingPage() {
                                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-amber-300/80 pointer-events-none" />
                                         <Input
                                             placeholder="搜尋獎品名稱..."
-                                            className="pl-8.5 pr-7 h-9 bg-black/45 rounded-xl border-white/[0.1] hover:border-amber-300/45 text-xs text-white placeholder:text-slate-500"
+                                            className="pl-9 pr-7 h-9 bg-black/45 rounded-xl border-white/[0.1] hover:border-amber-300/45 text-xs text-white placeholder:text-slate-500"
                                             value={prizeSearchTerm}
                                             onChange={(e) => setPrizeSearchTerm(e.target.value)}
                                         />
