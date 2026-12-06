@@ -660,7 +660,9 @@ function ShippingOrdersTab({ userId }: { userId: string }) {
                             <h2 className="text-base sm:text-lg font-bold flex items-center gap-2 text-white">
                                 <Truck className="h-4 w-4 sm:h-5 sm:w-5 text-[#FDE68A]" /> 出貨進度管理
                             </h2>
-                            <p className="text-[11px] text-slate-400">即時追蹤實體卡片與獎品物流狀態，待處理運單可隨時申請取消退回</p>
+                            <p className="text-[11px] text-slate-400">
+                                固定每週一、週四統一出貨 · 即時追蹤實體卡片與獎品物流狀態，待處理運單可隨時申請取消退回
+                            </p>
                         </div>
                     </div>
                     <Button asChild size="sm" variant="outline" className="h-8 px-3 rounded-xl border-amber-300/35 bg-amber-400/[0.08] hover:bg-amber-400/[0.16] text-[#FDE68A] text-xs font-bold self-start sm:self-auto">

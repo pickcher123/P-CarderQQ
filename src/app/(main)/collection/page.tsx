@@ -2121,6 +2121,10 @@ export default function CollectionPage() {
                           <AlertDialogDescription className="text-xs text-slate-400">
                             請選擇物流方式並填妥收件人資料，專人將於審核後進行防護包裝與寄出。
                           </AlertDialogDescription>
+                          <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400/10 border border-amber-300/35 text-[11px] font-bold text-[#FDE68A] w-fit">
+                            <Truck className="w-3.5 h-3.5 shrink-0 text-[#FDE68A]" />
+                            <span>出貨提醒：固定每週一、週四統一出貨</span>
+                          </div>
                         </div>
 
                         <div className="p-4 sm:p-6 space-y-3.5 overflow-y-auto flex-1 flex flex-col">

@@ -294,6 +294,22 @@ interface UnifiedEventCalendarProps {
 // 模組級記憶體快取：跨頁轉場回卡展行事曆時 0ms 秒開，徹底消除先閃空狀態再跳回畫面的抖動
 let cachedExhibitionsList: Exhibition[] | null = null;
 
+/**
+ * 自動拆解展覽名稱尾端之半形 (...) 或全形 （...）括號內容，
+ * 讓主標題與括號內的中文／副名稱自然分成兩行顯示（含未來所有 AI 檢索結果）。
+ */
+function splitExhibitionTitle(rawTitle: string): { main: string; sub: string | null } {
+    const trimmed = String(rawTitle || '').trim();
+    const match = trimmed.match(/^(.*?)\s*[（(]([^()（）]+)[）)]\s*$/);
+    if (match && match[1].trim() && match[2].trim()) {
+        return {
+            main: match[1].trim(),
+            sub: match[2].trim(),
+        };
+    }
+    return { main: trimmed, sub: null };
+}
+
 export function UnifiedEventCalendar({ 
     defaultRegion = 'all',
     showSpotlight = true,
@@ -706,9 +722,21 @@ export function UnifiedEventCalendar({
                                             </span>
                                         </div>
                                         <div className="min-w-0 flex-1">
-                                            <h3 className="text-sm sm:text-lg font-black font-headline text-white group-hover:text-emerald-200 transition-colors line-clamp-2 leading-snug">
-                                                {spotlightTaiwanExhibition.title}
-                                            </h3>
+                                            {(() => {
+                                                const { main, sub } = splitExhibitionTitle(spotlightTaiwanExhibition.title);
+                                                return (
+                                                    <>
+                                                        <h3 className="text-sm sm:text-lg font-black font-headline text-white group-hover:text-emerald-200 transition-colors line-clamp-1 sm:line-clamp-2 leading-snug">
+                                                            {main}
+                                                        </h3>
+                                                        {sub && (
+                                                            <p className="text-xs sm:text-sm font-bold text-emerald-200/85 line-clamp-1 mt-0.5 leading-snug">
+                                                                {sub}
+                                                            </p>
+                                                        )}
+                                                    </>
+                                                );
+                                            })()}
                                         </div>
                                     </div>
 
@@ -802,9 +830,21 @@ export function UnifiedEventCalendar({
                                             </span>
                                         </div>
                                         <div className="min-w-0 flex-1">
-                                            <h3 className={cn("text-sm sm:text-lg font-black font-headline text-white transition-colors line-clamp-2 leading-snug", isUsa ? "group-hover:text-[#FDE68A]" : "group-hover:text-cyan-200")}>
-                                                {spotlightInternationalExhibition.title}
-                                            </h3>
+                                            {(() => {
+                                                const { main, sub } = splitExhibitionTitle(spotlightInternationalExhibition.title);
+                                                return (
+                                                    <>
+                                                        <h3 className={cn("text-sm sm:text-lg font-black font-headline text-white transition-colors line-clamp-1 sm:line-clamp-2 leading-snug", isUsa ? "group-hover:text-[#FDE68A]" : "group-hover:text-cyan-200")}>
+                                                            {main}
+                                                        </h3>
+                                                        {sub && (
+                                                            <p className={cn("text-xs sm:text-sm font-bold line-clamp-1 mt-0.5 leading-snug", isUsa ? "text-amber-200/85" : "text-cyan-200/85")}>
+                                                                {sub}
+                                                            </p>
+                                                        )}
+                                                    </>
+                                                );
+                                            })()}
                                         </div>
                                     </div>
 
@@ -862,11 +902,10 @@ export function UnifiedEventCalendar({
                 {/* 2A. 內嵌核心控制列：區域篩選 × 搜尋 × 狀態 × 年份／月份分類 */}
                 <div className="relative z-10 bg-black/35 border-b border-amber-300/15 p-3.5 sm:p-5 space-y-3.5">
                 <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none flex-wrap">
+                    <div className="grid grid-cols-4 sm:flex sm:items-center gap-1.5 sm:flex-wrap">
                         {(['all', 'taiwan', 'asia', 'usa'] as CardExhibitionRegion[]).map((regId) => {
                             const cfg = REGION_CONFIGS[regId];
                             const isSelected = activeRegion === regId;
-                            const count = regionCounts[regId];
 
                             return (
                                 <button
@@ -874,7 +913,7 @@ export function UnifiedEventCalendar({
                                     type="button"
                                     onClick={() => setActiveRegion(regId)}
                                     className={cn(
-                                        "flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border shrink-0",
+                                        "flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border shrink-0 whitespace-nowrap",
                                         isSelected
                                             ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200 shadow-[0_4px_14px_rgba(253,230,138,0.28)]"
                                             : "bg-white/[0.04] text-slate-200 hover:text-white border-white/[0.08] hover:border-amber-300/35 hover:bg-white/[0.08]"
@@ -882,23 +921,9 @@ export function UnifiedEventCalendar({
                                 >
                                     <span className="text-sm leading-none" aria-hidden="true">{cfg.flag}</span>
                                     <span>{cfg.label}</span>
-                                    <span className={cn(
-                                        "text-[11px] font-mono font-black tabular-nums px-1.5 py-0.2 rounded-full",
-                                        isSelected ? "bg-[#120d02]/15 text-[#120d02]" : "bg-white/[0.06] text-slate-300"
-                                    )}>
-                                        {count}
-                                    </span>
                                 </button>
                             );
                         })}
-                    </div>
-
-                    {/* 右側：目前篩選結果總數徽章 */}
-                    <div className="flex items-center gap-2 shrink-0 self-start md:self-auto">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs font-semibold text-slate-300 tabular-nums">
-                            <CalendarIcon className="w-3.5 h-3.5 text-[#FDE68A]" />
-                            <span>共 <strong className="text-[#FDE68A] font-black">{filteredEvents.length}</strong> 場展訊</span>
-                        </span>
                     </div>
                 </div>
 
@@ -1111,9 +1136,21 @@ export function UnifiedEventCalendar({
                                                         )}
                                                     </div>
 
-                                                    <h4 className="text-sm sm:text-base font-bold text-white group-hover:text-[#FDE68A] transition-colors line-clamp-1">
-                                                        {ev.title}
-                                                    </h4>
+                                                    {(() => {
+                                                        const { main, sub } = splitExhibitionTitle(ev.title);
+                                                        return (
+                                                            <div>
+                                                                <h4 className="text-sm sm:text-base font-bold text-white group-hover:text-[#FDE68A] transition-colors line-clamp-1 leading-snug">
+                                                                    {main}
+                                                                </h4>
+                                                                {sub && (
+                                                                    <p className="text-xs font-semibold text-amber-200/80 line-clamp-1 mt-0.5 leading-snug">
+                                                                        {sub}
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })()}
 
                                                     <div className="flex items-center gap-3 text-xs text-slate-400">
                                                         <span className="flex items-center gap-1.5 min-w-0 truncate">
@@ -1219,7 +1256,19 @@ export function UnifiedEventCalendar({
                                         <div className="flex items-start gap-3">
                                             <span className="w-[3px] h-7 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0 mt-0.5" />
                                             <DialogTitle className="text-lg sm:text-2xl font-black text-white tracking-tight leading-snug text-left">
-                                                {activeModalEvent.title}
+                                                {(() => {
+                                                    const { main, sub } = splitExhibitionTitle(activeModalEvent.title);
+                                                    return (
+                                                        <>
+                                                            <span className="block">{main}</span>
+                                                            {sub && (
+                                                                <span className="block text-sm sm:text-base font-bold text-[#FDE68A]/90 mt-1">
+                                                                    {sub}
+                                                                </span>
+                                                            )}
+                                                        </>
+                                                    );
+                                                })()}
                                             </DialogTitle>
                                         </div>
                                     </DialogHeader>

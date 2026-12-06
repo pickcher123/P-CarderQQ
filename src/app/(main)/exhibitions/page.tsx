@@ -51,20 +51,6 @@ export default function ExhibitionsPage() {
           </h1>
         </div>
       </div>
-
-      <div className="relative z-10 flex items-center gap-1.5 sm:gap-2 flex-wrap self-start sm:self-auto shrink-0">
-        <div className="flex items-center gap-1.5 text-[10.5px] sm:text-xs font-bold text-slate-200 bg-black/40 border border-white/[0.1] rounded-full px-2.5 py-1 sm:px-3 sm:py-1.5">
-          <span>🇹🇼 台灣</span>
-          <span className="text-white/25">·</span>
-          <span>🌏 亞洲</span>
-          <span className="text-white/25">·</span>
-          <span>🇺🇸 美國</span>
-        </div>
-        <div className="flex items-center gap-1.5 text-[10.5px] sm:text-xs font-bold text-emerald-200 bg-emerald-500/15 border border-emerald-400/35 rounded-full px-2.5 py-1 sm:px-3 sm:py-1.5">
-          <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span>即時同步</span>
-        </div>
-      </div>
     </div>
   );
 

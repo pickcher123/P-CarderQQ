@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { SafeImage } from '@/components/safe-image';
 import { Button } from '@/components/ui/button';
-import { Layers, Gem, Package, Disc3, Info, Sparkles, ChevronRight, Star, Trophy, Clock, Settings, Dices, Search, X, Heart, BellRing, ArrowUpDown } from 'lucide-react';
+import { Layers, Gem, Package, Disc3, Info, Sparkles, ChevronRight, Star, Trophy, Clock, Settings, Dices, Search, X, Heart, BellRing, ArrowUpDown, Eye, Gift } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCollection, useFirestore, useMemoFirebase, useDoc, useUser } from "@/firebase";
 import { collection, query, orderBy, doc } from "firebase/firestore";
@@ -318,10 +318,22 @@ export default function DrawPage() {
                                 一番賞
                             </span>
                         </h1>
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[11px] font-mono font-bold text-[#FDE68A] tabular-nums">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                            {displayPools.length} 款開放中
-                        </span>
+                        <div className="inline-flex items-center flex-wrap gap-1.5 sm:gap-2" aria-label="GodPack 一番賞優勢：公開機率、盲盒、紅利回饋">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[11px] sm:text-xs font-bold text-[#FDE68A]">
+                                <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
+                                公開機率
+                            </span>
+                            <span className="text-amber-300/50 text-xs font-black" aria-hidden="true">×</span>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[11px] sm:text-xs font-bold text-[#FDE68A]">
+                                <Package className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
+                                盲盒
+                            </span>
+                            <span className="text-amber-300/50 text-xs font-black" aria-hidden="true">×</span>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[11px] sm:text-xs font-bold text-[#FDE68A]">
+                                <Gift className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
+                                紅利回饋
+                            </span>
+                        </div>
                     </div>
                 </div>
 
