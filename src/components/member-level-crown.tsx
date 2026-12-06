@@ -107,44 +107,28 @@ export function MemberLevelCrown({ level, showLabel = false, className, size = '
     const IconComponent = levelInfo.icon;
     
     const sizeClasses = {
-        sm: 'w-11 h-11 border-[1.5px]',
-        md: 'w-16 h-16 sm:w-20 sm:h-20 border-2',
-        lg: 'w-24 h-24 sm:w-28 sm:h-28 border-2 sm:border-[3px]'
+        sm: 'w-11 h-11',
+        md: 'w-16 h-16 sm:w-20 sm:h-20',
+        lg: 'w-24 h-24 sm:w-28 sm:h-28'
     };
-
-    const isHighLevel = safeLevel === '傳奇收藏家' || safeLevel === 'P+卡神' || safeLevel === '卡牌大師' || safeLevel === '殿堂級玩家';
 
     return (
         <div className={cn("flex flex-col items-center gap-3", className)}>
             <div className={cn(
-                "relative flex items-center justify-center rounded-full bg-[#0a0f1c] transition-all duration-300 ring-1 ring-inset ring-white/15",
-                levelInfo.border,
-                levelInfo.glow,
-                sizeClasses[size],
-                isHighLevel && "ring-offset-2 ring-offset-slate-950"
+                "relative flex items-center justify-center rounded-full overflow-hidden transition-transform duration-300",
+                sizeClasses[size]
             )}>
-                {/* 外圍細緻星軌環 */}
-                {isHighLevel && (
-                    <div className={cn(
-                        "absolute -inset-1.5 rounded-full border border-dashed animate-spin-slow opacity-30 pointer-events-none",
-                        levelInfo.border
-                    )} />
-                )}
-
-                <div className="w-full h-full rounded-full overflow-hidden">
-                    <IconComponent className={cn(
-                        "w-full h-full object-cover scale-[1.08]",
-                        levelInfo.animate
-                    )} />
-                </div>
+                <IconComponent className={cn(
+                    "w-full h-full object-cover scale-[1.08]",
+                    levelInfo.animate
+                )} />
             </div>
 
             {showLabel && (
                 <div className={cn(
                     "px-4 py-1.5 rounded-full text-[10px] md:text-sm font-black font-headline tracking-[0.15em] bg-black/60 border backdrop-blur-sm whitespace-nowrap shadow-xl",
                     levelInfo.border,
-                    "text-white", // 將 levelInfo.color 強制強制固定為白色
-                    isHighLevel && "animate-shimmer bg-gradient-to-r from-transparent via-white/10 to-transparent bg-[length:200%_100%]"
+                    "text-white"
                 )}>
                     {safeLevel.toUpperCase()}
                 </div>

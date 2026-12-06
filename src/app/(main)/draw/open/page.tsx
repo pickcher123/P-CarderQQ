@@ -1525,11 +1525,9 @@ export default function OpenPackPage() {
                                     <div className="h-[1px] w-full bg-white/15" />
                                 </div>
 
-                                {/* 中央菱形尊爵徽章 */}
+                                {/* 中央 P+ 品牌 Logo */}
                                 <div className="relative flex items-center justify-center">
-                                    <div className="w-11 h-11 rotate-45 rounded-lg border border-amber-300/55 bg-amber-400/[0.08] flex items-center justify-center shadow-[inset_0_0_12px_rgba(253,230,138,0.2)]">
-                                        <Sparkles className="w-5 h-5 -rotate-45 text-[#FDE68A]" />
-                                    </div>
+                                    <PPlusIcon className="w-11 h-11 text-[#FDE68A] drop-shadow-[0_0_14px_rgba(253,230,138,0.45)]" />
                                 </div>
 
                                 {/* 底部封口壓紋 */}
@@ -1549,9 +1547,6 @@ export default function OpenPackPage() {
                         </div>
 
                         {/* 文字與極細流光進度條 */}
-                        <span className="text-[10px] font-mono font-black tracking-[0.26em] text-[#FDE68A]/85 uppercase mb-1.5">
-                            ✦ P+CARDER VAULT ✦
-                        </span>
                         <p className="text-base sm:text-lg font-black text-white tracking-wide">
                             正在為您準備專屬卡包...
                         </p>
@@ -1731,7 +1726,7 @@ export default function OpenPackPage() {
                         </div>
                         <div className="flex items-center justify-center gap-1.5 mt-1 flex-wrap">
                             <span className={cn(
-                                "text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border",
+                                "text-xs sm:text-sm font-black uppercase tracking-widest px-3.5 py-1 rounded-full border",
                                 currentPrize.tierCode === 'A' || currentPrize.tierCode === 'LAST' || (!currentPrize.tierCode && visual.label === 'LEGENDARY')
                                     ? "bg-amber-400/15 text-[#FDE68A] border-amber-300/40"
                                     : currentPrize.tierCode === 'SP'
@@ -1743,31 +1738,21 @@ export default function OpenPackPage() {
                                     : "bg-white/[0.08] text-slate-200 border-white/[0.15]"
                             )}>
                                 {currentPrize.tierCode === 'A'
-                                    ? 'A 賞・金包'
+                                    ? 'A 賞'
                                     : currentPrize.tierCode === 'SP'
-                                    ? 'SP 賞・黑金包'
+                                    ? 'SP 賞'
                                     : currentPrize.tierCode === 'B'
-                                    ? 'B 賞・銀包'
+                                    ? 'B 賞'
                                     : currentPrize.tierCode === 'C'
-                                    ? 'C 賞・銅包'
+                                    ? 'C 賞'
                                     : currentPrize.tierCode === 'D'
-                                    ? 'D 賞・星光包'
+                                    ? 'D 賞'
                                     : currentPrize.tierCode === 'LAST'
                                     ? '最後賞'
                                     : (currentPrize.type === 'points' || currentPrize.isPoints || currentPrize.name?.includes('隨機球員'))
                                     ? (currentPrize.rarity === 'rare' || currentPrize.rarity === 'legendary' ? '特卡' : '普/特卡')
                                     : visual.label}
                             </span>
-                            {!(currentPrize.type === 'points' || currentPrize.isPoints || currentPrize.name?.includes('隨機球員')) && currentPrize.category && (
-                                <span className="text-[9px] font-bold text-slate-200 px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.12]">
-                                    {currentPrize.category}
-                                </span>
-                            )}
-                            {!(currentPrize.type === 'points' || currentPrize.isPoints || currentPrize.name?.includes('隨機球員')) && (currentPrize.sellPrice || 0) > 0 && (
-                                <span className="text-[9px] font-mono font-bold text-[#FDE68A] px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 tabular-nums">
-                                    估值 {Number(currentPrize.sellPrice).toLocaleString()}
-                                </span>
-                            )}
                         </div>
                     </div>
                 )}

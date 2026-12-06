@@ -48,9 +48,18 @@ export const detectGlobalRegion = (exh: { region?: string; location?: string; ti
 
 export const extractCity = (location?: string): string => {
   if (!location) return '實體卡展';
-  const cities = ['台北', '新北', '基隆', '桃園', '新竹', '苗栗', '台中', '彰化', '南投', '雲林', '嘉義', '台南', '高雄', '屏東', '宜蘭', '花蓮', '台東', '東京', '大阪', '香港', '首爾', '新加坡', 'Chicago', 'Burbank', 'Dallas', 'Las Vegas', 'Anaheim', 'New York'];
+  // 正規化繁體異體字「臺」→「台」，避免「臺北市／臺中市」辨識失敗退回「實體活動」
+  const normalized = location.replace(/臺/g, '台');
+  const cities = [
+    '台北', '新北', '基隆', '桃園', '新竹', '苗栗', '台中', '彰化', '南投', '雲林', '嘉義', '台南', '高雄', '屏東', '宜蘭', '花蓮', '台東',
+    '東京', '大阪', '名古屋', '福岡', '京都', '橫濱', '神戶', '札幌',
+    '香港', '澳門', '深圳', '上海', '北京', '廣州', '成都', '杭州', '重慶', '武漢', '南京', '蘇州', '廈門',
+    '首爾', '釜山', '新加坡', '曼谷', '吉隆坡',
+    '洛杉磯', '芝加哥', '達拉斯', '休士頓', '拉斯維加斯', '紐約', '奧蘭多', '克里夫蘭', '亞特蘭大',
+    'Chicago', 'Rosemont', 'Burbank', 'Dallas', 'Las Vegas', 'Anaheim', 'New York', 'Los Angeles', 'Houston', 'Orlando', 'Cleveland', 'Atlantic City', 'Miami', 'San Francisco', 'Toronto',
+  ];
   for (const city of cities) {
-    if (location.includes(city)) return city;
+    if (normalized.includes(city)) return city;
   }
   return '實體活動';
 };

@@ -1326,12 +1326,16 @@ export default function CollectionPage() {
                     const isRare = card.rarity === 'rare';
 
                     return (
-                      <motion.div
+                      <div
                         key={card.id}
-                        initial={{ opacity: 0, scale: 0.95 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ delay: Math.min(index * 0.015, 0.25) }}
-                        onClick={() => setPreviewCard(card)}
+                        onClick={() => {
+                          // 多選狀態下點整張卡即可快速切換勾選，無需精準瞄準左上角小方框
+                          if (selectedCardIds.size > 0) {
+                            handleSelectCard(card.id, !isSelected);
+                          } else {
+                            setPreviewCard(card);
+                          }
+                        }}
                         className={cn(
                           "group relative flex flex-col rounded-xl overflow-hidden cursor-pointer transition-[border-color,transform,background-color] duration-200 select-none",
                           viewMode === 'grid' ? "p-2 sm:p-2.5" : "p-1.5",
@@ -1341,15 +1345,6 @@ export default function CollectionPage() {
                             : "border-white/[0.08] hover:border-amber-300/45 hover:-translate-y-0.5"
                         )}
                       >
-                        {/* 卡磚頂部類別標籤 */}
-                        {viewMode === 'grid' && (
-                          <div className="flex items-center justify-center pb-1.5 opacity-65 group-hover:opacity-100 transition-opacity">
-                            <span className="text-[8.5px] font-mono tracking-widest text-slate-400 uppercase truncate">
-                              {card.category || 'PSA 10 GEM MINT'}
-                            </span>
-                          </div>
-                        )}
-
                         {/* Card Image Wrapper */}
                         <div className="relative w-full aspect-[2.5/3.5] rounded-xl overflow-hidden bg-black/60 shadow-inner">
                           <CardItem 
@@ -1370,11 +1365,11 @@ export default function CollectionPage() {
                             }}
                           >
                             <div className={cn(
-                              "rounded-lg border transition-all flex items-center justify-center backdrop-blur-md cursor-pointer",
+                              "rounded-lg border transition-colors flex items-center justify-center cursor-pointer",
                               viewMode === 'grid' ? "w-6 h-6" : "w-5 h-5",
                               isSelected 
                                 ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 border-amber-300 text-[#120d02] shadow-[0_0_12px_rgba(253,230,138,0.45)]" 
-                                : "bg-black/65 border-white/35 hover:border-white/80 text-transparent"
+                                : "bg-[#0a0f1c]/85 border-white/35 hover:border-white/80 text-transparent"
                             )}>
                               <Check className={cn("stroke-[3]", viewMode === 'grid' ? "w-3.5 h-3.5" : "w-3 h-3")} />
                             </div>
@@ -1383,7 +1378,7 @@ export default function CollectionPage() {
                           {/* Card Serial Number Badge */}
                           {card.serialNumber && card.serialNumber !== '0000' && (
                             <div className="absolute top-1.5 right-1.5 z-20">
-                              <span className="bg-[#0a0f1c]/90 backdrop-blur-md text-[#FDE68A] border border-amber-300/35 font-mono text-[8.5px] sm:text-[9px] px-1.5 py-0.2 rounded-md shadow-md font-bold tabular-nums">
+                              <span className="bg-[#0a0f1c]/90 text-[#FDE68A] border border-amber-300/35 font-mono text-[8.5px] sm:text-[9px] px-1.5 py-0.2 rounded-md shadow-md font-bold tabular-nums">
                                 #{card.serialNumber}
                               </span>
                             </div>
@@ -1392,7 +1387,7 @@ export default function CollectionPage() {
                           {/* Hover Action Hint */}
                           <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none z-20">
                             <div className="px-2.5 py-1 rounded-full bg-[#0a0f1c]/95 border border-amber-300/45 text-[10px] font-black text-[#FDE68A] flex items-center gap-1 shadow-xl">
-                              <Eye className="w-3 h-3 text-[#FDE68A]" /> 3D 鑑賞
+                              <Eye className="w-3 h-3 text-[#FDE68A]" /> {selectedCardIds.size > 0 ? (isSelected ? '取消勾選' : '點擊勾選') : '3D 鑑賞'}
                             </div>
                           </div>
                         </div>
@@ -1419,7 +1414,7 @@ export default function CollectionPage() {
                             </div>
                           </div>
                         </div>
-                      </motion.div>
+                      </div>
                     );
                   })}
                 </div>
@@ -1965,7 +1960,7 @@ export default function CollectionPage() {
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ y: 80, opacity: 0 }}
                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                className="fixed bottom-[74px] sm:bottom-6 inset-x-0 mx-auto z-[60] w-[calc(100%-20px)] sm:w-[92vw] max-w-4xl pointer-events-none"
+                className="fixed bottom-[calc(82px+env(safe-area-inset-bottom))] sm:bottom-6 inset-x-0 mx-auto z-[60] w-[calc(100%-20px)] sm:w-[92vw] max-w-4xl pointer-events-none"
               >
                 <div className="relative pointer-events-auto bg-[#0a0f1c]/95 backdrop-blur-2xl border border-amber-300/40 rounded-2xl sm:rounded-3xl p-3 sm:p-5 shadow-[0_24px_64px_rgba(0,0,0,0.92)] flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4 overflow-hidden">
                   
@@ -2441,6 +2436,36 @@ export default function CollectionPage() {
                                 +{buyback.pPoints.toLocaleString()} P+
                               </span>
                             </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 w-full pt-0.5">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                              const currentlySelected = selectedCardIds.has(previewCard.id);
+                              handleSelectCard(previewCard.id, !currentlySelected);
+                              setPreviewCard(null);
+                            }}
+                            className="flex-1 h-10 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.14] hover:border-amber-300/45 text-white text-xs font-bold gap-1.5 cursor-pointer"
+                          >
+                            <CheckSquare className="w-3.5 h-3.5 text-[#FDE68A]" />
+                            <span>{selectedCardIds.has(previewCard.id) ? '取消勾選' : '加入選取清單'}</span>
+                          </Button>
+                          {previewCard.source !== 'group-break' && (
+                            <Button
+                              type="button"
+                              onClick={() => {
+                                setSelectedCardIds(new Set([previewCard.id]));
+                                setPreviewCard(null);
+                                setIsQuickSellDialogOpen(true);
+                              }}
+                              className="flex-1 h-10 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] text-xs font-black gap-1.5 cursor-pointer"
+                            >
+                              <RefreshCw className="w-3.5 h-3.5" />
+                              <span>單張快速轉點</span>
+                            </Button>
                           )}
                         </div>
 

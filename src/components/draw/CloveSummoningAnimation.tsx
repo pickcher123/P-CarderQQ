@@ -853,52 +853,22 @@ export function CloveSummoningAnimation({
                 />
               )}
 
-              {/* 頂部資訊列 */}
-              <div className={cn('relative z-10 flex items-center justify-between w-full px-1 pb-2.5 border-b', tierConfig.isLight ? 'border-black/15' : 'border-white/[0.12]')}>
-                <span className={cn('text-[9px] sm:text-[10px] font-bold tracking-widest uppercase', tierConfig.isLight ? 'text-slate-900/80' : 'text-slate-200')}>
-                  OFFICIAL PACK
-                </span>
-                <span className={cn('text-[9px] sm:text-[10px] px-2.5 py-0.5 rounded-full shadow-sm tabular-nums', tierConfig.badgeBg)}>
-                  {drawCount > 1 ? `×${drawCount} PACKS` : '1 PACK'}
+              {/* 頂部資訊列（僅顯示簡潔英文卡包名稱） */}
+              <div className={cn('relative z-10 flex items-center justify-center w-full px-1 pb-2.5 border-b', tierConfig.isLight ? 'border-black/15' : 'border-white/[0.12]')}>
+                <span className={cn('text-xs sm:text-sm font-black tracking-[0.2em] uppercase', tierConfig.titleText)}>
+                  {(() => {
+                    const parenMatch = tierConfig.title.match(/\(([^)]+)\)/);
+                    if (parenMatch?.[1]) return parenMatch[1].trim();
+                    return tierConfig.title;
+                  })()}
                 </span>
               </div>
 
-              {/* 卡包中央專屬造型紋章（黑金菱鑽 / 金包黑金圓徽 / 銀包鈦金雙環 / 銅包鍛造方章 / 星光光暈星章） */}
-              <div className="relative z-10 flex flex-col items-center justify-center my-auto py-2">
-                {tierConfig.crestVariant === 'black-gold' ? (
-                  <div className="relative w-20 h-20 flex items-center justify-center my-1">
-                    <div className="absolute inset-1 rotate-45 rounded-xl border-2 border-amber-300/75 bg-gradient-to-br from-amber-400/20 via-[#0a0f1c] to-black shadow-[0_0_24px_rgba(253,230,138,0.28)]" />
-                    <div className="absolute inset-3 rotate-45 rounded-lg border border-amber-200/40 pointer-events-none" />
-                    <IconComponent className="relative z-10 w-9 h-9 text-[#FDE68A] drop-shadow-[0_0_12px_rgba(253,230,138,0.6)]" />
-                  </div>
-                ) : tierConfig.crestVariant === 'gold' ? (
-                  <div className="relative w-20 h-20 rounded-full bg-gradient-to-b from-[#1a1306] to-[#0a0803] border-2 border-[#FEF3C7]/85 flex items-center justify-center shadow-[0_8px_24px_rgba(120,72,10,0.55),inset_0_0_16px_rgba(253,230,138,0.2)]">
-                    <div className="absolute inset-1.5 rounded-full border border-dashed border-amber-300/55 pointer-events-none" />
-                    <IconComponent className="w-9 h-9 text-[#FDE68A] drop-shadow-[0_0_10px_rgba(253,230,138,0.5)]" />
-                  </div>
-                ) : tierConfig.crestVariant === 'silver' ? (
-                  <div className="relative w-20 h-20 rounded-full bg-gradient-to-b from-slate-900 to-slate-950 border-2 border-white/80 flex items-center justify-center shadow-[0_8px_22px_rgba(15,23,42,0.45)]">
-                    <div className="absolute inset-1.5 rounded-full border border-slate-300/45 pointer-events-none" />
-                    <IconComponent className="w-9 h-9 text-slate-100 drop-shadow-[0_0_10px_rgba(255,255,255,0.45)]" />
-                  </div>
-                ) : tierConfig.crestVariant === 'bronze' ? (
-                  <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-b from-[#3d1c0a] to-[#1f0d04] border-2 border-orange-300/70 flex items-center justify-center shadow-[0_8px_22px_rgba(59,24,8,0.65)]">
-                    <div className="absolute inset-1.5 rounded-xl border border-orange-200/35 pointer-events-none" />
-                    <IconComponent className="w-9 h-9 text-orange-200 drop-shadow-md" />
-                  </div>
-                ) : (
-                  <div className="relative w-20 h-20 rounded-full bg-gradient-to-b from-sky-300/20 via-[#0e1a2e] to-[#08101e] border border-sky-200/75 flex items-center justify-center shadow-[0_0_26px_rgba(186,230,253,0.3)]">
-                    <div className="absolute inset-1.5 rounded-full border border-white/25 pointer-events-none" />
-                    <IconComponent className="w-9 h-9 text-sky-100 drop-shadow-[0_0_12px_rgba(186,230,253,0.75)]" />
-                  </div>
-                )}
-
-                <h3 className={cn('mt-3.5 font-headline text-lg sm:text-xl font-black tracking-widest drop-shadow-sm', tierConfig.titleText)}>
+              {/* 卡包正中央：純粹置中品牌字標 P+ CARDER（移除圓形圖示與底部副標） */}
+              <div className="relative z-10 flex flex-col items-center justify-center my-auto py-4">
+                <h3 className={cn('font-headline text-xl sm:text-2xl font-black tracking-[0.18em] drop-shadow-sm', tierConfig.titleText)}>
                   P+ CARDER
                 </h3>
-                <p className={cn('text-[9px] sm:text-[10px] font-bold tracking-widest uppercase mt-1', tierConfig.subText)}>
-                  PREMIUM TRADING CARDS
-                </p>
               </div>
 
               {/* 底部鋸齒壓邊封口 */}
@@ -914,52 +884,19 @@ export function CloveSummoningAnimation({
           </motion.div>
         </div>
 
-        {/* 底部互動指引與多抽色階預告列 */}
-        <motion.div
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.12 }}
-          className="mt-2.5 text-center space-y-2 w-full max-w-md"
-        >
-          <div className={cn('text-sm sm:text-base font-headline font-black tracking-widest drop-shadow-md', tierConfig.color)}>
-            ✦ {tierConfig.title} ✦
-          </div>
-
-          {/* 多抽提示（不劇透各賞別與數量，保留完整開箱驚喜） */}
-          {drawCount > 1 && (
+        {/* 底部多抽提示 */}
+        {drawCount > 1 && (
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.12 }}
+            className="mt-2.5 text-center w-full max-w-md"
+          >
             <p className="text-[11px] text-amber-200/80 font-bold tracking-wide tabular-nums">
               共 {drawCount} 包密封中 · 撕開卡包逐一揭曉戰利品
             </p>
-          )}
-
-          <div className="relative overflow-hidden w-full px-4 py-3 rounded-2xl bg-[#0a0f1c]/95 border border-white/[0.1] shadow-xl flex items-center justify-between text-slate-200 text-xs font-bold">
-            <div
-              ref={progressFillRef}
-              className="absolute inset-0 bg-gradient-to-r from-amber-400/20 to-[#FDE68A]/25 pointer-events-none transition-transform duration-75 will-change-transform"
-              style={{
-                transform: `scaleX(${tearProgress / 100})`,
-                transformOrigin: tearDirection === 'ltr' ? 'left' : 'right',
-              }}
-            />
-
-            <div className="relative z-10 flex items-center gap-2">
-              <Scissors className="w-4 h-4 text-[#FDE68A] shrink-0" />
-              <span className="font-semibold text-xs text-slate-100">
-                {stage === 'idle'
-                  ? tearProgress > 0
-                    ? '繼續滑動撕開卡包封口...'
-                    : '左右滑動撕開卡包，或輕觸直接開包'
-                  : stage === 'tearing'
-                  ? '正在撕開卡包...'
-                  : '卡片即將登場...'}
-              </span>
-            </div>
-
-            <span ref={progressTextRef} className="relative z-10 text-[11px] font-mono font-bold text-[#FDE68A] tabular-nums shrink-0">
-              {tearProgress > 0 ? `${Math.round(tearProgress)}%` : '滑動 / 點擊'}
-            </span>
-          </div>
-        </motion.div>
+          </motion.div>
+        )}
       </div>
 
       {/* 底部極簡輔助文字 */}

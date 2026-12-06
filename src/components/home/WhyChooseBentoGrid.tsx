@@ -74,15 +74,6 @@ export function WhyChooseBentoGrid(_props: WhyChooseBentoGridProps) {
                 />
                 {/* 底部平滑融色漸層 */}
                 <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0a0f1c] via-[#0a0f1c]/60 to-transparent pointer-events-none" />
-                {/* 左上角極簡編號角標 */}
-                <div className="absolute top-3.5 left-3.5 flex items-center gap-2">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#0a0f1c]/85 border border-amber-300/35 text-[11px] font-mono font-bold text-[#FDE68A] tracking-widest tabular-nums">
-                    {item.num}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-black/60 border border-white/10 text-[10px] font-mono font-semibold text-slate-300 tracking-wider">
-                    {item.tag}
-                  </span>
-                </div>
               </div>
 
               {/* 標題與行動列 */}

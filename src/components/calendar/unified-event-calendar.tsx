@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy } from 'firebase/firestore';
 import { 
@@ -321,6 +321,7 @@ export function UnifiedEventCalendar({
     // 年份與月份分類篩選（預設顯示全部年份／月份，並於時間軸自動依年月分組）
     const [selectedYear, setSelectedYear] = useState<'all' | number>('all');
     const [selectedMonth, setSelectedMonth] = useState<'all' | number>('all');
+    const [showAllEvents, setShowAllEvents] = useState(false);
     // 區域篩選：全部 / 台灣 / 亞洲 / 美國 (共用同一張行事曆)
     const [activeRegion, setActiveRegion] = useState<CardExhibitionRegion>(defaultRegion);
     // 狀態篩選：預設僅顯示接下來的卡展（尚未開始＋進行中），過去已閉幕預設隱藏
@@ -539,6 +540,18 @@ export function UnifiedEventCalendar({
         });
     }, [baseFilteredEvents, effectiveYear, effectiveMonth]);
 
+    // 切換篩選條件時自動收合回前 12 場，保持手機捲動輕快
+    useEffect(() => {
+        setShowAllEvents(false);
+    }, [activeRegion, statusFilter, effectiveYear, effectiveMonth, keyword]);
+
+    const INITIAL_VISIBLE_EVENTS = 12;
+    const visibleEvents = useMemo(
+        () => (showAllEvents ? filteredEvents : filteredEvents.slice(0, INITIAL_VISIBLE_EVENTS)),
+        [filteredEvents, showAllEvents]
+    );
+    const hiddenEventCount = Math.max(0, filteredEvents.length - visibleEvents.length);
+
     // 依「年份 + 月份」自動分組，供時間軸顯示清晰年月標頭
     const groupedEvents = useMemo(() => {
         const groups: Array<{
@@ -549,7 +562,7 @@ export function UnifiedEventCalendar({
         }> = [];
         const groupMap = new Map<string, (typeof groups)[number]>();
 
-        filteredEvents.forEach((ev) => {
+        visibleEvents.forEach((ev) => {
             const year = ev.startDate.getFullYear();
             const month = ev.startDate.getMonth() + 1;
             const key = `${year}-${String(month).padStart(2, '0')}`;
@@ -563,7 +576,7 @@ export function UnifiedEventCalendar({
         });
 
         return groups;
-    }, [filteredEvents]);
+    }, [visibleEvents]);
 
     // 焦點專區 1: 台灣焦點卡展（日期最近且未結束）
     const spotlightTaiwanExhibition = useMemo(() => {
@@ -622,12 +635,25 @@ export function UnifiedEventCalendar({
     };
 
     const handleShareExhibition = (ev: UnifiedCalendarExhibitionEvent) => {
-        const text = `【${ev.title}】\n展期：${ev.timeStr}\n地點：${ev.location}\n詳情：${typeof window !== 'undefined' ? window.location.href : ''}`;
-        if (navigator.clipboard) {
-            navigator.clipboard.writeText(text);
-            toast({
-                title: '已複製卡展展訊！',
-                description: '您可以直接貼上至 LINE 或社群分享給卡友。',
+        const mapUrl = ev.location
+            ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.location)}`
+            : '';
+        const text = [
+            `【卡展情報】${ev.title}`,
+            `展期：${format(ev.startDate, 'yyyy/')}${ev.timeStr}`,
+            ev.location ? `地點：${ev.location}` : '',
+            mapUrl ? `地圖：${mapUrl}` : '',
+            typeof window !== 'undefined' ? `更多展訊：${window.location.href}` : '',
+        ].filter(Boolean).join('\n');
+
+        if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(text).then(() => {
+                toast({
+                    title: '已複製卡展約展情報！',
+                    description: '可直接貼到 LINE 群組或社群約卡友一起跑展。',
+                });
+            }).catch(() => {
+                toast({ variant: 'destructive', title: '複製失敗', description: '請手動選取展覽資訊分享。' });
             });
         }
     };
@@ -899,168 +925,160 @@ export function UnifiedEventCalendar({
                 <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
                 <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
 
-                {/* 2A. 內嵌核心控制列：區域篩選 × 搜尋 × 狀態 × 年份／月份分類 */}
-                <div className="relative z-10 bg-black/35 border-b border-amber-300/15 p-3.5 sm:p-5 space-y-3.5">
-                <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
-                    <div className="grid grid-cols-4 sm:flex sm:items-center gap-1.5 sm:flex-wrap">
-                        {(['all', 'taiwan', 'asia', 'usa'] as CardExhibitionRegion[]).map((regId) => {
-                            const cfg = REGION_CONFIGS[regId];
-                            const isSelected = activeRegion === regId;
+                {/* 2A. 內嵌核心控制列（濃縮兩排：第一排區域×狀態、第二排搜尋×年月下拉） */}
+                <div className="relative z-10 bg-black/35 border-b border-amber-300/15 p-3.5 sm:p-5 space-y-3">
+                    {/* 第一排：區域切換（左） × 狀態切換（右） */}
+                    <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
+                        <div className="grid grid-cols-4 sm:flex sm:items-center gap-1.5 sm:flex-wrap">
+                            {(['all', 'taiwan', 'asia', 'usa'] as CardExhibitionRegion[]).map((regId) => {
+                                const cfg = REGION_CONFIGS[regId];
+                                const isSelected = activeRegion === regId;
 
-                            return (
-                                <button
-                                    key={regId}
-                                    type="button"
-                                    onClick={() => setActiveRegion(regId)}
-                                    className={cn(
-                                        "flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border shrink-0 whitespace-nowrap",
-                                        isSelected
-                                            ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200 shadow-[0_4px_14px_rgba(253,230,138,0.28)]"
-                                            : "bg-white/[0.04] text-slate-200 hover:text-white border-white/[0.08] hover:border-amber-300/35 hover:bg-white/[0.08]"
-                                    )}
-                                >
-                                    <span className="text-sm leading-none" aria-hidden="true">{cfg.flag}</span>
-                                    <span>{cfg.label}</span>
-                                </button>
-                            );
-                        })}
+                                return (
+                                    <button
+                                        key={regId}
+                                        type="button"
+                                        onClick={() => setActiveRegion(regId)}
+                                        className={cn(
+                                            "flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border shrink-0 whitespace-nowrap",
+                                            isSelected
+                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200 shadow-[0_4px_14px_rgba(253,230,138,0.28)]"
+                                                : "bg-white/[0.04] text-slate-200 hover:text-white border-white/[0.08] hover:border-amber-300/35 hover:bg-white/[0.08]"
+                                        )}
+                                    >
+                                        <span className="text-sm leading-none" aria-hidden="true">{cfg.flag}</span>
+                                        <span>{cfg.label}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {/* 精簡展期狀態切換：預設「接下來」，歷史紀錄收在「已閉幕」 */}
+                        <div className="flex items-center gap-1 bg-black/40 p-1 rounded-xl border border-white/[0.08] overflow-x-auto scrollbar-none self-start md:self-auto">
+                            {([
+                                { id: 'upcoming', label: '接下來', count: statusCounts.upcoming, dot: 'bg-amber-300' },
+                                ...(statusCounts.ongoing > 0
+                                    ? [{ id: 'ongoing' as const, label: '進行中', count: statusCounts.ongoing, dot: 'bg-emerald-400' }]
+                                    : []),
+                                { id: 'ended', label: '已閉幕', count: statusCounts.ended, dot: 'bg-slate-500' },
+                            ] as const).map((tab) => {
+                                const isActive = statusFilter === tab.id;
+                                return (
+                                    <button
+                                        key={tab.id}
+                                        type="button"
+                                        onClick={() => setStatusFilter(tab.id)}
+                                        className={cn(
+                                            "flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer border shrink-0",
+                                            isActive
+                                                ? "bg-white/[0.1] text-[#FDE68A] border-amber-300/35"
+                                                : "bg-transparent text-slate-400 hover:text-slate-200 border-transparent hover:bg-white/[0.04]"
+                                        )}
+                                    >
+                                        <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", tab.dot)} />
+                                        <span>{tab.label}</span>
+                                        <span className={cn(
+                                            "text-[11px] font-mono tabular-nums px-1.5 py-0.2 rounded",
+                                            isActive ? "bg-amber-300/15 text-[#FDE68A]" : "text-slate-500"
+                                        )}>
+                                            {tab.count}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
                     </div>
-                </div>
 
-                {/* 第二列：關鍵字搜尋（含清除按鈕）與精簡狀態切換 */}
-                <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
-                    <div className="relative w-full md:flex-1 md:max-w-sm">
-                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <Input
-                            placeholder="搜尋卡展名稱、國家城市、場館地址..."
-                            value={keyword}
-                            onChange={(e) => setKeyword(e.target.value)}
-                            className="bg-black/35 border-white/[0.08] text-white pl-9 pr-8 h-9 rounded-xl text-xs placeholder:text-slate-500 focus-visible:ring-amber-300/30 focus-visible:border-amber-300/40 w-full"
-                        />
-                        {keyword && (
-                            <button
-                                type="button"
-                                aria-label="清除搜尋關鍵字"
-                                onClick={() => setKeyword('')}
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors cursor-pointer"
-                            >
-                                <X className="w-3.5 h-3.5" />
-                            </button>
+                    {/* 第二排：關鍵字搜尋（左） × 年份／月份下拉選單（右） */}
+                    <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5 pt-2.5 border-t border-white/[0.08]">
+                        <div className="relative w-full md:flex-1">
+                            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <Input
+                                placeholder="搜尋卡展名稱、國家城市、場館地址..."
+                                value={keyword}
+                                onChange={(e) => setKeyword(e.target.value)}
+                                className="bg-black/35 border-white/[0.08] text-white pl-9 pr-8 h-9 rounded-xl text-xs placeholder:text-slate-500 focus-visible:ring-amber-300/30 focus-visible:border-amber-300/40 w-full"
+                            />
+                            {keyword && (
+                                <button
+                                    type="button"
+                                    aria-label="清除搜尋關鍵字"
+                                    onClick={() => setKeyword('')}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                                >
+                                    <X className="w-3.5 h-3.5" />
+                                </button>
+                            )}
+                        </div>
+
+                        {baseFilteredEvents.length > 0 && (
+                            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+                                <Select
+                                    value={effectiveYear === 'all' ? 'all' : String(effectiveYear)}
+                                    onValueChange={(val) => {
+                                        setSelectedYear(val === 'all' ? 'all' : Number(val));
+                                        setSelectedMonth('all');
+                                    }}
+                                >
+                                    <SelectTrigger
+                                        className={cn(
+                                            "h-9 w-full sm:w-[140px] rounded-xl bg-white/[0.03] border text-xs font-bold tabular-nums focus:ring-0 focus:ring-offset-0 transition-colors",
+                                            effectiveYear !== 'all'
+                                                ? "border-amber-300/50 text-[#FDE68A] bg-amber-400/[0.08]"
+                                                : "border-white/[0.1] text-slate-200 hover:border-amber-300/35"
+                                        )}
+                                    >
+                                        <SelectValue placeholder="全部年份" />
+                                    </SelectTrigger>
+                                    <SelectContent className="bg-[#0a0f1c] border border-white/[0.1] border-t-amber-300/50 text-slate-200 rounded-xl shadow-[0_18px_48px_rgba(0,0,0,0.88)]">
+                                        <SelectItem value="all" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">
+                                            全部年份
+                                        </SelectItem>
+                                        {availableYears.map(({ year, count }) => (
+                                            <SelectItem
+                                                key={year}
+                                                value={String(year)}
+                                                className="text-xs font-bold tabular-nums focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer"
+                                            >
+                                                {year} 年（{count} 場）
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+
+                                <Select
+                                    value={effectiveMonth === 'all' ? 'all' : String(effectiveMonth)}
+                                    onValueChange={(val) => setSelectedMonth(val === 'all' ? 'all' : Number(val))}
+                                >
+                                    <SelectTrigger
+                                        className={cn(
+                                            "h-9 w-full sm:w-[140px] rounded-xl bg-white/[0.03] border text-xs font-bold tabular-nums focus:ring-0 focus:ring-offset-0 transition-colors",
+                                            effectiveMonth !== 'all'
+                                                ? "border-amber-300/50 text-[#FDE68A] bg-amber-400/[0.08]"
+                                                : "border-white/[0.1] text-slate-200 hover:border-amber-300/35"
+                                        )}
+                                    >
+                                        <SelectValue placeholder="全部月份" />
+                                    </SelectTrigger>
+                                    <SelectContent className="bg-[#0a0f1c] border border-white/[0.1] border-t-amber-300/50 text-slate-200 rounded-xl shadow-[0_18px_48px_rgba(0,0,0,0.88)] max-h-64">
+                                        <SelectItem value="all" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">
+                                            全部月份
+                                        </SelectItem>
+                                        {availableMonths.map(({ month, count }) => (
+                                            <SelectItem
+                                                key={month}
+                                                value={String(month)}
+                                                className="text-xs font-bold tabular-nums focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer"
+                                            >
+                                                {month} 月（{count} 場）
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
                         )}
                     </div>
-
-                    {/* 精簡展期狀態切換：預設「接下來」，歷史紀錄收在「已閉幕」 */}
-                    <div className="flex items-center gap-1 bg-black/40 p-1 rounded-xl border border-white/[0.08] overflow-x-auto scrollbar-none self-start md:self-auto">
-                        {([
-                            { id: 'upcoming', label: '接下來', count: statusCounts.upcoming, dot: 'bg-amber-300' },
-                            ...(statusCounts.ongoing > 0
-                                ? [{ id: 'ongoing' as const, label: '進行中', count: statusCounts.ongoing, dot: 'bg-emerald-400' }]
-                                : []),
-                            { id: 'ended', label: '已閉幕', count: statusCounts.ended, dot: 'bg-slate-500' },
-                        ] as const).map((tab) => {
-                            const isActive = statusFilter === tab.id;
-                            return (
-                                <button
-                                    key={tab.id}
-                                    type="button"
-                                    onClick={() => setStatusFilter(tab.id)}
-                                    className={cn(
-                                        "flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer border shrink-0",
-                                        isActive
-                                            ? "bg-white/[0.1] text-[#FDE68A] border-amber-300/35"
-                                            : "bg-transparent text-slate-400 hover:text-slate-200 border-transparent hover:bg-white/[0.04]"
-                                    )}
-                                >
-                                    <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", tab.dot)} />
-                                    <span>{tab.label}</span>
-                                    <span className={cn(
-                                        "text-[11px] font-mono tabular-nums px-1.5 py-0.2 rounded",
-                                        isActive ? "bg-amber-300/15 text-[#FDE68A]" : "text-slate-500"
-                                    )}>
-                                        {tab.count}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
                 </div>
-
-                {/* 第三列：極簡「年份 × 月份」下拉篩選選單 */}
-                {baseFilteredEvents.length > 0 && (
-                    <div className="pt-3 border-t border-white/[0.08] grid grid-cols-2 sm:flex sm:items-center gap-2.5">
-                        {/* 年份下拉選單 */}
-                        <div className="flex items-center gap-2 sm:w-auto">
-                            <span className="text-[11px] font-bold text-slate-400 shrink-0 hidden sm:inline">年份</span>
-                            <Select
-                                value={effectiveYear === 'all' ? 'all' : String(effectiveYear)}
-                                onValueChange={(val) => {
-                                    setSelectedYear(val === 'all' ? 'all' : Number(val));
-                                    setSelectedMonth('all');
-                                }}
-                            >
-                                <SelectTrigger
-                                    className={cn(
-                                        "h-9 w-full sm:w-[150px] rounded-xl bg-white/[0.03] border text-xs font-bold tabular-nums focus:ring-0 focus:ring-offset-0 transition-colors",
-                                        effectiveYear !== 'all'
-                                            ? "border-amber-300/50 text-[#FDE68A] bg-amber-400/[0.08]"
-                                            : "border-white/[0.1] text-slate-200 hover:border-amber-300/35"
-                                    )}
-                                >
-                                    <SelectValue placeholder="選擇年份" />
-                                </SelectTrigger>
-                                <SelectContent className="bg-[#0a0f1c] border border-white/[0.1] border-t-amber-300/50 text-slate-200 rounded-xl shadow-[0_18px_48px_rgba(0,0,0,0.88)]">
-                                    <SelectItem value="all" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">
-                                        全部年份
-                                    </SelectItem>
-                                    {availableYears.map(({ year, count }) => (
-                                        <SelectItem
-                                            key={year}
-                                            value={String(year)}
-                                            className="text-xs font-bold tabular-nums focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer"
-                                        >
-                                            {year} 年（{count} 場）
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        {/* 月份下拉選單 */}
-                        <div className="flex items-center gap-2 sm:w-auto">
-                            <span className="text-[11px] font-bold text-slate-400 shrink-0 hidden sm:inline">月份</span>
-                            <Select
-                                value={effectiveMonth === 'all' ? 'all' : String(effectiveMonth)}
-                                onValueChange={(val) => setSelectedMonth(val === 'all' ? 'all' : Number(val))}
-                            >
-                                <SelectTrigger
-                                    className={cn(
-                                        "h-9 w-full sm:w-[150px] rounded-xl bg-white/[0.03] border text-xs font-bold tabular-nums focus:ring-0 focus:ring-offset-0 transition-colors",
-                                        effectiveMonth !== 'all'
-                                            ? "border-amber-300/50 text-[#FDE68A] bg-amber-400/[0.08]"
-                                            : "border-white/[0.1] text-slate-200 hover:border-amber-300/35"
-                                    )}
-                                >
-                                    <SelectValue placeholder="選擇月份" />
-                                </SelectTrigger>
-                                <SelectContent className="bg-[#0a0f1c] border border-white/[0.1] border-t-amber-300/50 text-slate-200 rounded-xl shadow-[0_18px_48px_rgba(0,0,0,0.88)] max-h-64">
-                                    <SelectItem value="all" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">
-                                        全部月份
-                                    </SelectItem>
-                                    {availableMonths.map(({ month, count }) => (
-                                        <SelectItem
-                                            key={month}
-                                            value={String(month)}
-                                            className="text-xs font-bold tabular-nums focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer"
-                                        >
-                                            {month} 月（{count} 場）
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    </div>
-                )}
-            </div>
 
             {/* 2B. 行程時間軸清單 (依年份與月份自動分組) */}
             <div className="relative z-10 p-3 sm:p-6 space-y-6">
@@ -1187,6 +1205,18 @@ export function UnifiedEventCalendar({
                                                         <span>導航</span>
                                                     </a>
                                                 )}
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleShareExhibition(ev);
+                                                    }}
+                                                    className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-[#FDE68A] bg-white/[0.04] border border-white/[0.08] hover:border-amber-300/35 flex items-center gap-1.5 transition-colors cursor-pointer"
+                                                    title="複製卡展約展情報"
+                                                >
+                                                    <Share2 className="w-3.5 h-3.5" />
+                                                    <span>分享</span>
+                                                </button>
                                                 <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-[#FDE68A] group-hover:translate-x-0.5 transition-all hidden sm:block ml-0.5" />
                                             </div>
                                         </div>
@@ -1199,6 +1229,22 @@ export function UnifiedEventCalendar({
                     <div className="p-12 rounded-xl bg-black/25 border border-white/[0.06] text-center space-y-2">
                         <h3 className="text-base font-bold text-slate-300">查無符合條件的卡展行程</h3>
                         <p className="text-xs text-slate-500">可嘗試切換至「全部年份／月份」、「全部區域」或清除關鍵字搜尋以檢視更多卡展。</p>
+                    </div>
+                )}
+
+                {!isInitialLoading && filteredEvents.length > INITIAL_VISIBLE_EVENTS && (
+                    <div className="pt-2 flex justify-center">
+                        <button
+                            type="button"
+                            onClick={() => setShowAllEvents((prev) => !prev)}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/[0.04] hover:bg-amber-400/[0.12] border border-amber-300/35 hover:border-amber-300/60 text-xs font-bold text-[#FDE68A] transition-all cursor-pointer tabular-nums"
+                        >
+                            <span>
+                                {showAllEvents
+                                    ? '收合展訊清單（僅顯示最近 12 場）'
+                                    : `展開其餘 ${hiddenEventCount} 場展訊（共 ${filteredEvents.length} 場）`}
+                            </span>
+                        </button>
                     </div>
                 )}
             </div>
