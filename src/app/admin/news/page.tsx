@@ -6,6 +6,7 @@ import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { collection, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, query, orderBy, getDoc, setDoc } from '@/lib/audited-firestore';
 import { v4 as uuidv4 } from 'uuid';
 import { OFFICIAL_NEWS_LIST } from '@/lib/default-news';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import {
@@ -84,6 +85,7 @@ export default function NewsAdminPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [editorTab, setEditorTab] = useState<'edit' | 'preview'>('edit');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -470,15 +472,11 @@ export default function NewsAdminPage() {
                         </div>
                     </div>
 
-                    {currentItem.type === 'text' ? (
-                        <div className="space-y-2">
-                            <Label className="text-xs font-bold text-slate-500 uppercase tracking-widest">內容正文 (支援 HTML)</Label>
-                            <Textarea value={currentItem.content} onChange={e => setCurrentItem({...currentItem, content: e.target.value})} className="min-h-[250px] border-slate-200 rounded-2xl font-medium p-4 bg-white text-slate-900" placeholder="詳細的消息描述內容..." />
-                        </div>
-                    ) : (
-                        <div className="space-y-4">
-                            <div className="flex justify-between items-center">
-                                <Label className="text-xs font-bold text-slate-500 uppercase tracking-widest">圖片素材上傳</Label>
+                    {/* 封面圖片編輯區（純文字與圖片模式皆可上傳、貼上網址或移除圖片） */}
+                    <div className="space-y-3 p-4 rounded-2xl border border-slate-200 bg-slate-50/70">
+                        <div className="flex flex-wrap justify-between items-center gap-2">
+                            <Label className="text-xs font-bold text-slate-600 uppercase tracking-widest">封面圖片 / 活動 Banner（選填，支援上傳或貼上網址）</Label>
+                            <div className="flex items-center gap-2">
                                 <AIImageGeneratorDialog
                                     initialTitle={currentItem.title || ''}
                                     initialCategory={currentItem.category || '活動快訊'}
@@ -486,23 +484,56 @@ export default function NewsAdminPage() {
                                     defaultAspectRatio="16:9"
                                     onImageGenerated={(url) => {
                                         setPreviewUrl(url);
-                                        setCurrentItem(prev => ({ ...prev, imageUrl: url }));
+                                        setCurrentItem(prev => ({ ...prev, imageUrl: url, type: 'image' }));
                                         setSelectedFile(null);
                                     }}
                                 />
+                                {(previewUrl || currentItem.imageUrl) && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => {
+                                            setPreviewUrl(null);
+                                            setSelectedFile(null);
+                                            setCurrentItem(prev => ({ ...prev, imageUrl: '' }));
+                                        }}
+                                        className="h-8 px-2.5 text-xs font-bold text-rose-600 border-rose-200 hover:bg-rose-50 rounded-lg"
+                                    >
+                                        移除圖片
+                                    </Button>
+                                )}
                             </div>
-                            <div className="flex flex-col gap-4">
-                                <div className="aspect-video relative rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center group">
-                                    {previewUrl ? (
-                                        <SafeImage src={previewUrl} alt="p" fill className="object-contain p-2" />
-                                    ) : (
-                                        <div className="text-center space-y-2">
-                                            <ImageIcon className="h-10 w-10 text-slate-200 mx-auto" />
-                                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">No Image Selected</p>
-                                        </div>
-                                    )}
-                                </div>
-                                <Input type="file" accept="image/*" onChange={e => { if(e.target.files?.[0]) { setSelectedFile(e.target.files[0]); setPreviewUrl(URL.createObjectURL(e.target.files[0])); } }} className="text-xs border-slate-200 h-10 file:font-black bg-white" />
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+                            <div className="md:col-span-5 aspect-video relative rounded-xl border-2 border-dashed border-slate-200 bg-white overflow-hidden flex items-center justify-center">
+                                {(previewUrl || currentItem.imageUrl) ? (
+                                    <SafeImage src={previewUrl || currentItem.imageUrl || ''} alt="preview" fill className="object-contain p-1.5" />
+                                ) : (
+                                    <div className="text-center space-y-1">
+                                        <ImageIcon className="h-7 w-7 text-slate-300 mx-auto" />
+                                        <p className="text-[10px] font-bold text-slate-400">尚未設定封面圖</p>
+                                    </div>
+                                )}
+                            </div>
+                            <div className="md:col-span-7 space-y-2.5">
+                                <Input
+                                    value={currentItem.imageUrl || ''}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        setCurrentItem(prev => ({ ...prev, imageUrl: val }));
+                                        setPreviewUrl(val || null);
+                                        setSelectedFile(null);
+                                    }}
+                                    placeholder="直接貼上圖片網址（https://... 或 /...）"
+                                    className="h-10 border-slate-200 rounded-xl bg-white text-slate-900 text-xs font-medium"
+                                />
+                                <Input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={e => { if(e.target.files?.[0]) { setSelectedFile(e.target.files[0]); setPreviewUrl(URL.createObjectURL(e.target.files[0])); } }}
+                                    className="text-xs border-slate-200 h-10 file:font-black bg-white rounded-xl"
+                                />
                                 {uploadProgress !== null && (
                                     <div className="space-y-1">
                                         <Progress value={uploadProgress} className="h-1.5 bg-slate-100" />
@@ -511,7 +542,79 @@ export default function NewsAdminPage() {
                                 )}
                             </div>
                         </div>
-                    )}
+                    </div>
+
+                    {/* 內容正文編輯區（支援快速排版按鈕 + 編輯／前台預覽切換） */}
+                    <div className="space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <Label className="text-xs font-bold text-slate-500 uppercase tracking-widest">內容正文（支援純文字與 HTML 排版）</Label>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setCurrentItem(prev => ({ ...prev, content: (prev.content || '') + '\n<h4 class="text-lg font-black text-[#FDE68A] mt-3">活動重點標題</h4>\n' }))}
+                                    className="h-7 px-2.5 text-[11px] font-bold rounded-lg"
+                                >
+                                    + 金色標題
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setCurrentItem(prev => ({ ...prev, content: (prev.content || '') + '\n<div class="p-4 rounded-xl bg-white/[0.03] border border-amber-300/35 space-y-1">\n  <div class="text-base font-black text-white">重點項目名稱</div>\n  <p class="text-xs text-slate-400">輸入重點說明文字...</p>\n</div>\n' }))}
+                                    className="h-7 px-2.5 text-[11px] font-bold rounded-lg"
+                                >
+                                    + 重點卡片
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setCurrentItem(prev => ({ ...prev, content: (prev.content || '') + '\n<p class="text-sm text-slate-300 leading-relaxed">輸入段落文字...</p>\n' }))}
+                                    className="h-7 px-2.5 text-[11px] font-bold rounded-lg"
+                                >
+                                    + 段落
+                                </Button>
+                                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 ml-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditorTab('edit')}
+                                        className={cn("px-2.5 py-1 rounded-md text-[11px] font-bold transition-all", editorTab === 'edit' ? "bg-white text-slate-900 shadow-sm" : "text-slate-500")}
+                                    >
+                                        編輯
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditorTab('preview')}
+                                        className={cn("px-2.5 py-1 rounded-md text-[11px] font-bold transition-all", editorTab === 'preview' ? "bg-slate-900 text-[#FDE68A] shadow-sm" : "text-slate-500")}
+                                    >
+                                        前台預覽
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {editorTab === 'edit' ? (
+                            <Textarea
+                                value={currentItem.content || ''}
+                                onChange={e => setCurrentItem({...currentItem, content: e.target.value})}
+                                className="min-h-[240px] border-slate-200 rounded-2xl font-mono text-xs sm:text-sm p-4 bg-white text-slate-900 leading-relaxed"
+                                placeholder="輸入公告正文內容（可直接輸入純文字或 HTML 排版）..."
+                            />
+                        ) : (
+                            <div className="min-h-[240px] rounded-2xl bg-[#0a0f1c] border border-amber-300/30 p-5 text-slate-200 overflow-y-auto max-h-[380px]">
+                                {currentItem.content ? (
+                                    <div
+                                        className="prose prose-invert max-w-none text-slate-300 leading-relaxed text-sm space-y-3"
+                                        dangerouslySetInnerHTML={{ __html: currentItem.content }}
+                                    />
+                                ) : (
+                                    <p className="text-xs text-slate-500 text-center py-12">尚無正文內容</p>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </div>
                 <DialogFooter className="pt-6 border-t border-slate-100">
                     <Button variant="ghost" onClick={() => setIsDialogOpen(false)} disabled={isProcessing} className="font-bold">取消</Button>

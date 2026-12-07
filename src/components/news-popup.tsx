@@ -251,8 +251,8 @@ export function NewsPopup() {
                         onClick={handleClose}
                         className="h-8 px-2.5 text-xs text-[#FDE68A] hover:text-amber-200 hover:bg-amber-400/10 font-bold"
                     >
-                        <Link href="/changelog">
-                            查看完整更新日誌 &rarr;
+                        <Link href="/news">
+                            查看完整最新消息 &rarr;
                         </Link>
                     </Button>
                 </div>

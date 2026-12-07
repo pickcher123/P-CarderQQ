@@ -59,26 +59,34 @@ export function OpeningKobeDmBanner() {
 
         if (!targetPool || cancelled) return;
 
-        // 優先從卡池中找出 A 賞 / 最高價的 Kobe 卡片主檔圖片（避免靜態截圖跑版）
-        let cardImageUrl = String(targetPool.imageUrl || '');
+        // 優先從卡池中找出 A 賞 / 最高價的 Kobe 卡片主檔圖片（支援 cardId 與 id 兩種欄位，並排除 picsum 預設佔位圖）
+        const rawPoolImg = String(targetPool.imageUrl || '');
+        let cardImageUrl = rawPoolImg.includes('picsum.photos') ? '' : rawPoolImg;
         let cardName = '2009 Panini Prestige Kobe Bryant 親筆簽名球衣卡';
 
         const poolCards: any[] = Array.isArray(targetPool.cards) ? targetPool.cards : [];
-        const topCardEntry =
-          poolCards.find((c) => c.tierCode === 'A' && String(c.cardName || c.name || '').toLowerCase().includes('kobe')) ||
-          poolCards.find((c) => c.tierCode === 'A') ||
-          poolCards[0];
+        const sortedCandidates = [...poolCards].sort((a, b) => {
+          const aIsA = a?.tierCode === 'A' ? 1 : 0;
+          const bIsA = b?.tierCode === 'A' ? 1 : 0;
+          if (aIsA !== bIsA) return bIsA - aIsA;
+          return Number(b?.unitCost || 0) - Number(a?.unitCost || 0);
+        });
 
-        if (topCardEntry?.cardId) {
+        for (const entry of sortedCandidates.slice(0, 5)) {
+          const cid = String(entry?.cardId || entry?.id || '').trim();
+          if (!cid) continue;
           try {
-            const cardSnap = await getDoc(doc(firestore, 'cards', String(topCardEntry.cardId)));
+            const cardSnap = await getDoc(doc(firestore, 'cards', cid));
             if (cardSnap.exists()) {
               const cardData = cardSnap.data() as any;
-              if (cardData.imageUrl) cardImageUrl = String(cardData.imageUrl);
-              if (cardData.name) cardName = String(cardData.name);
+              if (cardData.imageUrl && !String(cardData.imageUrl).includes('picsum.photos')) {
+                cardImageUrl = String(cardData.imageUrl);
+                if (cardData.name) cardName = String(cardData.name);
+                break;
+              }
             }
           } catch {
-            // 若主檔讀取失敗則沿用卡池封面圖
+            // 單張讀取失敗則繼續檢查下一張候選卡
           }
         }
 
