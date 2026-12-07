@@ -13,65 +13,8 @@ interface ServerPromoCodeDef {
   source: string;
 }
 
-// 所有隱藏／VIP 兌換碼僅存放於伺服器端（不會打包進前端 JavaScript）
-const SERVER_PROMO_CODES: Record<string, ServerPromoCodeDef> = {
-  OPEN2024: {
-    code: 'OPEN2024',
-    label: '🎉 盛大開幕・全場免費首抽',
-    freePlays: 1,
-    description: '慶祝盛大開幕，全場卡池免費抽卡券 1 張！',
-    source: 'LINE 官方社群',
-  },
-  LUCKYCARD: {
-    code: 'LUCKYCARD',
-    label: '🎁 轉盤專屬・加碼券',
-    freePlays: 2,
-    description: '轉盤大福袋專屬 2 次抽獎加碼！',
-    source: 'DISCORD',
-  },
-  KUJI888: {
-    code: 'KUJI888',
-    label: '✨ 一番賞・首抽特典',
-    freePlays: 1,
-    description: '活動套一番賞免費撕籤 1 次！',
-    source: 'IG',
-  },
-  VIPGIFT: {
-    code: 'VIPGIFT',
-    label: '👑 貴賓專屬・九宮格券',
-    freePlays: 3,
-    description: '九宮格盲盒 3 次破箱連線挑戰！',
-    source: 'VIP',
-  },
-  FREE888: {
-    code: 'FREE888',
-    label: '🎁 幸運發發・限時福利券',
-    freePlays: 1,
-    description: '官方福利加碼，贈送免費抽卡券 1 張！',
-    source: '官網活動',
-  },
-  CARD2025: {
-    code: 'CARD2025',
-    label: '🃏 卡迷狂歡・專屬抽卡券',
-    freePlays: 1,
-    description: '卡迷狂歡季限定！免費抽卡券 1 張！',
-    source: 'Discord 卡友群',
-  },
-  WELCOME: {
-    code: 'WELCOME',
-    label: '⭐ 新手專屬・見面禮加碼券',
-    freePlays: 1,
-    description: '新手專屬福利加碼，免費體驗頂級卡池！',
-    source: '新手大禮包',
-  },
-  VIP666: {
-    code: 'VIP666',
-    label: '👑 尊爵貴賓・特邀抽卡券',
-    freePlays: 2,
-    description: '特邀貴賓尊榮好禮，免費抽卡券 2 張！',
-    source: 'VIP 特邀',
-  },
-};
+// 內建寫死序號已清空，所有兌換碼統一由後台 `/admin/coupons`（promoCodes 集合）控管
+const SERVER_PROMO_CODES: Record<string, ServerPromoCodeDef> = {};
 
 function generateUserInviteCode(userId: string): string {
   const cleanId = userId.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
@@ -92,7 +35,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const action = String(body.action || 'redeem_code');
 
-    // === 1. 領取新玩家首抽禮包 ===
+    // === 1. 領取新玩家首抽禮包（需先填妥基本資料，且每支電話號碼限領乙次） ===
     if (action === 'claim_welcome') {
       const result = await db.runTransaction(async (tx) => {
         const userRef = db.collection('users').doc(uid);
@@ -104,6 +47,34 @@ export async function POST(req: Request) {
         if (data.claimedWelcomeTicket || (Array.isArray(data.claimedPromoCodes) && data.claimedPromoCodes.includes('WELCOME_PACK'))) {
           throw new Error('您已經領取過新玩家首抽禮包囉！');
         }
+
+        const realName = String(data.realName || '').trim();
+        const rawPhone = String(data.phone || '').trim();
+        const address = String(data.address || '').trim();
+        if (!realName || !rawPhone || !address) {
+          throw new Error('請先至「個人中心 → 基本資料」填寫完整收件姓名、聯絡電話與收件地址，即可領取新玩家免費抽卡券！');
+        }
+
+        // 正規化電話號碼（移除空白、連字號，+886 / 886 轉為 0 開頭）
+        let normalizedPhone = rawPhone.replace(/[^\d]/g, '');
+        if (normalizedPhone.startsWith('886') && normalizedPhone.length >= 11) {
+          normalizedPhone = '0' + normalizedPhone.slice(3);
+        }
+        if (normalizedPhone.length < 8 || normalizedPhone.length > 15) {
+          throw new Error('請於「個人中心 → 基本資料」填寫有效的聯絡電話號碼後再領取。');
+        }
+
+        const phoneLockRef = db.collection('welcomePhoneClaims').doc(normalizedPhone);
+        const phoneLockSnap = await tx.get(phoneLockRef);
+        if (phoneLockSnap.exists) {
+          throw new Error('此電話號碼已領取過新玩家免費抽卡券，每個電話號碼限領乙次。');
+        }
+
+        tx.set(phoneLockRef, {
+          uid,
+          phone: normalizedPhone,
+          claimedAt: FieldValue.serverTimestamp(),
+        });
         tx.update(userRef, {
           freeDrawTickets: FieldValue.increment(1),
           claimedWelcomeTicket: true,

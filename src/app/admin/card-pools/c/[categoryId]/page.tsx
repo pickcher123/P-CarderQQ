@@ -166,6 +166,7 @@ export default function CardPoolsAdminPage() {
         imageUrl: `https://picsum.photos/seed/${Math.random()}/800/600`,
         status: 'draft',
         isActive: false,
+        allowFreeDraw: false,
         isBlindBoxMode: newPoolMode === 'blindbox',
         enablePickNumber: newPoolMode === 'kuji',
         isEventPool: newPoolMode === 'event',

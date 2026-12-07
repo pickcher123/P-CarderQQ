@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" width="1200" height="260" fill="none">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@900&amp;display=swap');
+    </style>
+    <linearGradient id="pcarderGoldGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="52%" stop-color="#F1F5F9" />
+      <stop offset="100%" stop-color="#FDE68A" stop-opacity="0.95" />
+    </linearGradient>
+    <filter id="pcarderGoldGlow" x="-10%" y="-25%" width="120%" height="150%">
+      <feDropShadow dx="0" dy="4" stdDeviation="12" flood-color="#F59E0B" flood-opacity="0.35" />
+    </filter>
+  </defs>
+  <text
+    x="50%"
+    y="56%"
+    text-anchor="middle"
+    dominant-baseline="middle"
+    font-family="'Orbitron', 'Outfit', sans-serif"
+    font-weight="900"
+    font-size="148"
+    letter-spacing="-2"
+    fill="url(#pcarderGoldGrad)"
+    filter="url(#pcarderGoldGlow)"
+  >P+CARDER</text>
+</svg>

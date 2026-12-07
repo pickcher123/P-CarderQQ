@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>P+CARDER 開幕慶 DM — P+BK-Kobe Open 01</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Orbitron:wght@700;900&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #04070e;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      font-family: 'Noto Sans TC', sans-serif;
+      color: #fff;
+    }
+    .toolbar {
+      margin-bottom: 16px;
+      font-size: 13px;
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .poster {
+      position: relative;
+      width: 540px;
+      height: 675px; /* 4:5 IG / FB 黃金比例（放大 2x 即為 1080x1350） */
+      border-radius: 24px;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse 75% 45% at 50% 24%, rgba(253, 230, 138, 0.16), transparent 70%),
+        radial-gradient(ellipse 60% 35% at 50% 42%, rgba(126, 34, 206, 0.14), transparent 70%),
+        linear-gradient(180deg, #0c1222 0%, #0a0f1c 55%, #070b14 100%);
+      border: 1px solid rgba(253, 230, 138, 0.35);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(253, 230, 138, 0.45);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 26px 28px 24px;
+    }
+    .top-glow-line {
+      position: absolute;
+      top: 0; left: 12%; right: 12%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, rgba(253, 230, 138, 0.85), transparent);
+    }
+    .header {
+      text-align: center;
+      position: relative;
+      z-index: 2;
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .brand-logo {
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 900;
+      font-size: 20px;
+      letter-spacing: 0.04em;
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 55%, #fde68a 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .open-badge {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #fde68a, #fbbf24);
+      color: #120d02;
+    }
+    .headline {
+      font-size: 32px;
+      font-weight: 900;
+      line-height: 1.18;
+      letter-spacing: -0.01em;
+      background: linear-gradient(180deg, #ffffff 10%, #fde68a 85%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 6px 28px rgba(245, 158, 11, 0.25);
+    }
+    .sub-pills {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .pill {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(253, 230, 138, 0.28);
+      color: #fde68a;
+      font-variant-numeric: tabular-nums;
+    }
+    .card-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 10px 0;
+      z-index: 2;
+    }
+    .card-frame {
+      width: 328px;
+      height: 186px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1.5px solid rgba(253, 230, 138, 0.45);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.75), 0 0 36px rgba(253, 230, 138, 0.14);
+      background: #070b14;
+      position: relative;
+    }
+    .card-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 50% 37%;
+      transform: scale(1.48);
+    }
+    .psa-tag {
+      position: absolute;
+      bottom: 8px;
+      right: 10px;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(10, 15, 28, 0.88);
+      border: 1px solid rgba(253, 230, 138, 0.5);
+      color: #fde68a;
+    }
+    .free-box {
+      position: relative;
+      z-index: 2;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(253, 230, 138, 0.35);
+      border-radius: 16px;
+      padding: 14px 16px;
+      backdrop-filter: blur(12px);
+    }
+    .free-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 900;
+      color: #fde68a;
+      margin-bottom: 10px;
+    }
+    .free-title .bar {
+      width: 3px;
+      height: 16px;
+      border-radius: 99px;
+      background: linear-gradient(180deg, #fde68a, #f59e0b);
+    }
+    .perk-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .perk-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: #e2e8f0;
+    }
+    .perk-num {
+      flex-shrink: 0;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: rgba(253, 230, 138, 0.16);
+      border: 1px solid rgba(253, 230, 138, 0.45);
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+    .perk-item strong { color: #ffffff; }
+    .perk-note {
+      display: block;
+      font-size: 10.5px;
+      color: #94a3b8;
+      margin-top: 1px;
+    }
+    .footer {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .cta-btn {
+      flex: 1;
+      text-align: center;
+      padding: 11px 16px;
+      border-radius: 12px;
+      background: linear-gradient(90deg, #fde68a 0%, #fcd34d 50%, #fbbf24 100%);
+      color: #120d02;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.28);
+    }
+    .pool-code {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      color: #94a3b8;
+      text-align: right;
+      line-height: 1.35;
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <span>P+CARDER 開幕慶宣傳 DM（4:5 比例・可直接截圖或另存為貼文素材）</span>
+  </div>
+
+  <div class="poster" id="dm-poster">
+    <div class="top-glow-line"></div>
+
+    <div class="header">
+      <div class="brand-row">
+        <span class="brand-logo">P+CARDER</span>
+        <span class="open-badge">GRAND OPENING 開幕慶</span>
+      </div>
+      <div class="headline">1 抽 99 元・拼 Kobe 親筆簽名</div>
+      <div class="sub-pills">
+        <span class="pill">限量 2,000 抽</span>
+        <span class="pill">PSA 認證真跡・金包大獎</span>
+        <span class="pill">P+BK-Kobe Open 01</span>
+      </div>
+    </div>
+
+    <div class="card-stage">
+      <div class="card-frame">
+        <img src="/marketing/kobe-open-01-source.jpg" alt="2009 Panini Prestige Kobe Bryant Autograph Patch PSA" />
+        <span class="psa-tag">PSA 8・KOBE 親筆簽名球衣卡</span>
+      </div>
+    </div>
+
+    <div class="free-box">
+      <div class="free-title">
+        <span class="bar"></span>
+        <span>🔥 免費抽好幾次 Kobe 簽名！三大好禮直接領</span>
+      </div>
+      <div class="perk-list">
+        <div class="perk-item">
+          <span class="perk-num">1</span>
+          <div>
+            <strong>新手註冊直接送免費抽卡券</strong>
+            <span class="perk-note">完成基本資料填寫即可領取（每個電話號碼限領乙次）</span>
+          </div>
+        </div>
+        <div class="perk-item">
+          <span class="perk-num">2</span>
+          <div>
+            <strong>加入官方社群再送免費抽卡券</strong>
+            <span class="perk-note">點擊首頁社群入口加入卡友群，免費券立即入帳</span>
+          </div>
+        </div>
+        <div class="perk-item">
+          <span class="perk-num">3</span>
+          <div>
+            <strong>推薦好友也送免費抽卡券</strong>
+            <span class="perk-note">輸入推薦碼註冊，揪朋友一起免費拼 Kobe 親筆簽名</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div class="cta-btn">立即免費開抽 Kobe 親筆簽名 →</div>
+      <div class="pool-code">
+        P+CARDER<br />玩卡人
+      </div>
+    </div>
+  </div>
+</body>
+</html>

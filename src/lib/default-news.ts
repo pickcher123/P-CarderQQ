@@ -9,6 +9,8 @@ export interface NewsItem {
   isPinned?: boolean;
   isMarquee?: boolean;
   isDeleted?: boolean;
+  websiteUrl?: string;
+  eventUrl?: string;
 }
 
 /**
@@ -19,6 +21,61 @@ export interface NewsItem {
  * 4. 每張卡片說明小字：嚴格精簡為 1 行短句（約 15～26 字，text-xs sm:text-sm text-slate-400），避免大段文字牆。
  */
 export const OFFICIAL_NEWS_LIST: NewsItem[] = [
+  {
+    id: "official-kobe-open-01",
+    title: "🔥 開幕慶｜1 抽 99 元・限量 2,000 抽拼 Kobe 親筆簽名！三大任務免費抽好幾次",
+    category: "開幕活動",
+    type: "text",
+    isPinned: true,
+    isMarquee: true,
+    eventUrl: "/draw",
+    createdAt: { seconds: Math.floor(Date.now() / 1000) + 60 },
+    content: `<div class="space-y-5 text-slate-200">
+  <div class="p-4 sm:p-5 rounded-2xl bg-[#0a0f1c] border border-amber-300/45 shadow-lg">
+    <div class="flex items-center gap-2 mb-2.5">
+      <span class="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-xs font-black tracking-wider">GRAND OPENING 開幕慶</span>
+      <span class="text-xs text-[#FDE68A] font-bold">P+BK-Kobe Open 01</span>
+    </div>
+    <h3 class="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug mb-2">🔥 1 抽 99 元・限量 2,000 抽拼 Kobe 親筆簽名！</h3>
+    <p class="text-sm text-slate-300 leading-relaxed">
+      開幕限定傳奇卡池正式上線！完成以下三大免費領券任務，即可免費抽好幾次 PSA 認證 Kobe Bryant 親筆簽名球衣卡。
+    </p>
+  </div>
+
+  <div class="space-y-3.5">
+    <h4 class="text-lg sm:text-xl font-black text-[#FDE68A] tracking-tight">三大免費抽卡券領取方式</h4>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-amber-300/35 space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">01</span>新手註冊直接送
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          完成註冊並於個人中心填寫一次基本資料即可領取（每個電話號碼限領乙次）。
+        </p>
+      </div>
+
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">02</span>加入官方社群也送
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          點擊首頁社群入口加入官方卡友群，免費抽卡券立即存入帳號。
+        </p>
+      </div>
+
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">03</span>推薦好友也送
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          輸入推薦碼註冊或揪朋友一起加入，雙方共享好禮與免費抽卡券。
+        </p>
+      </div>
+    </div>
+  </div>
+</div>`,
+  },
   {
     id: "official-v100-release",
     title: "👑 P+Carder 10.0 旗艦版登場！VIP 榮譽徽章・成就紅利・SP 破冰加碼・極速順滑體驗",

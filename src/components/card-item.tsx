@@ -174,6 +174,7 @@ export function CardItem({
          <div 
           className={cn(
             'absolute w-full h-full [backface-visibility:hidden] rounded-xl overflow-hidden border transition-[border-color] duration-200 bg-transparent',
+            isFlipped ? 'pointer-events-none' : 'pointer-events-auto',
             isZoomActive && 'touch-none',
             styles.glow,
           )}
@@ -234,24 +235,6 @@ export function CardItem({
             </div>
           )}
 
-          {/* 右上角放大鏡切換按鈕（點一下放大、再點一下還原） */}
-          {isFlippable && !isFlipped && (
-            <button
-              type="button"
-              onClick={handleToggleZoom}
-              title={isZoomActive ? '關閉放大鏡' : '點擊放大檢視卡片'}
-              aria-label={isZoomActive ? '關閉放大鏡' : '開啟放大鏡'}
-              className={cn(
-                "absolute top-2 right-2 z-30 w-8 h-8 rounded-full flex items-center justify-center border shadow-md transition-all cursor-pointer active:scale-95",
-                isZoomActive
-                  ? "bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02] border-amber-200"
-                  : "bg-[#0a0f1c]/85 hover:bg-[#0a0f1c] text-slate-200 hover:text-[#FDE68A] border-white/20 hover:border-amber-300/60"
-              )}
-            >
-              {isZoomActive ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
-            </button>
-          )}
-
           <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [transform:translateZ(1px)] pointer-events-none z-10">
              <div className="absolute inset-[-150%] rounded-full [background:radial-gradient(circle_at_var(--mouse-x)_var(--mouse-y),rgba(255,255,255,0.12),transparent_40%)]" 
                 style={ { '--mouse-x': '0px', '--mouse-y': '0px' } as React.CSSProperties }
@@ -264,6 +247,7 @@ export function CardItem({
         <div 
           className={cn(
             "absolute w-full h-full [backface-visibility:hidden] [transform:rotateY(180deg)] rounded-xl overflow-hidden border border-white/15 bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 backdrop-blur-md",
+            isFlipped ? "pointer-events-auto" : "pointer-events-none",
             isZoomActive && "touch-none"
           )}
           onMouseMove={handleMouseMove}
@@ -298,24 +282,6 @@ export function CardItem({
                     />
                 )}
 
-                {/* 背面右上角放大鏡切換按鈕 */}
-                {isFlipped && (
-                  <button
-                    type="button"
-                    onClick={handleToggleZoom}
-                    title={isZoomActive ? '關閉放大鏡' : '點擊放大檢視背卡'}
-                    aria-label={isZoomActive ? '關閉放大鏡' : '開啟放大鏡'}
-                    className={cn(
-                      "absolute top-2 right-2 z-30 w-8 h-8 rounded-full flex items-center justify-center border shadow-md transition-all cursor-pointer active:scale-95",
-                      isZoomActive
-                        ? "bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02] border-amber-200"
-                        : "bg-[#0a0f1c]/85 hover:bg-[#0a0f1c] text-slate-200 hover:text-[#FDE68A] border-white/20 hover:border-amber-300/60"
-                    )}
-                  >
-                    {isZoomActive ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
-                  </button>
-                )}
-
                 <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />
                 <div className="absolute bottom-2 left-0 right-0 text-center">
                     <p className="text-[7px] font-black uppercase tracking-[0.3em] text-white/30 italic">P+ Authentic Back</p>
@@ -338,6 +304,25 @@ export function CardItem({
         </div>
         )}
       </div>
+
+      {/* 右上角放大鏡切換按鈕（置於 3D 翻轉層外，避免翻面後被 preserve-3d 遮擋點擊事件） */}
+      {isFlippable && (!isFlipped || isBackValid) && (
+        <button
+          type="button"
+          onClick={handleToggleZoom}
+          onPointerDown={(e) => e.stopPropagation()}
+          title={isZoomActive ? '關閉放大鏡' : isFlipped ? '點擊放大檢視背卡' : '點擊放大檢視卡片'}
+          aria-label={isZoomActive ? '關閉放大鏡' : '開啟放大鏡'}
+          className={cn(
+            "absolute top-2 right-2 z-40 w-8 h-8 rounded-full flex items-center justify-center border shadow-md transition-all cursor-pointer active:scale-95",
+            isZoomActive
+              ? "bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02] border-amber-200"
+              : "bg-[#0a0f1c]/85 hover:bg-[#0a0f1c] text-slate-200 hover:text-[#FDE68A] border-white/20 hover:border-amber-300/60"
+          )}
+        >
+          {isZoomActive ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
+        </button>
+      )}
     </div>
   );
 }

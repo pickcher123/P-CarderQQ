@@ -61,6 +61,8 @@ interface NewsItem {
     isPinned?: boolean;
     isMarquee?: boolean;
     isDeleted?: boolean;
+    websiteUrl?: string;
+    eventUrl?: string;
 }
 
 const CATEGORIES = ["系統公告", "遊戲更新", "活動快訊", "維護通知"];
@@ -150,6 +152,8 @@ export default function NewsAdminPage() {
         const data: any = { 
             ...currentItem, 
             imageUrl, 
+            websiteUrl: (currentItem.websiteUrl || '').trim(),
+            eventUrl: (currentItem.eventUrl || '').trim(),
             isMarquee: currentItem.isMarquee || false,
             isPinned: currentItem.isPinned || false,
             isDeleted: false,
@@ -425,6 +429,27 @@ export default function NewsAdminPage() {
                                 <SelectTrigger className="h-12 border-slate-200 rounded-xl font-bold bg-white text-slate-900"><SelectValue /></SelectTrigger>
                                 <SelectContent className="rounded-xl"><SelectItem value="text" className="font-bold">純文字模式</SelectItem><SelectItem value="image" className="font-bold">純圖片模式 (活動 Banner)</SelectItem></SelectContent>
                             </Select>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <Label className="text-xs font-bold text-slate-500 uppercase tracking-widest">分享附帶・官網連結（可自訂）</Label>
+                            <Input
+                                value={currentItem.websiteUrl || ''}
+                                onChange={e => setCurrentItem({ ...currentItem, websiteUrl: e.target.value })}
+                                placeholder="留空自動使用目前官網網址，例如 https://pcarder.com"
+                                className="h-11 border-slate-200 rounded-xl bg-white text-slate-900 font-medium text-sm"
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label className="text-xs font-bold text-slate-500 uppercase tracking-widest">分享附帶・活動連結（可自訂）</Label>
+                            <Input
+                                value={currentItem.eventUrl || ''}
+                                onChange={e => setCurrentItem({ ...currentItem, eventUrl: e.target.value })}
+                                placeholder="例如 /draw 或完整網址（留空附本則公告連結）"
+                                className="h-11 border-slate-200 rounded-xl bg-white text-slate-900 font-medium text-sm"
+                            />
                         </div>
                     </div>
 

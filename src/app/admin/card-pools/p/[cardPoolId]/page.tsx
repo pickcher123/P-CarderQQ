@@ -329,7 +329,7 @@ export default function CardPoolDetailPage() {
         dailyLimit: cardPool.dailyLimit ?? 0,
         minLevel: cardPool.minLevel || '新手收藏家',
         agentId: cardPool.agentId || '',
-        allowFreeDraw: cardPool.allowFreeDraw !== false,
+        allowFreeDraw: cardPool.allowFreeDraw === true,
         isEventPool: cardPool.isEventPool || false,
         exclusiveTicketOnly: cardPool.exclusiveTicketOnly || false,
         eventTicketName: cardPool.eventTicketName || '活動專屬抽卡券',
@@ -2291,7 +2291,7 @@ export default function CardPoolDetailPage() {
                     <p className="text-[10px] text-emerald-700">允許玩家使用免費抵用券抽取</p>
                   </div>
                   <Switch
-                    checked={poolDetails.allowFreeDraw !== false}
+                    checked={poolDetails.allowFreeDraw === true}
                     onCheckedChange={(checked) => {
                       setPoolDetails({ ...poolDetails, allowFreeDraw: checked });
                       handleUpdatePoolDetails('allowFreeDraw', checked);

@@ -25,7 +25,8 @@ import {
   Radio,
   CheckCircle2,
   Megaphone,
-  Share2
+  Share2,
+  ExternalLink
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -37,6 +38,8 @@ import { useSearchParams } from 'next/navigation';
 import { Input } from '@/components/ui/input';
 import type { SystemConfig } from '@/types/system';
 import { OFFICIAL_NEWS_LIST } from '@/lib/default-news';
+import { OpeningKobeDmBanner } from '@/components/news/OpeningKobeDmBanner';
+import { useToast } from '@/hooks/use-toast';
 
 // 公版高品質收藏家/活動背景圖
 const DEFAULT_NEWS_HERO_BG = 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?q=80&w=2000&auto=format&fit=crop';
@@ -51,6 +54,8 @@ interface NewsItem {
     createdAt?: { seconds: number };
     isPinned?: boolean;
     isDeleted?: boolean;
+    websiteUrl?: string;
+    eventUrl?: string;
 }
 
 function NewsPageContent() {
@@ -61,6 +66,49 @@ function NewsPageContent() {
   const [searchTerm, setSearchTerm] = useState<string>('');
 
   const { systemConfig } = useSystemConfig();
+  const { toast } = useToast();
+
+  const resolveShareUrl = (raw?: string, fallbackPath?: string) => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://pcarder.com';
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return fallbackPath ? `${origin}${fallbackPath}` : origin;
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return `${origin}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+  };
+
+  const handleShareNews = async (item: NewsItem, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const websiteLink = resolveShareUrl(item.websiteUrl);
+    const eventLink = resolveShareUrl(item.eventUrl, `/news?id=${encodeURIComponent(item.id)}`);
+    const shareText = `📢 ${item.title}\n\n🌐 官網連結：${websiteLink}\n🎯 活動連結：${eventLink}`;
+
+    try {
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({
+          title: item.title,
+          text: shareText,
+          url: eventLink,
+        });
+        return;
+      }
+    } catch {
+      // 使用者取消或不支援原生分享時退回剪貼簿複製
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareText);
+      toast({
+        title: '已複製分享內容與連結！',
+        description: '已包含公告標題、官網連結與活動連結，可直接貼上分享。',
+      });
+    } catch {
+      toast({
+        variant: 'destructive',
+        title: '複製失敗',
+        description: '請手動複製網址進行分享。',
+      });
+    }
+  };
 
   const newsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
@@ -195,6 +243,9 @@ function NewsPageContent() {
             </div>
           </div>
 
+          {/* 1.5 開幕慶宣傳 DM（即時讀取後台 Kobe 卡池與卡片主檔） */}
+          <OpeningKobeDmBanner />
+
           {/* 2. 內嵌搜尋與分類控制列 */}
           <div className="relative z-10 bg-black/35 border-b border-white/[0.07] px-4 sm:px-7 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -317,7 +368,16 @@ function NewsPageContent() {
                           )}
                         </div>
 
-                        <div className="pt-3 border-t border-white/[0.06] flex items-center justify-end text-xs">
+                        <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs">
+                          <button
+                            type="button"
+                            onClick={(e) => handleShareNews(item, e)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-amber-400/15 border border-white/[0.08] hover:border-amber-300/40 text-slate-300 hover:text-[#FDE68A] font-semibold transition-all cursor-pointer"
+                            title="分享公告（附官網與活動連結）"
+                          >
+                            <Share2 className="w-3 h-3" />
+                            <span>分享</span>
+                          </button>
                           <span className="text-[#FDE68A] font-semibold flex items-center gap-1 text-xs group-hover:translate-x-0.5 transition-transform">
                             <span>閱讀全文</span>
                             <ArrowRight className="w-3.5 h-3.5" />
@@ -413,12 +473,33 @@ function NewsPageContent() {
           </div>
 
           {/* 底部固定操作列 */}
-          <div className="shrink-0 p-4 sm:p-5 bg-slate-900/90 border-t border-slate-800/90 backdrop-blur-md flex flex-wrap items-center justify-between gap-3">
-            <Button asChild variant="outline" size="sm" className="rounded-xl border-amber-500/40 text-amber-300 hover:text-white hover:bg-amber-500/20 text-xs font-bold">
-              <Link href="/changelog">
-                查看完整歷史更新日誌 (Changelog) &rarr;
-              </Link>
-            </Button>
+          <div className="shrink-0 p-4 sm:p-5 bg-slate-900/90 border-t border-slate-800/90 backdrop-blur-md flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedNews && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => handleShareNews(selectedNews)}
+                  className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] text-xs font-black gap-1.5"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  分享公告（附官網＋活動連結）
+                </Button>
+              )}
+              {selectedNews?.eventUrl && (
+                <Button asChild variant="outline" size="sm" className="rounded-xl border-amber-300/40 text-[#FDE68A] hover:text-white hover:bg-amber-400/15 text-xs font-bold gap-1">
+                  <Link href={selectedNews.eventUrl} target={/^https?:\/\//i.test(selectedNews.eventUrl) ? '_blank' : undefined}>
+                    前往活動連結
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
+                </Button>
+              )}
+              <Button asChild variant="outline" size="sm" className="rounded-xl border-white/15 text-slate-300 hover:text-[#FDE68A] hover:bg-white/[0.06] text-xs font-bold">
+                <Link href="/changelog">
+                  歷史更新日誌 &rarr;
+                </Link>
+              </Button>
+            </div>
             <Button 
               onClick={() => setSelectedNews(null)}
               className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-bold h-9 px-5 rounded-xl border border-slate-700 ml-auto"
