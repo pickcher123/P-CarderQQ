@@ -51,7 +51,7 @@ interface HybridBoxWorkspaceProps {
   onCardCertChange: (cardId: string, certNumber: string) => void;
   onRemoveCard: (cardId: string) => void;
   onUpdateStandardBoxPrize: (tier: 'C' | 'D', quantity: number, unitCost: number) => void;
-  onQuickAddRandomPlayerToD?: (qty: number) => void;
+  onQuickAddRandomPlayerToD?: (qty: number, pointsValue?: number) => void;
 }
 
 const BOX_ORDER: Array<'A' | 'SP' | 'B' | 'C' | 'D'> = ['A', 'SP', 'B', 'C', 'D'];
@@ -183,20 +183,30 @@ export function HybridBoxWorkspace({
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {tierCode === 'D' && onQuickAddRandomPlayerToD && (
-                    <div className="flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 p-1 shadow-sm">
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 p-1 shadow-sm">
                       <Input
                         type="number"
                         min={1}
                         value={randomAddQty}
                         onChange={(e) => setRandomAddQty(Math.max(1, Number(e.target.value || 1)))}
-                        className="h-7 w-14 text-xs font-mono font-bold text-center bg-white border-amber-200"
+                        className="h-7 w-14 text-xs font-mono font-bold text-center bg-white border-amber-200 tabular-nums"
                         title="一次加入張數"
                       />
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
-                        onClick={() => onQuickAddRandomPlayerToD(Math.max(1, randomAddQty))}
+                        onClick={() => onQuickAddRandomPlayerToD(Math.max(1, randomAddQty), 10)}
+                        className="h-7 px-2.5 rounded-lg hover:bg-amber-100 text-amber-900 font-black text-xs gap-1"
+                      >
+                        <PlusCircle className="w-3.5 h-3.5 text-amber-600" />
+                        加入隨機球員 普/特 卡 (10💎)
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => onQuickAddRandomPlayerToD(Math.max(1, randomAddQty), 50)}
                         className="h-7 px-2.5 rounded-lg hover:bg-amber-100 text-amber-900 font-black text-xs gap-1"
                       >
                         <PlusCircle className="w-3.5 h-3.5 text-amber-600" />
@@ -278,7 +288,9 @@ export function HybridBoxWorkspace({
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-14 rounded-lg bg-[#0a0f1c] border border-amber-300/60 flex flex-col items-center justify-center shrink-0 text-[10px] font-black text-[#FDE68A]">
                         <span>P+</span>
-                        <span className="text-[8px] text-slate-300">50💎</span>
+                        <span className="text-[8px] text-slate-300 tabular-nums">
+                          {standardPrize.unitCost ?? standardPrize.points ?? 50}💎
+                        </span>
                       </div>
                       <div>
                         <div className="text-sm font-black text-slate-900">

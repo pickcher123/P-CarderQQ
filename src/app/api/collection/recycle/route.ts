@@ -172,7 +172,10 @@ export async function POST(req: Request) {
           cardDiamonds = Math.max(0, Math.round(rawPoints));
           cardPPoints = 0;
         } else if (isRandom) {
-          cardDiamonds = 40;
+          cardDiamonds =
+            Number.isFinite(rawPoints) && rawPoints > 0 && rawPoints < 50
+              ? Math.max(0, Math.round(rawPoints))
+              : 40;
           cardPPoints = 0;
         } else {
           const masterPrice = Number(master?.sellPrice);

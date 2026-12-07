@@ -434,6 +434,10 @@ export default function CollectionPage() {
       return { diamonds: Math.round(Number((card as any).points)), pPoints: 0, rebateRatePct: 0 };
     }
     if (isRandomPlayerCard(card as MergedCard) || card.name?.includes('隨機球員')) {
+      const rawPoints = Number((card as any).points || 0);
+      if (Number.isFinite(rawPoints) && rawPoints > 0 && rawPoints < 50) {
+        return { diamonds: Math.round(rawPoints), pPoints: 0, rebateRatePct: 0 };
+      }
       return { diamonds: 40, pPoints: 0, rebateRatePct: 0 };
     }
 

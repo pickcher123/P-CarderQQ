@@ -193,47 +193,61 @@ async function handleFetchPools(req: NextRequest) {
     }
 
     const report = filteredPools.map((pool: any) => {
-        let legendaryCount = 0;
-        const grandPrizes: any[] = [];
+        const tierCounts = {
+          A: 0,   // 金包
+          SP: 0,  // 黑金包
+          B: 0,   // 銀包
+          C: 0,   // 銅包
+          D: 0,   // 星光包
+        };
 
-        // 計算卡片類大獎（SP 隱藏賞維持神秘名稱不劇透，其餘顯示真實卡名）
-        if (Array.isArray(pool.cards) && pool.cardRarities) {
+        // 僅統計各色卡包剩餘包數，嚴格不公開任何個別卡片名稱或 cardId（防作弊／防盲開劇透）
+        if (Array.isArray(pool.cards)) {
           pool.cards.forEach((c: any) => {
-            const rarity = pool.cardRarities[c.cardId];
-            const tier = pool.cardTiers?.[c.cardId];
+            if (!c?.cardId) return;
+            const qty = Math.max(0, Number(c.quantity || 0));
+            if (qty <= 0) return;
             const cardData = allCardsMap.get(c.cardId);
-            const qty = Number(c.quantity || 0);
-            if ((rarity === 'legendary' || tier === 'SP' || tier === 'A') && qty > 0 && !cardData?.isSold) {
-              legendaryCount += qty;
-              const isSecretSp = tier === 'SP';
-              grandPrizes.push({
-                name: isSecretSp ? '神秘隱藏 SP 大獎' : (cardData?.name || '稀有大獎卡'),
-                ...(isSecretSp ? {} : { cardId: c.cardId }),
-                tier: tier || (rarity === 'legendary' ? 'A' : undefined),
-                remaining: qty,
-              });
-            }
+            if (cardData?.isSold) return;
+
+            const explicitTier = pool.cardTiers?.[c.cardId];
+            const rarity = pool.cardRarities?.[c.cardId];
+            const resolvedTier: keyof typeof tierCounts =
+              explicitTier && explicitTier in tierCounts
+                ? explicitTier
+                : rarity === 'legendary'
+                  ? 'A'
+                  : rarity === 'rare'
+                    ? 'B'
+                    : 'C';
+
+            tierCounts[resolvedTier] += qty;
           });
         }
 
-        // 計算點數類大獎
         if (Array.isArray(pool.pointPrizes)) {
           pool.pointPrizes.forEach((p: any) => {
-            const qty = Number(p.quantity || 0);
-            if (p.rarity === 'legendary' && qty > 0) {
-              legendaryCount += qty;
-              grandPrizes.push({
-                name: `${p.points} P+ 點數獎`,
-                remaining: qty,
-              });
-            }
+            const qty = Math.max(0, Number(p?.quantity || 0));
+            if (qty <= 0) return;
+            const explicitTier = p?.tierCode;
+            const resolvedTier: keyof typeof tierCounts =
+              explicitTier && explicitTier in tierCounts
+                ? explicitTier
+                : p?.rarity === 'legendary'
+                  ? 'A'
+                  : p?.rarity === 'rare'
+                    ? 'C'
+                    : 'D';
+
+            tierCounts[resolvedTier] += qty;
           });
         }
 
-        const total = Number(pool.totalPacks || 1);
-        const remaining = Number(pool.remainingPacks || 0);
+        const total = Math.max(1, Number(pool.totalPacks || 1));
+        const remaining = Math.max(0, Number(pool.remainingPacks || 0));
         const ratio = total > 0 ? ((remaining / total) * 100).toFixed(1) + '%' : '0%';
-        const legendaryProb = remaining > 0 ? ((legendaryCount / remaining) * 100).toFixed(2) + '%' : '0%';
+        const topTierRemaining = tierCounts.A + tierCounts.SP;
+        const topTierProb = remaining > 0 ? ((topTierRemaining / remaining) * 100).toFixed(2) + '%' : '0%';
 
         return {
           id: pool.id,
@@ -245,16 +259,22 @@ async function handleFetchPools(req: NextRequest) {
             remainingPacks: remaining,
             remainingRatio: ratio,
           },
-          probabilities: {
-            legendaryRemainingCount: legendaryCount,
-            legendaryWinRate: legendaryProb,
+          packCounts: {
+            gold: tierCounts.A,
+            blackGold: tierCounts.SP,
+            silver: tierCounts.B,
+            bronze: tierCounts.C,
+            starlight: tierCounts.D,
           },
-          grandPrizesInPool: grandPrizes,
+          probabilities: {
+            topTierRemainingCount: topTierRemaining,
+            topTierWinRate: topTierProb,
+          },
           lastPrizeSet: !!pool.lastPrizeCardId,
         };
       });
 
-    // 產生適合推播或機器人直接讀取的繁體中文摘要
+    // 產生適合推播或機器人直接讀取的繁體中文摘要（僅報各色卡包剩餘包數，不公開個別獎項）
     let formattedText = `🎰 【P+Carder 最新在席卡池情報】\n統計時間：${new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}\n目前開放卡池數量：${report.length} 個\n─────────────────\n`;
 
     if (report.length === 0) {
@@ -264,13 +284,12 @@ async function handleFetchPools(req: NextRequest) {
         formattedText += `${idx + 1}. 【${p.name}】\n`;
         formattedText += `   💰 單抽：${p.pricePerDraw} 鑽\n`;
         formattedText += `   📦 剩餘：${p.stats.remainingPacks} / ${p.stats.totalPacks} 包 (剩餘率 ${p.stats.remainingRatio})\n`;
-        formattedText += `   🔥 傳奇大獎爆率：${p.probabilities.legendaryWinRate} (大獎餘量 ${p.probabilities.legendaryRemainingCount} 張)\n`;
-        if (p.grandPrizesInPool.length > 0) {
-          formattedText += `   🏆 在池大獎：\n`;
-          p.grandPrizesInPool.forEach((g: any) => {
-            formattedText += `      - ${g.name} (剩餘 ${g.remaining})\n`;
-          });
-        }
+        formattedText += `   🎁 各色卡包剩餘：\n`;
+        formattedText += `      - 金包 (A賞)：${p.packCounts.gold} 包\n`;
+        formattedText += `      - 黑金包 (SP賞)：${p.packCounts.blackGold} 包\n`;
+        formattedText += `      - 銀包 (B賞)：${p.packCounts.silver} 包\n`;
+        formattedText += `      - 銅包 (C賞)：${p.packCounts.bronze} 包\n`;
+        formattedText += `      - 星光包 (D賞)：${p.packCounts.starlight} 包\n`;
         formattedText += `─────────────────\n`;
       });
     }

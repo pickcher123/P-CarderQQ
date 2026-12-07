@@ -2391,8 +2391,9 @@ export default function CardPoolDetailPage() {
                 onCardCertChange={handleCardCertChange}
                 onRemoveCard={handleRemoveCardFromPool}
                 onUpdateStandardBoxPrize={handleUpdateStandardBoxPrize}
-                onQuickAddRandomPlayerToD={async (qty: number) => {
+                onQuickAddRandomPlayerToD={async (qty: number, pointsValue: number = 50) => {
                   const addQty = Math.max(1, Math.round(qty || 1));
+                  const unitPts = Math.max(1, Math.round(pointsValue || 50));
                   const current = [...(poolDetails.pointPrizes || [])] as any[];
                   const idx = current.findIndex((p) => p.tierCode === 'D' || p.prizeId === 'hybrid_d_box');
                   if (idx >= 0) {
@@ -2400,8 +2401,8 @@ export default function CardPoolDetailPage() {
                     current[idx] = {
                       ...prevItem,
                       name: '隨機球員 普/特 卡',
-                      points: 50,
-                      unitCost: 50,
+                      points: unitPts,
+                      unitCost: unitPts,
                       quantity: Number(prevItem.quantity || 0) + addQty,
                       rarity: 'common' as Rarity,
                       tierCode: 'D',
@@ -2410,8 +2411,8 @@ export default function CardPoolDetailPage() {
                     current.push({
                       prizeId: 'hybrid_d_box',
                       name: '隨機球員 普/特 卡',
-                      points: 50,
-                      unitCost: 50,
+                      points: unitPts,
+                      unitCost: unitPts,
                       quantity: addQty,
                       rarity: 'common' as Rarity,
                       tierCode: 'D',
@@ -2425,8 +2426,8 @@ export default function CardPoolDetailPage() {
                     await updateDoc(cardPoolRef, cleanFirestoreData({ pointPrizes: current, remainingPacks: actualRemaining }));
                   }
                   toast({
-                    title: `已加入 ${addQty} 張「隨機球員 普/特 卡 (50💎)」`,
-                    description: '已寫入 D 賞（白盒）並同步更新即時估值。',
+                    title: `已加入 ${addQty} 張「隨機球員 普/特 卡 (${unitPts}💎)」`,
+                    description: '已寫入 D 賞（星光包）並同步更新即時估值。',
                   });
                 }}
               />
