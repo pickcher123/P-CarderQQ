@@ -92,6 +92,7 @@ import {
 import { InteractiveCropOverlay } from '@/components/admin/InteractiveCropOverlay';
 import { BASKETBALL_PRESET_GROUPS, type PresetCardEntry, type PresetCardGroup } from '@/data/basketball-preset-cards';
 import { FOOTBALL_PRESET_GROUPS } from '@/data/football-preset-cards';
+import { BASEBALL_PRESET_GROUPS } from '@/data/baseball-preset-cards';
 import { PresetCardGroupsDialog, type ManagedPresetCardGroup } from '@/components/admin/preset-card-groups-dialog';
 import { adminFetch } from '@/lib/admin-audit';
 
@@ -191,7 +192,7 @@ export default function CardScannerProPage() {
       })
       .map((g) => ({ ...g, isCustom: true }));
 
-    const builtinList: ManagedPresetCardGroup[] = [...FOOTBALL_PRESET_GROUPS, ...BASKETBALL_PRESET_GROUPS]
+    const builtinList: ManagedPresetCardGroup[] = [...BASEBALL_PRESET_GROUPS, ...FOOTBALL_PRESET_GROUPS, ...BASKETBALL_PRESET_GROUPS]
       .filter((g) => !deletedBuiltinIds.has(g.id))
       .map((g) => ({ ...g, isCustom: false }));
 
