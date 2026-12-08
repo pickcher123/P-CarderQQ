@@ -91,7 +91,7 @@ export default function DrawPage() {
     return liveCardPools ?? (cachedCardPools.length > 0 ? cachedCardPools : null);
   }, [liveCardPools]);
 
-  const [sortOption, setSortOption] = useState<'latest' | 'oldest' | 'remaining-asc' | 'price-high' | 'price-low'>('latest');
+  const [sortOption, setSortOption] = useState<'default' | 'latest' | 'oldest' | 'remaining-asc' | 'price-high' | 'price-low'>('default');
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<string>('all');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
 
@@ -139,6 +139,12 @@ export default function DrawPage() {
     };
 
     return pools.sort((a, b) => {
+        if (sortOption === 'default') {
+            const aOrder = typeof (a as any).order === 'number' && Number.isFinite((a as any).order) ? (a as any).order : Number.MAX_SAFE_INTEGER;
+            const bOrder = typeof (b as any).order === 'number' && Number.isFinite((b as any).order) ? (b as any).order : Number.MAX_SAFE_INTEGER;
+            if (aOrder !== bOrder) return aOrder - bOrder;
+            return toEpochSec((b as any).createdAt) - toEpochSec((a as any).createdAt);
+        }
         if (sortOption === 'oldest') return toEpochSec((a as any).createdAt) - toEpochSec((b as any).createdAt);
         if (sortOption === 'remaining-asc') {
             // 搶尾盤優先：進行中的卡池永遠排在尚未開賣的預定池前面，再依剩餘比例由低到高排序
@@ -503,6 +509,7 @@ export default function DrawPage() {
                                     <SelectValue placeholder="排序" />
                                 </SelectTrigger>
                                 <SelectContent className="bg-[#0a0f1c] border-amber-300/30 text-slate-100 rounded-xl shadow-[0_16px_40px_rgba(0,0,0,0.85)]">
+                                    <SelectItem value="default" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">預設排序</SelectItem>
                                     <SelectItem value="latest" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">最新上架</SelectItem>
                                     <SelectItem value="oldest" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">最舊上架</SelectItem>
                                     <SelectItem value="remaining-asc" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">搶尾盤優先</SelectItem>

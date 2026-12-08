@@ -60,7 +60,7 @@ Focus on:
 Output ONLY the prompt text in English, no introductory or concluding remarks.`;
 
         const enhancementRes = await ai.models.generateContent({
-          model: 'gemini-4-neon',
+          model: 'gemini-3.5-flash-lite',
           contents: enhancerPrompt,
         });
 

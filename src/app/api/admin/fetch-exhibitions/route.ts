@@ -381,8 +381,8 @@ ${regionGuide.keywords}
   ]
 }`;
 
-  const searchModels = ['gemini-4-neon', 'gemini-2.5-flash'];
-  const structuredModels = ['gemini-4-neon', 'gemini-2.5-flash'];
+  const searchModels = ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+  const structuredModels = ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
   let lastError: unknown = null;
 
   // 第一階段：多模型輪詢 Google Search 即時聯網檢索

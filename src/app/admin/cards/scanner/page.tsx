@@ -848,13 +848,15 @@ export default function CardScannerProPage() {
               const y = Math.max(0, Math.min(99, Math.round((Number(b.ymin) / 10) * 10) / 10));
               const right = Math.max(x + 4, Math.min(100, Math.round((Number(b.xmax) / 10) * 10) / 10));
               const bottom = Math.max(y + 4, Math.min(100, Math.round((Number(b.ymax) / 10) * 10) / 10));
+              const rawRot = Number(b.suggestedRotation);
+              const autoRotation = rawRot === 90 || rawRot === 180 || rawRot === 270 ? rawRot : 0;
               return {
                 id: uuidv4(),
                 x,
                 y,
                 width: Math.round((right - x) * 10) / 10,
                 height: Math.round((bottom - y) * 10) / 10,
-                rotation: 0,
+                rotation: autoRotation,
               };
             })
             .filter((b: CropBox) => {

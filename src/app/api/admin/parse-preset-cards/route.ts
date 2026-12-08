@@ -4,7 +4,7 @@ import { verifyAdminRequest } from '@/lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 
-const GEMINI_TEXT_MODEL = 'gemini-4-neon';
+const GEMINI_TEXT_MODEL = 'gemini-3.5-flash-lite';
 
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;

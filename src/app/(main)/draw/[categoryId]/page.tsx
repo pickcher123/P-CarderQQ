@@ -61,7 +61,7 @@ export default function DrawCategoryPage() {
     const { data: userProfile } = useDoc<any>(useMemoFirebase(() => (firestore && user?.uid ? doc(firestore, 'users', user.uid) : null), [user?.uid, firestore]));
     
     const [searchTerm, setSearchTerm] = useState('');
-    const [sortOption, setSortOption] = useState<'price-high' | 'price-low' | 'latest'>('latest');
+    const [sortOption, setSortOption] = useState<'default' | 'latest' | 'price-high' | 'price-low'>('default');
 
     // 獲取當前分類詳細資訊
     const categoryRef = useMemoFirebase(() => firestore && categoryId ? doc(firestore, 'drawCategories', decodeURIComponent(categoryId)) : null, [firestore, categoryId]);
@@ -119,7 +119,16 @@ export default function DrawCategoryPage() {
         // Apply sorting
         if (sortOption === 'price-high') pools.sort((a, b) => (b.price ?? 0) - (a.price ?? 0));
         else if (sortOption === 'price-low') pools.sort((a, b) => (a.price ?? 0) - (b.price ?? 0));
-        else pools.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+        else if (sortOption === 'latest') {
+            pools.sort((a, b) => Number((b as any).createdAt?.seconds ?? 0) - Number((a as any).createdAt?.seconds ?? 0));
+        } else {
+            pools.sort((a, b) => {
+                const aOrder = typeof a.order === 'number' && Number.isFinite(a.order) ? a.order : Number.MAX_SAFE_INTEGER;
+                const bOrder = typeof b.order === 'number' && Number.isFinite(b.order) ? b.order : Number.MAX_SAFE_INTEGER;
+                if (aOrder !== bOrder) return aOrder - bOrder;
+                return Number((b as any).createdAt?.seconds ?? 0) - Number((a as any).createdAt?.seconds ?? 0);
+            });
+        }
         
         return pools;
     }, [rawPools, searchTerm, sortOption]);
@@ -241,6 +250,7 @@ export default function DrawCategoryPage() {
                                 value={sortOption}
                                 onChange={(e) => setSortOption(e.target.value as any)}
                             >
+                                <option value="default">預設排序</option>
                                 <option value="latest">最新上架</option>
                                 <option value="price-high">點數：由高至低</option>
                                 <option value="price-low">點數：由低至高</option>

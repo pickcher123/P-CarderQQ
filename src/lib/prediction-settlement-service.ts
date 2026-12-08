@@ -59,7 +59,7 @@ export async function fetchMatchResultWithAi(event: {
 
   try {
     let response: any = null;
-    for (const model of ['gemini-4-neon', 'gemini-2.5-flash']) {
+    for (const model of ['gemini-3.5-flash-lite', 'gemini-3.6-flash']) {
       try {
         response = await ai.models.generateContent({
           model,

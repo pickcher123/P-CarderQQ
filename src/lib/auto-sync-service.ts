@@ -143,7 +143,7 @@ export async function scrapeSportsMatches(): Promise<ScrapedMatch[]> {
 `;
 
     let response: any = null;
-    for (const model of ['gemini-4-neon', 'gemini-2.5-flash']) {
+    for (const model of ['gemini-3.5-flash-lite', 'gemini-3.6-flash']) {
       try {
         response = await ai.models.generateContent({
           model,
@@ -306,7 +306,7 @@ export async function scrapeCardExhibitions(): Promise<ScrapedExhibition[]> {
     };
 
     let parsed: any = null;
-    for (const model of ['gemini-4-neon', 'gemini-2.5-flash']) {
+    for (const model of ['gemini-3.5-flash-lite', 'gemini-3.6-flash']) {
       try {
         const searchRes = await ai.models.generateContent({
           model,
@@ -326,7 +326,7 @@ export async function scrapeCardExhibitions(): Promise<ScrapedExhibition[]> {
     }
 
     if (!parsed?.exhibitions || !Array.isArray(parsed.exhibitions) || parsed.exhibitions.length === 0) {
-      for (const model of ['gemini-4-neon', 'gemini-2.5-flash']) {
+      for (const model of ['gemini-3.5-flash-lite', 'gemini-3.6-flash']) {
         try {
           const response = await ai.models.generateContent({
             model,
