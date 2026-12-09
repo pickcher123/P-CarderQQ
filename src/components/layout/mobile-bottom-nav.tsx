@@ -3,8 +3,7 @@
 import React, { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
+import { usePathname, useRouter } from "next/navigation";
 import { 
   NavDrawIcon, 
   NavBetIcon, 
@@ -43,7 +42,9 @@ interface MobileNavItem {
 
 export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [isMounted, setIsMounted] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [isPromoModalOpen, setIsPromoModalOpen] = useState(false);
   const { toast } = useToast();
   const { isFeatureEnabled } = useFeatureFlags(systemConfig);
@@ -51,6 +52,29 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
   useEffect(() => {
     setIsMounted(true);
   }, []);
+
+  // 路由切換完成後清除即時點擊高光狀態
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
+
+  // 掛載後於閒置時預先載入底部常用分頁，大幅加速手機切換速度
+  useEffect(() => {
+    if (!isMounted) return;
+    const routesToPrefetch = ['/draw', '/bet', '/exhibitions', '/collection', '/profile'];
+    const timer = window.setTimeout(() => {
+      routesToPrefetch.forEach((r) => {
+        if (r !== pathname) {
+          try {
+            router.prefetch(r);
+          } catch {
+            // ignore
+          }
+        }
+      });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [isMounted, pathname, router]);
   
   if (!isMounted) {
     return null;
@@ -148,8 +172,8 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
           "pointer-events-auto relative w-full rounded-full transition-[max-width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
           count <= 4 ? "max-w-[340px]" : count <= 5 ? "max-w-[400px]" : count === 6 ? "max-w-[450px]" : "max-w-[98vw]"
         )}>
-          {/* 100% 不透明暗黑曜石底色 + 克制香檳金呼吸細框 */}
-          <div className="relative w-full rounded-full bg-[#0a0f1c] border border-amber-300/35 animate-champagne-breathe p-1 sm:p-1.5 overflow-hidden">
+          {/* 100% 不透明暗黑曜石底色 + 靜態香檳金細框（移除持續重繪動畫以提升手機順暢度） */}
+          <div className="relative w-full rounded-full bg-[#0a0f1c] border border-amber-300/35 shadow-[0_12px_32px_rgba(0,0,0,0.75)] p-1 sm:p-1.5 overflow-hidden">
             {/* 頂部細微香檳金高光線 */}
             <div className="pointer-events-none absolute inset-x-10 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-200/45 to-transparent" />
             <nav
@@ -163,9 +187,10 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
               >
                 {visibleLinks.map((link) => {
                   const isAction = link.isAction;
+                  const activePath = pendingHref || pathname;
                   const isActive = !isAction && (
-                    (link.href === '/' && pathname === '/') || 
-                    (link.href !== '/' && pathname.startsWith(link.href!))
+                    (link.href === '/' && activePath === '/') || 
+                    (link.href !== '/' && activePath.startsWith(link.href!))
                   );
                   const Icon = link.icon;
 
@@ -222,20 +247,21 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
                     <Link
                       key={link.id}
                       href={link.href!}
+                      prefetch={true}
+                      onClick={() => {
+                        if (link.href && !pathname.startsWith(link.href)) {
+                          setPendingHref(link.href);
+                        }
+                      }}
                       id={`mobile-nav-${link.id}`}
                       className={cn(
-                        "relative flex flex-col items-center justify-center py-1 px-1 rounded-full transition-transform duration-150 active:scale-[0.95] group select-none min-h-[46px]",
+                        "relative flex flex-col items-center justify-center py-1 px-1 rounded-full transition-transform duration-100 active:scale-[0.95] group select-none min-h-[46px] touch-manipulation",
                         isScrollable ? "flex-1 min-w-[48px] snap-center" : "",
-                        !isActive && "hover:bg-white/[0.04]"
+                        isActive
+                          ? "bg-gradient-to-b from-amber-300/[0.16] to-amber-400/[0.05] border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.25)]"
+                          : "border border-transparent hover:bg-white/[0.04]"
                       )}
                     >
-                      {isActive && (
-                        <motion.span
-                          layoutId="mobile-nav-active-pill"
-                          transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                          className="absolute inset-0 rounded-full bg-gradient-to-b from-amber-300/[0.16] to-amber-400/[0.05] border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.25)] pointer-events-none"
-                        />
-                      )}
                       {innerContent}
                     </Link>
                   );

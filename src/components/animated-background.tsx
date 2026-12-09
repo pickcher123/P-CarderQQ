@@ -2,9 +2,17 @@
 
 import { SafeImage } from '@/components/safe-image';
 import { useEffect, useState } from 'react';
-import { StarrySky } from '@/components/starry-sky';
-import { GoldDustParticles } from '@/components/gold-dust-particles';
+import dynamic from 'next/dynamic';
 import type { ParticleMode } from '@/components/wallpaper-particle-switcher';
+
+const StarrySky = dynamic(
+  () => import('@/components/starry-sky').then((m) => m.StarrySky),
+  { ssr: false }
+);
+const GoldDustParticles = dynamic(
+  () => import('@/components/gold-dust-particles').then((m) => m.GoldDustParticles),
+  { ssr: false }
+);
 
 export function AnimatedBackground({
   backgroundUrl,
@@ -17,6 +25,7 @@ export function AnimatedBackground({
 }) {
   const opacity = backgroundOpacity ?? 1;
   const [activeMode, setActiveMode] = useState<ParticleMode>('gold_dust');
+  const [isDesktopParticles, setIsDesktopParticles] = useState(false);
 
   const [containerStyle, setContainerStyle] = useState<React.CSSProperties>({
     height: '100dvh',
@@ -60,6 +69,7 @@ export function AnimatedBackground({
     // 解決行動裝置因網址列隱藏造成的背景閃爍與跳動，同時確保桌面端完整展示底座
     const stabilizeViewportHeight = () => {
       const isMobile = window.innerWidth < 768;
+      setIsDesktopParticles(!isMobile);
       if (isMobile) {
         setContainerStyle({
           height: '112vh',
@@ -108,16 +118,16 @@ export function AnimatedBackground({
       {/* 3. 背景深邃漸層覆蓋層，確保前景卡片與文字清晰度 */}
       <div className="absolute inset-0 bg-gradient-to-b from-[#050811]/45 via-transparent to-[#050811]/75 z-[2] pointer-events-none" />
 
-      {/* 4. 簡約優雅金粉流動層（單層、顆粒極細微小、悠然漂浮，溫潤不刺眼、不花俏） */}
-      {activeMode === 'gold_dust' && (
+      {/* 4. 簡約優雅金粉流動層（僅桌機啟用，避免手機背景 Canvas 持續搶佔 CPU/GPU 導致滑動與換頁卡頓） */}
+      {isDesktopParticles && activeMode === 'gold_dust' && (
         <GoldDustParticles
-          particleCount={46}
+          particleCount={36}
           speedMultiplier={0.55}
           className="z-[2] opacity-85"
         />
       )}
 
-      {activeMode === 'stars' && (
+      {isDesktopParticles && activeMode === 'stars' && (
         <div className="z-[2] absolute inset-0">
           <StarrySky />
         </div>

@@ -466,12 +466,12 @@ export default function DrawPage() {
                                 {viewMode === 'stage' ? (
                                     <>
                                         <LayoutGrid className="w-3.5 h-3.5 text-amber-300" />
-                                        <span>列表</span>
+                                        <span className="hidden sm:inline">列表</span>
                                     </>
                                 ) : (
                                     <>
                                         <Disc3 className="w-3.5 h-3.5 text-amber-300" />
-                                        <span>旋轉門</span>
+                                        <span className="hidden sm:inline">旋轉門</span>
                                     </>
                                 )}
                             </button>
