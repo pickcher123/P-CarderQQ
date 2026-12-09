@@ -285,9 +285,9 @@ export default function DrawPage() {
                 </div>
             </div>
         ) : (
-            <div className="space-y-2 sm:space-y-2.5 animate-fade-in-up">
+            <div className="space-y-6 sm:space-y-8 animate-fade-in-up">
                 {/* 品牌級主題標題區（手機版與電腦版皆置中對齊） */}
-                <div className="flex flex-col items-center justify-center text-center gap-1 sm:gap-1.5 px-1">
+                <div className="flex flex-col items-center justify-center text-center gap-1.5 sm:gap-2 px-1 pt-7 sm:pt-4">
                     <h1 className="text-lg sm:text-2xl font-black font-headline tracking-wide flex items-center justify-center gap-1.5 leading-tight">
                         <span className="text-white">GodPack</span>
                         <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
@@ -362,7 +362,7 @@ export default function DrawPage() {
                             {/* 全部 & 追蹤 */}
                             {[
                                 { id: 'all', label: '全部卡池', shortLabel: '全部' },
-                                { id: 'favorites', label: `我的追蹤${trackedActivePools.length > 0 ? ` ${trackedActivePools.length}` : ''}`, shortLabel: `追蹤${trackedActivePools.length > 0 ? ` ${trackedActivePools.length}` : ''}`, isFav: true },
+                                { id: 'favorites', label: `我的追蹤${trackedActivePools.length > 0 ? ` ${trackedActivePools.length}` : ''}`, shortLabel: trackedActivePools.length > 0 ? `${trackedActivePools.length}` : '', isFav: true },
                             ].map((tab) => {
                                 const isActive = selectedCategoryTab === tab.id;
                                 return (
@@ -486,7 +486,7 @@ export default function DrawPage() {
                         const focusedPool = focusedPoolId ? displayPools.find((p) => p.id === focusedPoolId) : null;
                         if (viewMode === 'stage' && focusedPool) {
                             return (
-                                <div className="max-w-lg mx-auto space-y-3 animate-fade-in-up">
+                                <div className="max-w-lg lg:max-w-5xl mx-auto space-y-3 animate-fade-in-up">
                                     <div className="flex items-center justify-between gap-2">
                                         <button
                                             type="button"
@@ -514,6 +514,7 @@ export default function DrawPage() {
                                             allCardsMap={allCardsMap}
                                             userProfile={userProfile}
                                             categoryName={categoriesWithCounts.find(c => c.id === focusedPool.categoryId)?.name}
+                                            desktopHorizontal
                                         />
                                     </div>
                                 </div>

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Sparkles, Crown } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Sparkles, Crown, Loader2 } from 'lucide-react';
 import { SafeImage } from '@/components/safe-image';
 import { DiamondIcon, PPlusIcon } from '@/components/icons';
 import { getSafeRemaining, getSafeTotal } from '@/lib/draw-utils';
@@ -126,8 +126,11 @@ function resolveTopPrizeCard(pool: any, allCardsMap: Map<string, any>): {
 
   if (bestCard) return bestCard;
 
+  const rawPoolImg = String(pool?.imageUrl || '').trim();
+  const safePoolImg = rawPoolImg && !rawPoolImg.includes('picsum.photos') ? rawPoolImg : '';
+
   return {
-    imageUrl: String(pool?.imageUrl || ''),
+    imageUrl: safePoolImg,
     cardName: String(pool?.name || '精選大獎'),
     price: Number(pool?.price || 0),
   };
@@ -316,19 +319,19 @@ export function DrawRevolvingStage({
                   }
                 }}
                 style={{
-                  transform: `translateX(${translateX}) scale(${scale}) rotateY(${rotateY}deg)`,
+                  transform: `translate3d(${translateX}, 0, 0) scale(${scale}) rotateY(${rotateY}deg)`,
                   opacity,
                   zIndex,
                 }}
                 className={cn(
-                  'absolute transition-all duration-500 ease-out cursor-pointer focus:outline-none group',
+                  'absolute transition-[transform,opacity] duration-300 ease-out will-change-transform cursor-pointer focus:outline-none group',
                   isCenter ? 'w-[186px] sm:w-[244px]' : 'w-[176px] sm:w-[232px]'
                 )}
               >
-                {/* 焦點卡包外圍柔光 */}
+                {/* 焦點卡包外圍柔光（僅桌機顯示，避免手機 GPU 重繪卡頓） */}
                 {isCenter && (
                   <div
-                    className="absolute -inset-3 rounded-3xl blur-2xl opacity-75 group-hover:opacity-100 transition-opacity pointer-events-none"
+                    className="hidden sm:block absolute -inset-3 rounded-3xl blur-2xl opacity-75 group-hover:opacity-100 transition-opacity pointer-events-none"
                     style={{ background: `radial-gradient(circle, ${theme.accentGlow} 0%, transparent 70%)` }}
                   />
                 )}
@@ -336,14 +339,12 @@ export function DrawRevolvingStage({
                 {/* 實體鋁箔卡包本體（頂部鋸齒 + 金屬壓封 + 枕頭立體膨脹 + 底部鋸齒） */}
                 <div
                   className={cn(
-                    'relative flex flex-col transition-transform duration-300',
-                    isCenter && 'group-hover:-translate-y-1.5 group-hover:scale-[1.02]'
+                    'relative flex flex-col transition-transform duration-300 shadow-2xl',
+                    isCenter && 'sm:group-hover:-translate-y-1.5 sm:group-hover:scale-[1.02]',
+                    isCenter
+                      ? 'sm:[filter:drop-shadow(0_20px_30px_rgba(0,0,0,0.85))]'
+                      : 'sm:[filter:drop-shadow(0_12px_18px_rgba(0,0,0,0.7))]'
                   )}
-                  style={{
-                    filter: isCenter
-                      ? 'drop-shadow(0 24px 36px rgba(0,0,0,0.88))'
-                      : 'drop-shadow(0 14px 20px rgba(0,0,0,0.75))',
-                  }}
                 >
                   {/* 1. 頂部鋸齒鋁箔邊 */}
                   <FoilZigzagEdge position="top" fill={theme.crimpBg} />
@@ -426,9 +427,9 @@ export function DrawRevolvingStage({
                     {/* 中央「大獎卡片透明展示窗」— 內含自適應氛圍模糊底圖，橫卡/直卡皆無死黑空洞 */}
                     <div className="relative z-10 px-2.5 pb-2">
                       <div className="relative aspect-[3/4] w-full rounded-xl overflow-hidden border border-amber-300/40 bg-[#050811] shadow-[inset_0_2px_18px_rgba(0,0,0,0.85),0_6px_20px_rgba(0,0,0,0.6)]">
-                        {/* 底層：大獎卡自身放大模糊作為環境氛圍光（徹底消滅橫卡上下死黑） */}
-                        {prize?.imageUrl && (
-                          <div className="absolute inset-0 scale-125 blur-xl opacity-45 saturate-150 pointer-events-none">
+                        {/* 底層：大獎卡自身放大模糊作為環境氛圍光（僅桌機焦點卡啟用，確保手機旋轉門 60fps 順滑） */}
+                        {isCenter && prize?.imageUrl && (
+                          <div className="hidden sm:block absolute inset-0 scale-125 blur-xl opacity-45 saturate-150 pointer-events-none">
                             <SafeImage
                               src={prize.imageUrl}
                               alt=""
@@ -441,22 +442,25 @@ export function DrawRevolvingStage({
                         {/* 氛圍漸層壓暗，讓前景卡片更跳出 */}
                         <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/65 pointer-events-none" />
 
-                        {/* 前景：清晰銳利的大獎實體卡片本體 */}
+                        {/* 前景：清晰銳利的大獎實體卡片本體（載入中顯示 Loading... 絕不顯示充數佔位圖） */}
                         {prize?.imageUrl ? (
                           <div className="relative w-full h-full p-2 flex items-center justify-center">
-                            <div className="relative w-full h-full drop-shadow-[0_10px_22px_rgba(0,0,0,0.9)]">
+                            <div className="relative w-full h-full sm:drop-shadow-[0_10px_22px_rgba(0,0,0,0.9)]">
                               <SafeImage
                                 src={prize.imageUrl}
                                 alt={prize.cardName || pool.name}
                                 fill
-                                className="object-contain transition-transform duration-500 group-hover:scale-[1.04]"
+                                className="object-contain transition-transform duration-300 sm:group-hover:scale-[1.04]"
                                 sizes="(max-width: 640px) 210px, 250px"
                               />
                             </div>
                           </div>
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-slate-500 text-xs">
-                            尚無大獎圖片
+                          <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-[#0a0f1c] text-[#FDE68A]/80">
+                            <Loader2 className="w-6 h-6 animate-spin text-amber-300/80" />
+                            <span className="text-[11px] font-bold tracking-widest uppercase text-slate-400">
+                              Loading...
+                            </span>
                           </div>
                         )}
 
@@ -465,12 +469,12 @@ export function DrawRevolvingStage({
 
                         {/* 底部壓印最大賞角標 */}
                         <div className="absolute bottom-1.5 inset-x-1.5 flex items-center justify-between gap-1 pointer-events-none">
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-black/75 border border-amber-300/55 text-[#FDE68A] text-[8.5px] font-black backdrop-blur-md shadow whitespace-nowrap shrink-0">
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-black/80 border border-amber-300/55 text-[#FDE68A] text-[8.5px] font-black shadow whitespace-nowrap shrink-0">
                             <Crown className="w-2.5 h-2.5 text-amber-300 shrink-0" />
                             最大賞
                           </span>
                           {prize && prize.price > 0 && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-black/70 border border-white/15 text-[8.5px] font-black text-white tabular-nums backdrop-blur-md whitespace-nowrap shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-full bg-black/80 border border-white/15 text-[8.5px] font-black text-white tabular-nums whitespace-nowrap shrink-0">
                               NT${prize.price.toLocaleString()}
                             </span>
                           )}

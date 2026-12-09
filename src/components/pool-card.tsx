@@ -91,7 +91,7 @@ interface CardData { id: string; name: string; imageUrl: string; backImageUrl?: 
 interface CardPool { id: string; name: string; description: string; price?: number; price3Draws?: number; price10Draws?: number; totalPacks?: number; remainingPacks?: number; hasProtection?: boolean; isFeatured?: boolean; currency?: 'diamond' | 'p-point'; cardRarities?: { [cardId: string]: Rarity }; cards?: { cardId: string; quantity: number }[]; pointPrizes?: { prizeId: string; points: number; quantity: number; rarity: Rarity; name?: string; tierCode?: 'C' | 'D' }[]; lastPrizeCardId?: string; imageUrl?: string; startsAt?: { seconds: number; nanoseconds: number; }; expiresAt?: { seconds: number; nanoseconds: number; }; pointMultiplier?: number; pointMultiplierExpiresAt?: { seconds: number; nanoseconds: number; }; lockedBy?: string; lockedAt?: { seconds: number; nanoseconds: number; }; categoryId?: string; dailyLimit?: number; minLevel?: string; isAdult?: boolean; allowFreeDraw?: boolean; isEventPool?: boolean; exclusiveTicketOnly?: boolean; eventTicketName?: string; eventRules?: string; eventMaxDrawsPerUser?: number; isBlindBoxMode?: boolean; isHybridBlindSpMode?: boolean; spRevealed?: boolean; snipeAlertThreshold?: number; cardTiers?: Record<string, HybridTierCode>; cardCosts?: Record<string, number>; cardCertNumbers?: Record<string, string>; spBuybackPoints?: Record<string, number>; spUnlockProgressPct?: number; spEarlyBirdBonusPct?: number; spEarlyBirdBonusPPoints?: number; }
 const LOCK_DURATION = 120;
 
-export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile, categoryName }: { pool: CardPool, allCardsMap: Map<string, CardData>, userProfile: any, categoryName?: string }) {
+export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile, categoryName, desktopHorizontal = false }: { pool: CardPool, allCardsMap: Map<string, CardData>, userProfile: any, categoryName?: string, desktopHorizontal?: boolean }) {
     const { user, isUserLoading } = useUser();
     const firestore = useFirestore();
     const router = useRouter();
@@ -1169,8 +1169,12 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             : "bg-gradient-to-r from-transparent via-amber-400/70 to-transparent"
                     )}></div>
 
-                {/* 內部核心內容 (提升至 z-10 確保文字與互動按鈕清晰) */}
-                <div className="relative z-10 flex flex-col justify-between flex-1 w-full">
+                {/* 內部核心內容 (提升至 z-10 確保文字與互動按鈕清晰；電腦版橫向模式改為左右雙欄一屏顯示) */}
+                <div className={cn(
+                    "relative z-10 flex flex-col justify-between flex-1 w-full",
+                    desktopHorizontal && "lg:grid lg:grid-cols-12 lg:gap-7 lg:items-center lg:py-2"
+                )}>
+                <div className={cn(desktopHorizontal && "lg:col-span-6 lg:flex lg:flex-col lg:justify-center")}>
                 {/* 📌 卡池標題與完整即時狀態 (讓客人第一時間清楚掌握卡池目前狀態) */}
                 <div className="mb-2.5 sm:mb-3 text-center">
                     {/* 頂部關鍵狀態指示徽章（精簡瘦身：尾盤提示改整合至下方抽數列，避免重複擠壓） */}
@@ -1498,7 +1502,9 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         </div>
                     );
                 })()}
+                </div>
 
+                <div className={cn(desktopHorizontal && "lg:col-span-6 lg:flex lg:flex-col lg:justify-center")}>
                         {/* 📊 賞別微統計與剩餘進度條（支援 Blez 盲盒 / 明池盲開＋隱藏 SP 透明儀表板 / 一般模式） */}
                         {pool.isHybridBlindSpMode ? (
                             <div className="mb-2.5 bg-white/[0.04] rounded-xl border border-amber-300/35 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] space-y-2">
@@ -1891,6 +1897,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                     </div>
                     </div>
                 )}
+                </div>
                 </div>
                 </div>
 
