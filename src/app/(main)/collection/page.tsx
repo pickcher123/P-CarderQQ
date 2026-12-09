@@ -132,6 +132,7 @@ export default function CollectionPage() {
 
   // Random Player Card Bulk Management States
   const [randomSellQty, setRandomSellQty] = useState<number>(1);
+  const [randomSellTier, setRandomSellTier] = useState<'all' | number>('all');
   const [randomShipQty, setRandomShipQty] = useState<number>(1);
   const [isRandomCardsExpanded, setIsRandomCardsExpanded] = useState<boolean>(false);
   const [isRandomSellDialogOpen, setIsRandomSellDialogOpen] = useState<boolean>(false);
@@ -517,11 +518,30 @@ export default function CollectionPage() {
     return randomPlayerCards.reduce((sum, c) => sum + calculateCardBuyback(c).diamonds, 0);
   }, [randomPlayerCards, calculateCardBuyback]);
 
+  // 依買回鑽石面額分組（例如 40 鑽、10 鑽）
+  const randomBuybackBreakdown = useMemo(() => {
+    const map = new Map<number, MergedCard[]>();
+    for (const c of randomPlayerCards) {
+      const val = calculateCardBuyback(c).diamonds;
+      const list = map.get(val);
+      if (list) list.push(c);
+      else map.set(val, [c]);
+    }
+    return Array.from(map.entries())
+      .map(([diamonds, cards]) => ({ diamonds, count: cards.length, cards }))
+      .sort((a, b) => b.diamonds - a.diamonds);
+  }, [randomPlayerCards, calculateCardBuyback]);
+
+  const activeRandomSellCards = useMemo(() => {
+    if (randomSellTier === 'all') return randomPlayerCards;
+    return randomPlayerCards.filter((c) => calculateCardBuyback(c).diamonds === randomSellTier);
+  }, [randomPlayerCards, randomSellTier, calculateCardBuyback]);
+
   const randomSellPreviewDiamonds = useMemo(() => {
-    return randomPlayerCards
+    return activeRandomSellCards
       .slice(0, Math.max(0, randomSellQty))
       .reduce((sum, c) => sum + calculateCardBuyback(c).diamonds, 0);
-  }, [randomPlayerCards, randomSellQty, calculateCardBuyback]);
+  }, [activeRandomSellCards, randomSellQty, calculateCardBuyback]);
 
   // Keep randomSellQty and randomShipQty within bounds
   useEffect(() => {
@@ -575,39 +595,67 @@ export default function CollectionPage() {
   };
 
   const handleQuickSellRandomCount = async (count: number) => {
-    if (isProcessing || count <= 0 || !user || randomPlayerCards.length === 0) return;
-    const actualCount = Math.min(count, randomPlayerCards.length);
+    const targetPool = activeRandomSellCards;
+    if (isProcessing || count <= 0 || !user || targetPool.length === 0) return;
+    const actualCount = Math.min(count, targetPool.length);
     setIsProcessing(true);
-    setConvertingOverlay({ count: actualCount, label: '普／特卡快速買回' });
+    setConvertingOverlay({
+      count: actualCount,
+      label: randomSellTier === 'all' ? '普／特卡快速買回' : `普／特卡 (${randomSellTier} 鑽) 買回`,
+    });
     try {
       const idToken = await user.getIdToken();
-      let remaining = actualCount;
       let totalSold = 0;
       let totalDiamonds = 0;
       const allSoldIds: string[] = [];
 
-      while (remaining > 0) {
-        const batchCount = Math.min(remaining, 100);
-        const res = await fetch('/api/collection/recycle', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({ mode: 'random_count', count: batchCount }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.success) {
-          throw new Error(data.error || '處理請求時發生錯誤。');
+      if (randomSellTier !== 'all') {
+        const targetIds = targetPool.slice(0, actualCount).map((c) => c.id);
+        for (let i = 0; i < targetIds.length; i += 50) {
+          const chunkIds = targetIds.slice(i, i + 50);
+          const res = await fetch('/api/collection/recycle', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({ mode: 'selected', userCardIds: chunkIds }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.success) {
+            throw new Error(data.error || '處理請求時發生錯誤。');
+          }
+          totalSold += Number(data.count || 0);
+          totalDiamonds += Number(data.diamonds || 0);
+          if (Array.isArray(data.soldUserCardIds)) {
+            allSoldIds.push(...data.soldUserCardIds);
+          }
         }
-        const soldNow = Number(data.count || 0);
-        totalSold += soldNow;
-        totalDiamonds += Number(data.diamonds || 0);
-        if (Array.isArray(data.soldUserCardIds)) {
-          allSoldIds.push(...data.soldUserCardIds);
+      } else {
+        let remaining = actualCount;
+        while (remaining > 0) {
+          const batchCount = Math.min(remaining, 100);
+          const res = await fetch('/api/collection/recycle', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({ mode: 'random_count', count: batchCount }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.success) {
+            throw new Error(data.error || '處理請求時發生錯誤。');
+          }
+          const soldNow = Number(data.count || 0);
+          totalSold += soldNow;
+          totalDiamonds += Number(data.diamonds || 0);
+          if (Array.isArray(data.soldUserCardIds)) {
+            allSoldIds.push(...data.soldUserCardIds);
+          }
+          remaining -= batchCount;
+          if (soldNow < batchCount) break;
         }
-        remaining -= batchCount;
-        if (soldNow < batchCount) break;
       }
 
       toast({
@@ -1505,10 +1553,18 @@ export default function CollectionPage() {
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-3 text-xs font-code pt-0.5 flex-wrap">
+                        <div className="flex items-center gap-2 text-xs font-code pt-0.5 flex-wrap">
                           <span className="text-cyan-400 font-bold flex items-center gap-1 tabular-nums">
                             <Gem className="w-3.5 h-3.5" /> 預估總值 {randomTotalDiamonds.toLocaleString()} 鑽石
                           </span>
+                          {randomBuybackBreakdown.map((tier) => (
+                            <span
+                              key={tier.diamonds}
+                              className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.12] text-[11px] font-bold text-slate-200 tabular-nums"
+                            >
+                              {tier.diamonds} 鑽 × {tier.count} 張
+                            </span>
+                          ))}
                         </div>
                       </div>
                     </div>
@@ -1540,9 +1596,49 @@ export default function CollectionPage() {
                           </AlertDialogHeader>
 
                           <div className="space-y-3.5 p-4 rounded-xl bg-slate-900/90 border border-white/10">
+                            {randomBuybackBreakdown.length > 1 && (
+                              <div className="space-y-1.5">
+                                <span className="text-[11px] font-bold text-slate-400 block">選擇買回面額：</span>
+                                <div className="flex flex-wrap gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRandomSellTier('all');
+                                      setRandomSellQty(randomPlayerCards.length);
+                                    }}
+                                    className={cn(
+                                      'px-2.5 py-1 rounded-lg text-[11px] font-bold font-code border transition-all cursor-pointer tabular-nums',
+                                      randomSellTier === 'all'
+                                        ? 'bg-amber-500/25 border-amber-400 text-amber-300'
+                                        : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                                    )}
+                                  >
+                                    全部 ({randomPlayerCards.length} 張)
+                                  </button>
+                                  {randomBuybackBreakdown.map((tier) => (
+                                    <button
+                                      key={tier.diamonds}
+                                      type="button"
+                                      onClick={() => {
+                                        setRandomSellTier(tier.diamonds);
+                                        setRandomSellQty(tier.count);
+                                      }}
+                                      className={cn(
+                                        'px-2.5 py-1 rounded-lg text-[11px] font-bold font-code border transition-all cursor-pointer tabular-nums',
+                                        randomSellTier === tier.diamonds
+                                          ? 'bg-amber-500/25 border-amber-400 text-amber-300'
+                                          : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                                      )}
+                                    >
+                                      {tier.diamonds} 鑽 ({tier.count} 張)
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                             <div className="flex items-center justify-between text-xs font-bold text-slate-300">
                               <span>欲轉點數量：</span>
-                              <span className="text-amber-400 font-code font-black text-base">{randomSellQty} / {randomPlayerCards.length} 張</span>
+                              <span className="text-amber-400 font-code font-black text-base tabular-nums">{Math.min(randomSellQty, activeRandomSellCards.length)} / {activeRandomSellCards.length} 張</span>
                             </div>
 
                             {/* Stepper Input */}
