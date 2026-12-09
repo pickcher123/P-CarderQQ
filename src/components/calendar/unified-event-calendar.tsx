@@ -21,6 +21,9 @@ import {
     ArrowRight,
     Info,
     X,
+    Download,
+    Clock,
+    Copy,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -45,7 +48,9 @@ import {
     Exhibition, 
     ExhibitionGlobalRegion, 
     detectGlobalRegion, 
-    extractCity 
+    extractCity,
+    detectTaiwanSubArea,
+    type TaiwanSubArea,
 } from '@/components/next-exhibition-card';
 import { useToast } from '@/hooks/use-toast';
 
@@ -275,6 +280,7 @@ export interface UnifiedCalendarExhibitionEvent {
     startDate: Date;
     endDate: Date;
     timeStr: string;
+    openHours?: string;
     location: string;
     region: ExhibitionGlobalRegion;
     description: string;
@@ -284,8 +290,6 @@ export interface UnifiedCalendarExhibitionEvent {
 }
 
 interface UnifiedEventCalendarProps {
-    hideHeader?: boolean;
-    initialMode?: 'grid' | 'agenda';
     defaultRegion?: CardExhibitionRegion;
     showSpotlight?: boolean;
     headerSlot?: React.ReactNode;
@@ -324,6 +328,7 @@ export function UnifiedEventCalendar({
     const [showAllEvents, setShowAllEvents] = useState(false);
     // 區域篩選：全部 / 台灣 / 亞洲 / 美國 (共用同一張行事曆)
     const [activeRegion, setActiveRegion] = useState<CardExhibitionRegion>(defaultRegion);
+    const [taiwanSubArea, setTaiwanSubArea] = useState<TaiwanSubArea>('all');
     // 狀態篩選：預設僅顯示接下來的卡展（尚未開始＋進行中），過去已閉幕預設隱藏
     const [statusFilter, setStatusFilter] = useState<ExhibitionTimeStatus>('upcoming');
     // 關鍵字搜尋
@@ -390,6 +395,7 @@ export function UnifiedEventCalendar({
                 startDate,
                 endDate,
                 timeStr: format(startDate, 'MM/dd') + (isSameDay(startDate, endDate) ? '' : ` ~ ${format(endDate, 'MM/dd')}`),
+                openHours: exh.time ? String(exh.time).trim() : undefined,
                 location: exh.location || '實體展覽館',
                 region: detectedRegion,
                 description: exh.description || '',
@@ -401,6 +407,66 @@ export function UnifiedEventCalendar({
 
         return events.sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
     }, [rawExhibitions]);
+
+    // 支援 URL 深連結 `/exhibitions?event=<id>` 自動開啟對應卡展詳情
+    useEffect(() => {
+        if (typeof window === 'undefined' || allExhibitionEvents.length === 0) return;
+        const params = new URLSearchParams(window.location.search);
+        const targetEventId = params.get('event');
+        if (!targetEventId) return;
+        const found = allExhibitionEvents.find(
+            (ev) => ev.id === targetEventId || ev.rawExhibition.id === targetEventId
+        );
+        if (found) setActiveModalEvent(found);
+    }, [allExhibitionEvents]);
+
+    // 下載 Apple Calendar / Outlook 相容的 .ics 行事曆檔
+    const downloadIcsFile = useCallback((ev: UnifiedCalendarExhibitionEvent) => {
+        const startStr = format(ev.startDate, 'yyyyMMdd');
+        const endStr = format(addDays(ev.endDate, 1), 'yyyyMMdd');
+        const stamp = format(new Date(), "yyyyMMdd'T'HHmmss'Z'");
+        const escapeIcs = (s: string) =>
+            s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+        const descParts = [
+            ev.openHours ? `開放時間：${ev.openHours}` : '',
+            ev.description?.trim(),
+            ev.officialUrl ? `官方網站：${ev.officialUrl}` : '',
+            '來源：P+Carder 玩卡人 卡展行事曆',
+        ].filter(Boolean);
+        const icsLines = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//P+Carder//Card Exhibitions//ZH',
+            'BEGIN:VEVENT',
+            `UID:${ev.id}@pcarder`,
+            `DTSTAMP:${stamp}`,
+            `DTSTART;VALUE=DATE:${startStr}`,
+            `DTEND;VALUE=DATE:${endStr}`,
+            `SUMMARY:${escapeIcs(ev.title)}`,
+            `LOCATION:${escapeIcs(ev.location || '')}`,
+            `DESCRIPTION:${escapeIcs(descParts.join('\n\n'))}`,
+            'END:VEVENT',
+            'END:VCALENDAR',
+        ].join('\r\n');
+
+        const blob = new Blob([icsLines], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${ev.title.slice(0, 32).replace(/[\\/:*?"<>|]/g, '_')}.ics`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        toast({ title: '已下載行事曆檔案 (.ics)', description: '點擊檔案即可加入 Apple 日曆或 Outlook。' });
+    }, [toast]);
+
+    const handleCopyAddress = useCallback((location: string) => {
+        if (!location || !navigator.clipboard?.writeText) return;
+        navigator.clipboard.writeText(location).then(() => {
+            toast({ title: '已複製場館地址', description: location });
+        }).catch(() => {});
+    }, [toast]);
 
     // 產生「一鍵加入 Google 日曆」連結（全天活動結束日為 exclusive，故 endDate + 1 天）
     const buildGoogleCalendarUrl = useCallback((ev: UnifiedCalendarExhibitionEvent) => {
@@ -466,6 +532,9 @@ export function UnifiedEventCalendar({
         const list = allExhibitionEvents.filter(ev => {
             // 區域篩選
             if (activeRegion !== 'all' && ev.region !== activeRegion) return false;
+            if (activeRegion === 'taiwan' && taiwanSubArea !== 'all') {
+                if (detectTaiwanSubArea(ev.location) !== taiwanSubArea) return false;
+            }
 
             // 狀態篩選（預設 upcoming 包含尚未開始與展期進行中，自動隱藏已閉幕）
             if (statusFilter !== 'all') {
@@ -493,7 +562,7 @@ export function UnifiedEventCalendar({
             return [...list].sort((a, b) => b.startDate.getTime() - a.startDate.getTime());
         }
         return list;
-    }, [allExhibitionEvents, activeRegion, statusFilter, keyword]);
+    }, [allExhibitionEvents, activeRegion, taiwanSubArea, statusFilter, keyword]);
 
     // 依目前篩選結果動態整理可用年份與場次數
     const availableYears = useMemo(() => {
@@ -634,17 +703,30 @@ export function UnifiedEventCalendar({
         }
     };
 
-    const handleShareExhibition = (ev: UnifiedCalendarExhibitionEvent) => {
+    const handleShareExhibition = async (ev: UnifiedCalendarExhibitionEvent) => {
+        const shareUrl = typeof window !== 'undefined'
+            ? `${window.location.origin}${window.location.pathname}?event=${encodeURIComponent(ev.rawExhibition.id || ev.id)}`
+            : '';
         const mapUrl = ev.location
             ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.location)}`
             : '';
         const text = [
             `【卡展情報】${ev.title}`,
-            `展期：${format(ev.startDate, 'yyyy/')}${ev.timeStr}`,
+            `展期：${format(ev.startDate, 'yyyy/')}${ev.timeStr}${ev.openHours ? ` (${ev.openHours})` : ''}`,
             ev.location ? `地點：${ev.location}` : '',
             mapUrl ? `地圖：${mapUrl}` : '',
-            typeof window !== 'undefined' ? `更多展訊：${window.location.href}` : '',
+            shareUrl ? `詳細展訊：${shareUrl}` : '',
         ].filter(Boolean).join('\n');
+
+        // 手機優先喚起系統原生分享面板（可直接轉傳 LINE / IG）
+        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+            try {
+                await navigator.share({ title: ev.title, text, url: shareUrl || undefined });
+                return;
+            } catch {
+                // 使用者取消或不支援時退回剪貼簿複製
+            }
+        }
 
         if (navigator.clipboard?.writeText) {
             navigator.clipboard.writeText(text).then(() => {
@@ -709,7 +791,7 @@ export function UnifiedEventCalendar({
                                     ))}
                                 </div>
                             ) : (
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 sm:gap-4">
+                            <div className="flex lg:grid lg:grid-cols-2 gap-2.5 sm:gap-4 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-1 lg:pb-0 scrollbar-none">
                     
                     {/* 卡片 1: 台灣焦點卡展 */}
                     {spotlightTaiwanExhibition && (() => {
@@ -718,7 +800,7 @@ export function UnifiedEventCalendar({
                         return (
                             <div 
                                 onClick={() => setActiveModalEvent(spotlightTaiwanExhibition)}
-                                className="group relative cursor-pointer overflow-hidden rounded-xl bg-gradient-to-br from-[#131e33]/95 via-[#0e1526]/95 to-[#0a0f1c]/95 border border-emerald-400/25 border-t-2 border-t-emerald-400/75 hover:border-emerald-300/55 hover:-translate-y-0.5 p-3 sm:p-5 transition-[border-color,transform] duration-200 flex flex-col justify-between gap-2 sm:gap-3.5 select-none shadow-[inset_0_1px_0_rgba(52,211,153,0.12),0_10px_28px_rgba(0,0,0,0.45)]"
+                                className="min-w-[85%] sm:min-w-[75%] lg:min-w-0 snap-start group relative cursor-pointer overflow-hidden rounded-xl bg-gradient-to-br from-[#131e33]/95 via-[#0e1526]/95 to-[#0a0f1c]/95 border border-emerald-400/25 border-t-2 border-t-emerald-400/75 hover:border-emerald-300/55 hover:-translate-y-0.5 p-3 sm:p-5 transition-[border-color,transform] duration-200 flex flex-col justify-between gap-2 sm:gap-3.5 select-none shadow-[inset_0_1px_0_rgba(52,211,153,0.12),0_10px_28px_rgba(0,0,0,0.45)]"
                             >
                                 <div className="absolute -top-12 -right-10 w-44 h-44 bg-emerald-400/12 rounded-full blur-3xl pointer-events-none" />
                                 <div className="relative z-10 space-y-2 sm:space-y-3">
@@ -766,6 +848,11 @@ export function UnifiedEventCalendar({
                                         </div>
                                     </div>
 
+                                    <div className="sm:hidden flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06] text-[11px] text-slate-300">
+                                        <span className="font-code tabular-nums text-emerald-200 font-bold shrink-0">{spotlightTaiwanExhibition.timeStr}</span>
+                                        <span className="truncate text-slate-400">{spotlightTaiwanExhibition.location}</span>
+                                    </div>
+
                                     <div className="hidden sm:block pt-3 border-t border-white/[0.08] space-y-1.5 text-xs text-slate-300">
                                         <div className="flex items-center justify-between gap-3">
                                             <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
@@ -808,7 +895,7 @@ export function UnifiedEventCalendar({
                             <div 
                                 onClick={() => setActiveModalEvent(spotlightInternationalExhibition)}
                                 className={cn(
-                                    "group relative cursor-pointer overflow-hidden rounded-xl bg-gradient-to-br from-[#161d32]/95 via-[#0e1526]/95 to-[#0a0f1c]/95 border border-t-2 hover:-translate-y-0.5 p-3 sm:p-5 transition-[border-color,transform] duration-200 flex flex-col justify-between gap-2 sm:gap-3.5 select-none shadow-[inset_0_1px_0_rgba(253,230,138,0.1),0_10px_28px_rgba(0,0,0,0.45)]",
+                                    "min-w-[85%] sm:min-w-[75%] lg:min-w-0 snap-start group relative cursor-pointer overflow-hidden rounded-xl bg-gradient-to-br from-[#161d32]/95 via-[#0e1526]/95 to-[#0a0f1c]/95 border border-t-2 hover:-translate-y-0.5 p-3 sm:p-5 transition-[border-color,transform] duration-200 flex flex-col justify-between gap-2 sm:gap-3.5 select-none shadow-[inset_0_1px_0_rgba(253,230,138,0.1),0_10px_28px_rgba(0,0,0,0.45)]",
                                     isUsa
                                         ? "border-amber-300/25 border-t-amber-300/75 hover:border-amber-300/55"
                                         : "border-cyan-300/25 border-t-cyan-300/75 hover:border-cyan-300/55"
@@ -872,6 +959,11 @@ export function UnifiedEventCalendar({
                                                 );
                                             })()}
                                         </div>
+                                    </div>
+
+                                    <div className="sm:hidden flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06] text-[11px] text-slate-300">
+                                        <span className="font-code tabular-nums text-[#FDE68A] font-bold shrink-0">{spotlightInternationalExhibition.timeStr}</span>
+                                        <span className="truncate text-slate-400">{spotlightInternationalExhibition.location}</span>
                                     </div>
 
                                     <div className="hidden sm:block pt-3 border-t border-white/[0.08] space-y-1.5 text-xs text-slate-300">
@@ -938,7 +1030,10 @@ export function UnifiedEventCalendar({
                                     <button
                                         key={regId}
                                         type="button"
-                                        onClick={() => setActiveRegion(regId)}
+                                        onClick={() => {
+                                            setActiveRegion(regId);
+                                            if (regId !== 'taiwan') setTaiwanSubArea('all');
+                                        }}
                                         className={cn(
                                             "flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border shrink-0 whitespace-nowrap",
                                             isSelected
@@ -948,13 +1043,19 @@ export function UnifiedEventCalendar({
                                     >
                                         <span className="text-sm leading-none" aria-hidden="true">{cfg.flag}</span>
                                         <span>{cfg.label}</span>
+                                        <span className={cn(
+                                            "text-[10px] font-mono tabular-nums px-1 py-0 rounded-full",
+                                            isSelected ? "bg-[#120d02]/15 text-[#120d02]" : "bg-white/[0.06] text-slate-400"
+                                        )}>
+                                            {regionCounts[regId]}
+                                        </span>
                                     </button>
                                 );
                             })}
                         </div>
 
                         {/* 精簡展期狀態切換：預設「接下來」，歷史紀錄收在「已閉幕」 */}
-                        <div className="flex items-center gap-1 bg-black/40 p-1 rounded-xl border border-white/[0.08] overflow-x-auto scrollbar-none self-start md:self-auto">
+                        <div className="flex items-center gap-1 bg-black/40 p-1 rounded-xl border border-white/[0.08] overflow-x-auto scrollbar-none w-full md:w-auto">
                             {([
                                 { id: 'upcoming', label: '接下來', count: statusCounts.upcoming, dot: 'bg-amber-300' },
                                 ...(statusCounts.ongoing > 0
@@ -989,6 +1090,36 @@ export function UnifiedEventCalendar({
                         </div>
                     </div>
 
+                    {/* 台灣次級北／中／南／東快篩列 */}
+                    {activeRegion === 'taiwan' && (
+                        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pt-1">
+                            {([
+                                { id: 'all', label: '全台灣' },
+                                { id: 'north', label: '北部' },
+                                { id: 'central', label: '中部' },
+                                { id: 'south', label: '南部' },
+                                { id: 'east', label: '東部' },
+                            ] as const).map((sub) => {
+                                const isActive = taiwanSubArea === sub.id;
+                                return (
+                                    <button
+                                        key={sub.id}
+                                        type="button"
+                                        onClick={() => setTaiwanSubArea(sub.id)}
+                                        className={cn(
+                                            "px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer shrink-0",
+                                            isActive
+                                                ? "bg-emerald-400/20 border-emerald-300/50 text-emerald-200"
+                                                : "bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-slate-200"
+                                        )}
+                                    >
+                                        {sub.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+
                     {/* 第二排：關鍵字搜尋（左） × 年份／月份下拉選單（右） */}
                     <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5 pt-2.5 border-t border-white/[0.08]">
                         <div className="relative w-full md:flex-1">
@@ -997,7 +1128,7 @@ export function UnifiedEventCalendar({
                                 placeholder="搜尋卡展名稱、國家城市、場館地址..."
                                 value={keyword}
                                 onChange={(e) => setKeyword(e.target.value)}
-                                className="bg-black/35 border-white/[0.08] text-white pl-9 pr-8 h-9 rounded-xl text-xs placeholder:text-slate-500 focus-visible:ring-amber-300/30 focus-visible:border-amber-300/40 w-full"
+                                className="bg-black/35 border-white/[0.08] text-white pl-9 pr-8 h-9 rounded-xl text-base sm:text-xs placeholder:text-slate-500 focus-visible:ring-amber-300/30 focus-visible:border-amber-300/40 w-full"
                             />
                             {keyword && (
                                 <button
@@ -1179,18 +1310,18 @@ export function UnifiedEventCalendar({
                                                 </div>
                                             </div>
 
-                                            {/* 右側精簡快捷操作（點擊整張卡片即可查看詳情） */}
-                                            <div className="flex items-center justify-end gap-2 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-white/[0.06] shrink-0">
+                                            {/* 右側精簡快捷操作（手機版精簡為緊湊按鈕，完整功能放詳情彈窗） */}
+                                            <div className="flex items-center justify-end gap-1.5 sm:gap-2 border-t sm:border-t-0 pt-2 sm:pt-0 border-white/[0.06] shrink-0">
                                                 <a
                                                     href={buildGoogleCalendarUrl(ev)}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     onClick={(e) => e.stopPropagation()}
-                                                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#FDE68A] bg-amber-400/[0.08] border border-amber-300/30 hover:bg-amber-400/[0.16] hover:border-amber-300/55 flex items-center gap-1.5 transition-colors"
+                                                    className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-[#FDE68A] bg-amber-400/[0.08] border border-amber-300/30 hover:bg-amber-400/[0.16] hover:border-amber-300/55 flex items-center gap-1 transition-colors"
                                                     title="加入 Google 日曆提醒"
                                                 >
                                                     <CalendarPlus className="w-3.5 h-3.5 text-[#FDE68A]" />
-                                                    <span>加入日曆</span>
+                                                    <span>日曆</span>
                                                 </a>
                                                 {ev.location && (
                                                     <a
@@ -1198,11 +1329,11 @@ export function UnifiedEventCalendar({
                                                         target="_blank"
                                                         rel="noopener noreferrer"
                                                         onClick={(e) => e.stopPropagation()}
-                                                        className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-white/[0.04] border border-white/[0.08] hover:border-white/[0.2] flex items-center gap-1.5 transition-colors"
+                                                        className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium text-slate-300 hover:text-white bg-white/[0.04] border border-white/[0.08] hover:border-white/[0.2] flex items-center gap-1 transition-colors"
                                                         title="開啟 Google 地圖導航"
                                                     >
                                                         <Navigation className="w-3.5 h-3.5 text-slate-300" />
-                                                        <span>導航</span>
+                                                        <span className="hidden sm:inline">導航</span>
                                                     </a>
                                                 )}
                                                 <button
@@ -1211,11 +1342,11 @@ export function UnifiedEventCalendar({
                                                         e.stopPropagation();
                                                         handleShareExhibition(ev);
                                                     }}
-                                                    className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-[#FDE68A] bg-white/[0.04] border border-white/[0.08] hover:border-amber-300/35 flex items-center gap-1.5 transition-colors cursor-pointer"
-                                                    title="複製卡展約展情報"
+                                                    className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium text-slate-300 hover:text-[#FDE68A] bg-white/[0.04] border border-white/[0.08] hover:border-amber-300/35 flex items-center gap-1 transition-colors cursor-pointer"
+                                                    title="分享卡展情報"
                                                 >
                                                     <Share2 className="w-3.5 h-3.5" />
-                                                    <span>分享</span>
+                                                    <span className="hidden sm:inline">分享</span>
                                                 </button>
                                                 <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-[#FDE68A] group-hover:translate-x-0.5 transition-all hidden sm:block ml-0.5" />
                                             </div>
@@ -1226,9 +1357,25 @@ export function UnifiedEventCalendar({
                         </section>
                     ))
                 ) : (
-                    <div className="p-12 rounded-xl bg-black/25 border border-white/[0.06] text-center space-y-2">
+                    <div className="p-10 rounded-xl bg-black/25 border border-white/[0.06] text-center space-y-3">
                         <h3 className="text-base font-bold text-slate-300">查無符合條件的卡展行程</h3>
-                        <p className="text-xs text-slate-500">可嘗試切換至「全部年份／月份」、「全部區域」或清除關鍵字搜尋以檢視更多卡展。</p>
+                        <p className="text-xs text-slate-500">可嘗試切換至「全部區域」或清除關鍵字搜尋以檢視更多卡展。</p>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                                setActiveRegion('all');
+                                setTaiwanSubArea('all');
+                                setStatusFilter('upcoming');
+                                setSelectedYear('all');
+                                setSelectedMonth('all');
+                                setKeyword('');
+                            }}
+                            className="rounded-xl border-amber-300/40 bg-amber-400/10 text-[#FDE68A] hover:bg-amber-400/20 text-xs font-bold"
+                        >
+                            重設全部篩選
+                        </Button>
                     </div>
                 )}
 
@@ -1330,20 +1477,34 @@ export function UnifiedEventCalendar({
                                                 <span className="font-mono text-[#FDE68A] font-bold text-sm tabular-nums">
                                                     {format(activeModalEvent.startDate, 'yyyy/')}{activeModalEvent.timeStr}
                                                 </span>
+                                                {activeModalEvent.openHours && (
+                                                    <span className="text-[11px] text-slate-300 flex items-center gap-1 mt-0.5 font-mono">
+                                                        <Clock className="w-3 h-3 text-amber-300/80" />
+                                                        {activeModalEvent.openHours}
+                                                    </span>
+                                                )}
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleCopyAddress(activeModalEvent.location)}
+                                            className="flex items-center gap-3 text-left rounded-lg hover:bg-white/[0.04] p-1 -m-1 transition-colors cursor-pointer group/addr"
+                                            title="點擊一鍵複製地址"
+                                        >
                                             <div className="w-9 h-9 rounded-xl bg-white/[0.04] border border-white/[0.1] flex items-center justify-center text-amber-200 shrink-0">
                                                 <MapPin className="w-4 h-4" />
                                             </div>
                                             <div className="min-w-0 flex-1">
-                                                <span className="text-slate-400 block text-[11px]">展會地點</span>
+                                                <span className="text-slate-400 flex items-center gap-1 text-[11px]">
+                                                    展會地點
+                                                    <Copy className="w-3 h-3 opacity-50 group-hover/addr:opacity-100 text-amber-300" />
+                                                </span>
                                                 <span className="text-slate-100 font-medium block truncate" title={activeModalEvent.location}>
                                                     {activeModalEvent.location}
                                                 </span>
                                             </div>
-                                        </div>
+                                        </button>
                                     </div>
 
                                     {/* 展覽簡介 */}
@@ -1371,8 +1532,19 @@ export function UnifiedEventCalendar({
                                                 rel="noopener noreferrer"
                                             >
                                                 <CalendarPlus className="w-4 h-4 mr-1.5" />
-                                                <span>加入 Google 日曆</span>
+                                                <span>Google 日曆</span>
                                             </a>
+                                        </Button>
+
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={() => downloadIcsFile(activeModalEvent)}
+                                            className="border-amber-300/35 bg-white/[0.04] hover:bg-amber-400/10 text-amber-200 hover:text-[#FDE68A] font-bold rounded-xl h-10 text-xs sm:text-sm px-3.5"
+                                            title="下載 .ics 檔案加入 Apple 日曆或 Outlook"
+                                        >
+                                            <Download className="w-4 h-4 mr-1.5" />
+                                            <span>Apple / .ics</span>
                                         </Button>
 
                                         {activeModalEvent.location && (

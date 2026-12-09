@@ -715,7 +715,9 @@ export function PrizeWheelDialog({
                                                 </div>
                                                 <div>
                                                     <div className="font-black text-sm">
-                                                        {finalResult.won ? `🎉 恭喜命中 #${finalResult.spot}！成功獲得「${item.name}」` : `😅 指針停在 #${finalResult.spot}，差一點點！`}
+                                                        {finalResult.won
+                                                            ? `🎉 恭喜命中 #${finalResult.spot}！成功獲得「${item.name}」`
+                                                            : `🎁 停在 #${finalResult.spot}・已獲保底【隨機球員 普/特 卡】（已存入收藏庫）`}
                                                     </div>
                                                     <div className="text-xs opacity-80">
                                                         您的幸運號碼：[{selectedNumbers.join(', ')}]
@@ -819,7 +821,7 @@ export function PrizeWheelDialog({
                                             ) : selectedNumbers.length === 0 ? (
                                                 <><Dices className="w-5 h-5" /> 請至少選擇 1 個轉盤幸運號碼</>
                                             ) : (
-                                                <><Play className="w-4 h-4 fill-current" /> 啟動命運轉盤 ({selectedNumbers.length} 格 {winProbability}% 勝率 · {totalPrice.toLocaleString()} {paymentCurrency === 'pplus' ? 'P+' : '💎'})</>
+                                                <><Play className="w-4 h-4 fill-current" /> 啟動命運轉盤 ({selectedNumbers.length} 格 {winProbability}% 主獎命中率 · 無空門 · {totalPrice.toLocaleString()} {paymentCurrency === 'pplus' ? 'P+' : '💎'})</>
                                             )}
                                         </button>
                                     </AlertDialogTrigger>
@@ -836,7 +838,7 @@ export function PrizeWheelDialog({
                                             </div>
                                             <div className="flex justify-between border-b border-white/10 pb-2">
                                                 <span className="text-slate-400">選取扇區：</span>
-                                                <span className="font-mono font-black text-rose-300">[{selectedNumbers.join(', ')}] ({winProbability}% 勝率)</span>
+                                                <span className="font-mono font-black text-rose-300">[{selectedNumbers.join(', ')}] ({winProbability}% 主獎命中率・無空門)</span>
                                             </div>
                                             <div className="flex justify-between pb-1">
                                                 <span className="text-slate-400">本次消耗：</span>

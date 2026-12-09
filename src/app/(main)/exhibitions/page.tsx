@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Settings, CalendarDays, Sparkles } from 'lucide-react';
+import { Settings, CalendarDays } from 'lucide-react';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { Button } from '@/components/ui/button';
 import { UnifiedEventCalendar } from '@/components/calendar/unified-event-calendar';
@@ -57,7 +57,7 @@ export default function ExhibitionsPage() {
   return (
     <div className="min-h-screen relative overflow-x-hidden text-white pb-24 pt-1.5 sm:pt-6">
       <div className="container mx-auto px-3 sm:px-6 max-w-6xl pt-1 sm:pt-4">
-        <UnifiedEventCalendar hideHeader={true} headerSlot={headerContent} />
+        <UnifiedEventCalendar headerSlot={headerContent} />
       </div>
     </div>
   );

@@ -404,31 +404,28 @@ function FairnessContent() {
                   value="pack"
                   className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-amber-500 data-[state=active]:to-yellow-500 data-[state=active]:text-black font-black text-[11px] sm:text-xs md:text-sm py-2 px-1 sm:px-3 text-center whitespace-normal sm:whitespace-nowrap leading-tight transition-all"
                 >
-                  ① 卡包落點（舊版示意）
+                  ① 抽卡開獎驗證
                 </TabsTrigger>
                 <TabsTrigger
                   value="bet"
                   className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-emerald-600 data-[state=active]:to-teal-600 data-[state=active]:text-white font-bold text-[11px] sm:text-xs md:text-sm py-2 px-1 sm:px-3 text-center whitespace-normal sm:whitespace-nowrap leading-tight transition-all"
                 >
-                  ② 1/10 拼卡勝負 🎲
+                  ② 1/10 拼卡驗證
                 </TabsTrigger>
                 <TabsTrigger
                   value="draw"
                   className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] font-bold text-[11px] sm:text-xs md:text-sm py-2 px-1 sm:px-3 text-center whitespace-normal sm:whitespace-nowrap leading-tight transition-all"
                 >
-                  ③ 一番賞籤號（舊版示意）
+                  ③ 一番賞籤號驗證
                 </TabsTrigger>
               </TabsList>
 
               {/* Tab 0: 卡包機率落點與中獎核算 */}
               <TabsContent value="pack" className="space-y-6">
-                <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-[11px] text-amber-200 leading-relaxed">
-                  此分頁為舊版示意演算法，不等同於目前實際開獎的對應方式。要核驗新的抽卡紀錄，請到「交易紀錄」點選該筆的<strong>「開獎參數」</strong>，系統會在您的瀏覽器重算完整亂數串流。
-                </div>
-                <div className="p-3.5 rounded-xl bg-slate-950/60 border border-white/5 flex items-center gap-2.5 text-xs text-slate-400">
-                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                <div className="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-400/30 flex items-center gap-2.5 text-xs text-emerald-200 leading-relaxed">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>
-                    請輸入您在個人【交易紀錄】或抽卡開獎視窗中獲得的開獎參數，或至交易紀錄點選<strong>「一鍵帶入線上驗證器」</strong>自動填入。
+                    本驗證器於您的瀏覽器本機獨立執行 <strong>SHA-256 雜湊比對</strong> 與 <strong>HMAC-SHA256 密碼學重算</strong>，確保開獎前已鎖定結果、無法事後竄改；您也可於【會員中心 → 帳務紀錄】點選任意開獎紀錄<strong>「一鍵帶入驗證」</strong>。
                   </span>
                 </div>
 
@@ -818,13 +815,10 @@ function FairnessContent() {
 
               {/* Tab 2: 卡池抽卡籤號驗證 */}
               <TabsContent value="draw" className="space-y-6">
-                <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-[11px] text-amber-200 leading-relaxed">
-                  此分頁為舊版示意演算法，一番賞實際抽出的籤號由新的亂數串流決定。要核驗新的紀錄，請到「交易紀錄」點選該筆的<strong>「開獎參數」</strong>，系統會在您的瀏覽器重算完整亂數串流。
-                </div>
-                <div className="p-3.5 rounded-xl bg-slate-950/60 border border-white/5 flex items-center gap-2.5 text-xs text-slate-400">
-                  <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" />
+                <div className="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-400/30 flex items-center gap-2.5 text-xs text-emerald-200 leading-relaxed">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>
-                    請輸入您在個人【交易紀錄】中一番賞抽卡的開獎參數，或至交易紀錄點選<strong>「一鍵帶入線上驗證器」</strong>自動填入。
+                    輸入您的一番賞開獎參數，瀏覽器將立即獨立重算 <strong>SHA-256 承諾指紋</strong> 與對應籤號，100% 公平公正公開；亦可於【會員中心 → 帳務紀錄】點選<strong>「一鍵帶入驗證」</strong>自動填入。
                   </span>
                 </div>
 

@@ -29,7 +29,6 @@ import { OFFICIAL_NEWS_LIST } from '@/lib/default-news';
 
 const NewsPopup = dynamic(() => import('@/components/news-popup').then(m => m.NewsPopup), { ssr: false });
 const FloatingCardsBackground = dynamic(() => import('@/components/floating-cards-background').then(m => m.FloatingCardsBackground), { ssr: false });
-const CardExhibitionCalendar = dynamic(() => import('@/components/card-exhibition-calendar').then(m => m.CardExhibitionCalendar), { ssr: false });
 const PoolCard = dynamic(() => import('@/components/pool-card').then(m => m.PoolCard), { ssr: false });
 const PromoRedeemModal = dynamic(() => import('@/components/events/PromoRedeemModal').then(m => m.PromoRedeemModal), { ssr: false });
 const WhyChooseBentoGrid = dynamic(() => import('@/components/home/WhyChooseBentoGrid').then(m => m.WhyChooseBentoGrid), { ssr: false });

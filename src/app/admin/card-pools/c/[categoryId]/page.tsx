@@ -152,7 +152,7 @@ export default function CardPoolsAdminPage() {
       const trimmedName = newPoolName.trim() || '新卡池';
       const dataToSave = {
         name: trimmedName,
-        description: '請填寫描述',
+        description: '',
         price: 150,
         price3Draws: 400,
         totalPacks: 0,
@@ -163,7 +163,7 @@ export default function CardPoolsAdminPage() {
         pointPrizes: [],
         cardRarities: {},
         expiresAt: Timestamp.fromDate(new Date(new Date().setDate(new Date().getDate() + 30))),
-        imageUrl: `https://picsum.photos/seed/${Math.random()}/800/600`,
+        imageUrl: '',
         status: 'draft',
         isActive: false,
         allowFreeDraw: false,

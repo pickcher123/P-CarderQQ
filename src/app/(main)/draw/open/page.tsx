@@ -162,7 +162,8 @@ export default function OpenPackPage() {
     const [step, setStep] = useState<Step>('init-loading');
     const [isTrialMode, setIsTrialMode] = useState(false);
     const [drawnPrizes, setDrawnPrizes] = useState<DrawnPrize[]>([]);
-    const [sessionPrizes, setSessionPrizes] = useState<DrawnPrize[]>([]); 
+    const [sessionPrizes, setSessionPrizes] = useState<DrawnPrize[]>([]);
+    const [sessionCashbackPPoints, setSessionCashbackPPoints] = useState<number>(0);
     const [revealedIndex, setRevealedIndex] = useState(-1);
     const [error, setError] = useState<string | null>(null);
     const [cashbackPPoints, setCashbackPPoints] = useState(0);
@@ -706,6 +707,8 @@ export default function OpenPackPage() {
                 if (apiRes.ok && apiData?.success) {
                     usedServerApi = true;
                     result = apiData;
+                    const cbPts = Number(apiData.memberCashbackPPoints || 0) + Number(apiData.totalEarlyBirdPPoints || 0);
+                    setSessionCashbackPPoints((prev) => prev + cbPts);
                     if (!(await revealMatchesCommitment(committedHash, apiData.fairness))) {
                         toast({
                             variant: 'destructive',
@@ -1765,6 +1768,11 @@ export default function OpenPackPage() {
                         <p className="text-xs sm:text-sm text-slate-200 font-bold tabular-nums">
                             本次共獲得 <span className="text-[#FDE68A] font-black">{sessionPrizes.length}</span> 項戰利品
                         </p>
+                        {sessionCashbackPPoints > 0 && (
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/45 text-[11px] sm:text-xs font-black text-[#FDE68A] tabular-nums">
+                                <span>🎁 本次消費回饋 +{sessionCashbackPPoints.toLocaleString()} P+ 紅利</span>
+                            </div>
+                        )}
                     </div>
                 )}
             </div>

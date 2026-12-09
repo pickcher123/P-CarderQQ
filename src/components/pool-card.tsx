@@ -244,13 +244,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
         return getEffectiveTicketCount(userProfile);
     }, [userProfile, localTicketRefresh]);
 
-    useEffect(() => {
-        if (user?.uid && firestore) {
-            syncLocalPromoClaimsToFirestore(firestore, user.uid).then(added => {
-                if (added > 0) setLocalTicketRefresh(prev => prev + 1);
-            });
-        }
-    }, [user?.uid, firestore]);
+    // 免費券同步已上移至頁面層級統一執行，避免每張 PoolCard 重複觸發
 
     const isAuthReady = !isUserLoading;
     const todayStr = format(new Date(), 'yyyy-MM-dd');
@@ -265,13 +259,29 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     const { data: poolStats, isLoading: isLoadingStats } = useDoc<any>(poolStatsRef);
 
     useEffect(() => {
-        // 當卡池處於開獎保護鎖定或預定開賣倒數中時，每秒即時刷新並於時間到達後自動解鎖；否則僅於有過期時間時每 5 秒刷新
-        const hasLock = Boolean(pool.hasProtection !== false && pool.lockedAt && pool.lockedBy);
-        const hasUpcomingStart = Boolean(pool.startsAt);
-        const hasExpiry = Boolean(pool.expiresAt || pool.pointMultiplierExpiresAt);
-        if (!hasLock && !hasUpcomingStart && !hasExpiry) return;
+        // 僅在「確實處於保護鎖定中」或「尚未開賣的倒數中」才每秒刷新；開賣後立即停止每秒重繪
+        const nowMs = Date.now();
+        const hasActiveLock = Boolean(pool.hasProtection !== false && pool.lockedAt && pool.lockedBy);
+        const startMs = pool.startsAt && typeof pool.startsAt.seconds === 'number' ? pool.startsAt.seconds * 1000 : 0;
+        const hasActiveUpcomingStart = startMs > nowMs;
+        const expMs = pool.expiresAt && typeof pool.expiresAt.seconds === 'number' ? pool.expiresAt.seconds * 1000 : 0;
+        const multExpMs = pool.pointMultiplierExpiresAt && typeof pool.pointMultiplierExpiresAt.seconds === 'number'
+            ? pool.pointMultiplierExpiresAt.seconds * 1000
+            : 0;
+        const hasActiveExpiry = expMs > nowMs || multExpMs > nowMs;
+
+        if (!hasActiveLock && !hasActiveUpcomingStart && !hasActiveExpiry) return;
+
         setCurrentTime(new Date());
-        const timer = setInterval(() => setCurrentTime(new Date()), (hasLock || hasUpcomingStart) ? 1000 : 5000);
+        const intervalMs = (hasActiveLock || hasActiveUpcomingStart) ? 1000 : 5000;
+        const timer = setInterval(() => {
+            const tickNow = Date.now();
+            setCurrentTime(new Date(tickNow));
+            // 若倒數與過期都已結束且沒有鎖定，自動清除計時器避免空轉
+            if (!hasActiveLock && !(startMs > tickNow) && !(expMs > tickNow) && !(multExpMs > tickNow)) {
+                clearInterval(timer);
+            }
+        }, intervalMs);
         return () => clearInterval(timer);
     }, [pool.hasProtection, pool.lockedAt, pool.lockedBy, pool.startsAt, pool.expiresAt, pool.pointMultiplierExpiresAt]);
 
@@ -2585,7 +2595,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                 return (
                                                                     <div className="flex flex-col items-center gap-0.5 mt-0.5">
                                                                         <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/40 text-[10px] font-mono font-black text-[#FDE68A] tabular-nums">
-                                                                            回收 {buybackVal} 鑽
+                                                                            價值 {buybackVal} 鑽
                                                                         </span>
                                                                         <span className="text-[10px] font-mono text-slate-300 tabular-nums">
                                                                             剩餘: {c.quantity} 包

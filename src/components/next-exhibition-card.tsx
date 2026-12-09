@@ -40,10 +40,22 @@ export const detectGlobalRegion = (exh: { region?: string; location?: string; ti
   if (/美國|usa|u\.s\.|national sports collectors|burbank|dallas|chicago|atlantic city|anaheim|cleveland|orlando|las vegas|texas|california|florida|nscc|mint collective|spectacular|america/.test(text)) {
     return 'usa';
   }
-  if (/日本|東京|大阪|名古屋|橫濱|京都|香港|澳門|韓國|首爾|釜山|新加坡|馬來西亞|泰國|曼谷|菲律賓|馬尼拉|tokyo|osaka|hong kong|hk|seoul|singapore|bangkok|manila|japan|korea|asia/.test(text)) {
+  if (/日本|東京|大阪|名古屋|橫濱|京都|福岡|神戶|札幌|香港|澳門|中國|大陸|深圳|上海|北京|廣州|成都|杭州|重慶|武漢|南京|蘇州|廈門|韓國|首爾|釜山|新加坡|馬來西亞|吉隆坡|泰國|曼谷|菲律賓|馬尼拉|tokyo|osaka|hong kong|hk|macau|china|shanghai|beijing|shenzhen|seoul|singapore|bangkok|manila|japan|korea|asia/.test(text)) {
     return 'asia';
   }
   return 'taiwan';
+};
+
+export type TaiwanSubArea = 'all' | 'north' | 'central' | 'south' | 'east';
+
+export const detectTaiwanSubArea = (location?: string): Exclude<TaiwanSubArea, 'all'> | null => {
+  if (!location) return null;
+  const norm = location.replace(/臺/g, '台');
+  if (/台北|新北|基隆|桃園|新竹|宜蘭/.test(norm)) return 'north';
+  if (/苗栗|台中|彰化|南投|雲林/.test(norm)) return 'central';
+  if (/嘉義|台南|高雄|屏東/.test(norm)) return 'south';
+  if (/花蓮|台東/.test(norm)) return 'east';
+  return null;
 };
 
 export const extractCity = (location?: string): string => {

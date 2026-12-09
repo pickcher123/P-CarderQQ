@@ -177,7 +177,7 @@ export default function DrawCategoriesAdminPage() {
                 await setDoc(categoryDocRef, {
                     id: categoryId,
                     name: categoryName.trim(),
-                    imageUrl: imageUrl || `https://picsum.photos/seed/${Math.random()}/800/1000`,
+                    imageUrl: imageUrl || '',
                     order: (categories?.length ?? 0) + 1,
                     isActive: true,
                 });
@@ -249,78 +249,27 @@ export default function DrawCategoriesAdminPage() {
                 <Button onClick={handleOpenAddDialog} className="font-black bg-slate-900 text-white rounded-xl h-12 px-8 shadow-xl"><PlusCircle className="mr-2 h-4 w-4" /> 新增分類</Button>
             </div>
             
-            <Dialog open={isAddDialogOpen} onOpenChange={handleDialogClose}>
+            {/* 合併新增與編輯分類為單一彈窗，減少重複 JSX */}
+            <Dialog open={isAddDialogOpen || isEditDialogOpen} onOpenChange={handleDialogClose}>
                 <DialogContent className="sm:max-w-md bg-white border-none shadow-2xl rounded-2xl p-8">
                     <DialogHeader>
-                        <DialogTitle className="text-xl font-black text-slate-900">新增抽卡分類</DialogTitle>
-                        <DialogDescription className="font-medium text-slate-500">輸入分類名稱並上傳專屬封面圖片。</DialogDescription>
+                        <DialogTitle className="text-xl font-black text-slate-900">
+                            {isEditDialogOpen ? '編輯分類詳情' : '新增抽卡分類'}
+                        </DialogTitle>
+                        {!isEditDialogOpen && (
+                            <DialogDescription className="font-medium text-slate-500">
+                                輸入分類名稱並上傳專屬封面圖片。
+                            </DialogDescription>
+                        )}
                     </DialogHeader>
                     <div className="py-4 space-y-6">
                         <div className="space-y-2">
                             <Label htmlFor="category-name" className="text-xs font-bold text-slate-500 uppercase tracking-widest">分類名稱</Label>
-                            <Input 
-                                id="category-name" 
+                            <Input
+                                id="category-name"
                                 value={categoryName}
                                 onChange={e => setCategoryName(e.target.value)}
-                                placeholder="例如：年度精選"
-                                disabled={isProcessing}
-                                className="h-12 border-slate-200 rounded-xl font-bold"
-                            />
-                        </div>
-                        <div className="space-y-2">
-                            <div className="flex items-center justify-between">
-                                <Label className="text-xs font-bold text-slate-500 uppercase tracking-widest">封面圖片</Label>
-                                <AIImageGeneratorDialog
-                                    initialTitle={categoryName || ''}
-                                    initialCategory={categoryName || '卡池分類'}
-                                    defaultType="category"
-                                    defaultAspectRatio="3:4"
-                                    onImageGenerated={(url) => {
-                                        setPreviewUrl(url);
-                                        setSelectedFile(null);
-                                    }}
-                                />
-                            </div>
-                            <div className="flex flex-col gap-4">
-                                <div className="aspect-[3/4] relative w-32 mx-auto bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 overflow-hidden flex items-center justify-center group">
-                                    {previewUrl ? (
-                                        <SafeImage src={previewUrl} alt="preview" fill className="object-cover group-hover:scale-110 transition-transform duration-500" />
-                                    ) : (
-                                        <ImageIcon className="w-8 h-8 text-slate-200" />
-                                    )}
-                                </div>
-                                <Input type="file" accept="image/*" onChange={handleFileChange} disabled={isProcessing} className="text-xs border-slate-200 h-10 file:font-bold" />
-                                {uploadProgress !== null && (
-                                    <div className="space-y-1">
-                                        <Progress value={uploadProgress} className="h-1.5 bg-slate-100" />
-                                        <p className="text-[10px] text-center font-black text-primary uppercase tracking-widest">{Math.round(uploadProgress)}% 上傳中</p>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="ghost" onClick={() => handleDialogClose(false)} disabled={isProcessing} className="font-bold">取消操作</Button>
-                        <Button onClick={() => handleSaveCategory('add')} disabled={isProcessing || !categoryName} className="h-12 px-8 font-black bg-slate-900 text-white rounded-xl shadow-lg">
-                            {isProcessing ? <Loader2 className="animate-spin mr-2 h-4 w-4" /> : null}
-                            確認建立
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog open={isEditDialogOpen} onOpenChange={handleDialogClose}>
-                <DialogContent className="sm:max-w-md bg-white border-none shadow-2xl rounded-2xl p-8">
-                    <DialogHeader>
-                        <DialogTitle className="text-xl font-black text-slate-900">編輯分類詳情</DialogTitle>
-                    </DialogHeader>
-                    <div className="py-4 space-y-6">
-                        <div className="space-y-2">
-                            <Label htmlFor="edit-name" className="text-xs font-bold text-slate-500 uppercase tracking-widest">分類名稱</Label>
-                            <Input 
-                                id="edit-name" 
-                                value={categoryName}
-                                onChange={e => setCategoryName(e.target.value)}
+                                placeholder={isEditDialogOpen ? '' : '例如：年度精選'}
                                 disabled={isProcessing}
                                 className="h-12 border-slate-200 rounded-xl font-bold"
                             />
@@ -359,9 +308,13 @@ export default function DrawCategoriesAdminPage() {
                     </div>
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => handleDialogClose(false)} disabled={isProcessing} className="font-bold">取消</Button>
-                        <Button onClick={() => handleSaveCategory('edit')} disabled={isProcessing || !categoryName} className="h-12 px-8 font-black bg-slate-900 text-white rounded-xl shadow-lg">
-                            {isProcessing ? <Loader2 className="animate-spin mr-2 h-4 w-4" /> : <Save className="mr-2 h-4 w-4"/>}
-                            儲存變更
+                        <Button
+                            onClick={() => handleSaveCategory(isEditDialogOpen ? 'edit' : 'add')}
+                            disabled={isProcessing || !categoryName}
+                            className="h-12 px-8 font-black bg-slate-900 text-white rounded-xl shadow-lg"
+                        >
+                            {isProcessing ? <Loader2 className="animate-spin mr-2 h-4 w-4" /> : isEditDialogOpen ? <Save className="mr-2 h-4 w-4" /> : null}
+                            {isEditDialogOpen ? '儲存變更' : '確認建立'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

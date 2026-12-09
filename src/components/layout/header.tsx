@@ -306,34 +306,26 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     <DropdownMenuTrigger asChild>
                     <button 
                       id="header-avatar-trigger"
-                      className="relative flex items-center justify-center p-0.5 rounded-full [@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-[0.97] transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none group ml-0.5 sm:ml-1"
+                      className="relative flex items-center justify-center [@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-[0.97] transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none group ml-0.5 sm:ml-1 cursor-pointer"
                     >
-                      {/* 頭像外圈金屬框 */}
-                      <div className={cn(
-                        "relative flex items-center justify-center rounded-full p-[1.5px] transition-all duration-150 shadow-[0_2px_10px_rgba(0,0,0,0.55)] group-hover:brightness-110",
-                        levelInfo.border,
-                        "border bg-white/[0.06]"
-                      )}>
-                        {/* 頭像主體 */}
-                        <div className={cn(
-                          "w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center overflow-hidden ring-1 ring-inset ring-white/15 relative",
-                          levelInfo.bg
-                        )}>
-                          {userProfile?.photoURL ? (
+                      <div className="relative flex items-center justify-center transition-all duration-150 group-hover:brightness-110">
+                        {/* 頭像／等級徽章主體（無外框、放大徽章） */}
+                        {userProfile?.photoURL ? (
+                          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden relative">
                             <SafeImage 
                               src={userProfile.photoURL} 
                               alt={userProfile?.username || user?.displayName || 'User'} 
                               fill
-                              sizes="36px"
+                              sizes="40px"
                               className="object-cover" 
                             />
-                          ) : (
-                            <LevelIcon className={cn(
-                              "w-6 h-6 sm:w-7 sm:h-7 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]",
-                              levelInfo.animate
-                            )} />
-                          )}
-                        </div>
+                          </div>
+                        ) : (
+                          <LevelIcon className={cn(
+                            "w-9 h-9 sm:w-10 sm:h-10 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]",
+                            levelInfo.animate
+                          )} />
+                        )}
 
                         {/* 右下角等級微型皇冠角標 */}
                         <div className={cn(
@@ -353,23 +345,19 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                       {/* 用戶資訊 Header */}
                       <DropdownMenuLabel className="font-normal p-2.5 pb-2">
                           <div className="flex items-center gap-3">
-                              <div className={cn(
-                                "w-10 h-10 rounded-full flex items-center justify-center border p-0.5 shrink-0 relative overflow-hidden",
-                                levelInfo.border,
-                                levelInfo.bg
-                              )}>
-                                {userProfile?.photoURL ? (
+                              {userProfile?.photoURL ? (
+                                <div className="w-11 h-11 rounded-full shrink-0 relative overflow-hidden">
                                   <SafeImage 
                                     src={userProfile.photoURL} 
                                     alt={userProfile?.username || user?.displayName || 'User'} 
                                     fill
-                                    sizes="40px"
+                                    sizes="44px"
                                     className="rounded-full object-cover" 
                                   />
-                                ) : (
-                                  <LevelIcon className={cn("w-7 h-7 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]", levelInfo.color)} />
-                                )}
-                              </div>
+                                </div>
+                              ) : (
+                                <LevelIcon className={cn("w-11 h-11 shrink-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]", levelInfo.color)} />
+                              )}
                               <div className="flex flex-col min-w-0">
                                   <p className="text-xs font-black text-white truncate">{userProfile?.username || user.displayName || '球卡玩家'}</p>
                                   <div className="flex items-center gap-1 mt-0.5">

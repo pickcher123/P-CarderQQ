@@ -60,6 +60,7 @@ interface CardData {
     isSold?: boolean;
     minLevel?: string;
     dailyLimit?: number;
+    consolationCardPoints?: number | null;
     createdAt?: any;
 }
 
@@ -76,6 +77,7 @@ interface BettingItems {
 }
 
 const CATEGORIES = ["全部", "籃球", "棒球", "足球", "女孩卡", "女優", "TCG", "其他"];
+const MIN_BETTING_CARD_PRICE = 300;
 
 export default function BettingCategoryDetailPage() {
   const router = useRouter();
@@ -302,6 +304,23 @@ export default function BettingCategoryDetailPage() {
   const handleConfirmAddCards = async () => {
     if (!firestore || !bettingItemsRef || selectedCards.length === 0 || isAddingCards) return;
 
+    // 拼卡專區最低卡價保護：不可低於 300 鑽，避免含保底普特卡後虧損
+    const underPricedCards = selectedCards
+      .map((cid) => allCards?.find((c) => c.id === cid))
+      .filter((c): c is CardData => Boolean(c) && (Number(c?.sellPrice) || 0) < MIN_BETTING_CARD_PRICE);
+    if (underPricedCards.length > 0) {
+      const sampleNames = underPricedCards
+        .slice(0, 3)
+        .map((c) => `「${c.name}」(${Number(c.sellPrice) || 0} 鑽)`)
+        .join('、');
+      toast({
+        variant: 'destructive',
+        title: `⚠️ 拼卡專區卡片不可低於 ${MIN_BETTING_CARD_PRICE} 鑽`,
+        description: `共有 ${underPricedCards.length} 張卡片低於 ${MIN_BETTING_CARD_PRICE} 鑽（${sampleNames}${underPricedCards.length > 3 ? ' 等' : ''}），請先調高售價後再加入拼卡專區。`,
+      });
+      return;
+    }
+
     setIsAddingCards(true);
     try {
         const itemsSnap = await getDoc(bettingItemsRef);
@@ -409,10 +428,29 @@ export default function BettingCategoryDetailPage() {
     }
   };
 
+  const handleConsolationPointsChange = async (cardId: string, cardName: string, rawVal: string) => {
+    if (!firestore) return;
+    const nextVal = rawVal === '10' ? 10 : rawVal === '40' ? 40 : null;
+    try {
+      await updateDoc(doc(firestore, 'allCards', cardId), { consolationCardPoints: nextVal });
+      patchAdminCardInCache(cardId, { consolationCardPoints: nextVal });
+      toast({
+        title: '保底普/特卡規格已更新',
+        description: `「${cardName}」未中主卡將發放：${nextVal ? `固定 ${nextVal} 鑽規格` : '自動（依單次消費 ≥400 給 40 鑽、其餘 10 鑽）'}`,
+      });
+    } catch (e: any) {
+      toast({ variant: 'destructive', title: '更新失敗', description: e.message });
+    }
+  };
+
   const handleValueChange = async (cardId: string, newPrice: number, currentPrice?: number) => {
     if(!firestore) return;
-    if (!Number.isFinite(newPrice) || newPrice <= 0) {
-        toast({ variant: 'destructive', title: '錯誤', description: '請輸入大於 0 的有效價格。' });
+    if (!Number.isFinite(newPrice) || newPrice < MIN_BETTING_CARD_PRICE) {
+        toast({
+            variant: 'destructive',
+            title: `⚠️ 價格不可低於 ${MIN_BETTING_CARD_PRICE} 鑽`,
+            description: `為確保拼卡專區（含 10 鑽保底普/特卡）不虧損，卡片售價最低需為 ${MIN_BETTING_CARD_PRICE} 鑽。`,
+        });
         return;
     }
     if (currentPrice !== undefined && newPrice === currentPrice) return;
@@ -825,19 +863,41 @@ export default function BettingCategoryDetailPage() {
                                         </Select>
                                     </TableCell>
                                     <TableCell>
-                                        <div className="relative">
-                                             <Gem className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary opacity-50" />
-                                             <Input 
-                                                 type="number" 
-                                                 min={1}
-                                                 defaultValue={card.sellPrice} 
-                                                 className="pl-8 h-8 bg-white border-slate-200 rounded-lg font-code font-bold text-xs text-slate-900"
-                                                 onBlur={(e) => {
-                                                     const raw = e.target.value.trim();
-                                                     if (!raw) return;
-                                                     handleValueChange(card.id, Number(raw), card.sellPrice);
-                                                 }}
-                                             />
+                                        <div className="space-y-1.5">
+                                            <div className="relative">
+                                                 <Gem className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary opacity-50" />
+                                                 <Input 
+                                                     type="number" 
+                                                     min={MIN_BETTING_CARD_PRICE}
+                                                     defaultValue={card.sellPrice} 
+                                                     className={cn(
+                                                         "pl-8 h-8 bg-white rounded-lg font-code font-bold text-xs text-slate-900",
+                                                         (Number(card.sellPrice) || 0) < MIN_BETTING_CARD_PRICE ? "border-rose-400 bg-rose-50/40 text-rose-700" : "border-slate-200"
+                                                     )}
+                                                     onBlur={(e) => {
+                                                         const raw = e.target.value.trim();
+                                                         if (!raw) return;
+                                                         handleValueChange(card.id, Number(raw), card.sellPrice);
+                                                     }}
+                                                 />
+                                            </div>
+                                            {(Number(card.sellPrice) || 0) < MIN_BETTING_CARD_PRICE && (
+                                                <div className="text-[10px] font-black text-rose-600">
+                                                    ⚠️ 低於 {MIN_BETTING_CARD_PRICE} 鑽，請調價
+                                                </div>
+                                            )}
+                                            <Select
+                                                defaultValue={card.consolationCardPoints === 40 ? '40' : '10'}
+                                                onValueChange={(val) => handleConsolationPointsChange(card.id, card.name, val)}
+                                            >
+                                                <SelectTrigger className="h-7 border-emerald-200 bg-emerald-50/50 text-emerald-900 font-bold text-[10px] rounded-md px-2">
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent className="rounded-xl bg-white shadow-xl">
+                                                    <SelectItem value="10" className="font-bold text-[11px]">保底卡：10 鑽 (預設)</SelectItem>
+                                                    <SelectItem value="40" className="font-bold text-[11px]">保底卡：40 鑽</SelectItem>
+                                                </SelectContent>
+                                            </Select>
                                         </div>
                                     </TableCell>
                                     <TableCell className="text-right pr-6">

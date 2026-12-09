@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { calculateMemberCashbackPPoints } from '@/lib/member-cashback';
 import crypto from 'crypto';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -197,12 +198,34 @@ export async function POST(req: Request) {
         const userUpdates: Record<string, any> = {
           [walletField]: FieldValue.increment(-totalPrice),
         };
+        let prizeCashbackPoints = 0;
+        let prizeCashbackRate = 0;
         if (paymentCurrency === 'diamond') {
           const nextSpent = Number(userData.totalSpent || 0) + totalPrice;
+          const nextLevel = calculateLevel(nextSpent, sysData.levelBenefits);
           userUpdates.totalSpent = FieldValue.increment(totalPrice);
-          userUpdates.userLevel = calculateLevel(nextSpent, sysData.levelBenefits);
+          userUpdates.userLevel = nextLevel;
+          const cb = calculateMemberCashbackPPoints(totalPrice, nextLevel, sysData);
+          prizeCashbackPoints = cb.cashbackPoints;
+          prizeCashbackRate = cb.cashbackRate;
+          if (prizeCashbackPoints > 0) {
+            userUpdates.bonusPoints = FieldValue.increment(prizeCashbackPoints);
+          }
         }
         tx.update(userRef, userUpdates);
+
+        if (prizeCashbackPoints > 0) {
+          tx.set(db.collection('transactions').doc(), {
+            userId: uid,
+            targetId: itemId,
+            transactionType: 'Reward',
+            section: 'betting',
+            currency: 'p-point',
+            amount: prizeCashbackPoints,
+            details: `【會員消費回饋 ${prizeCashbackRate}%】獎品轉盤消費 ${totalPrice.toLocaleString()} 鑽，回饋 +${prizeCashbackPoints.toLocaleString()} P+`,
+            transactionDate: FieldValue.serverTimestamp(),
+          });
+        }
 
         const fullFairness = commitFairRound(tx, betRound, {
           outcomeType: 'bet',
@@ -213,9 +236,14 @@ export async function POST(req: Request) {
           isWin: didWin,
         });
 
-        const winText = didWin ? '中獎' : '未中獎';
+        const consolationPoints = (() => {
+          const configured = Number((itemData as any)?.consolationCardPoints);
+          return configured === 40 ? 40 : 10;
+        })();
+
+        const winText = didWin ? '獲得主獎' : `獲得保底隨機球員普/特卡(${consolationPoints}鑽)`;
         const currencyLabel = paymentCurrency === 'p-point' ? 'P+' : '鑽石';
-        const detailString = `【獎品拼卡】${itemName} (${currencyLabel}) 下注:[${selectedNumbers.join(',')}] 開出:[${winningSpot}] 結果:${winText}`;
+        const detailString = `【獎品拼卡】${itemName} (${currencyLabel}) 選擇席位:[${selectedNumbers.join(',')}] 開出:[${winningSpot}] 結果:${winText}`;
 
         tx.set(db.collection('transactions').doc(), {
           userId: uid,
@@ -230,6 +258,7 @@ export async function POST(req: Request) {
         });
 
         let claimId: string | undefined;
+        let consolationCard: { name: string; points: number; serialNumber: string } | undefined;
         if (didWin) {
           const claimRef = db.collection('users').doc(uid).collection('wonPrizes').doc();
           claimId = claimRef.id;
@@ -244,6 +273,29 @@ export async function POST(req: Request) {
             status: 'unclaimed',
             wonAt: FieldValue.serverTimestamp(),
           });
+        } else {
+          // 無空門保底：未中主獎必得「隨機球員 普/特 卡」進入收藏庫（可實體出貨或站內回收）
+          const consolationSerial = `BET-RND-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+          tx.set(db.collection('users').doc(uid).collection('userCards').doc(), {
+            userId: uid,
+            cardId: 'random-player-betting',
+            name: '隨機球員 普/特 卡',
+            category: '拼卡保底',
+            rarity: 'common',
+            isFoil: false,
+            isPoints: true,
+            points: consolationPoints,
+            sellPrice: consolationPoints,
+            source: 'betting',
+            serialNumber: consolationSerial,
+            createdAt: FieldValue.serverTimestamp(),
+            acquiredAt: FieldValue.serverTimestamp(),
+          });
+          consolationCard = {
+            name: '隨機球員 普/特 卡',
+            points: consolationPoints,
+            serialNumber: consolationSerial,
+          };
         }
 
         return {
@@ -251,6 +303,9 @@ export async function POST(req: Request) {
           won: didWin,
           spot: winningSpot,
           claimId,
+          consolationCard,
+          cashbackPoints: prizeCashbackPoints,
+          cashbackRate: prizeCashbackRate,
           fairness: fullFairness,
           itemName,
           itemImageUrl,
@@ -388,12 +443,34 @@ export async function POST(req: Request) {
         const userUpdates: Record<string, any> = {
           [walletField]: FieldValue.increment(-finalPrice),
         };
+        let directCashbackPoints = 0;
+        let directCashbackRate = 0;
         if (paymentCurrency === 'diamond') {
           const nextSpent = Number(userData.totalSpent || 0) + finalPrice;
+          const nextLevel = calculateLevel(nextSpent, sysData.levelBenefits);
           userUpdates.totalSpent = FieldValue.increment(finalPrice);
-          userUpdates.userLevel = calculateLevel(nextSpent, sysData.levelBenefits);
+          userUpdates.userLevel = nextLevel;
+          const cb = calculateMemberCashbackPPoints(finalPrice, nextLevel, sysData);
+          directCashbackPoints = cb.cashbackPoints;
+          directCashbackRate = cb.cashbackRate;
+          if (directCashbackPoints > 0) {
+            userUpdates.bonusPoints = FieldValue.increment(directCashbackPoints);
+          }
         }
         tx.update(userRef, userUpdates);
+
+        if (directCashbackPoints > 0) {
+          tx.set(db.collection('transactions').doc(), {
+            userId: uid,
+            targetId: cardId,
+            transactionType: 'Reward',
+            section: 'betting-direct',
+            currency: 'p-point',
+            amount: directCashbackPoints,
+            details: `【會員消費回饋 ${directCashbackRate}%】直購消費 ${finalPrice.toLocaleString()} 鑽，回饋 +${directCashbackPoints.toLocaleString()} P+`,
+            transactionDate: FieldValue.serverTimestamp(),
+          });
+        }
 
         tx.set(db.collection('users').doc(uid).collection('userCards').doc(), {
           userId: uid,
@@ -451,7 +528,15 @@ export async function POST(req: Request) {
           transactionDate: FieldValue.serverTimestamp(),
         });
 
-        return { mode: 'direct_buy' as const, cardName, cardImageUrl, winnerName, won: true };
+        return {
+          mode: 'direct_buy' as const,
+          cardName,
+          cardImageUrl,
+          winnerName,
+          won: true,
+          cashbackPoints: directCashbackPoints,
+          cashbackRate: directCashbackRate,
+        };
       }
 
       // === 拼卡挑戰轉盤模式 (mode === 'spin') ===
@@ -479,12 +564,34 @@ export async function POST(req: Request) {
       const userUpdates: Record<string, any> = {
         [walletField]: FieldValue.increment(-totalPrice),
       };
+      let spinCashbackPoints = 0;
+      let spinCashbackRate = 0;
       if (paymentCurrency === 'diamond') {
         const nextSpent = Number(userData.totalSpent || 0) + totalPrice;
+        const nextLevel = calculateLevel(nextSpent, sysData.levelBenefits);
         userUpdates.totalSpent = FieldValue.increment(totalPrice);
-        userUpdates.userLevel = calculateLevel(nextSpent, sysData.levelBenefits);
+        userUpdates.userLevel = nextLevel;
+        const cb = calculateMemberCashbackPPoints(totalPrice, nextLevel, sysData);
+        spinCashbackPoints = cb.cashbackPoints;
+        spinCashbackRate = cb.cashbackRate;
+        if (spinCashbackPoints > 0) {
+          userUpdates.bonusPoints = FieldValue.increment(spinCashbackPoints);
+        }
       }
       tx.update(userRef, userUpdates);
+
+      if (spinCashbackPoints > 0) {
+        tx.set(db.collection('transactions').doc(), {
+          userId: uid,
+          targetId: cardId,
+          transactionType: 'Reward',
+          section: 'betting',
+          currency: 'p-point',
+          amount: spinCashbackPoints,
+          details: `【會員消費回饋 ${spinCashbackRate}%】拼卡消費 ${totalPrice.toLocaleString()} 鑽，回饋 +${spinCashbackPoints.toLocaleString()} P+`,
+          transactionDate: FieldValue.serverTimestamp(),
+        });
+      }
 
       const fullFairness = commitFairRound(tx, betRound, {
         outcomeType: 'bet',
@@ -495,9 +602,14 @@ export async function POST(req: Request) {
         isWin: didWin,
       });
 
-      const winText = didWin ? '中獎' : '未中獎';
+      const consolationPoints = (() => {
+        const configured = Number((cardData as any)?.consolationCardPoints);
+        return configured === 40 ? 40 : 10;
+      })();
+
+      const winText = didWin ? '獲得主卡' : `獲得保底隨機球員普/特卡(${consolationPoints}鑽)`;
       const currencyLabel = paymentCurrency === 'diamond' ? '鑽石' : 'P+';
-      const detailString = `【拼卡】${cardName} (${currencyLabel}) 下注:[${selectedNumbers.join(',')}] 開出:[${winningSpot}] 結果:${winText}`;
+      const detailString = `【拼卡】${cardName} (${currencyLabel}) 選擇席位:[${selectedNumbers.join(',')}] 開出:[${winningSpot}] 結果:${winText}`;
 
       tx.set(db.collection('transactions').doc(), {
         userId: uid,
@@ -516,6 +628,8 @@ export async function POST(req: Request) {
         lockedAt: null,
         bettingSpinCount: nextSpinCount,
       };
+
+      let consolationCard: { name: string; points: number; serialNumber: string } | undefined;
 
       if (didWin) {
         tx.set(db.collection('users').doc(uid).collection('userCards').doc(), {
@@ -549,7 +663,7 @@ export async function POST(req: Request) {
           source: 'betting',
           amount: totalPrice,
           currency: paymentCurrency,
-          details: `玩家 ${winnerName} 拼卡轉盤命中 #${winningSpot} 獲得此卡片（下注 ${totalPrice.toLocaleString()} ${currencyLabel}）`,
+          details: `玩家 ${winnerName} 拼卡轉盤命中 #${winningSpot} 獲得此卡片（參與 ${totalPrice.toLocaleString()} ${currencyLabel}）`,
           createdAt: FieldValue.serverTimestamp(),
         });
 
@@ -558,6 +672,29 @@ export async function POST(req: Request) {
             tx.update(bDoc.ref, { soldCardIds: FieldValue.arrayUnion(cardId) });
           });
         }
+      } else {
+        // 無空門保底：未中主卡必得「隨機球員 普/特 卡」進入收藏庫（可實體出貨或站內回收）
+        const consolationSerial = `BET-RND-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        tx.set(db.collection('users').doc(uid).collection('userCards').doc(), {
+          userId: uid,
+          cardId: 'random-player-betting',
+          name: '隨機球員 普/特 卡',
+          category: '拼卡保底',
+          rarity: 'common',
+          isFoil: false,
+          isPoints: true,
+          points: consolationPoints,
+          sellPrice: consolationPoints,
+          source: 'betting',
+          serialNumber: consolationSerial,
+          createdAt: FieldValue.serverTimestamp(),
+          acquiredAt: FieldValue.serverTimestamp(),
+        });
+        consolationCard = {
+          name: '隨機球員 普/特 卡',
+          points: consolationPoints,
+          serialNumber: consolationSerial,
+        };
       }
 
       tx.update(cardRef, cardUpdates);
@@ -566,6 +703,9 @@ export async function POST(req: Request) {
         mode: 'spin' as const,
         won: didWin,
         spot: winningSpot,
+        consolationCard,
+        cashbackPoints: spinCashbackPoints,
+        cashbackRate: spinCashbackRate,
         fairness: fullFairness,
         cardName,
         cardImageUrl,

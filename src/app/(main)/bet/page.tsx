@@ -476,7 +476,7 @@ export default function BetLandingPage() {
 
                                     <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4 text-sm text-slate-300">
                                         <p className="text-xs text-amber-100/90 bg-amber-400/[0.08] border border-amber-300/30 p-3.5 rounded-xl leading-relaxed">
-                                            💡 <strong className="text-[#FDE68A]">拼卡與命運轉盤玩法</strong>：挑選心儀的球員卡或實體獎品，每格僅需 1/10 成本挑戰 10% 命中率（最多可選 9 格達 90% 勝率），也可使用紅利 P+ 點數或鑽石直接兌換帶走！
+                                            💡 <strong className="text-[#FDE68A]">拼卡與命運轉盤玩法（全席有獎・無空門）</strong>：挑選心儀的球員卡或實體獎品，每格僅需 1/10 成本挑戰 10% 主卡命中率（最多可選 9 格達 90% 主卡命中率）。若未命中主卡／主獎，系統將自動發放【隨機球員 普/特 卡】乙張存入收藏庫（可申請實體寄送或站內回收），絕無空門！也可直接使用紅利 P+ 點數或鑽石直購帶走。
                                         </p>
                                         <div className="rounded-xl bg-black/35 border border-white/[0.08] grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:gap-px sm:bg-white/[0.07] overflow-hidden">
                                             <div className="p-4 bg-[#0a0f1c] space-y-1.5">
@@ -493,15 +493,15 @@ export default function BetLandingPage() {
                                             </div>
                                             <div className="p-4 bg-[#0a0f1c] space-y-1.5">
                                                 <div className="flex items-center gap-2 text-[#FDE68A] font-bold text-xs sm:text-sm">
-                                                    <Award className="w-4 h-4 shrink-0" /> 10% 成本博大獎
+                                                    <Award className="w-4 h-4 shrink-0" /> 全席保底・絕無空門
                                                 </div>
-                                                <p className="text-xs text-slate-400 leading-relaxed">單格只需價值的 1/10，以小博大無負擔。</p>
+                                                <p className="text-xs text-slate-400 leading-relaxed">未命中主卡時，必得【隨機球員 普/特 卡】乙張入庫，支援實體出貨或站內回收。</p>
                                             </div>
                                             <div className="p-4 bg-[#0a0f1c] space-y-1.5">
                                                 <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs sm:text-sm">
                                                     <ShieldCheck className="w-4 h-4 shrink-0" /> 即時入庫與免運寄出
                                                 </div>
-                                                <p className="text-xs text-slate-400 leading-relaxed">卡片中獎即刻存入卡庫，實體獎品中獎直接填單免費寄送到府。</p>
+                                                <p className="text-xs text-slate-400 leading-relaxed">主卡與保底球員卡皆即時存入收藏庫，實體獎品命中直接填單免費寄送到府。</p>
                                             </div>
                                         </div>
                                         <p className="text-xs text-amber-200/90 bg-white/[0.03] border border-amber-300/25 px-3.5 py-2.5 rounded-xl font-bold">
@@ -629,11 +629,11 @@ export default function BetLandingPage() {
                         </div>
 
                         {/* 內嵌卡片展示艙 */}
-                        <div className="relative z-10 p-3.5 sm:p-6 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]">
-                            {/* Cards Grid */}
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
+                        <div className="relative z-10 p-2 sm:p-6 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]">
+                            {/* Cards Grid（手機版一排 4 張極簡圖鑑模式，平板／電腦版完整資訊） */}
+                            <div className="grid grid-cols-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-4">
                                 {finalIsLoading && Array.from({length: 12}).map((_, i) => (
-                                    <div key={i} className="aspect-[2.5/4] rounded-xl overflow-hidden">
+                                    <div key={i} className="aspect-[2.5/4] rounded-lg sm:rounded-xl overflow-hidden">
                                         <Skeleton className="w-full h-full" />
                                     </div>
                                 ))}
@@ -646,14 +646,14 @@ export default function BetLandingPage() {
                                         <div 
                                             key={card.id} 
                                             className={cn(
-                                                "group relative flex flex-col rounded-xl overflow-hidden border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.05] p-2.5 transition-[border-color,background-color,transform] duration-200",
-                                                "hover:border-amber-300/50 hover:-translate-y-1 shadow-[0_8px_24px_rgba(0,0,0,0.4)]",
+                                                "group relative flex flex-col rounded-lg sm:rounded-xl overflow-hidden border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.05] p-1 sm:p-2.5 transition-[border-color,background-color,transform] duration-200",
+                                                "hover:border-amber-300/50 sm:hover:-translate-y-1 shadow-[0_6px_18px_rgba(0,0,0,0.4)]",
                                                 isSold && "opacity-60 grayscale-[40%]"
                                             )}
                                         >
-                                            <div className="absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between z-20 pointer-events-none">
+                                            <div className="absolute top-1.5 left-1.5 right-1.5 sm:top-3.5 sm:left-3.5 sm:right-3.5 flex items-center justify-between z-20 pointer-events-none">
                                                 {card.isFeatured ? (
-                                                    <Badge className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-[9px] px-1.5 py-0.5 rounded-md shadow-md border-none">
+                                                    <Badge className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-[8px] sm:text-[9px] px-1 sm:px-1.5 py-0 sm:py-0.5 rounded sm:rounded-md shadow-md border-none">
                                                         HOT
                                                     </Badge>
                                                 ) : <div />}
@@ -663,7 +663,7 @@ export default function BetLandingPage() {
                                                         e.stopPropagation();
                                                         setPreviewCard(card);
                                                     }}
-                                                    className="pointer-events-auto p-1.5 rounded-lg bg-black/65 backdrop-blur-md text-white/80 hover:text-[#FDE68A] hover:bg-black/85 transition-all cursor-pointer"
+                                                    className="hidden sm:flex pointer-events-auto p-1.5 rounded-lg bg-black/65 backdrop-blur-md text-white/80 hover:text-[#FDE68A] hover:bg-black/85 transition-all cursor-pointer"
                                                     title="預覽卡片正面/背面"
                                                 >
                                                     <Eye className="w-3.5 h-3.5" />
@@ -671,27 +671,51 @@ export default function BetLandingPage() {
                                             </div>
 
                                             <BettingGameDialog card={card} categoryName="all" disabled={isSold}>
-                                                <div className="relative aspect-[2.5/3.5] w-full rounded-lg overflow-hidden bg-black/50 border border-white/[0.06] cursor-pointer">
+                                                <div className="relative aspect-[2.5/3.5] w-full rounded-md sm:rounded-lg overflow-hidden bg-black/50 border border-white/[0.06] cursor-pointer">
                                                     <SafeImage 
                                                         src={card.imageUrl} 
                                                         alt={card.name} 
                                                         fill 
                                                         className="object-contain transition-transform duration-500 group-hover:scale-105" 
-                                                        sizes="(max-width: 768px) 50vw, 20vw" 
+                                                        sizes="(max-width: 640px) 25vw, 20vw" 
                                                     />
                                                     
                                                     {isSold && (
-                                                        <div className="absolute inset-0 bg-black/70 backdrop-blur-[2px] flex flex-col items-center justify-center p-2 z-10">
-                                                            <XCircle className="w-7 h-7 text-rose-400 mb-1" />
-                                                            <span className="text-[10px] font-black text-white bg-rose-500/90 px-2 py-0.5 rounded shadow-lg uppercase tracking-wider">
-                                                                已被抽出
+                                                        <div className="absolute inset-0 bg-black/70 backdrop-blur-[2px] flex flex-col items-center justify-center p-1 sm:p-2 z-10">
+                                                            <XCircle className="w-4 h-4 sm:w-7 sm:h-7 text-rose-400 mb-0.5 sm:mb-1" />
+                                                            <span className="text-[8px] sm:text-[10px] font-black text-white bg-rose-500/90 px-1 sm:px-2 py-0.5 rounded shadow-lg uppercase tracking-wider">
+                                                                已抽出
                                                             </span>
                                                         </div>
                                                     )}
                                                 </div>
                                             </BettingGameDialog>
 
-                                            <div className="mt-2.5 flex flex-col flex-1 justify-between space-y-2">
+                                            {/* 手機版 4 欄極簡價錢條（零擠壓、點擊直接開啟拼卡） */}
+                                            <div className="mt-1 sm:hidden">
+                                                <BettingGameDialog card={card} categoryName="all" disabled={isSold}>
+                                                    <button
+                                                        type="button"
+                                                        disabled={isSold}
+                                                        className={cn(
+                                                            "w-full h-6 rounded-md text-[10px] font-black flex items-center justify-center gap-0.5 tabular-nums cursor-pointer",
+                                                            isSold
+                                                                ? "bg-white/[0.04] text-slate-500 border border-white/[0.06]"
+                                                                : "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02]"
+                                                        )}
+                                                    >
+                                                        {isSold ? '已售' : (
+                                                            <>
+                                                                <span>{singleBetPrice.toLocaleString()}</span>
+                                                                <DiamondIcon className="w-2.5 h-2.5 shrink-0" />
+                                                            </>
+                                                        )}
+                                                    </button>
+                                                </BettingGameDialog>
+                                            </div>
+
+                                            {/* 平板／電腦版完整資訊區 */}
+                                            <div className="hidden sm:flex mt-2.5 flex-col flex-1 justify-between space-y-2">
                                                 <div>
                                                     <h4 className="text-xs font-bold text-white truncate group-hover:text-[#FDE68A] transition-colors" title={card.name}>
                                                         {card.name}

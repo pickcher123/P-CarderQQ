@@ -523,3 +523,68 @@ export function drawFromPool(
   return { drawn, updatedCards, updatedPointPrizes };
 }
 
+
+
+/**
+ * 卡池共用工具函式（前台大廳、分類頁與元件統一使用）
+ */
+export function toEpochSec(val: unknown): number {
+  if (!val) return 0;
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    return val > 1e12 ? Math.floor(val / 1000) : val;
+  }
+  const obj = val as Record<string, unknown>;
+  if (typeof obj.seconds === 'number') return obj.seconds;
+  if (typeof obj._seconds === 'number') return obj._seconds;
+  if (typeof obj.toDate === 'function') {
+    const d = (obj.toDate as () => Date)();
+    return Math.floor(d.getTime() / 1000);
+  }
+  if (typeof val === 'string') {
+    const ms = Date.parse(val);
+    return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
+  }
+  return 0;
+}
+
+export function getSafeRemaining(p: any): number {
+  if (!p) return 0;
+  if (typeof p.remainingPacks === 'number' && Number.isFinite(p.remainingPacks)) {
+    return p.remainingPacks;
+  }
+  const cSum = (p.cards || []).reduce(
+    (s: number, c: any) => s + Math.max(0, Number(c?.quantity || 0)),
+    0
+  );
+  const ptSum = (p.pointPrizes || []).reduce(
+    (s: number, pt: any) => s + Math.max(0, Number(pt?.quantity || 0)),
+    0
+  );
+  return cSum + ptSum;
+}
+
+export function getSafeTotal(p: any): number {
+  if (typeof p?.totalPacks === 'number' && Number.isFinite(p.totalPacks) && p.totalPacks > 0) {
+    return p.totalPacks;
+  }
+  return Math.max(1, getSafeRemaining(p));
+}
+
+export function isPoolUpcoming(p: any, nowSec = Math.floor(Date.now() / 1000)): boolean {
+  const startSec = toEpochSec(p?.startsAt);
+  return Boolean(startSec && startSec > nowSec);
+}
+
+/**
+ * 統一判斷卡池是否可於前台公開顯示：
+ * 排除已下架 (isActive === false)、草稿 (status === 'draft')、售罄、已過期
+ */
+export function isPoolPubliclyVisible(p: any, nowSec = Math.floor(Date.now() / 1000)): boolean {
+  if (!p) return false;
+  if (p.isActive === false) return false;
+  if (p.status === 'draft') return false;
+  if (getSafeRemaining(p) <= 0) return false;
+  const expSec = toEpochSec(p.expiresAt);
+  if (expSec && expSec <= nowSec) return false;
+  return true;
+}

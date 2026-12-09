@@ -1608,7 +1608,7 @@ export default function UnifiedMemberCenterPage() {
             : levelInfo.rebateRate;
 
     return (
-        <div className="container px-3.5 sm:px-6 py-4 sm:py-8 max-w-7xl relative text-white space-y-5 sm:space-y-7 pb-24">
+        <div className="container px-3 sm:px-6 py-2.5 sm:py-8 max-w-7xl relative text-white space-y-3 sm:space-y-7 pb-24">
             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[360px] bg-amber-400/[0.05] blur-[120px] pointer-events-none" />
 
             {/* === 區塊一（一體化）：尊榮會員名片 × 資產銘牌 × 四欄數據列 === */}
@@ -1622,26 +1622,26 @@ export default function UnifiedMemberCenterPage() {
                 <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
                 <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
 
-                {/* 1A. 上半部：會員身分與資產操作 */}
-                <div className="relative p-5 sm:p-7 overflow-hidden">
+                {/* 1A. 上半部：會員身分與資產操作（手機版壓縮緊湊） */}
+                <div className="relative p-3 sm:p-7 overflow-hidden">
                     <div className="absolute -top-20 -left-12 w-80 h-44 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.12)_0%,transparent_70%)] pointer-events-none" />
 
-                    <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                    <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-5">
                         {/* 左側：會員身分 */}
-                        <div className="flex items-center gap-4 min-w-0">
-                            <div className="relative shrink-0">
+                        <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
+                            <div className="relative shrink-0 scale-90 sm:scale-100 origin-left">
                                 <MemberLevelCrown level={userProfile.userLevel} size="sm" />
                             </div>
                             <div className="min-w-0">
-                                <div className="flex items-center gap-2.5 flex-wrap">
-                                    <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight truncate">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <h1 className="text-base sm:text-2xl font-black text-white tracking-tight truncate">
                                         {userProfile.username}
                                     </h1>
-                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[11px] font-black text-[#FDE68A] shrink-0">
-                                        <Crown className="w-3.5 h-3.5 text-amber-300" />
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[10px] sm:text-[11px] font-black text-[#FDE68A] shrink-0">
+                                        <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
                                         <span>{currentLevel}</span>
                                         {effectiveRebateRate > 0 && (
-                                            <span className="text-amber-200/90 font-mono tabular-nums pl-1.5 border-l border-amber-300/35">
+                                            <span className="text-amber-200/90 font-mono tabular-nums pl-1 sm:pl-1.5 border-l border-amber-300/35">
                                                 +{effectiveRebateRate}% 回饋
                                             </span>
                                         )}
@@ -1650,15 +1650,15 @@ export default function UnifiedMemberCenterPage() {
                             </div>
                         </div>
 
-                        {/* 右側：榮耀排行榜入口（手機版同列納入 VIP 階級與榮譽成就，維持單排平行對齊） */}
+                        {/* 右側：榮耀排行榜入口（手機版緊湊高度） */}
                         <div className="grid grid-cols-3 gap-1.5 w-full md:w-auto md:flex md:items-center md:gap-2 shrink-0">
                             <LeaderboardDialog
                                 currentUser={leaderboardCurrentUser}
                                 currentUserAP={currentUnlockedAP}
                                 isUserAdmin={isUserAdmin}
                             >
-                                <Button size="sm" variant="ghost" className="w-full md:w-auto h-9 px-2 sm:px-3 text-[11px] sm:text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-amber-300/40 rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center" title="榮耀排行榜">
-                                    <ListOrdered className="w-3.5 h-3.5 text-[#FDE68A] mr-1 sm:mr-1.5 shrink-0" />
+                                <Button size="sm" variant="ghost" className="w-full md:w-auto h-7 sm:h-9 px-2 sm:px-3 text-[10.5px] sm:text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-amber-300/40 rounded-lg sm:rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center" title="榮耀排行榜">
+                                    <ListOrdered className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FDE68A] mr-1 shrink-0" />
                                     <span>排行榜</span>
                                 </Button>
                             </LeaderboardDialog>
@@ -1669,13 +1669,13 @@ export default function UnifiedMemberCenterPage() {
                                 variant="ghost"
                                 onClick={() => setActiveTab('vip')}
                                 className={cn(
-                                    "md:hidden w-full h-9 px-2 sm:px-3 text-[11px] sm:text-xs font-bold rounded-xl border transition-all cursor-pointer whitespace-nowrap justify-center",
+                                    "md:hidden w-full h-7 sm:h-9 px-2 sm:px-3 text-[10.5px] sm:text-xs font-bold rounded-lg sm:rounded-xl border transition-all cursor-pointer whitespace-nowrap justify-center",
                                     activeTab === 'vip'
                                         ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent font-black shadow-sm"
                                         : "text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.09]"
                                 )}
                             >
-                                <Crown className={cn("w-3.5 h-3.5 mr-1 sm:mr-1.5 shrink-0", activeTab === 'vip' ? "text-[#120d02]" : "text-[#FDE68A]")} />
+                                <Crown className={cn("w-3 h-3 sm:w-3.5 sm:h-3.5 mr-1 shrink-0", activeTab === 'vip' ? "text-[#120d02]" : "text-[#FDE68A]")} />
                                 <span>VIP 階級</span>
                             </Button>
 
@@ -1685,16 +1685,16 @@ export default function UnifiedMemberCenterPage() {
                                 variant="ghost"
                                 onClick={() => setActiveTab('achievements')}
                                 className={cn(
-                                    "md:hidden w-full h-9 px-2 sm:px-3 text-[11px] sm:text-xs font-bold rounded-xl border transition-all cursor-pointer inline-flex items-center justify-center gap-1 whitespace-nowrap",
+                                    "md:hidden w-full h-7 sm:h-9 px-2 sm:px-3 text-[10.5px] sm:text-xs font-bold rounded-lg sm:rounded-xl border transition-all cursor-pointer inline-flex items-center justify-center gap-1 whitespace-nowrap",
                                     activeTab === 'achievements'
                                         ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent font-black shadow-sm"
                                         : "text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.09]"
                                 )}
                             >
-                                <MedalIcon className={cn("w-3.5 h-3.5 shrink-0", activeTab === 'achievements' ? "text-[#120d02]" : "text-[#FDE68A]")} />
+                                <MedalIcon className={cn("w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0", activeTab === 'achievements' ? "text-[#120d02]" : "text-[#FDE68A]")} />
                                 <span>榮譽成就</span>
                                 {unclaimedAchievementCount > 0 && (
-                                    <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black font-mono tabular-nums flex items-center justify-center shrink-0">
+                                    <span className="min-w-[14px] h-[14px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black font-mono tabular-nums flex items-center justify-center shrink-0">
                                         {unclaimedAchievementCount}
                                     </span>
                                 )}
@@ -1703,32 +1703,28 @@ export default function UnifiedMemberCenterPage() {
                     </div>
                 </div>
 
-                {/* 1B. 下半部：一體化四欄數據條 */}
-                <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 bg-black/35 border-t border-white/[0.07]">
+                {/* 1B. 下半部：一體化四欄數據條（手機版壓縮為單排 4 欄，高度減半） */}
+                <div className="relative z-10 grid grid-cols-4 bg-black/35 border-t border-white/[0.07] divide-x divide-white/[0.07]">
                     {[
-                        { label: '加入天數', value: stats.daysJoined, unit: '天', icon: CalendarCheck, iconColor: 'text-[#FDE68A]' },
-                        { label: '收藏卡片數', value: userCards?.length || 0, unit: '張', icon: Library, iconColor: 'text-[#FDE68A]' },
-                        { label: '累計抽卡數', value: stats.draws, unit: '次', icon: Package, iconColor: 'text-cyan-300' },
-                        { label: '拼卡參與次數', value: stats.bets, unit: '次', icon: Dices, iconColor: 'text-amber-300' },
-                    ].map((item, idx) => {
+                        { label: '加入天數', shortLabel: '加入', value: stats.daysJoined, unit: '天', icon: CalendarCheck, iconColor: 'text-[#FDE68A]' },
+                        { label: '收藏卡片數', shortLabel: '收藏', value: userCards?.length || 0, unit: '張', icon: Library, iconColor: 'text-[#FDE68A]' },
+                        { label: '累計抽卡數', shortLabel: '抽卡', value: stats.draws, unit: '次', icon: Package, iconColor: 'text-cyan-300' },
+                        { label: '拼卡參與次數', shortLabel: '拼卡', value: stats.bets, unit: '次', icon: Dices, iconColor: 'text-amber-300' },
+                    ].map((item) => {
                         const Icon = item.icon;
                         return (
                             <div
                                 key={item.label}
-                                className={cn(
-                                    "px-3.5 sm:px-6 py-3 flex items-center justify-between gap-2 border-white/[0.07]",
-                                    idx < 2 && "border-b lg:border-b-0",
-                                    idx % 2 === 0 && "border-r",
-                                    idx < 3 && "lg:border-r"
-                                )}
+                                className="px-1.5 sm:px-6 py-1.5 sm:py-3 flex flex-col sm:flex-row items-center justify-center sm:justify-between gap-0.5 sm:gap-2"
                             >
-                                <div className="flex items-center gap-2 text-xs text-slate-400">
-                                    <Icon className={cn("w-3.5 h-3.5 shrink-0", item.iconColor)} />
-                                    <span>{item.label}</span>
+                                <div className="flex items-center gap-1 sm:gap-2 text-[10px] sm:text-xs text-slate-400">
+                                    <Icon className={cn("w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 hidden sm:inline", item.iconColor)} />
+                                    <span className="sm:hidden">{item.shortLabel}</span>
+                                    <span className="hidden sm:inline">{item.label}</span>
                                 </div>
-                                <div className="flex items-baseline gap-1 font-mono tabular-nums">
-                                    <span className="text-base sm:text-lg font-black text-white">{item.value.toLocaleString()}</span>
-                                    <span className="text-[10px] text-slate-500">{item.unit}</span>
+                                <div className="flex items-baseline gap-0.5 sm:gap-1 font-mono tabular-nums">
+                                    <span className="text-xs sm:text-lg font-black text-white">{item.value.toLocaleString()}</span>
+                                    <span className="text-[9px] sm:text-[10px] text-slate-500">{item.unit}</span>
                                 </div>
                             </div>
                         );

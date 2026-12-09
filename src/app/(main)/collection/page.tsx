@@ -1011,8 +1011,8 @@ export default function CollectionPage() {
             <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
             <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
 
-            {/* 1. TOP VAULT HEADER & STATS */}
-            <div className="relative p-5 sm:p-7 border-b border-amber-300/15 flex flex-col lg:flex-row lg:items-center justify-between gap-6 overflow-hidden">
+            {/* 1. TOP VAULT HEADER & STATS（手機版緊湊壓縮一半高度） */}
+            <div className="relative p-3 sm:p-7 border-b border-amber-300/15 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-6 overflow-hidden">
               {/* 柔和香檳金聚光燈光暈（克制不刺眼） */}
               <div className="absolute -top-24 -left-16 w-96 h-56 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
               <div className="absolute -bottom-24 right-8 w-80 h-48 bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.08)_0%,transparent_72%)] pointer-events-none" />
@@ -1022,16 +1022,16 @@ export default function CollectionPage() {
               </div>
 
               {/* 左側：尊榮藏家徽章與標題 */}
-              <div className="relative z-10 flex items-center gap-4 sm:gap-5 text-left">
+              <div className="relative z-10 flex items-center gap-2.5 sm:gap-5 text-left">
                 <div className="relative shrink-0">
                   <div className="absolute -inset-1 rounded-2xl bg-gradient-to-br from-amber-300/30 via-amber-500/10 to-transparent blur-md pointer-events-none" />
-                  <div className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.35),0_8px_20px_rgba(0,0,0,0.55)] flex items-center justify-center">
-                    <Crown className="w-6 h-6 sm:w-7 sm:h-7 text-[#FDE68A] drop-shadow-[0_0_10px_rgba(253,230,138,0.45)]" strokeWidth={1.75} />
+                  <div className="relative w-8 h-8 sm:w-14 sm:h-14 rounded-lg sm:rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.35),0_8px_20px_rgba(0,0,0,0.55)] flex items-center justify-center">
+                    <Crown className="w-4 h-4 sm:w-7 sm:h-7 text-[#FDE68A] drop-shadow-[0_0_10px_rgba(253,230,138,0.45)]" strokeWidth={1.75} />
                   </div>
                 </div>
 
                 <div className="min-w-0">
-                  <h1 className="font-headline text-2xl sm:text-[32px] font-black tracking-wide leading-tight flex items-center gap-2">
+                  <h1 className="font-headline text-base sm:text-[32px] font-black tracking-wide leading-tight flex items-center gap-1.5 sm:gap-2">
                     <span className="text-white">我的卡牌</span>
                     <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent drop-shadow-[0_2px_12px_rgba(253,230,138,0.2)]">
                       典藏庫
@@ -1041,19 +1041,19 @@ export default function CollectionPage() {
               </div>
 
               {/* 右側：3 欄尊貴資產銘牌儀表 */}
-              <div className="relative z-10 grid grid-cols-3 divide-x divide-amber-200/[0.09] rounded-xl bg-black/45 backdrop-blur-xl border border-amber-300/20 shadow-[inset_0_1px_0_rgba(253,230,138,0.12),0_12px_32px_rgba(0,0,0,0.5)] py-3.5 px-1.5 sm:px-3 lg:min-w-[480px] shrink-0">
+              <div className="relative z-10 grid grid-cols-3 divide-x divide-amber-200/[0.09] rounded-xl bg-black/45 backdrop-blur-xl border border-amber-300/20 shadow-[inset_0_1px_0_rgba(253,230,138,0.12),0_12px_32px_rgba(0,0,0,0.5)] py-2 sm:py-3.5 px-1 sm:px-3 lg:min-w-[480px] shrink-0">
                 {/* 持有藏品 */}
-                <div className="px-2 sm:px-4 text-center sm:text-left flex flex-col justify-between">
-                  <div className="text-[11px] text-slate-300 font-semibold flex items-center justify-center sm:justify-start gap-1.5">
+                <div className="px-1.5 sm:px-4 text-center sm:text-left flex flex-col justify-between">
+                  <div className="text-[10px] sm:text-[11px] text-slate-300 font-semibold flex items-center justify-center sm:justify-start gap-1.5">
                     <span className="w-5 h-5 rounded-md bg-white/[0.05] border border-white/[0.1] hidden sm:inline-flex items-center justify-center shrink-0">
                       <Layers className="w-3 h-3 text-[#FDE68A]" />
                     </span>
                     <span>持有藏品</span>
                   </div>
-                  <div className="font-code text-xl sm:text-2xl font-black text-white mt-1.5 tabular-nums tracking-tight leading-none">
+                  <div className="font-code text-base sm:text-2xl font-black text-white mt-0.5 sm:mt-1.5 tabular-nums tracking-tight leading-none">
                     {(isLoadingUserCards || isLoadingWonPrizes) ? '--' : portfolioStats.totalCards.toLocaleString()}
                   </div>
-                  <div className="text-[10px] text-slate-400 mt-1.5 truncate">
+                  <div className="hidden sm:block text-[10px] text-slate-400 mt-1.5 truncate">
                     {portfolioStats.prizeCount > 0
                       ? `${portfolioStats.uniqueCount}張卡 · ${portfolioStats.prizeCount}兌換`
                       : `${portfolioStats.uniqueCount} 張卡片`}
@@ -1061,51 +1061,51 @@ export default function CollectionPage() {
                 </div>
 
                 {/* 預估鑽石 */}
-                <div className="px-2 sm:px-4 text-center sm:text-left flex flex-col justify-between">
-                  <div className="text-[11px] text-cyan-200 font-semibold flex items-center justify-center sm:justify-start gap-1.5">
+                <div className="px-1.5 sm:px-4 text-center sm:text-left flex flex-col justify-between">
+                  <div className="text-[10px] sm:text-[11px] text-cyan-200 font-semibold flex items-center justify-center sm:justify-start gap-1.5">
                     <span className="w-5 h-5 rounded-md bg-cyan-400/10 border border-cyan-300/25 hidden sm:inline-flex items-center justify-center shrink-0">
                       <DiamondIcon className="w-3 h-3" />
                     </span>
                     <span>預估鑽石</span>
                   </div>
-                  <div className="mt-1.5 leading-none flex items-center justify-center sm:justify-start">
+                  <div className="mt-0.5 sm:mt-1.5 leading-none flex items-center justify-center sm:justify-start">
                     {isLoadingUserCards ? (
-                      <span className="font-code text-xl sm:text-2xl font-black text-cyan-300 tabular-nums">--</span>
+                      <span className="font-code text-base sm:text-2xl font-black text-cyan-300 tabular-nums">--</span>
                     ) : (
                       <RefinedPoints
                         value={portfolioStats.totalDiamonds}
                         currency="diamond"
-                        size="xl"
+                        size="base"
                         animate
                         variant="luxury"
                       />
                     )}
                   </div>
-                  <div className="text-[10px] text-slate-400 mt-1.5">即刻變現回估</div>
+                  <div className="hidden sm:block text-[10px] text-slate-400 mt-1.5">即刻變現回估</div>
                 </div>
 
                 {/* 紅利點數 */}
-                <div className="px-2 sm:px-4 text-center sm:text-left flex flex-col justify-between">
-                  <div className="text-[11px] text-[#FDE68A] font-semibold flex items-center justify-center sm:justify-start gap-1.5">
+                <div className="px-1.5 sm:px-4 text-center sm:text-left flex flex-col justify-between">
+                  <div className="text-[10px] sm:text-[11px] text-[#FDE68A] font-semibold flex items-center justify-center sm:justify-start gap-1.5">
                     <span className="w-5 h-5 rounded-md bg-amber-400/10 border border-amber-300/30 hidden sm:inline-flex items-center justify-center shrink-0">
                       <PPlusIcon className="w-3 h-3" />
                     </span>
                     <span>紅利點數</span>
                   </div>
-                  <div className="mt-1.5 leading-none flex items-center justify-center sm:justify-start">
+                  <div className="mt-0.5 sm:mt-1.5 leading-none flex items-center justify-center sm:justify-start">
                     {isLoadingUserCards ? (
-                      <span className="font-code text-xl sm:text-2xl font-black text-amber-300 tabular-nums">--</span>
+                      <span className="font-code text-base sm:text-2xl font-black text-amber-300 tabular-nums">--</span>
                     ) : (
                       <RefinedPoints
                         value={portfolioStats.totalPPoints}
                         currency="pplus"
-                        size="xl"
+                        size="base"
                         animate
                         variant="luxury"
                       />
                     )}
                   </div>
-                  <div className="text-[10px] mt-1.5">
+                  <div className="hidden sm:block text-[10px] mt-1.5">
                     {isBonusActive && bonusMultiplier > 1 ? (
                       <span className="text-[#FDE68A] font-bold">{bonusMultiplier}X 加倍收益</span>
                     ) : (
@@ -1117,7 +1117,7 @@ export default function CollectionPage() {
             </div>
 
             {/* 2. INTEGRATED VAULT CONTROL BAR */}
-            <div className="relative z-10 bg-black/35 border-b border-white/[0.07] px-4 sm:px-7 py-3.5 space-y-2.5">
+            <div className="relative z-10 bg-black/35 border-b border-white/[0.07] px-3 sm:px-7 py-2 sm:py-3.5 space-y-2 sm:space-y-2.5">
               {/* Top Row: Search, Sort, View Mode & Select All */}
               <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full">
                 {/* Search Bar */}
@@ -1248,10 +1248,10 @@ export default function CollectionPage() {
                 </div>
 
                 <div className={cn(
-                  "gap-2.5 sm:gap-4",
+                  "gap-1.5 sm:gap-4",
                   viewMode === 'grid' 
-                    ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6" 
-                    : "grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10"
+                    ? "grid grid-cols-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6" 
+                    : "grid grid-cols-4 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10"
                 )}>
                   {filteredWonPrizes.map((claim, index) => (
                     <ClaimWonPrizeDialog
@@ -1367,10 +1367,10 @@ export default function CollectionPage() {
 
                 {/* Card Gallery: Adaptive Grid / Compact Mode */}
                 <div className={cn(
-                  "gap-2.5 sm:gap-4",
+                  "gap-1.5 sm:gap-4",
                   viewMode === 'grid' 
-                    ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6" 
-                    : "grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10"
+                    ? "grid grid-cols-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6" 
+                    : "grid grid-cols-4 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10"
                 )}>
                   {uniqueStandardCards.slice(0, visibleStandardCount).map((card, index) => {
                     const isSelected = selectedCardIds.has(card.id);
@@ -1389,16 +1389,16 @@ export default function CollectionPage() {
                           }
                         }}
                         className={cn(
-                          "group relative flex flex-col rounded-xl overflow-hidden cursor-pointer transition-[border-color,transform,background-color] duration-200 select-none",
-                          viewMode === 'grid' ? "p-2 sm:p-2.5" : "p-1.5",
+                          "group relative flex flex-col rounded-lg sm:rounded-xl overflow-hidden cursor-pointer transition-[border-color,transform,background-color] duration-200 select-none",
+                          viewMode === 'grid' ? "p-1 sm:p-2.5" : "p-1 sm:p-1.5",
                           "bg-[#0a0f1c]/95 border shadow-[0_6px_18px_rgba(0,0,0,0.45)]",
                           isSelected 
                             ? "border-amber-300/75 ring-1 ring-amber-300/45 bg-amber-400/[0.08]" 
-                            : "border-white/[0.08] hover:border-amber-300/45 hover:-translate-y-0.5"
+                            : "border-white/[0.08] hover:border-amber-300/45 sm:hover:-translate-y-0.5"
                         )}
                       >
                         {/* Card Image Wrapper */}
-                        <div className="relative w-full aspect-[2.5/3.5] rounded-xl overflow-hidden bg-black/60 shadow-inner">
+                        <div className="relative w-full aspect-[2.5/3.5] rounded-md sm:rounded-xl overflow-hidden bg-black/60 shadow-inner">
                           <CardItem 
                             name={card.name} 
                             imageUrl={card.imageUrl} 
@@ -1410,26 +1410,26 @@ export default function CollectionPage() {
 
                           {/* Quick Selection Checkbox on Upper-Left */}
                           <div 
-                            className="absolute top-1.5 left-1.5 z-30" 
+                            className="absolute top-1 left-1 sm:top-1.5 sm:left-1.5 z-30" 
                             onClick={(e) => {
                               e.stopPropagation();
                               handleSelectCard(card.id, !isSelected);
                             }}
                           >
                             <div className={cn(
-                              "rounded-lg border transition-colors flex items-center justify-center cursor-pointer",
-                              viewMode === 'grid' ? "w-6 h-6" : "w-5 h-5",
+                              "rounded-md sm:rounded-lg border transition-colors flex items-center justify-center cursor-pointer",
+                              viewMode === 'grid' ? "w-4 h-4 sm:w-6 sm:h-6" : "w-4 h-4 sm:w-5 sm:h-5",
                               isSelected 
                                 ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 border-amber-300 text-[#120d02] shadow-[0_0_12px_rgba(253,230,138,0.45)]" 
                                 : "bg-[#0a0f1c]/85 border-white/35 hover:border-white/80 text-transparent"
                             )}>
-                              <Check className={cn("stroke-[3]", viewMode === 'grid' ? "w-3.5 h-3.5" : "w-3 h-3")} />
+                              <Check className={cn("stroke-[3]", viewMode === 'grid' ? "w-2.5 h-2.5 sm:w-3.5 sm:h-3.5" : "w-2.5 h-2.5 sm:w-3 sm:h-3")} />
                             </div>
                           </div>
 
                           {/* Card Serial Number Badge */}
                           {card.serialNumber && card.serialNumber !== '0000' && (
-                            <div className="absolute top-1.5 right-1.5 z-20">
+                            <div className="hidden sm:block absolute top-1.5 right-1.5 z-20">
                               <span className="bg-[#0a0f1c]/90 text-[#FDE68A] border border-amber-300/35 font-mono text-[8.5px] sm:text-[9px] px-1.5 py-0.2 rounded-md shadow-md font-bold tabular-nums">
                                 #{card.serialNumber}
                               </span>
@@ -1437,18 +1437,18 @@ export default function CollectionPage() {
                           )}
 
                           {/* Hover Action Hint */}
-                          <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none z-20">
+                          <div className="hidden sm:flex absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity items-center justify-center pointer-events-none z-20">
                             <div className="px-2.5 py-1 rounded-full bg-[#0a0f1c]/95 border border-amber-300/45 text-[10px] font-black text-[#FDE68A] flex items-center gap-1 shadow-xl">
                               <Eye className="w-3 h-3 text-[#FDE68A]" /> {selectedCardIds.size > 0 ? (isSelected ? '取消勾選' : '點擊勾選') : '3D 鑑賞'}
                             </div>
                           </div>
                         </div>
 
-                        {/* Card Info Footer */}
-                        <div className={cn("mt-1.5 space-y-0.5", viewMode === 'compact' && "mt-1")}>
+                        {/* Card Info Footer（手機 4 欄極簡顯示回收鑽石數，平板／桌機顯示完整資訊） */}
+                        <div className={cn("mt-1 sm:mt-1.5 space-y-0.5", viewMode === 'compact' && "mt-1")}>
                           <h4 
                             className={cn(
-                              "font-bold text-white group-hover:text-cyan-300 transition-colors leading-tight truncate",
+                              "hidden sm:block font-bold text-white group-hover:text-cyan-300 transition-colors leading-tight truncate",
                               viewMode === 'grid' ? "text-xs min-h-[1.25rem]" : "text-[10px]"
                             )} 
                             title={card.name}
@@ -1456,12 +1456,12 @@ export default function CollectionPage() {
                             {card.name}
                           </h4>
                           
-                          <div className="flex items-center justify-between pt-0.5 text-[10px] sm:text-[11px]">
-                            <span className="text-slate-400 text-[9.5px] truncate max-w-[65px]">
+                          <div className="flex items-center justify-center sm:justify-between pt-0.5 text-[10px] sm:text-[11px]">
+                            <span className="hidden sm:inline text-slate-400 text-[9.5px] truncate max-w-[65px]">
                               {card.category || '一般'}
                             </span>
-                            <div className="flex items-center gap-1 font-code font-black text-cyan-400 tabular-nums">
-                              <Gem className="w-2.5 h-2.5 text-cyan-400" />
+                            <div className="flex items-center gap-0.5 sm:gap-1 font-code font-black text-cyan-400 tabular-nums">
+                              <Gem className="w-2.5 h-2.5 text-cyan-400 shrink-0" />
                               <span>{calculateCardBuyback(card).diamonds.toLocaleString()}</span>
                             </div>
                           </div>
@@ -1764,7 +1764,7 @@ export default function CollectionPage() {
                       initial={{ opacity: 0, height: 0 }}
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
-                      className="pt-3 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5"
+                      className="pt-3 border-t border-white/10 grid grid-cols-4 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-1.5 sm:gap-2.5"
                     >
                       {randomPlayerCards.map((card, idx) => {
                         const isSelected = selectedCardIds.has(card.id);
@@ -1838,10 +1838,10 @@ export default function CollectionPage() {
                 </div>
 
                 <div className={cn(
-                  "gap-2.5 sm:gap-4",
+                  "gap-1.5 sm:gap-4",
                   viewMode === 'grid' 
-                    ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6" 
-                    : "grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10"
+                    ? "grid grid-cols-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6" 
+                    : "grid grid-cols-4 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10"
                 )}>
                   {groupBreakCards.slice(0, visibleBreakCount).map((card, index) => {
                     const isSelected = selectedCardIds.has(card.id);
@@ -1961,7 +1961,7 @@ export default function CollectionPage() {
 
             {/* Skeletons Loading State */}
             {(isLoadingUserCards || isLoadingCards || isLoadingWonPrizes) && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-3 sm:gap-4">
+              <div className="grid grid-cols-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-1.5 sm:gap-4">
                 {Array.from({ length: 12 }).map((_, i) => (
                   <div key={i} className="aspect-[2.5/4] rounded-2xl bg-slate-900/60 border border-white/5 p-2 space-y-2 animate-pulse">
                     <Skeleton className="w-full h-4/5 rounded-xl bg-white/5" />

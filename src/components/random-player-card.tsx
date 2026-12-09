@@ -130,7 +130,7 @@ export function RandomPlayerCard({
           </span>
           {showBuybackHint && (
             <span className="mt-1.5 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[9px] sm:text-[10px] font-mono font-black text-[#FDE68A] tabular-nums">
-              回收 {buybackDiamonds} 鑽
+              價值 {buybackDiamonds} 鑽
             </span>
           )}
         </div>

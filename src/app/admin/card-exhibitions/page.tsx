@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, memo } from 'react';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection, addDoc, deleteDoc, updateDoc, doc, Timestamp, orderBy, query, writeBatch } from '@/lib/audited-firestore';
 import { Button } from '@/components/ui/button';
@@ -128,6 +128,269 @@ function detectExhibitionRegion(locationStr?: string, regionField?: string): 'ta
     return 'taiwan';
 }
 
+interface ExhibitionItemCardProps {
+    exh: any;
+    onUpdate: (id: string, updatedData: any) => Promise<void> | void;
+    onRequestDelete: (exh: any) => void;
+    onToast: (opts: any) => void;
+}
+
+const ExhibitionItemCard = memo(function ExhibitionItemCard({
+    exh,
+    onUpdate,
+    onRequestDelete,
+    onToast,
+}: ExhibitionItemCardProps) {
+    const [isEditing, setIsEditing] = useState(false);
+    const [editTitle, setEditTitle] = useState(exh.title || '');
+    const [editLocation, setEditLocation] = useState(exh.location || '');
+    const [editTime, setEditTime] = useState(exh.time || '');
+    const [editDescription, setEditDescription] = useState(exh.description || '');
+    const [editImageUrl, setEditImageUrl] = useState(exh.imageUrl || '');
+    const [editOfficialUrl, setEditOfficialUrl] = useState(exh.officialUrl || '');
+    const parsedStart = parseExhDate(exh.date);
+    const parsedEnd = parseExhDate(exh.endDate);
+    const [editStartDate, setEditStartDate] = useState(parsedStart ? format(parsedStart, 'yyyy-MM-dd') : '');
+    const [editEndDate, setEditEndDate] = useState(parsedEnd ? format(parsedEnd, 'yyyy-MM-dd') : '');
+    const [editRegion, setEditRegion] = useState<'taiwan' | 'asia' | 'usa'>(exh.region || detectExhibitionRegion(exh.location));
+
+    const statusInfo = getExhibitionStatus(exh);
+    const region = detectExhibitionRegion(exh.location, exh.region);
+    const regionInfo = region === 'taiwan'
+        ? { flag: '🇹🇼 台灣展區', class: 'border-emerald-200 bg-emerald-50 text-emerald-700' }
+        : region === 'asia'
+        ? { flag: '🌏 亞洲展區', class: 'border-indigo-200 bg-indigo-50 text-indigo-700' }
+        : { flag: '🇺🇸 美國展區', class: 'border-amber-200 bg-amber-50 text-amber-700' };
+
+    if (isEditing) {
+        return (
+            <Card className="p-5 space-y-4 border-2 border-indigo-500/40 bg-slate-900/90 text-white shadow-xl rounded-2xl">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-700">
+                    <span className="font-black text-sm text-indigo-300">編輯卡展資料</span>
+                    <Badge variant="outline" className="text-[10px] text-slate-400">ID: {exh.id.slice(0, 6)}</Badge>
+                </div>
+                <div className="space-y-1.5">
+                    <Label className="text-xs font-bold text-slate-300">展覽標題 *</Label>
+                    <Input 
+                        value={editTitle} 
+                        onChange={(e) => setEditTitle(e.target.value)} 
+                        placeholder="展覽標題" 
+                        className="bg-slate-800 border-slate-700 text-white font-bold"
+                    />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1.5">
+                        <Label className="text-xs font-bold text-slate-300">展覽區域 *</Label>
+                        <Select value={editRegion} onValueChange={(val: 'taiwan' | 'asia' | 'usa') => setEditRegion(val)}>
+                            <SelectTrigger className="bg-slate-800 border-slate-700 text-white text-xs h-9">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="bg-slate-900 text-white border-slate-700">
+                                <SelectItem value="taiwan">🇹🇼 台灣展區</SelectItem>
+                                <SelectItem value="asia">🌏 亞洲展區</SelectItem>
+                                <SelectItem value="usa">🇺🇸 美國展區</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label className="text-xs font-bold text-slate-300">開始日期 *</Label>
+                        <Input 
+                            type="date" 
+                            value={editStartDate} 
+                            onChange={(e) => setEditStartDate(e.target.value)} 
+                            className="bg-slate-800 border-slate-700 text-white text-xs"
+                        />
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label className="text-xs font-bold text-slate-300">結束日期</Label>
+                        <Input 
+                            type="date" 
+                            value={editEndDate} 
+                            onChange={(e) => setEditEndDate(e.target.value)} 
+                            className="bg-slate-800 border-slate-700 text-white text-xs"
+                        />
+                    </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                        <Label className="text-xs font-bold text-slate-300">地點</Label>
+                        <Input 
+                            value={editLocation} 
+                            onChange={(e) => setEditLocation(e.target.value)} 
+                            placeholder="展覽館與地址" 
+                            className="bg-slate-800 border-slate-700 text-white text-xs"
+                        />
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label className="text-xs font-bold text-slate-300">時間</Label>
+                        <Input 
+                            value={editTime} 
+                            onChange={(e) => setEditTime(e.target.value)} 
+                            placeholder="例如：10:00 - 18:00" 
+                            className="bg-slate-800 border-slate-700 text-white text-xs"
+                        />
+                    </div>
+                </div>
+                <div className="space-y-1.5">
+                    <Label className="text-xs font-bold text-slate-300">活動描述說明</Label>
+                    <Textarea 
+                        value={editDescription} 
+                        onChange={(e) => setEditDescription(e.target.value)} 
+                        placeholder="輸入展覽亮點與資訊" 
+                        className="bg-slate-800 border-slate-700 text-white text-xs"
+                        rows={3}
+                    />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                        <Label className="text-xs font-bold text-slate-300">宣傳圖片 (URL)</Label>
+                        <Input 
+                            value={editImageUrl} 
+                            onChange={(e) => setEditImageUrl(e.target.value)} 
+                            placeholder="https://..." 
+                            className="bg-slate-800 border-slate-700 text-white text-xs font-mono"
+                        />
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label className="text-xs font-bold text-slate-300">官方網站 / 活動頁 (URL)</Label>
+                        <Input 
+                            value={editOfficialUrl} 
+                            onChange={(e) => setEditOfficialUrl(e.target.value)} 
+                            placeholder="https://..." 
+                            className="bg-slate-800 border-slate-700 text-white text-xs font-mono"
+                        />
+                    </div>
+                </div>
+                <div className="flex gap-2 pt-2 border-t border-slate-700">
+                    <Button 
+                        className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold"
+                        onClick={() => { 
+                            if (!editTitle.trim() || !editStartDate) {
+                                onToast({ variant: 'destructive', title: '標題與開始日期為必填' });
+                                return;
+                            }
+                            onUpdate(exh.id, { 
+                                title: editTitle.trim(), 
+                                region: editRegion,
+                                location: editLocation.trim(),
+                                time: editTime.trim(),
+                                description: editDescription.trim(), 
+                                imageUrl: editImageUrl.trim(), 
+                                officialUrl: editOfficialUrl.trim(),
+                                date: Timestamp.fromDate(new Date(`${editStartDate}T00:00:00`)),
+                                endDate: editEndDate
+                                    ? Timestamp.fromDate(new Date(`${editEndDate}T00:00:00`))
+                                    : Timestamp.fromDate(new Date(`${editStartDate}T00:00:00`)),
+                            }); 
+                            setIsEditing(false); 
+                        }}
+                    >
+                        儲存變更
+                    </Button>
+                    <Button variant="outline" className="border-slate-700 text-slate-300 hover:bg-slate-800" onClick={() => setIsEditing(false)}>
+                        取消
+                    </Button>
+                </div>
+            </Card>
+        );
+    }
+
+    const startDateStr = parsedStart ? format(parsedStart, 'yyyy/MM/dd (E)', { locale: zhTW }) : '';
+    const endDateStr = parsedEnd ? format(parsedEnd, 'yyyy/MM/dd (E)', { locale: zhTW }) : '';
+    const isMultiDay = Boolean(parsedEnd && parsedStart && format(parsedStart, 'yyyyMMdd') !== format(parsedEnd, 'yyyyMMdd'));
+
+    return (
+        <Card className={cn(
+            "p-5 flex flex-col justify-between gap-4 rounded-2xl border transition-all duration-200 hover:shadow-md bg-white",
+            statusInfo.status === 'ongoing' ? "border-emerald-300 ring-1 ring-emerald-200/60 bg-emerald-50/20" : 
+            statusInfo.status === 'ended' ? "border-slate-200 opacity-70 bg-slate-50/40" : "border-slate-200 shadow-sm"
+        )}>
+            <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        <Badge variant="outline" className={cn("text-[11px] font-black border px-2.5 py-0.5 rounded-full shadow-xs", statusInfo.color)}>
+                            {statusInfo.label}
+                        </Badge>
+                        <Badge variant="outline" className={cn("text-[10px] font-bold border", regionInfo.class)}>
+                            {regionInfo.flag}
+                        </Badge>
+                        {exh.source === 'AI-Extracted' && (
+                            <Badge variant="outline" className="text-[10px] font-bold border-indigo-200 bg-indigo-50 text-indigo-700">
+                                🤖 AI 檢索
+                            </Badge>
+                        )}
+                    </div>
+
+                    <div className="flex gap-1.5 shrink-0">
+                        <Button size="sm" variant="outline" className="h-8 text-xs font-bold text-slate-700 bg-slate-50 border-slate-200 hover:bg-slate-100" onClick={() => setIsEditing(true)}>
+                            編輯
+                        </Button>
+                        <Button 
+                            size="sm" 
+                            variant="outline" 
+                            className="h-8 w-8 p-0 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 transition-colors" 
+                            onClick={() => onRequestDelete(exh)}
+                            title="刪除卡展"
+                        >
+                            <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                    </div>
+                </div>
+
+                <h3 className="font-black text-base text-slate-900 tracking-tight leading-snug line-clamp-2">
+                    {exh.title}
+                </h3>
+
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-800 font-mono">
+                        <Calendar className="w-4 h-4 text-cyan-600 shrink-0" />
+                        <span>{startDateStr}</span>
+                        {isMultiDay && (
+                            <>
+                                <span className="text-slate-400">至</span>
+                                <span>{endDateStr}</span>
+                            </>
+                        )}
+                    </div>
+                    {exh.time && (
+                        <div className="flex items-center gap-2 text-xs text-slate-600 font-mono">
+                            <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>{exh.time}</span>
+                        </div>
+                    )}
+                    {exh.location && (
+                        <div className="flex items-center gap-2 text-xs text-slate-700 font-medium">
+                            <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                            <span className="line-clamp-1">{exh.location}</span>
+                        </div>
+                    )}
+                </div>
+
+                {exh.description && (
+                    <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                        {exh.description}
+                    </p>
+                )}
+
+                {(exh.imageUrl || exh.officialUrl) && (
+                    <div className="flex items-center gap-3 text-[11px] font-mono pt-1 flex-wrap">
+                        {exh.imageUrl && (
+                            <a href={exh.imageUrl} target="_blank" rel="noreferrer" className="text-cyan-600 hover:underline inline-flex items-center gap-1">
+                                <ExternalLink className="w-3 h-3 shrink-0" /> 宣傳圖檔
+                            </a>
+                        )}
+                        {exh.officialUrl && (
+                            <a href={exh.officialUrl} target="_blank" rel="noreferrer" className="text-indigo-600 hover:underline inline-flex items-center gap-1">
+                                <ExternalLink className="w-3 h-3 shrink-0" /> 官方網站
+                            </a>
+                        )}
+                    </div>
+                )}
+            </div>
+        </Card>
+    );
+});
+
 export default function CardExhibitionsAdmin() {
     const firestore = useFirestore();
     const { toast } = useToast();
@@ -138,6 +401,7 @@ export default function CardExhibitionsAdmin() {
     const [location, setLocation] = useState('');
     const [description, setDescription] = useState('');
     const [imageUrl, setImageUrl] = useState('');
+    const [officialUrl, setOfficialUrl] = useState('');
     const [region, setRegion] = useState<'taiwan' | 'asia' | 'usa'>('taiwan');
 
     // 篩選與分類狀態
@@ -424,6 +688,7 @@ export default function CardExhibitionsAdmin() {
                     location: item.location || '台灣',
                     description: item.description || '',
                     imageUrl: item.imageUrl || '',
+                    officialUrl: (item as any).officialUrl || (item as any).sourceUrl || '',
                     createdAt: Timestamp.now(),
                     source: 'AI-Extracted',
                 });
@@ -456,12 +721,15 @@ export default function CardExhibitionsAdmin() {
             await addDoc(collection(firestore, 'card_exhibitions'), {
                 title: title.trim(),
                 region,
-                date: Timestamp.fromDate(new Date(startDate)),
-                endDate: endDate ? Timestamp.fromDate(new Date(endDate)) : Timestamp.fromDate(new Date(startDate)),
+                date: Timestamp.fromDate(new Date(`${startDate}T00:00:00`)),
+                endDate: endDate
+                    ? Timestamp.fromDate(new Date(`${endDate}T00:00:00`))
+                    : Timestamp.fromDate(new Date(`${startDate}T00:00:00`)),
                 time: time.trim(),
                 location: location.trim(),
                 description: description.trim(),
                 imageUrl: imageUrl.trim(),
+                officialUrl: officialUrl.trim(),
                 createdAt: Timestamp.now(),
             });
             toast({ title: '新增成功', description: '卡展已新增至行事曆' });
@@ -472,6 +740,7 @@ export default function CardExhibitionsAdmin() {
             setLocation('');
             setDescription('');
             setImageUrl('');
+            setOfficialUrl('');
             setRegion('taiwan');
             setIsAddFormExpanded(false);
         } catch (e) {
@@ -570,241 +839,6 @@ export default function CardExhibitionsAdmin() {
         } finally {
             setIsBatchDeleting(false);
         }
-    };
-
-    const ExhibitionItemCard = ({ exh }: { exh: any }) => {
-        const [isEditing, setIsEditing] = useState(false);
-        const [editTitle, setEditTitle] = useState(exh.title || '');
-        const [editLocation, setEditLocation] = useState(exh.location || '');
-        const [editTime, setEditTime] = useState(exh.time || '');
-        const [editDescription, setEditDescription] = useState(exh.description || '');
-        const [editImageUrl, setEditImageUrl] = useState(exh.imageUrl || '');
-        const parsedStart = parseExhDate(exh.date);
-        const parsedEnd = parseExhDate(exh.endDate);
-        const [editStartDate, setEditStartDate] = useState(parsedStart ? format(parsedStart, 'yyyy-MM-dd') : '');
-        const [editEndDate, setEditEndDate] = useState(parsedEnd ? format(parsedEnd, 'yyyy-MM-dd') : '');
-        const [editRegion, setEditRegion] = useState<'taiwan' | 'asia' | 'usa'>(exh.region || detectExhibitionRegion(exh.location));
-
-        const statusInfo = getExhibitionStatus(exh);
-        const region = detectExhibitionRegion(exh.location, exh.region);
-        const regionInfo = region === 'taiwan'
-            ? { flag: '🇹🇼 台灣展區', class: 'border-emerald-200 bg-emerald-50 text-emerald-700' }
-            : region === 'asia'
-            ? { flag: '🌏 亞洲展區', class: 'border-indigo-200 bg-indigo-50 text-indigo-700' }
-            : { flag: '🇺🇸 美國展區', class: 'border-amber-200 bg-amber-50 text-amber-700' };
-
-        if (isEditing) {
-            return (
-                <Card className="p-5 space-y-4 border-2 border-indigo-500/40 bg-slate-900/90 text-white shadow-xl rounded-2xl">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-700">
-                        <span className="font-black text-sm text-indigo-300">編輯卡展資料</span>
-                        <Badge variant="outline" className="text-[10px] text-slate-400">ID: {exh.id.slice(0, 6)}</Badge>
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label className="text-xs font-bold text-slate-300">展覽標題 *</Label>
-                        <Input 
-                            value={editTitle} 
-                            onChange={(e) => setEditTitle(e.target.value)} 
-                            placeholder="展覽標題" 
-                            className="bg-slate-800 border-slate-700 text-white font-bold"
-                        />
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-bold text-slate-300">展覽區域 *</Label>
-                            <Select value={editRegion} onValueChange={(val: 'taiwan' | 'asia' | 'usa') => setEditRegion(val)}>
-                                <SelectTrigger className="bg-slate-800 border-slate-700 text-white text-xs h-9">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent className="bg-slate-900 text-white border-slate-700">
-                                    <SelectItem value="taiwan">🇹🇼 台灣展區</SelectItem>
-                                    <SelectItem value="asia">🌏 亞洲展區</SelectItem>
-                                    <SelectItem value="usa">🇺🇸 美國展區</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-bold text-slate-300">開始日期 *</Label>
-                            <Input 
-                                type="date" 
-                                value={editStartDate} 
-                                onChange={(e) => setEditStartDate(e.target.value)} 
-                                className="bg-slate-800 border-slate-700 text-white"
-                            />
-                        </div>
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-bold text-slate-300">結束日期</Label>
-                            <Input 
-                                type="date" 
-                                value={editEndDate} 
-                                onChange={(e) => setEditEndDate(e.target.value)} 
-                                className="bg-slate-800 border-slate-700 text-white"
-                            />
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-bold text-slate-300">地點</Label>
-                            <Input 
-                                value={editLocation} 
-                                onChange={(e) => setEditLocation(e.target.value)} 
-                                placeholder="如：龍山文創基地" 
-                                className="bg-slate-800 border-slate-700 text-white"
-                            />
-                        </div>
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-bold text-slate-300">時間</Label>
-                            <Input 
-                                value={editTime} 
-                                onChange={(e) => setEditTime(e.target.value)} 
-                                placeholder="如：11:00 - 17:00" 
-                                className="bg-slate-800 border-slate-700 text-white"
-                            />
-                        </div>
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label className="text-xs font-bold text-slate-300">活動說明與描述</Label>
-                        <Textarea 
-                            value={editDescription} 
-                            onChange={(e) => setEditDescription(e.target.value)} 
-                            placeholder="活動相關說明、備註、主辦單位資訊" 
-                            rows={3}
-                            className="bg-slate-800 border-slate-700 text-white text-xs"
-                        />
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label className="text-xs font-bold text-slate-300">宣傳圖片 (URL)</Label>
-                        <Input 
-                            value={editImageUrl} 
-                            onChange={(e) => setEditImageUrl(e.target.value)} 
-                            placeholder="https://..." 
-                            className="bg-slate-800 border-slate-700 text-white text-xs font-mono"
-                        />
-                    </div>
-                    <div className="flex gap-2 pt-2 border-t border-slate-700">
-                        <Button 
-                            className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold"
-                            onClick={() => { 
-                                if (!editTitle.trim() || !editStartDate) {
-                                    toast({ variant: 'destructive', title: '標題與開始日期為必填' });
-                                    return;
-                                }
-                                handleUpdate(exh.id, { 
-                                    title: editTitle.trim(), 
-                                    region: editRegion,
-                                    location: editLocation.trim(),
-                                    time: editTime.trim(),
-                                    description: editDescription.trim(), 
-                                    imageUrl: editImageUrl.trim(), 
-                                    date: Timestamp.fromDate(new Date(editStartDate)),
-                                    endDate: editEndDate ? Timestamp.fromDate(new Date(editEndDate)) : Timestamp.fromDate(new Date(editStartDate))
-                                }); 
-                                setIsEditing(false); 
-                            }}
-                        >
-                            儲存變更
-                        </Button>
-                        <Button variant="outline" className="border-slate-700 text-slate-300 hover:bg-slate-800" onClick={() => setIsEditing(false)}>
-                            取消
-                        </Button>
-                    </div>
-                </Card>
-            );
-        }
-
-        const startDateStr = parsedStart ? format(parsedStart, 'yyyy/MM/dd (E)', { locale: zhTW }) : '';
-        const endDateStr = parsedEnd ? format(parsedEnd, 'yyyy/MM/dd (E)', { locale: zhTW }) : '';
-        const isMultiDay = Boolean(parsedEnd && parsedStart && format(parsedStart, 'yyyyMMdd') !== format(parsedEnd, 'yyyyMMdd'));
-
-        return (
-            <Card key={exh.id} className={cn(
-                "p-5 flex flex-col justify-between gap-4 rounded-2xl border transition-all duration-200 hover:shadow-md bg-white",
-                statusInfo.status === 'ongoing' ? "border-emerald-300 ring-1 ring-emerald-200/60 bg-emerald-50/20" : 
-                statusInfo.status === 'ended' ? "border-slate-200 opacity-70 bg-slate-50/40" : "border-slate-200 shadow-sm"
-            )}>
-                <div className="space-y-3">
-                    {/* 頂部標籤與狀態 */}
-                    <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                            <Badge variant="outline" className={cn("text-[11px] font-black border px-2.5 py-0.5 rounded-full shadow-xs", statusInfo.color)}>
-                                {statusInfo.label}
-                            </Badge>
-                            <Badge variant="outline" className={cn("text-[10px] font-bold border", regionInfo.class)}>
-                                {regionInfo.flag}
-                            </Badge>
-                            {exh.source === 'AI-Extracted' && (
-                                <Badge variant="outline" className="text-[10px] font-bold border-indigo-200 bg-indigo-50 text-indigo-700">
-                                    🤖 AI 檢索
-                                </Badge>
-                            )}
-                        </div>
-
-                        <div className="flex gap-1.5 shrink-0">
-                            <Button size="sm" variant="outline" className="h-8 text-xs font-bold text-slate-700 bg-slate-50 border-slate-200 hover:bg-slate-100" onClick={() => setIsEditing(true)}>
-                                編輯
-                            </Button>
-                            <Button 
-                                size="sm" 
-                                variant="outline" 
-                                className="h-8 w-8 p-0 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 transition-colors" 
-                                onClick={() => handleRequestDelete(exh)}
-                                title="刪除卡展"
-                            >
-                                <Trash2 className="w-3.5 h-3.5" />
-                            </Button>
-                        </div>
-                    </div>
-
-                    {/* 標題 */}
-                    <h3 className="font-black text-base text-slate-900 tracking-tight leading-snug line-clamp-2">
-                        {exh.title}
-                    </h3>
-
-                    {/* 日期與時間區塊 */}
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-                        <div className="flex items-center gap-2 text-xs font-bold text-slate-800 font-mono">
-                            <Calendar className="w-4 h-4 text-cyan-600 shrink-0" />
-                            <span>{startDateStr}</span>
-                            {isMultiDay && (
-                                <>
-                                    <span className="text-slate-400">至</span>
-                                    <span>{endDateStr}</span>
-                                </>
-                            )}
-                        </div>
-                        {exh.time && (
-                            <div className="flex items-center gap-2 text-xs text-slate-600 font-mono">
-                                <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                <span>{exh.time}</span>
-                            </div>
-                        )}
-                        {exh.location && (
-                            <div className="flex items-center gap-2 text-xs text-slate-700 font-medium">
-                                <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                                <span className="line-clamp-1">{exh.location}</span>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* 說明文字 */}
-                    {exh.description && (
-                        <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
-                            {exh.description}
-                        </p>
-                    )}
-
-                    {/* 圖片預覽縮圖 */}
-                    {exh.imageUrl && (
-                        <div className="text-[11px] text-cyan-600 font-mono flex items-center gap-1 truncate pt-1">
-                            <ExternalLink className="w-3 h-3 shrink-0" />
-                            <a href={exh.imageUrl} target="_blank" rel="noreferrer" className="hover:underline truncate">
-                                宣傳圖檔連結
-                            </a>
-                        </div>
-                    )}
-                </div>
-            </Card>
-        );
     };
 
     return (
@@ -1257,9 +1291,15 @@ export default function CardExhibitionsAdmin() {
                             <Label className="text-xs font-black text-slate-700">活動描述說明</Label>
                             <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="輸入展覽特色、入場資格、特惠或備註說明..." className="rounded-xl" rows={3} />
                         </div>
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-black text-slate-700">宣傳圖片 (URL)</Label>
-                            <Input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." className="h-10 rounded-xl" />
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="space-y-1.5">
+                                <Label className="text-xs font-black text-slate-700">宣傳圖片 (URL)</Label>
+                                <Input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." className="h-10 rounded-xl" />
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label className="text-xs font-black text-slate-700">官方網站 / 活動頁 (URL)</Label>
+                                <Input value={officialUrl} onChange={(e) => setOfficialUrl(e.target.value)} placeholder="https://..." className="h-10 rounded-xl" />
+                            </div>
                         </div>
                         <div className="flex gap-2 pt-2">
                             <Button onClick={handleAdd} className="bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl px-5 h-10">
@@ -1508,7 +1548,13 @@ export default function CardExhibitionsAdmin() {
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 {list.map(exh => (
-                                    <ExhibitionItemCard key={exh.id} exh={exh} />
+                                    <ExhibitionItemCard
+                                        key={exh.id}
+                                        exh={exh}
+                                        onUpdate={handleUpdate}
+                                        onRequestDelete={handleRequestDelete}
+                                        onToast={toast}
+                                    />
                                 ))}
                             </div>
                         </div>
@@ -1518,7 +1564,13 @@ export default function CardExhibitionsAdmin() {
                 // 緊湊網格檢視
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {filteredExhibitions.map((exh) => (
-                        <ExhibitionItemCard key={exh.id} exh={exh} />
+                        <ExhibitionItemCard
+                            key={exh.id}
+                            exh={exh}
+                            onUpdate={handleUpdate}
+                            onRequestDelete={handleRequestDelete}
+                            onToast={toast}
+                        />
                     ))}
                 </div>
             )}

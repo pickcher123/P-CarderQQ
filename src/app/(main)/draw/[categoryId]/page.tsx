@@ -5,6 +5,8 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useCollection, useFirestore, useMemoFirebase, useDoc, useUser } from "@/firebase";
 import { collection, query, where, doc } from "firebase/firestore";
+import { getSafeRemaining, getSafeTotal, isPoolPubliclyVisible, toEpochSec } from "@/lib/draw-utils";
+import { syncLocalPromoClaimsToFirestore } from "@/lib/promo-draw-service";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Package, Sparkles, Disc3, Info, Search, XCircle, ChevronRight, Filter } from 'lucide-react';
@@ -61,26 +63,35 @@ export default function DrawCategoryPage() {
     const { data: userProfile } = useDoc<any>(useMemoFirebase(() => (firestore && user?.uid ? doc(firestore, 'users', user.uid) : null), [user?.uid, firestore]));
     
     const [searchTerm, setSearchTerm] = useState('');
-    const [sortOption, setSortOption] = useState<'default' | 'latest' | 'price-high' | 'price-low'>('default');
-
-    // 獲取當前分類詳細資訊
-    const categoryRef = useMemoFirebase(() => firestore && categoryId ? doc(firestore, 'drawCategories', decodeURIComponent(categoryId)) : null, [firestore, categoryId]);
-    const { data: categoryData, isLoading: isLoadingCategory } = useDoc<{name: string}>(categoryRef);
-
-    // 獲取所有分類（用於下拉切換）
-    const allCategoriesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drawCategories') : null, [firestore]);
-    const { data: allCategories } = useCollection<DrawCategory>(allCategoriesQuery);
-
-    // 獲取該分類下的所有卡池
-    const poolsQuery = useMemoFirebase(() => {
-        if (!firestore || !categoryId) return null;
-        return query(
-            collection(firestore, 'cardPools'),
-            where('categoryId', '==', decodeURIComponent(categoryId))
-        );
-    }, [firestore, categoryId]);
+    const [sortOption, setSortOption] = useState<'default' | 'latest' | 'remaining-asc' | 'price-high' | 'price-low'>('default');
 
     const decodedCategoryId = categoryId ? decodeURIComponent(categoryId) : '';
+
+    // 頁面層級統一同步一次免費券
+    useEffect(() => {
+        if (firestore && user?.uid) {
+            syncLocalPromoClaimsToFirestore(firestore, user.uid).catch(() => {});
+        }
+    }, [firestore, user?.uid]);
+
+    // 獲取所有分類（用於下拉切換與取得當前分類名稱，省去重複 useDoc 監聽）
+    const allCategoriesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drawCategories') : null, [firestore]);
+    const { data: allCategories, isLoading: isLoadingCategory } = useCollection<DrawCategory>(allCategoriesQuery);
+    const categoryData = useMemo(
+        () => allCategories?.find((c) => c.id === decodedCategoryId) ?? null,
+        [allCategories, decodedCategoryId]
+    );
+
+    // 獲取該分類下的上架中卡池
+    const poolsQuery = useMemoFirebase(() => {
+        if (!firestore || !decodedCategoryId) return null;
+        return query(
+            collection(firestore, 'cardPools'),
+            where('categoryId', '==', decodedCategoryId),
+            where('isActive', '==', true)
+        );
+    }, [firestore, decodedCategoryId]);
+
     const { data: livePools, isLoading: isLoadingPools } = useCollection<CardPool>(poolsQuery);
 
     const rawPools = useMemo(() => {
@@ -94,44 +105,42 @@ export default function DrawCategoryPage() {
     // 按需批次載入此分類卡池實際使用的卡片（與 /draw 共用記憶體快取），取代原本整座 allCards 下載
     const allCardsMap = usePoolCardsMap(firestore, rawPools);
 
-    // 過濾與排序邏輯（與 /draw 主大廳一致：排除下架、過期、售罄，保留預定開賣倒數卡池）
+    // 過濾與排序邏輯（與 /draw 主大廳一致：排除下架、草稿、過期、售罄，支援搜卡池名與內含球星/卡片名）
     const filteredPools = useMemo(() => {
         if (!rawPools) return [];
         const now = Math.floor(Date.now() / 1000);
-        const getSafeRemaining = (p: any): number => {
-            if (typeof p.remainingPacks === 'number' && Number.isFinite(p.remainingPacks)) return p.remainingPacks;
-            const cSum = (p.cards || []).reduce((s: number, c: any) => s + Math.max(0, Number(c?.quantity || 0)), 0);
-            const ptSum = (p.pointPrizes || []).reduce((s: number, pt: any) => s + Math.max(0, Number(pt?.quantity || 0)), 0);
-            return cSum + ptSum;
-        };
-        let pools = rawPools.filter((p) => {
-            if (p.isActive === false) return false;
-            if (getSafeRemaining(p) <= 0) return false;
-            if (p.expiresAt && typeof p.expiresAt.seconds === 'number' && p.expiresAt.seconds <= now) return false;
-            return true;
-        });
-        
+        let pools = rawPools.filter((p) => isPoolPubliclyVisible(p, now));
+
         if (searchTerm.trim()) {
-            const term = searchTerm.toLowerCase();
-            pools = pools.filter(p => p.name.toLowerCase().includes(term));
+            const term = searchTerm.trim().toLowerCase();
+            pools = pools.filter((p) => {
+                if (p.name.toLowerCase().includes(term)) return true;
+                return (((p as any).cards || []) as any[]).some((entry: any) => {
+                    const cardDoc = allCardsMap.get(entry.cardId);
+                    const cardName = String(cardDoc?.name || entry.name || '').toLowerCase();
+                    return cardName.includes(term);
+                });
+            });
         }
-        
+
         // Apply sorting
-        if (sortOption === 'price-high') pools.sort((a, b) => (b.price ?? 0) - (a.price ?? 0));
+        if (sortOption === 'remaining-asc') {
+            pools.sort((a, b) => (getSafeRemaining(a) / getSafeTotal(a)) - (getSafeRemaining(b) / getSafeTotal(b)));
+        } else if (sortOption === 'price-high') pools.sort((a, b) => (b.price ?? 0) - (a.price ?? 0));
         else if (sortOption === 'price-low') pools.sort((a, b) => (a.price ?? 0) - (b.price ?? 0));
         else if (sortOption === 'latest') {
-            pools.sort((a, b) => Number((b as any).createdAt?.seconds ?? 0) - Number((a as any).createdAt?.seconds ?? 0));
+            pools.sort((a, b) => toEpochSec((b as any).createdAt) - toEpochSec((a as any).createdAt));
         } else {
             pools.sort((a, b) => {
                 const aOrder = typeof a.order === 'number' && Number.isFinite(a.order) ? a.order : Number.MAX_SAFE_INTEGER;
                 const bOrder = typeof b.order === 'number' && Number.isFinite(b.order) ? b.order : Number.MAX_SAFE_INTEGER;
                 if (aOrder !== bOrder) return aOrder - bOrder;
-                return Number((b as any).createdAt?.seconds ?? 0) - Number((a as any).createdAt?.seconds ?? 0);
+                return toEpochSec((b as any).createdAt) - toEpochSec((a as any).createdAt);
             });
         }
-        
+
         return pools;
-    }, [rawPools, searchTerm, sortOption]);
+    }, [rawPools, allCardsMap, searchTerm, sortOption]);
 
     const isLoading = isLoadingPools && (!rawPools || rawPools.length === 0);
 
@@ -251,6 +260,7 @@ export default function DrawCategoryPage() {
                                 onChange={(e) => setSortOption(e.target.value as any)}
                             >
                                 <option value="default">預設排序</option>
+                                <option value="remaining-asc">🔥 搶尾盤（剩餘比例低→高）</option>
                                 <option value="latest">最新上架</option>
                                 <option value="price-high">點數：由高至低</option>
                                 <option value="price-low">點數：由低至高</option>

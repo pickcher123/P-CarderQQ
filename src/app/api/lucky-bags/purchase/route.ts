@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { calculateMemberCashbackPPoints } from '@/lib/member-cashback';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyUserRequest } from '@/lib/server-auth';
@@ -150,9 +151,18 @@ export async function POST(req: Request) {
       const userUpdates: Record<string, any> = {
         [walletField]: FieldValue.increment(-totalCost),
       };
+      let cashbackPoints = 0;
+      let cashbackRate = 0;
       if (currency === 'diamond' && totalCost > 0) {
+        const nextLevel = calculateLevel(Number(userData.totalSpent || 0) + totalCost, sysData?.levelBenefits);
         userUpdates.totalSpent = FieldValue.increment(totalCost);
-        userUpdates.userLevel = calculateLevel(Number(userData.totalSpent || 0) + totalCost, sysData?.levelBenefits);
+        userUpdates.userLevel = nextLevel;
+        const cb = calculateMemberCashbackPPoints(totalCost, nextLevel, sysData);
+        cashbackPoints = cb.cashbackPoints;
+        cashbackRate = cb.cashbackRate;
+        if (cashbackPoints > 0) {
+          userUpdates.bonusPoints = FieldValue.increment(cashbackPoints);
+        }
       }
       tx.update(userRef, userUpdates);
 
@@ -168,7 +178,20 @@ export async function POST(req: Request) {
         createdAt: FieldValue.serverTimestamp(),
       });
 
-      return { totalCost, currency, spotCount: uniqueSpots.length };
+      if (cashbackPoints > 0) {
+        tx.set(db.collection('transactions').doc(), {
+          userId: uid,
+          transactionType: 'Reward',
+          section: 'lucky-bag',
+          currency: 'p-point',
+          amount: cashbackPoints,
+          details: `【會員消費回饋 ${cashbackRate}%】福袋消費 ${totalCost.toLocaleString()} 鑽，回饋 +${cashbackPoints.toLocaleString()} P+`,
+          transactionDate: FieldValue.serverTimestamp(),
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
+
+      return { totalCost, currency, spotCount: uniqueSpots.length, cashbackPoints };
     });
 
     return NextResponse.json({ success: true, ...result });

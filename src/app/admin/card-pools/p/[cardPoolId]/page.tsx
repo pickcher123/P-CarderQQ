@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useDoc, useCollection, useFirestore, useMemoFirebase, useAuth, useStorage } from '@/firebase';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { collection, updateDoc, doc, arrayUnion, arrayRemove, Timestamp, runTransaction, query, where } from '@/lib/audited-firestore';
+import { useAdminCardsDataset } from '@/lib/admin-cards-cache';
 import { v4 as uuidv4 } from 'uuid';
 import { Button } from '@/components/ui/button';
 import {
@@ -161,7 +162,7 @@ export default function CardPoolDetailPage() {
   const storage = useStorage();
   const { toast } = useToast();
 
-  const [activeTab, setActiveTab] = useState<'basic' | 'cards' | 'special'>('basic');
+  const [activeTab, setActiveTab] = useState<'basic' | 'cards'>('basic');
   const [isAddCardDialogOpen, setIsAddCardDialogOpen] = useState(false);
   const [selectedCardsToAdd, setSelectedCardsToAdd] = useState<string[]>([]);
   const [targetPrizeType, setTargetPrizeType] = useState<'standard' | 'last'>('standard');
@@ -204,17 +205,18 @@ export default function CardPoolDetailPage() {
   }, [firestore, cardPoolId]);
   const { data: cardPool, isLoading: isLoadingPool, error: poolError } = useDoc<CardPool>(cardPoolRef);
 
-  // 讀取全域卡片
-  const allCardsCollectionRef = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return collection(firestore, 'allCards');
-  }, [firestore]);
-  const { data: allCards, isLoading: isLoadingAllCards } = useCollection<CardData>(allCardsCollectionRef);
-
-  // 讀取卡池與其他活動以進行已指派卡片防呆
-  const { data: allCardPools } = useCollection<CardPool>(useMemoFirebase(() => firestore ? collection(firestore, 'cardPools') : null, [firestore]));
-  const { data: bettingItems } = useCollection<any>(useMemoFirebase(() => firestore ? collection(firestore, 'betting-items') : null, [firestore]));
-  const { data: luckBags } = useCollection<any>(useMemoFirebase(() => firestore ? collection(firestore, 'luckBags') : null, [firestore]));
+  // 使用共用記憶體快取單次讀取全域卡片與卡池／拼卡／福袋（取代原本 4 條常駐全量 onSnapshot 監聽）
+  const {
+    allCards: cachedAllCards,
+    cardPools: cachedCardPools,
+    bettingItems: cachedBettingItems,
+    luckBags: cachedLuckBags,
+    isLoading: isLoadingAllCards,
+  } = useAdminCardsDataset(firestore);
+  const allCards = cachedAllCards as CardData[] | null;
+  const allCardPools = cachedCardPools as unknown as CardPool[] | null;
+  const bettingItems = cachedBettingItems as any[] | null;
+  const luckBags = cachedLuckBags as any[] | null;
 
   // 匯總已被任何卡池（包含本池已抽出為 0 的卡片、籤表、最後賞）、拼卡或福袋佔用/抽出的卡片 ID
   const { globallyAssignedCardIds, historicallyDrawnCardIds } = useMemo(() => {
@@ -573,12 +575,25 @@ export default function CardPoolDetailPage() {
     }
   }, [poolError, router, toast]);
 
-  // 核心欄位更新
+  // 核心欄位更新（加入新舊值差異比對，避免 onBlur 未修改卻重複寫入 Firestore）
   const handleUpdatePoolDetails = async (field: keyof CardPool, value: any) => {
     if (!cardPoolRef) return;
+    const normalizedNext = value === undefined ? null : value;
+    const prevRaw = cardPool ? (cardPool as any)[field] : undefined;
+    const normalizedPrev = prevRaw === undefined ? null : prevRaw;
+    if (normalizedPrev === normalizedNext) return;
+    if (
+      normalizedPrev !== null &&
+      normalizedNext !== null &&
+      typeof normalizedPrev === 'object' &&
+      typeof normalizedNext === 'object' &&
+      JSON.stringify(normalizedPrev) === JSON.stringify(normalizedNext)
+    ) {
+      return;
+    }
     try {
       setIsSaving(true);
-      const updateData: Partial<CardPool> = { [field]: value === undefined ? null : value };
+      const updateData: Partial<CardPool> = { [field]: normalizedNext };
       await updateDoc(cardPoolRef, cleanFirestoreData(updateData));
       setLastSavedTime(format(new Date(), 'HH:mm:ss'));
       toast({ title: '已儲存', description: `欄位「${String(field)}」設定已同步。` });

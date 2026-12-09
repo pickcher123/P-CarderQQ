@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { calculateMemberCashbackPPoints } from '@/lib/member-cashback';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { drawFromPool, drawKujiTickets } from '@/lib/draw-utils';
@@ -528,6 +529,8 @@ export async function POST(req: Request) {
 
             // 扣除使用者資產（已在原子交易內讀取最新餘額，直接寫入精確數值避免任何 FieldValue 序列化風險）
             const updateFields: any = {};
+            let memberCashbackPPoints = 0;
+            let memberCashbackRate = 0;
             if (useEventTicketMode) {
                 updateFields[`eventPoolTickets.${poolId}`] = Math.max(0, currentEventTickets - actualDrawCount);
                 if (totalEarlyBirdPPoints > 0) {
@@ -554,17 +557,38 @@ export async function POST(req: Request) {
                         { level: '傳奇收藏家', threshold: 1000000 },
                         { level: 'P+卡神', threshold: 2000000 },
                     ];
-                    const sysBenefits = sysSnap.exists ? (sysSnap.data() as any)?.levelBenefits : undefined;
+                    const sysData = sysSnap.exists ? (sysSnap.data() as any) : null;
+                    const sysBenefits = sysData?.levelBenefits;
                     const validNames = defaultLevels.map((l) => l.level);
                     const levels = Array.isArray(sysBenefits) && sysBenefits.length > 0 ? sysBenefits : defaultLevels;
                     const matchedLevel = [...levels]
                         .filter((l: any) => validNames.includes(l.level))
                         .sort((a: any, b: any) => Number(b.threshold || 0) - Number(a.threshold || 0))
                         .find((l: any) => nextSpent >= Number(l.threshold || 0));
-                    updateFields.userLevel = matchedLevel ? matchedLevel.level : defaultLevels[0].level;
+                    const nextLevel = matchedLevel ? matchedLevel.level : defaultLevels[0].level;
+                    updateFields.userLevel = nextLevel;
+
+                    const cb = calculateMemberCashbackPPoints(cost, nextLevel, sysData);
+                    memberCashbackPPoints = cb.cashbackPoints;
+                    memberCashbackRate = cb.cashbackRate;
                 }
-                if (totalEarlyBirdPPoints > 0) {
-                    updateFields.bonusPoints = Number(userData.bonusPoints || 0) + totalEarlyBirdPPoints;
+                const totalBonusGain = totalEarlyBirdPPoints + memberCashbackPPoints;
+                if (totalBonusGain > 0) {
+                    updateFields.bonusPoints = Number(userData.bonusPoints || 0) + totalBonusGain;
+                }
+                if (memberCashbackPPoints > 0) {
+                    transaction.set(adminDb.collection('transactions').doc(), cleanFirestoreData({
+                        userId: uid,
+                        transactionType: 'Reward',
+                        section: 'draw',
+                        currency: 'p-point',
+                        amount: memberCashbackPPoints,
+                        details: `【會員消費回饋 ${memberCashbackRate}%】抽卡消費 ${cost.toLocaleString()} 鑽，回饋 +${memberCashbackPPoints.toLocaleString()} P+`,
+                        poolId,
+                        poolName: poolData.name || '',
+                        serverVerified: true,
+                        transactionDate: FieldValue.serverTimestamp(),
+                    }));
                 }
             }
             if (!userExisted) {
@@ -713,6 +737,8 @@ export async function POST(req: Request) {
                 nextRemainingPacks,
                 totalEarlyBirdPPoints,
                 earlyBirdEligiblePacks,
+                memberCashbackPPoints,
+                memberCashbackRate,
                 hasProtection: poolData.hasProtection !== false,
                 isBlindBoxMode: Boolean(poolData.isBlindBoxMode),
                 poolName: poolData.name || '',
@@ -758,6 +784,8 @@ export async function POST(req: Request) {
             nextRemainingPacks: txResult.nextRemainingPacks,
             totalEarlyBirdPPoints: txResult.totalEarlyBirdPPoints,
             earlyBirdEligiblePacks: txResult.earlyBirdEligiblePacks,
+            memberCashbackPPoints: txResult.memberCashbackPPoints || 0,
+            memberCashbackRate: txResult.memberCashbackRate || 0,
             winnerName: txResult.winnerName,
             fairness: txResult.fairness,
         });

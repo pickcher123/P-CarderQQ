@@ -92,7 +92,13 @@ export function BettingGameDialog({
     const [isSpinning, setIsSpinning] = useState(false);
     const [spinTransition, setSpinTransition] = useState(false);
     const [wheelRotation, setWheelRotation] = useState(0);
-    const [finalResult, setFinalResult] = useState<{ spot: number; won: boolean; via?: 'spin' | 'direct_buy' } | null>(null);
+    const [finalResult, setFinalResult] = useState<{
+        spot: number;
+        won: boolean;
+        via?: 'spin' | 'direct_buy';
+        cashbackPoints?: number;
+        consolationPoints?: number;
+    } | null>(null);
     const [currentRoundFairness, setCurrentRoundFairness] = useState<ProvablyFairData | null>(null);
     const [markedSoldInSession, setMarkedSoldInSession] = useState(false);
     const [isDirectBuying, setIsDirectBuying] = useState(false);
@@ -175,8 +181,8 @@ export function BettingGameDialog({
         } else {
             if (selectedNumbers.length >= 9) {
                 toast({
-                    title: '提示：最多可選 9 格 (90% 勝率)',
-                    description: '為維持公平競技機制，單次轉盤最多選擇 9 個號碼。',
+                    title: '提示：最多可選 9 格 (90% 主卡命中率)',
+                    description: '為維持公平機制，單次轉盤最多選擇 9 個號碼（未中主卡仍必得保底球員普/特卡）。',
                 });
                 return;
             }
@@ -356,23 +362,27 @@ export function BettingGameDialog({
                 spinTimerRef.current = null;
                 setIsSpinning(false);
                 setSpinTransition(false);
+                const cbPts = Number((transactionResult as any).cashbackPoints || 0);
+                const cPts = Number((transactionResult as any).consolationCard?.points || 10);
                 setFinalResult({
                     spot: transactionResult.spot,
                     won: transactionResult.won,
                     via: 'spin',
+                    cashbackPoints: cbPts,
+                    consolationPoints: cPts,
                 });
                 setCurrentRoundFairness(transactionResult.fairness);
 
+                const cbText = cbPts > 0 ? `，並回饋 +${cbPts.toLocaleString()} P+ 紅利` : '';
                 if (transactionResult.won) {
                     toast({
-                        title: '恭喜中獎！',
-                        description: `命中 #${transactionResult.spot}，成功贏得「${card.name}」，已存入您的收藏庫。`,
+                        title: '恭喜獲得主卡！',
+                        description: `命中 #${transactionResult.spot}，成功獲得「${card.name}」（已入庫）${cbText}。`,
                     });
                 } else {
                     toast({
-                        title: '未命中幸運格',
-                        description: `指針停在 #${transactionResult.spot}，未命中 [${selectedNumbers.join(', ')}]。`,
-                        variant: 'destructive',
+                        title: '已獲得保底球員普/特卡！',
+                        description: `指針停在 #${transactionResult.spot}，獲得【隨機球員 普/特 卡（價值 ${cPts} 鑽）】${cbText}。`,
                     });
                 }
             }, 5700);
@@ -628,6 +638,10 @@ export function BettingGameDialog({
                                     </button>
                                 </div>
 
+                                <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-400/35 text-emerald-300 text-[10.5px] sm:text-xs font-bold whitespace-nowrap">
+                                    <span>🎁 保底 1 張隨機球員卡</span>
+                                </div>
+
                                 <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
                                     <button
                                         type="button"
@@ -725,12 +739,17 @@ export function BettingGameDialog({
                                                 {finalResult.via === 'direct_buy'
                                                     ? '直購成功，卡片已存入收藏庫'
                                                     : finalResult.won
-                                                    ? `命中 #${finalResult.spot}，成功獲得卡片`
-                                                    : `指針停在 #${finalResult.spot}，差一點點`}
+                                                    ? `命中 #${finalResult.spot}，獲得主卡「${card.name}」`
+                                                    : `停在 #${finalResult.spot}・獲得【隨機球員 普/特 卡（價值 ${finalResult.consolationPoints || 10} 鑽）】`}
                                             </div>
                                             {finalResult.via !== 'direct_buy' && (
-                                                <div className="text-xs text-slate-400 font-mono">
-                                                    已選格數：[{selectedNumbers.join(', ')}]
+                                                <div className="text-xs text-slate-400 font-mono flex items-center gap-2 flex-wrap">
+                                                    <span>已選格數：[{selectedNumbers.join(', ')}]</span>
+                                                    {Number(finalResult.cashbackPoints || 0) > 0 && (
+                                                        <span className="text-[#FDE68A] font-bold">
+                                                            🎁 回饋 +{Number(finalResult.cashbackPoints).toLocaleString()} P+
+                                                        </span>
+                                                    )}
                                                 </div>
                                             )}
                                         </div>

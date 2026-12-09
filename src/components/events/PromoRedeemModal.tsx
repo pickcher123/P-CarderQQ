@@ -1123,50 +1123,50 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                     </div>
                                 )}
 
-                                {/* 頂部推薦計畫說明橫幅 (香檳金焦點卡) */}
-                                <div className="relative overflow-hidden p-4 sm:p-5 rounded-xl bg-gradient-to-br from-[#1b1408] via-[#0e1320] to-[#0a0f1c] border border-amber-300/35">
-                                    <div className="space-y-1.5">
-                                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/30 text-amber-200 text-[11px] font-semibold">
-                                            <Share2 className="w-3 h-3 text-amber-300" />
+                                {/* 頂部推薦計畫說明橫幅 (香檳金焦點卡 — 手機版緊湊排版一屏完整呈現) */}
+                                <div className="relative overflow-hidden p-2.5 sm:p-5 rounded-xl bg-gradient-to-br from-[#1b1408] via-[#0e1320] to-[#0a0f1c] border border-amber-300/35">
+                                    <div className="space-y-1 sm:space-y-1.5">
+                                        <div className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 rounded-md bg-amber-400/15 border border-amber-300/30 text-amber-200 text-[10px] sm:text-[11px] font-semibold">
+                                            <Share2 className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-300" />
                                             <span>好友推廣分享計畫</span>
                                         </div>
-                                        <h4 className="text-sm sm:text-base font-bold text-[#FFF8E7]">
+                                        <h4 className="text-xs sm:text-base font-bold text-[#FFF8E7] leading-snug">
                                             邀請好友加入，雙方皆享專屬贈禮
                                         </h4>
-                                        <p className="text-xs text-slate-300 leading-relaxed">
+                                        <p className="text-[11px] sm:text-xs text-slate-300 leading-snug sm:leading-relaxed">
                                             好友完成註冊並填寫<strong className="text-white">姓名與電話</strong>後綁定推薦碼，即可獲得 <span className="text-amber-300 font-semibold tabular-nums">+{bonusForReferee} 紅利 P+</span>{ticketsForReferee > 0 ? <> 及 <span className="text-amber-200 font-semibold tabular-nums">{ticketsForReferee} 張免費抽卡券</span></> : null}；每成功推薦一位好友，您亦立得 <span className="text-amber-300 font-semibold tabular-nums">+{bonusForReferrer} 紅利 P+</span>。
                                         </p>
                                     </div>
 
                                     {/* 推薦成效簡要統計 */}
-                                    <div className="grid grid-cols-2 divide-x divide-white/[0.08] pt-3 mt-3 border-t border-white/[0.08] bg-black/30 rounded-lg py-2.5">
+                                    <div className="grid grid-cols-2 divide-x divide-white/[0.08] mt-2 sm:mt-3 border-t border-white/[0.08] bg-black/30 rounded-lg py-1.5 sm:py-2.5">
                                         <div className="text-center px-2">
-                                            <p className="text-[10px] text-slate-400 font-medium">已成功推薦</p>
-                                            <p className="text-lg font-bold font-mono tabular-nums text-white mt-0.5">
-                                                {userProfile?.inviteCount || 0} <span className="text-[10px] text-slate-400 font-normal">人</span>
+                                            <p className="text-[9.5px] sm:text-[10px] text-slate-400 font-medium">已成功推薦</p>
+                                            <p className="text-sm sm:text-lg font-bold font-mono tabular-nums text-white mt-0.5 leading-tight">
+                                                {userProfile?.inviteCount || 0} <span className="text-[9.5px] sm:text-[10px] text-slate-400 font-normal">人</span>
                                             </p>
                                         </div>
                                         <div className="text-center px-2">
-                                            <p className="text-[10px] text-slate-400 font-medium">累計推薦紅利</p>
-                                            <p className="text-lg font-bold font-mono tabular-nums text-amber-300 mt-0.5">
-                                                {((userProfile?.inviteCount || 0) * bonusForReferrer).toLocaleString()} <span className="text-[10px] text-amber-200/70 font-normal">P+</span>
+                                            <p className="text-[9.5px] sm:text-[10px] text-slate-400 font-medium">累計推薦紅利</p>
+                                            <p className="text-sm sm:text-lg font-bold font-mono tabular-nums text-amber-300 mt-0.5 leading-tight">
+                                                {((userProfile?.inviteCount || 0) * bonusForReferrer).toLocaleString()} <span className="text-[9.5px] sm:text-[10px] text-amber-200/70 font-normal">P+</span>
                                             </p>
                                         </div>
                                     </div>
                                 </div>
 
                                 {/* 專屬推薦碼管理卡片 */}
-                                <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-3">
+                                <div className="p-2.5 sm:p-4 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-2 sm:space-y-3">
                                     <div className="flex items-center justify-between">
-                                        <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                                            <Gift className="w-4 h-4 text-amber-300" />
+                                        <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-white">
+                                            <Gift className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" />
                                             <span>我的專屬推薦碼</span>
                                         </div>
                                         {currentInviteCode && !showCustomReferralInput && (
                                             <button
                                                 type="button"
                                                 onClick={() => setShowCustomReferralInput(true)}
-                                                className="text-[11px] text-amber-300 hover:text-amber-200 transition-colors cursor-pointer"
+                                                className="text-[10px] sm:text-[11px] text-amber-300 hover:text-amber-200 transition-colors cursor-pointer"
                                             >
                                                 自訂好記代碼
                                             </button>
@@ -1174,18 +1174,18 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                     </div>
 
                                     {!user ? (
-                                        <div className="p-4 text-center space-y-2.5 bg-black/35 rounded-xl border border-white/[0.06]">
-                                            <p className="text-xs text-slate-400">登入會員即可啟用您的專屬推薦碼與推廣網址</p>
-                                            <Button size="sm" asChild className="h-8 px-4 text-xs font-bold bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 hover:brightness-105 text-slate-950">
+                                        <div className="p-3 sm:p-4 text-center space-y-2 bg-black/35 rounded-xl border border-white/[0.06]">
+                                            <p className="text-[11px] sm:text-xs text-slate-400">登入會員即可啟用您的專屬推薦碼與推廣網址</p>
+                                            <Button size="sm" asChild className="h-7 sm:h-8 px-4 text-[11px] sm:text-xs font-bold bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 hover:brightness-105 text-slate-950">
                                                 <Link href="/login">前往登入</Link>
                                             </Button>
                                         </div>
                                     ) : currentInviteCode ? (
-                                        <div className="space-y-2.5">
-                                            <div className="p-3 sm:p-3.5 rounded-xl bg-black/40 border border-amber-300/30 flex items-center justify-between gap-2">
+                                        <div className="space-y-2 sm:space-y-2.5">
+                                            <div className="p-2 sm:p-3.5 rounded-xl bg-black/40 border border-amber-300/30 flex items-center justify-between gap-2">
                                                 <div className="min-w-0">
-                                                    <span className="text-[9px] text-slate-500 uppercase font-mono tracking-wider block">REFERRAL CODE</span>
-                                                    <span className="text-xl sm:text-2xl font-bold font-mono tracking-wider text-amber-300 truncate block">
+                                                    <span className="text-[8.5px] sm:text-[9px] text-slate-500 uppercase font-mono tracking-wider block leading-none">REFERRAL CODE</span>
+                                                    <span className="text-base sm:text-2xl font-bold font-mono tracking-wider text-amber-300 truncate block mt-0.5">
                                                         {currentInviteCode}
                                                     </span>
                                                 </div>
@@ -1193,7 +1193,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                     size="sm"
                                                     onClick={handleCopyReferralCode}
                                                     className={cn(
-                                                        "h-8 px-3 text-xs font-bold shrink-0 transition-all cursor-pointer",
+                                                        "h-7 sm:h-8 px-2.5 sm:px-3 text-[11px] sm:text-xs font-bold shrink-0 transition-all cursor-pointer",
                                                         copiedReferralCode
                                                             ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
                                                             : "bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 hover:brightness-105 text-slate-950"
@@ -1201,40 +1201,40 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                 >
                                                     {copiedReferralCode ? (
                                                         <>
-                                                            <Check className="w-3.5 h-3.5 mr-1" /> 已複製
+                                                            <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 mr-1" /> 已複製
                                                         </>
                                                     ) : (
                                                         <>
-                                                            <Copy className="w-3.5 h-3.5 mr-1" /> 複製代碼
+                                                            <Copy className="w-3 h-3 sm:w-3.5 sm:h-3.5 mr-1" /> 複製代碼
                                                         </>
                                                     )}
                                                 </Button>
                                             </div>
 
                                             {showCustomReferralInput && (
-                                                <div className="p-3 rounded-xl bg-black/35 border border-white/[0.08] space-y-2 animate-in fade-in duration-200">
-                                                    <label className="text-[11px] font-medium text-slate-300 block">自訂個人推薦碼 (4-12 位英數字)</label>
-                                                    <div className="flex gap-2">
+                                                <div className="p-2.5 sm:p-3 rounded-xl bg-black/35 border border-white/[0.08] space-y-1.5 sm:space-y-2 animate-in fade-in duration-200">
+                                                    <label className="text-[10px] sm:text-[11px] font-medium text-slate-300 block">自訂個人推薦碼 (4-12 位英數字)</label>
+                                                    <div className="flex gap-1.5 sm:gap-2">
                                                         <Input
                                                             value={customReferralInput}
                                                             onChange={e => setCustomReferralInput(e.target.value.toUpperCase())}
                                                             placeholder="如：VIPCARD88"
-                                                            className="h-8 bg-black/50 border-white/[0.1] font-mono text-white text-xs uppercase focus-visible:border-amber-300/50"
+                                                            className="h-7 sm:h-8 bg-black/50 border-white/[0.1] font-mono text-white text-[11px] sm:text-xs uppercase focus-visible:border-amber-300/50"
                                                             maxLength={12}
                                                         />
                                                         <Button
                                                             size="sm"
                                                             onClick={() => handleGenerateReferralCode(customReferralInput)}
                                                             disabled={isSavingCustomReferral || customReferralInput.length < 4}
-                                                            className="h-8 px-3 bg-amber-300 hover:bg-amber-200 text-slate-950 font-bold text-xs cursor-pointer"
+                                                            className="h-7 sm:h-8 px-2.5 sm:px-3 bg-amber-300 hover:bg-amber-200 text-slate-950 font-bold text-[11px] sm:text-xs cursor-pointer"
                                                         >
-                                                            {isSavingCustomReferral ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : '儲存'}
+                                                            {isSavingCustomReferral ? <Loader2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 animate-spin" /> : '儲存'}
                                                         </Button>
                                                         <Button
                                                             size="sm"
                                                             variant="ghost"
                                                             onClick={() => setShowCustomReferralInput(false)}
-                                                            className="h-8 px-2 text-xs text-slate-400 hover:text-white cursor-pointer"
+                                                            className="h-7 sm:h-8 px-2 text-[11px] sm:text-xs text-slate-400 hover:text-white cursor-pointer"
                                                         >
                                                             取消
                                                         </Button>
@@ -1243,33 +1243,33 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                             )}
 
                                             {/* 一鍵專屬推薦網址 */}
-                                            <div className="space-y-1 pt-1">
-                                                <label className="text-[11px] text-slate-400 block font-medium">專屬好友邀請連結（點擊自動帶入推薦碼）</label>
+                                            <div className="space-y-1 pt-0.5">
+                                                <label className="text-[10px] sm:text-[11px] text-slate-400 block font-medium">專屬好友邀請連結（點擊自動帶入推薦碼）</label>
                                                 <div className="flex items-center gap-1.5">
                                                     <Input
                                                         readOnly
                                                         value={inviteLink}
-                                                        className="h-8 bg-black/40 border-white/[0.08] text-amber-200/90 font-mono text-xs select-all truncate"
+                                                        className="h-7 sm:h-8 bg-black/40 border-white/[0.08] text-amber-200/90 font-mono text-[10.5px] sm:text-xs select-all truncate"
                                                     />
                                                     <Button
                                                         size="sm"
                                                         onClick={handleCopyReferralLink}
                                                         className={cn(
-                                                            "h-8 px-3 text-xs font-semibold shrink-0 transition-colors cursor-pointer",
+                                                            "h-7 sm:h-8 px-2.5 sm:px-3 text-[11px] sm:text-xs font-semibold shrink-0 transition-colors cursor-pointer",
                                                             copiedReferralLink
                                                                 ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
                                                                 : "bg-white/[0.08] hover:bg-white/[0.14] text-slate-100 border border-white/[0.12]"
                                                         )}
                                                     >
-                                                        {copiedReferralLink ? <Check className="w-3.5 h-3.5 mr-1" /> : <Copy className="w-3.5 h-3.5 mr-1 text-amber-300" />}
+                                                        {copiedReferralLink ? <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 mr-1" /> : <Copy className="w-3 h-3 sm:w-3.5 sm:h-3.5 mr-1 text-amber-300" />}
                                                         {copiedReferralLink ? '已複製' : '複製連結'}
                                                     </Button>
                                                 </div>
                                             </div>
                                         </div>
                                     ) : (
-                                        <div className="text-center py-4 space-y-2.5 bg-black/35 rounded-xl border border-white/[0.06]">
-                                            <p className="text-xs text-slate-300">
+                                        <div className="text-center py-3 sm:py-4 space-y-2 bg-black/35 rounded-xl border border-white/[0.06]">
+                                            <p className="text-[11px] sm:text-xs text-slate-300">
                                                 {isProfileVerifiedForReferral
                                                     ? '您尚未啟用專屬會員推薦碼'
                                                     : '請先填寫真實姓名與聯絡電話，即可免費啟用專屬推薦碼'}
@@ -1279,7 +1279,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                     size="sm"
                                                     onClick={() => handleGenerateReferralCode()}
                                                     disabled={isGeneratingReferralCode}
-                                                    className="h-9 px-5 rounded-lg font-bold text-xs bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 hover:brightness-105 text-slate-950 cursor-pointer active:scale-95 transition-all"
+                                                    className="h-8 sm:h-9 px-4 sm:px-5 rounded-lg font-bold text-[11px] sm:text-xs bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 hover:brightness-105 text-slate-950 cursor-pointer active:scale-95 transition-all"
                                                 >
                                                     {isGeneratingReferralCode ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : <Sparkles className="w-3.5 h-3.5 mr-1.5" />}
                                                     立即免費啟用推薦碼
