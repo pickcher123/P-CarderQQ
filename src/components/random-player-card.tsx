@@ -21,9 +21,16 @@ export function RandomPlayerCard({
   count = 1,
   className,
   onClick,
+  showBuybackHint = true,
+  points,
 }: RandomPlayerCardProps) {
   const isSpecial = rarity === 'rare' || rarity === 'legendary';
   const displayTitle = isSpecial ? '隨機球員 特卡' : '隨機球員 普/特 卡';
+  const rawPoints = Number(points || 0);
+  const buybackDiamonds =
+    Number.isFinite(rawPoints) && rawPoints > 0 && rawPoints !== 50
+      ? Math.round(rawPoints)
+      : 40;
 
   return (
     <div
@@ -74,11 +81,6 @@ export function RandomPlayerCard({
             <span className="w-[1px] h-full bg-black" />
           </div>
 
-          {/* 中央 PSA 認證標記 */}
-          <span className="px-1.5 py-[1px] rounded-[2px] bg-slate-300/90 text-[#1d4ed8] font-black text-[7px] sm:text-[8px] tracking-wider shadow-xs">
-            PSA
-          </span>
-
           {/* P+Carder 專屬編號 */}
           <span className="text-[7px] sm:text-[8px] font-mono font-black text-[#111827] tracking-tight tabular-nums">
             PC2026888
@@ -120,16 +122,17 @@ export function RandomPlayerCard({
 
         {/* 中央主視覺與標題 */}
         <div className="relative z-10 my-auto flex flex-col items-center justify-center text-center px-1">
-          <div className="relative mb-1.5 flex items-center justify-center">
-            <div className="absolute inset-0 blur-lg opacity-50 bg-amber-400" />
-            <PPlusIcon className="w-8 h-8 sm:w-10 sm:h-10 relative z-10 text-[#FDE68A] drop-shadow-[0_0_10px_rgba(253,230,138,0.5)]" />
-          </div>
           <h3 className="font-headline font-black text-[11px] sm:text-xs md:text-sm tracking-tight leading-snug text-[#FDE68A] drop-shadow">
             {displayTitle}
           </h3>
           <span className="text-[8px] sm:text-[9px] text-slate-400 font-bold tracking-widest mt-0.5 uppercase">
             球員限定盲卡
           </span>
+          {showBuybackHint && (
+            <span className="mt-1.5 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[9px] sm:text-[10px] font-mono font-black text-[#FDE68A] tabular-nums">
+              回收 {buybackDiamonds} 鑽
+            </span>
+          )}
         </div>
 
         {/* 卡面底部認證 */}

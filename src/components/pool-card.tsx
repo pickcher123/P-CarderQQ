@@ -2571,7 +2571,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                         rarity={c.rarity}
                                                                         points={c.points}
                                                                         title={c.name}
-                                                                        showBuybackHint={false}
+                                                                        showBuybackHint={true}
                                                                         className="!w-auto h-full aspect-[3/5] mx-auto !rounded-lg"
                                                                     />
                                                                 ) : (
@@ -2579,11 +2579,20 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                 )}
                                                             </div>
                                                             <p className="text-[11px] font-bold text-slate-100 truncate w-full text-center">{c.name}</p>
-                                                            {c.type === 'points' && (
-                                                                <span className="text-[10px] font-mono text-[#FDE68A] mt-0.5">
-                                                                    剩餘: {c.quantity} 包
-                                                                </span>
-                                                            )}
+                                                            {c.type === 'points' && (() => {
+                                                                const rawPts = Number(c.points || 0);
+                                                                const buybackVal = Number.isFinite(rawPts) && rawPts > 0 && rawPts !== 50 ? Math.round(rawPts) : 40;
+                                                                return (
+                                                                    <div className="flex flex-col items-center gap-0.5 mt-0.5">
+                                                                        <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/40 text-[10px] font-mono font-black text-[#FDE68A] tabular-nums">
+                                                                            回收 {buybackVal} 鑽
+                                                                        </span>
+                                                                        <span className="text-[10px] font-mono text-slate-300 tabular-nums">
+                                                                            剩餘: {c.quantity} 包
+                                                                        </span>
+                                                                    </div>
+                                                                );
+                                                            })()}
                                                         </div>
                                                     );
                                                 })}
@@ -2701,7 +2710,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                 rarity={c.rarity} 
                                                                 points={c.points} 
                                                                 title={c.name}
-                                                                showBuybackHint={false}
+                                                                showBuybackHint={true}
                                                                 className="!w-auto h-full aspect-[3/5] mx-auto rounded-md"
                                                             />
                                                         ) : (
@@ -2866,7 +2875,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     rarity={previewCard.rarity} 
                                     points={previewCard.points} 
                                     title={previewCard.name}
-                                    showBuybackHint={false}
+                                    showBuybackHint={true}
                                     className="w-full h-full aspect-[2.5/3.5] rounded-xl"
                                 />
                             ) : (

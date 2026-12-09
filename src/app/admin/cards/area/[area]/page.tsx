@@ -9,6 +9,7 @@ import {
   useAdminCardsDataset,
   useAdminCardCreatorLogs,
   patchAdminCardInCache,
+  patchAdminCardsBatchInCache,
   addAdminCardToCache,
   removeAdminCardsFromCache,
 } from '@/lib/admin-cards-cache';
@@ -450,39 +451,6 @@ export default function CardAreaManagementPage() {
     return map;
   }, [cardPools, bettingItems, luckBags]);
 
-  // Date statistics for quick filters
-  const dateStats = useMemo(() => {
-    if (!allCards) return { today: 0, yesterday: 0, last7Days: 0, unrecorded: 0, dateGroups: [] as { date: string, count: number }[] };
-    
-    let today = 0;
-    let yesterday = 0;
-    let last7Days = 0;
-    let unrecorded = 0;
-    const dateMap = new Map<string, number>();
-
-    const sevenDaysAgo = subDays(startOfDay(new Date()), 6);
-
-    allCards.forEach(c => {
-        const d = parseCardDate(c.createdAt);
-        if (!d) {
-            unrecorded++;
-        } else {
-            const dateStr = format(d, 'yyyy-MM-dd');
-            dateMap.set(dateStr, (dateMap.get(dateStr) || 0) + 1);
-
-            if (isToday(d)) today++;
-            if (isYesterday(d)) yesterday++;
-            if (isAfter(d, sevenDaysAgo)) last7Days++;
-        }
-    });
-
-    const dateGroups = Array.from(dateMap.entries())
-        .map(([date, count]) => ({ date, count }))
-        .sort((a, b) => b.date.localeCompare(a.date));
-
-    return { today, yesterday, last7Days, unrecorded, dateGroups };
-  }, [allCards]);
-
   // 該區域全部原始卡片
   const drawnInPoolsIds = useMemo(() => {
     const set = new Set<string>();
@@ -523,7 +491,21 @@ export default function CardAreaManagementPage() {
           buybackCount: Math.max(1, Number(c.buybackCount || 0)),
         })
       )
-    ).catch(() => {});
+    )
+      .then(() => {
+        patchAdminCardsBatchInCache(
+          toRestore.map((c) => ({
+            id: c.id!,
+            patch: {
+              isSold: false,
+              isRecycled: false,
+              status: 'available',
+              buybackCount: Math.max(1, Number(c.buybackCount || 0)),
+            },
+          }))
+        );
+      })
+      .catch(() => {});
   }, [firestore, allCards]);
 
   useEffect(() => {
@@ -541,7 +523,16 @@ export default function CardAreaManagementPage() {
           soldVia: 'draw',
         })
       )
-    ).catch(() => {});
+    )
+      .then(() => {
+        patchAdminCardsBatchInCache(
+          toSync.map((c) => ({
+            id: c.id!,
+            patch: { isSold: true, status: 'sold', soldVia: 'draw' },
+          }))
+        );
+      })
+      .catch(() => {});
   }, [firestore, allCards, drawnInPoolsIds]);
 
   const areaRawCards = useMemo(() => {
@@ -565,12 +556,15 @@ export default function CardAreaManagementPage() {
 
     if (area === 'draw') {
         const ids = new Set<string>();
-        cardPools?.forEach(p => {
-            p.cards?.forEach(c => {
-                if (allCardIdSet.has(c.cardId)) ids.add(c.cardId);
+        cardPools?.forEach((p: any) => {
+            p.cards?.forEach((c: any) => {
+                if (c?.cardId && allCardIdSet.has(c.cardId)) ids.add(c.cardId);
             });
-            if ((p as any).lastPrizeCardId && allCardIdSet.has((p as any).lastPrizeCardId)) {
-                ids.add((p as any).lastPrizeCardId);
+            p.kujiTickets?.forEach((t: any) => {
+                if (t?.cardId && allCardIdSet.has(t.cardId)) ids.add(t.cardId);
+            });
+            if (p.lastPrizeCardId && allCardIdSet.has(p.lastPrizeCardId)) {
+                ids.add(p.lastPrizeCardId);
             }
         });
         cards = cards.filter(c => ids.has(c.id!));
@@ -646,6 +640,82 @@ export default function CardAreaManagementPage() {
     };
   }, [areaRawCards, resolveCardCreator]);
 
+  // 依「當前分區」計算日期統計，避免進入子分區時數字與實際卡片數不符
+  const dateStats = useMemo(() => {
+    let today = 0;
+    let yesterday = 0;
+    let last7Days = 0;
+    let unrecorded = 0;
+    const dateMap = new Map<string, number>();
+    const sevenDaysAgo = subDays(startOfDay(new Date()), 6);
+
+    areaRawCards.forEach(c => {
+        const d = parseCardDate(c.createdAt);
+        if (!d) {
+            unrecorded++;
+        } else {
+            const dateStr = format(d, 'yyyy-MM-dd');
+            dateMap.set(dateStr, (dateMap.get(dateStr) || 0) + 1);
+            if (isToday(d)) today++;
+            if (isYesterday(d)) yesterday++;
+            if (isAfter(d, sevenDaysAgo)) last7Days++;
+        }
+    });
+
+    const dateGroups = Array.from(dateMap.entries())
+        .map(([date, count]) => ({ date, count }))
+        .sort((a, b) => b.date.localeCompare(a.date));
+
+    return { today, yesterday, last7Days, unrecorded, dateGroups };
+  }, [areaRawCards]);
+
+  // 異常盤點快篩與單筆刪除/放大預覽/行內改價狀態
+  const [auditFilter, setAuditFilter] = useState<'all' | 'no-code' | 'no-back' | 'low-price' | 'high-price'>('all');
+  const [cardToDelete, setCardToDelete] = useState<CardData | null>(null);
+  const [isDeletingSingle, setIsDeletingSingle] = useState(false);
+  const [lightboxCard, setLightboxCard] = useState<CardData | null>(null);
+  const [lightboxSide, setLightboxSide] = useState<'front' | 'back'>('front');
+  const [inlinePriceEdit, setInlinePriceEdit] = useState<{ id: string; value: string } | null>(null);
+  const [isBatchUpdating, setIsBatchUpdating] = useState(false);
+  const [batchCategory, setBatchCategory] = useState<string>('籃球');
+  const [batchPriceInput, setBatchPriceInput] = useState<string>('');
+
+  const handleSaveInlinePrice = async (card: CardData, rawVal: string) => {
+    setInlinePriceEdit(null);
+    if (!firestore || !card.id) return;
+    const nextPrice = Math.max(0, Math.round(Number(rawVal)));
+    if (!Number.isFinite(nextPrice) || nextPrice === Number(card.sellPrice || 0)) return;
+    try {
+      await updateDoc(doc(firestore, 'allCards', card.id), { sellPrice: nextPrice });
+      patchAdminCardInCache(card.id, { sellPrice: nextPrice });
+      toast({ title: '售價已更新', description: `「${card.name}」調整為 ${nextPrice.toLocaleString()} 💎` });
+    } catch {
+      toast({ variant: 'destructive', title: '更新售價失敗' });
+    }
+  };
+
+  const handleBatchPatchSelected = async (patch: Record<string, any>, label: string) => {
+    if (!firestore || selectedCardIds.length === 0 || isBatchUpdating) return;
+    setIsBatchUpdating(true);
+    try {
+      for (let i = 0; i < selectedCardIds.length; i += 400) {
+        const chunk = selectedCardIds.slice(i, i + 400);
+        const batch = writeBatch(firestore);
+        for (const id of chunk) {
+          batch.update(doc(firestore, 'allCards', id), patch);
+        }
+        await batch.commit();
+      }
+      patchAdminCardsBatchInCache(selectedCardIds.map((id) => ({ id, patch })));
+      toast({ title: '批次更新完成', description: `已對 ${selectedCardIds.length} 張卡片套用「${label}」。` });
+    } catch (e: any) {
+      console.error(e);
+      toast({ variant: 'destructive', title: '批次更新失敗', description: e?.message || '請稍後再試' });
+    } finally {
+      setIsBatchUpdating(false);
+    }
+  };
+
   const filteredCards = useMemo(() => {
     let cards = [...areaRawCards];
     
@@ -673,6 +743,17 @@ export default function CardAreaManagementPage() {
     
     // Category filter
     if (sportFilter !== '全部') cards = cards.filter(c => c.category === sportFilter);
+
+    // 盤點異常快篩
+    if (auditFilter === 'no-code') {
+      cards = cards.filter(c => !c.inventoryCode || !String(c.inventoryCode).trim());
+    } else if (auditFilter === 'no-back') {
+      cards = cards.filter(c => !c.backImageUrl);
+    } else if (auditFilter === 'low-price') {
+      cards = cards.filter(c => Number(c.sellPrice || 0) <= 100);
+    } else if (auditFilter === 'high-price') {
+      cards = cards.filter(c => Number(c.sellPrice || 0) >= 5000);
+    }
 
     // Assignment filter (已分配至卡池/福袋 vs 閒置中)
     if (assignmentFilter === 'assigned') {
@@ -791,7 +872,7 @@ export default function CardAreaManagementPage() {
         }
         return 0;
     });
-  }, [areaRawCards, resolveCardCreator, debouncedSearchTerm, sportFilter, assignmentFilter, creatorFilter, dateFilter, sortBy, activeTab, cardAssignmentMap]);
+  }, [areaRawCards, resolveCardCreator, debouncedSearchTerm, sportFilter, assignmentFilter, creatorFilter, dateFilter, auditFilter, sortBy, activeTab, cardAssignmentMap]);
 
   // 分頁切片（預設每頁 50 張，避免 300~1000+ 張同時掛載 DOM 與圖檔造成卡頓）
   const totalPages = Math.max(1, Math.ceil(filteredCards.length / pageSize));
@@ -1296,12 +1377,69 @@ export default function CardAreaManagementPage() {
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    <Select value={batchCategory} onValueChange={setBatchCategory}>
+                        <SelectTrigger className="h-8 w-[96px] bg-slate-800 border-slate-700 text-xs font-bold text-white rounded-lg">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="light bg-white text-slate-900 border-slate-200">
+                            {['籃球', '棒球', '足球', '女孩卡', '女優', 'TCG', '其他'].map((c: string) => (
+                                <SelectItem key={c} value={c} className="text-xs font-bold">{c}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <Button
+                        size="sm"
+                        disabled={isBatchUpdating}
+                        onClick={() => handleBatchPatchSelected({ category: batchCategory }, `分類改為 ${batchCategory}`)}
+                        className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-amber-300"
+                    >
+                        套用分類
+                    </Button>
+                    <div className="flex items-center gap-1">
+                        <Input
+                            type="number"
+                            min={0}
+                            placeholder="批次價"
+                            value={batchPriceInput}
+                            onChange={(e) => setBatchPriceInput(e.target.value)}
+                            className="h-8 w-20 bg-slate-800 border-slate-700 text-xs font-mono text-white rounded-lg"
+                        />
+                        <Button
+                            size="sm"
+                            disabled={isBatchUpdating || !batchPriceInput.trim()}
+                            onClick={() => {
+                                const p = Math.max(0, Math.round(Number(batchPriceInput)));
+                                if (!Number.isFinite(p)) return;
+                                handleBatchPatchSelected({ sellPrice: p }, `售價改為 ${p.toLocaleString()} 💎`);
+                                setBatchPriceInput('');
+                            }}
+                            className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-cyan-300"
+                        >
+                            改價
+                        </Button>
+                    </div>
+                    <Button
+                        size="sm"
+                        disabled={isBatchUpdating}
+                        onClick={() => handleBatchPatchSelected({ isSold: false, status: 'available' }, '設為在庫中')}
+                        className="h-8 px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-xs font-bold text-white"
+                    >
+                        設在庫
+                    </Button>
+                    <Button
+                        size="sm"
+                        disabled={isBatchUpdating}
+                        onClick={() => handleBatchPatchSelected({ isSold: true, status: 'sold' }, '設為已抽出')}
+                        className="h-8 px-2.5 rounded-lg bg-amber-700 hover:bg-amber-600 text-xs font-bold text-white"
+                    >
+                        設已抽出
+                    </Button>
                     <Button 
                         size="sm" 
                         variant="ghost" 
                         onClick={handleSelectAllFiltered}
-                        className="text-xs text-slate-300 hover:text-white hover:bg-slate-800 h-9"
+                        className="text-xs text-slate-300 hover:text-white hover:bg-slate-800 h-8"
                     >
                         全選當前篩選 ({filteredCards.length})
                     </Button>
@@ -1309,17 +1447,17 @@ export default function CardAreaManagementPage() {
                         size="sm" 
                         variant="ghost" 
                         onClick={handleClearSelection}
-                        className="text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 h-9"
+                        className="text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 h-8"
                     >
                         清空選取
                     </Button>
                     <Button 
                         size="sm" 
                         onClick={() => setIsBatchDeleteDialogOpen(true)}
-                        className="h-9 px-4 rounded-xl font-black bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/30 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                        className="h-8 px-3.5 rounded-lg font-black bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/30 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
                     >
-                        <Trash2 className="w-4 h-4" />
-                        <span>確認批量移除 ({selectedCardIds.length})</span>
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>批量移除 ({selectedCardIds.length})</span>
                     </Button>
                 </div>
             </div>
@@ -1505,8 +1643,29 @@ export default function CardAreaManagementPage() {
                             : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                     )}
                 >
-                    全部 ({allCards?.length || 0})
+                    全部 ({areaRawCards.length})
                 </button>
+                <div className="h-4 w-px bg-slate-200 mx-0.5 hidden sm:block" />
+                {[
+                  { id: 'no-code', label: '未填編號' },
+                  { id: 'no-back', label: '缺背面圖' },
+                  { id: 'low-price', label: '價格 ≤ 100' },
+                  { id: 'high-price', label: '高價 ≥ 5,000' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setAuditFilter((prev) => (prev === f.id ? 'all' : (f.id as any)))}
+                    className={cn(
+                      'px-2.5 py-1 rounded-lg font-bold transition-all text-xs cursor-pointer',
+                      auditFilter === f.id
+                        ? 'bg-amber-500 text-slate-950 shadow-sm'
+                        : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200/70'
+                    )}
+                  >
+                    {f.label}
+                  </button>
+                ))}
                 <button 
                     onClick={() => setDateFilter('today')}
                     className={cn(
@@ -1899,11 +2058,19 @@ export default function CardAreaManagementPage() {
                                             <TableCell>
                                                 <Badge variant="outline" className="text-[10px] font-black border-slate-300 text-slate-700 bg-white px-3 h-6 uppercase">{card.category}</Badge>
                                             </TableCell>
-                                            <TableCell>
+                                            <TableCell onClick={(e) => e.stopPropagation()}>
                                                 <div className="flex justify-center">
-                                                    <div className="relative w-10 h-14 rounded-lg border-2 border-white bg-slate-100 overflow-hidden shadow-md group-hover:scale-110 transition-all">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setLightboxCard(card);
+                                                            setLightboxSide('front');
+                                                        }}
+                                                        title="點擊放大檢視正反面"
+                                                        className="relative w-10 h-14 rounded-lg border-2 border-white bg-slate-100 overflow-hidden shadow-md group-hover:scale-110 transition-all cursor-zoom-in"
+                                                    >
                                                         <SafeImage src={card.imageUrl} alt={card.name} fill sizes="48px" className="object-contain p-0.5" />
-                                                    </div>
+                                                    </button>
                                                 </div>
                                             </TableCell>
                                             <TableCell>
@@ -1959,8 +2126,31 @@ export default function CardAreaManagementPage() {
                                                     )}
                                                 </div>
                                             </TableCell>
-                                            <TableCell className="font-code font-black text-slate-900 text-lg">
-                                                {card.sellPrice?.toLocaleString()} <span className="text-[10px] font-normal text-slate-400">💎</span>
+                                            <TableCell className="font-code font-black text-slate-900 text-lg" onClick={(e) => e.stopPropagation()}>
+                                                {inlinePriceEdit && inlinePriceEdit.id === card.id ? (
+                                                    <Input
+                                                        type="number"
+                                                        min={0}
+                                                        autoFocus
+                                                        value={inlinePriceEdit.value}
+                                                        onChange={(e) => setInlinePriceEdit({ id: card.id!, value: e.target.value })}
+                                                        onBlur={() => handleSaveInlinePrice(card, inlinePriceEdit.value)}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter') handleSaveInlinePrice(card, inlinePriceEdit.value);
+                                                            if (e.key === 'Escape') setInlinePriceEdit(null);
+                                                        }}
+                                                        className="h-8 w-24 font-code font-black text-sm bg-white border-amber-400"
+                                                    />
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setInlinePriceEdit({ id: card.id!, value: String(card.sellPrice ?? 0) })}
+                                                        title="點擊行內快速修改售價"
+                                                        className="hover:text-amber-600 transition-colors cursor-pointer text-left tabular-nums"
+                                                    >
+                                                        {card.sellPrice?.toLocaleString()} <span className="text-[10px] font-normal text-slate-400">💎</span>
+                                                    </button>
+                                                )}
                                             </TableCell>
                                             <TableCell className="text-right pr-8 space-x-1" onClick={(e) => e.stopPropagation()}>
                                                 <Button 
@@ -1985,7 +2175,7 @@ export default function CardAreaManagementPage() {
                                                     variant="ghost" 
                                                     size="icon" 
                                                     className="h-9 w-9 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50" 
-                                                    onClick={() => handleDeleteCard(card)}
+                                                    onClick={() => setCardToDelete(card)}
                                                     title="刪除卡片"
                                                 >
                                                     <Trash2 className="h-4 w-4" />
@@ -2423,6 +2613,90 @@ export default function CardAreaManagementPage() {
                         )}
                     </Button>
                 </DialogFooter>
+            </DialogContent>
+        </Dialog>
+        {/* 單筆刪除二次確認 Dialog */}
+        <Dialog open={Boolean(cardToDelete)} onOpenChange={(open) => { if (!open && !isDeletingSingle) setCardToDelete(null); }}>
+            <DialogContent className="light max-w-md bg-white text-slate-900 border border-slate-200 rounded-2xl shadow-2xl">
+                {cardToDelete && (
+                    <>
+                        <DialogHeader>
+                            <DialogTitle className="text-base font-black text-rose-600">確認永久刪除此卡片？</DialogTitle>
+                            <DialogDescription className="text-xs text-slate-500">
+                                刪除後將一併移除 Firebase 圖片與主卡庫紀錄，此操作無法復原。
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <div className="relative w-12 h-16 rounded-lg overflow-hidden bg-slate-200 shrink-0">
+                                <SafeImage src={cardToDelete.imageUrl} alt={cardToDelete.name} fill className="object-contain p-0.5" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <p className="text-xs font-black text-slate-900 line-clamp-2">{cardToDelete.name}</p>
+                                <p className="text-xs font-code font-bold text-amber-700 mt-1 tabular-nums">
+                                    售價：{Number(cardToDelete.sellPrice || 0).toLocaleString()} 💎
+                                </p>
+                            </div>
+                        </div>
+                        <DialogFooter>
+                            <Button variant="outline" disabled={isDeletingSingle} onClick={() => setCardToDelete(null)} className="rounded-xl bg-white border-slate-300 text-slate-700">
+                                取消
+                            </Button>
+                            <Button
+                                disabled={isDeletingSingle}
+                                onClick={async () => {
+                                    setIsDeletingSingle(true);
+                                    try {
+                                        await handleDeleteCard(cardToDelete);
+                                        setCardToDelete(null);
+                                    } finally {
+                                        setIsDeletingSingle(false);
+                                    }
+                                }}
+                                className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black"
+                            >
+                                {isDeletingSingle ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Trash2 className="w-4 h-4 mr-1" />}
+                                確認永久刪除
+                            </Button>
+                        </DialogFooter>
+                    </>
+                )}
+            </DialogContent>
+        </Dialog>
+
+        {/* 縮圖點擊放大檢視正反面 Lightbox */}
+        <Dialog open={Boolean(lightboxCard)} onOpenChange={(open) => { if (!open) setLightboxCard(null); }}>
+            <DialogContent className="max-w-lg bg-[#0a0f1c] text-white border border-white/15 rounded-2xl">
+                {lightboxCard && (
+                    <>
+                        <DialogHeader>
+                            <DialogTitle className="text-sm font-black text-white pr-6">{lightboxCard.name}</DialogTitle>
+                            <DialogDescription className="text-xs text-slate-400 tabular-nums">
+                                售價：{Number(lightboxCard.sellPrice || 0).toLocaleString()} 💎
+                                {lightboxCard.inventoryCode ? ` · 代碼：${lightboxCard.inventoryCode}` : ''}
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="relative aspect-[3/4] max-h-[60vh] mx-auto w-full bg-black/50 rounded-xl overflow-hidden border border-white/10">
+                            <SafeImage
+                                src={(lightboxSide === 'back' && lightboxCard.backImageUrl ? lightboxCard.backImageUrl : lightboxCard.imageUrl) || '/placeholder.png'}
+                                alt={lightboxCard.name}
+                                fill
+                                className="object-contain p-2"
+                            />
+                        </div>
+                        {lightboxCard.backImageUrl && (
+                            <div className="flex justify-center">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() => setLightboxSide((s) => (s === 'front' ? 'back' : 'front'))}
+                                    className="rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold"
+                                >
+                                    切換檢視{lightboxSide === 'front' ? '背面' : '正面'}
+                                </Button>
+                            </div>
+                        )}
+                    </>
+                )}
             </DialogContent>
         </Dialog>
     </div>

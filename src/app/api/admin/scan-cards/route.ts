@@ -72,10 +72,14 @@ async function generateWithModelFallback(
         const { thinkingConfig: _removed, ...restConfig } = params.config as Record<string, any>;
         params.config = restConfig;
       }
-      const response = await withTimeout(
-        ai.models.generateContent(params),
-        perModelTimeoutMs,
-        `AI 模型 (${model})`
+      const response = await callWithRetry(
+        () =>
+          withTimeout(
+            ai.models.generateContent(params),
+            perModelTimeoutMs,
+            `AI 模型 (${model})`
+          ),
+        1
       );
       return { response, model };
     } catch (err: any) {
@@ -477,26 +481,10 @@ STRICT DETECTION RULES:
     }
 
     if (mode === 'price_estimate') {
-      // 模式 3：卡價行情智慧查詢（優先聯網檢索 eBay / 130point / PWCC / Goldin 近期成交紀錄，失敗時自動降級純模型估價）
+      // 模式 3：卡價行情智慧查詢（自動每 4 張分塊併發查詢，避免多卡逾時；統一 1 USD = 33 TWD，不加乘 1.3）
       const today = new Date().toISOString().split('T')[0];
-      const pricePrompt = `
-你是一位精通全球球員卡拍賣市場（eBay Sold、130point、PWCC、Goldin、CardLadder 與台灣各大卡店行情）的資深估價師。
-今天是 ${today}，美金匯率約 1 USD = 32.5 TWD。
-請逐一查詢並評估以下卡片的近期真實成交行情（優先搜尋 eBay Sold / 130point 近期同卡號、同平行版、同限量編號與同評級的成交價），再換算為新台幣 TWD 建議售價：
-
-卡片清單（已整合正面與背面辨識資訊，含卡號、限量編號、鑑定證號與標準品名）：
-${JSON.stringify(cardList, null, 2)}
-
-【嚴格估價原則】：
-1. 優先運用 formattedTitle、slabLabelText、cardNumber、certNumber、subgrades、features 與 description（背面卡號／限量編號／簽名保證文字），精準比對完全相同的年份、系列、平行版（Refractor / Silver / Gold / Numbered / Auto / Kaboom / Stained Glass 等）與評級等級（PSA 10、PSA 9、PSA 8.5、BGS 9.5、RAW）。
-2. 評級價差必須合理：PSA 10 通常高於 PSA 9 約 1.8~3.5 倍；PSA 8.5 / PSA 8 接近或略高於 RAW 裸卡；親筆簽名（AUTO）、低限量編號（如 /10、/25、/99、1/1）與 RC 新秀標誌具有顯著溢價。
-3. suggestedPrice 請給出「單一新台幣整數建議售價」（例如 4500、12800，尾數取整至十位或百位，最低不低於 50）。
-4. priceRange 請同時標註台幣與美金參考區間，格式例如："NT$ 4,200 ~ 5,500 (US$ 130 ~ 170)"。
-5. rationale 請用繁體中文精簡說明（35~80 字），指出參考的市場成交區間、卡號／限量／評級／簽名溢價與球員近期行情。
-
-請僅輸出純 JSON 物件（不要加上多餘說明或 Markdown），格式為：
-{ "estimates": [{ "id": "...", "suggestedPrice": 4500, "priceRange": "NT$ 4,200 ~ 5,500 (US$ 130 ~ 170)", "rationale": "..." }] }
-`;
+      const USD_TO_TWD = 33;
+      const items = Array.isArray(cardList) ? cardList : [];
 
       const priceResponseSchema = {
         type: Type.OBJECT,
@@ -518,59 +506,90 @@ ${JSON.stringify(cardList, null, 2)}
         required: ['estimates'],
       };
 
-      let usedLiveSearch = false;
-      let responseText: string | undefined;
-      let usedPriceModel: string = GEMINI_VISION_MODEL;
+      const estimateChunk = async (chunk: any[]) => {
+        const pricePrompt = `
+你是一位精通全球球員卡拍賣市場（eBay Sold、130point、PWCC、Goldin、CardLadder 與台灣各大卡店行情）的資深估價師。
+今天是 ${today}，美金匯率統一為 1 USD = ${USD_TO_TWD} TWD（直接換算，不要再乘以 1.3）。
+請逐一查詢並評估以下卡片的近期真實成交行情（優先搜尋 eBay Sold / 130point 近期同卡號、同平行版、同限量編號與同評級的成交價），再換算為新台幣 TWD 建議售價：
 
-      try {
-        // 注意：Gemini 啟用 googleSearch 工具時不可同時設定 responseMimeType / responseSchema，否則會觸發 400 錯誤
-        const { response: searchResp, model } = await generateWithModelFallback(
-          ai,
-          (m) => ({
-            model: m,
-            contents: pricePrompt,
-            config: {
-              tools: [{ googleSearch: {} }],
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            },
-          }),
-          22000
-        );
-        usedPriceModel = model;
-        const candidateText = searchResp.text;
-        const testParsed = safeParseJson<{ estimates?: any[] }>(candidateText, { estimates: [] });
-        if (Array.isArray(testParsed.estimates) && testParsed.estimates.length > 0) {
-          responseText = candidateText;
-          usedLiveSearch = true;
-        } else {
-          throw new Error('Live search returned empty estimates, falling back to structured schema');
+卡片清單（已整合正面與背面辨識資訊，含卡號、限量編號、鑑定證號與標準品名）：
+${JSON.stringify(chunk, null, 2)}
+
+【嚴格估價原則】：
+1. 優先運用 formattedTitle、slabLabelText、cardNumber、certNumber、subgrades、features 與 description（背面卡號／限量編號／簽名保證文字），精準比對完全相同的年份、系列、平行版與評級等級（PSA 10、PSA 9、PSA 8.5、BGS 9.5、RAW）。
+2. 評級價差必須合理：PSA 10 通常高於 PSA 9 約 1.8~3.5 倍；親筆簽名（AUTO）、低限量編號（如 /10、/25、/99、1/1）與 RC 新秀標誌具有顯著溢價。
+3. suggestedPrice 請給出「單一新台幣整數建議售價」（依 1 USD = ${USD_TO_TWD} TWD 直接換算，不要乘 1.3，最低不低於 50）。
+4. priceRange 請同時標註台幣與美金參考區間，格式例如："NT$ 4,290 ~ 5,610 (US$ 130 ~ 170)"。
+5. rationale 請用繁體中文精簡說明（35~80 字），指出參考的市場成交區間、卡號／限量／評級／簽名溢價與球員近期行情。
+
+請僅輸出純 JSON 物件（不要加上多餘說明或 Markdown），格式為：
+{ "estimates": [{ "id": "...", "suggestedPrice": 4500, "priceRange": "NT$ 4,290 ~ 5,610 (US$ 130 ~ 170)", "rationale": "..." }] }
+`;
+
+        let chunkLiveSearch = false;
+        let responseText: string | undefined;
+        let usedPriceModel: string = GEMINI_VISION_MODEL;
+
+        try {
+          const { response: searchResp, model } = await generateWithModelFallback(
+            ai,
+            (m) => ({
+              model: m,
+              contents: pricePrompt,
+              config: {
+                tools: [{ googleSearch: {} }],
+                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              },
+            }),
+            22000
+          );
+          usedPriceModel = model;
+          const candidateText = searchResp.text;
+          const testParsed = safeParseJson<{ estimates?: any[] }>(candidateText, { estimates: [] });
+          if (Array.isArray(testParsed.estimates) && testParsed.estimates.length > 0) {
+            responseText = candidateText;
+            chunkLiveSearch = true;
+          } else {
+            throw new Error('Live search returned empty estimates, falling back to structured schema');
+          }
+        } catch (searchErr) {
+          console.warn('[scan-cards] Google Search price grounding fallback:', searchErr);
+          const { response: fallbackResp, model } = await generateWithModelFallback(
+            ai,
+            (m) => ({
+              model: m,
+              contents: pricePrompt,
+              config: {
+                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                responseMimeType: 'application/json',
+                responseSchema: priceResponseSchema,
+              },
+            }),
+            18000
+          );
+          usedPriceModel = model;
+          responseText = fallbackResp.text;
         }
-      } catch (searchErr) {
-        console.warn('[scan-cards] Google Search price grounding fallback:', searchErr);
-        const { response: fallbackResp, model } = await generateWithModelFallback(
-          ai,
-          (m) => ({
-            model: m,
-            contents: pricePrompt,
-            config: {
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-              responseMimeType: 'application/json',
-              responseSchema: priceResponseSchema,
-            },
-          }),
-          18000
-        );
-        usedPriceModel = model;
-        responseText = fallbackResp.text;
-      }
 
-      const parsedPrice = safeParseJson<{ estimates?: any[] }>(responseText, { estimates: [] });
-      const normalizedEstimates = (Array.isArray(parsedPrice.estimates) ? parsedPrice.estimates : []).map((e: any) => ({
-        id: String(e.id || ''),
-        suggestedPrice: Math.max(50, Math.round(Number(e.suggestedPrice) || 100)),
-        priceRange: String(e.priceRange || ''),
-        rationale: String(e.rationale || ''),
-      }));
+        const parsedPrice = safeParseJson<{ estimates?: any[] }>(responseText, { estimates: [] });
+        const estimates = (Array.isArray(parsedPrice.estimates) ? parsedPrice.estimates : []).map((e: any) => ({
+          id: String(e.id || ''),
+          suggestedPrice: Math.max(50, Math.round(Number(e.suggestedPrice) || 100)),
+          priceRange: String(e.priceRange || ''),
+          rationale: String(e.rationale || ''),
+        }));
+        return { estimates, usedLiveSearch: chunkLiveSearch, model: usedPriceModel };
+      };
+
+      const CHUNK_SIZE = 4;
+      const chunks: any[][] = [];
+      for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+        chunks.push(items.slice(i, i + CHUNK_SIZE));
+      }
+      const chunkResults = await Promise.all(chunks.map((c) => estimateChunk(c)));
+      const normalizedEstimates = chunkResults.flatMap((r) => r.estimates);
+      const usedLiveSearch = chunkResults.some((r) => r.usedLiveSearch);
+      const usedPriceModel = chunkResults[0]?.model || GEMINI_VISION_MODEL;
 
       return NextResponse.json({
         estimates: normalizedEstimates,

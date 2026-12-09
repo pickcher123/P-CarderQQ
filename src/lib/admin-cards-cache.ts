@@ -102,6 +102,22 @@ export function patchAdminCardInCache(cardId: string, patch: Record<string, any>
   notifyListeners();
 }
 
+export function patchAdminCardsBatchInCache(updates: Array<{ id: string; patch: Record<string, any> }>) {
+  if (!cache.data || updates.length === 0) return;
+  const patchMap = new Map<string, Record<string, any>>();
+  for (const u of updates) {
+    patchMap.set(u.id, { ...(patchMap.get(u.id) || {}), ...u.patch });
+  }
+  cache.data = {
+    ...cache.data,
+    allCards: cache.data.allCards.map((c) => {
+      const p = patchMap.get(c.id);
+      return p ? { ...c, ...p } : c;
+    }),
+  };
+  notifyListeners();
+}
+
 export function addAdminCardToCache(card: Record<string, any>) {
   if (!cache.data) return;
   cache.data = {

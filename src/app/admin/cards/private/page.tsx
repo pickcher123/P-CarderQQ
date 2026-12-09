@@ -48,6 +48,9 @@ import {
   KeyRound,
   Building2,
   BarChart3,
+  Check,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -103,6 +106,10 @@ export default function PrivateVaultAdminPage() {
   const [deletingCardId, setDeletingCardId] = useState<string | null>(null);
   const [transferCard, setTransferCard] = useState<{ card: PrivateVaultCard; category: string; sellPrice: number } | null>(null);
   const [isTransferring, setIsTransferring] = useState<boolean>(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isBatchProcessing, setIsBatchProcessing] = useState<boolean>(false);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const PAGE_SIZE = 30;
 
   useEffect(() => {
     try {
@@ -200,6 +207,113 @@ export default function PrivateVaultAdminPage() {
     });
     return list;
   }, [vaultCards, sportFilter, searchTerm, sortBy]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [sportFilter, searchTerm, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredCards.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedCards = useMemo(
+    () => filteredCards.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredCards, safePage]
+  );
+
+  const toggleSelectCard = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleToggleSelectPage = () => {
+    const pageIds = paginatedCards.map((c) => c.id);
+    const allSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allSelected) pageIds.forEach((id) => next.delete(id));
+      else pageIds.forEach((id) => next.add(id));
+      return next;
+    });
+  };
+
+  const handleBatchTransferToCompany = async () => {
+    if (!firestore || selectedIds.size === 0 || isBatchProcessing) return;
+    const targets = (vaultCards || []).filter((c) => selectedIds.has(c.id));
+    if (targets.length === 0) return;
+    if (typeof window !== 'undefined' && !window.confirm(`確定要將已勾選的 ${targets.length} 張私密卡片批次轉移至公司主卡庫嗎？`)) {
+      return;
+    }
+    setIsBatchProcessing(true);
+    try {
+      // 每張卡需 2 筆寫入（set allCards + delete privateVaultCards），每批 200 張 = 400 寫入安全低於 500 上限
+      for (let i = 0; i < targets.length; i += 200) {
+        const chunk = targets.slice(i, i + 200);
+        const batch = writeBatch(firestore);
+        for (const card of chunk) {
+          const newRef = doc(collection(firestore, 'allCards'));
+          batch.set(newRef, {
+            name: card.name?.trim() || '未命名卡片',
+            inventoryCode: card.inventoryCode || null,
+            category: card.category || '其他',
+            sellPrice: Math.max(0, Number(card.sellPrice) || 0),
+            grade: card.grade || 'RAW',
+            rarity: card.rarity || 'rare',
+            cardNumber: card.cardNumber || '',
+            certNumber: card.certNumber || null,
+            imageUrl: card.imageUrl || '',
+            backImageUrl: card.backImageUrl || null,
+            description: card.description || '',
+            isSold: false,
+            isRecycled: false,
+            status: 'available',
+            source: 'private-vault-transfer',
+            createdAt: serverTimestamp(),
+            transferredFromPrivateAt: serverTimestamp(),
+          });
+          batch.delete(doc(firestore, 'privateVaultCards', card.id));
+        }
+        await batch.commit();
+      }
+      invalidateAdminCardsCache();
+      setSelectedIds(new Set());
+      toast({ title: '批次轉移成功', description: `已將 ${targets.length} 張卡片移入公司主卡庫。` });
+    } catch (err: any) {
+      console.error(err);
+      toast({ variant: 'destructive', title: '批次轉移失敗', description: err?.message || '請稍後再試' });
+    } finally {
+      setIsBatchProcessing(false);
+    }
+  };
+
+  const handleBatchDelete = async () => {
+    if (!firestore || selectedIds.size === 0 || isBatchProcessing) return;
+    const targets = (vaultCards || []).filter((c) => selectedIds.has(c.id));
+    if (targets.length === 0) return;
+    if (typeof window !== 'undefined' && !window.confirm(`確定要永久刪除已勾選的 ${targets.length} 張私密卡片嗎？此操作無法復原。`)) {
+      return;
+    }
+    setIsBatchProcessing(true);
+    try {
+      for (let i = 0; i < targets.length; i += 400) {
+        const chunk = targets.slice(i, i + 400);
+        const batch = writeBatch(firestore);
+        for (const card of chunk) {
+          batch.delete(doc(firestore, 'privateVaultCards', card.id));
+        }
+        await batch.commit();
+      }
+      setSelectedIds(new Set());
+      toast({ title: '批次刪除完成', description: `已從私密卡庫移除 ${targets.length} 張卡片。` });
+    } catch (err: any) {
+      console.error(err);
+      toast({ variant: 'destructive', title: '批次刪除失敗', description: err?.message || '請稍後再試' });
+    } finally {
+      setIsBatchProcessing(false);
+    }
+  };
 
   const handleSaveEdit = async () => {
     if (!firestore || !editingCard || isSavingEdit) return;
@@ -512,6 +626,36 @@ export default function PrivateVaultAdminPage() {
         </div>
       )}
 
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs font-bold text-slate-600">
+          <span className="tabular-nums">
+            第 {safePage} / {totalPages} 頁（共 {filteredCards.length.toLocaleString()} 張）
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={safePage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              className="h-8 rounded-xl bg-white border-slate-300 text-slate-700"
+            >
+              <ChevronLeft className="w-4 h-4 mr-1" /> 上一頁
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={safePage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              className="h-8 rounded-xl bg-white border-slate-300 text-slate-700"
+            >
+              下一頁 <ChevronRight className="w-4 h-4 ml-1" />
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Filter Toolbar */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px]">
@@ -548,7 +692,59 @@ export default function PrivateVaultAdminPage() {
             <SelectItem value="name-asc" className="text-xs font-bold">名稱排序</SelectItem>
           </SelectContent>
         </Select>
+
+        {paginatedCards.length > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleToggleSelectPage}
+            className="h-10 rounded-xl border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-bold text-xs"
+          >
+            {paginatedCards.every((c) => selectedIds.has(c.id)) ? '取消全選本頁' : '全選本頁'}
+          </Button>
+        )}
       </div>
+
+      {/* 批次操作列 */}
+      {selectedIds.size > 0 && (
+        <div className="sticky top-2 z-30 rounded-2xl bg-[#0a0f1c] border border-amber-300/45 p-3 sm:px-5 text-white shadow-xl flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 text-xs font-bold">
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/45 text-[#FDE68A] font-mono font-black tabular-nums">
+              已選取 {selectedIds.size} 張
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="text-slate-400 hover:text-white underline text-[11px] cursor-pointer"
+            >
+              取消選取
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={isBatchProcessing}
+              onClick={handleBatchTransferToCompany}
+              className="h-8 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black gap-1.5"
+            >
+              {isBatchProcessing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Building2 className="w-3.5 h-3.5" />}
+              <span>批次轉移至公司 ({selectedIds.size})</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={isBatchProcessing}
+              onClick={handleBatchDelete}
+              className="h-8 rounded-xl text-xs font-black gap-1.5"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>批次刪除</span>
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Cards Grid */}
       {isLoading ? (
@@ -568,13 +764,17 @@ export default function PrivateVaultAdminPage() {
           </p>
         </div>
       ) : (
+        <div className="space-y-4">
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {filteredCards.map((card) => {
+          {paginatedCards.map((card) => {
             const createdDate = parseCardDate(card.createdAt);
+            const isSelected = selectedIds.has(card.id);
             return (
               <Card
                 key={card.id}
-                className="rounded-2xl border-slate-200 bg-white overflow-hidden hover:shadow-md transition-all flex flex-col"
+                className={`rounded-2xl bg-white overflow-hidden hover:shadow-md transition-all flex flex-col ${
+                  isSelected ? 'border-amber-400 ring-2 ring-amber-400/50' : 'border-slate-200'
+                }`}
               >
                 <div
                   onClick={() => {
@@ -583,6 +783,21 @@ export default function PrivateVaultAdminPage() {
                   }}
                   className="relative aspect-[3/4] bg-slate-900 cursor-pointer group overflow-hidden"
                 >
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSelectCard(card.id);
+                    }}
+                    className={`absolute top-2 left-2 z-20 w-6 h-6 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-amber-400 border-amber-300 text-slate-950 shadow'
+                        : 'bg-black/60 border-white/40 text-transparent hover:border-white'
+                    }`}
+                    title="勾選批次操作"
+                  >
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  </button>
                   <SafeImage
                     src={card.imageUrl || '/placeholder.png'}
                     alt={card.name}
@@ -590,7 +805,7 @@ export default function PrivateVaultAdminPage() {
                     className="object-contain p-2 group-hover:scale-105 transition-transform duration-300"
                   />
                   {card.inventoryCode && (
-                    <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-slate-900/85 text-amber-300 text-[10px] font-mono font-bold border border-amber-300/30">
+                    <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-slate-900/85 text-amber-300 text-[10px] font-mono font-bold border border-amber-300/30">
                       {card.inventoryCode}
                     </span>
                   )}
@@ -673,6 +888,37 @@ export default function PrivateVaultAdminPage() {
               </Card>
             );
           })}
+        </div>
+
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs font-bold text-slate-600">
+            <span className="tabular-nums">
+              第 {safePage} / {totalPages} 頁（共 {filteredCards.length.toLocaleString()} 張）
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="h-8 rounded-xl bg-white border-slate-300 text-slate-700"
+              >
+                <ChevronLeft className="w-4 h-4 mr-1" /> 上一頁
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="h-8 rounded-xl bg-white border-slate-300 text-slate-700"
+              >
+                下一頁 <ChevronRight className="w-4 h-4 ml-1" />
+              </Button>
+            </div>
+          </div>
+        )}
         </div>
       )}
 

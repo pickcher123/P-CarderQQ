@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { invalidateAdminCardsCache } from '@/lib/admin-cards-cache';
+import { invalidateAdminCardsCache, useAdminCardsDataset } from '@/lib/admin-cards-cache';
 import { 
   ScanLine, 
   Sparkles, 
@@ -70,7 +70,7 @@ import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { useFirestore, useStorage, useCollection, useDoc, useMemoFirebase } from '@/firebase';
-import { collection, addDoc, doc, setDoc, deleteDoc, arrayUnion, serverTimestamp } from '@/lib/audited-firestore';
+import { collection, addDoc, doc, setDoc, deleteDoc, arrayUnion, serverTimestamp, writeBatch } from '@/lib/audited-firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { v4 as uuidv4 } from 'uuid';
 import { cn } from '@/lib/utils';
@@ -97,6 +97,25 @@ import { PresetCardGroupsDialog, type ManagedPresetCardGroup } from '@/component
 import { adminFetch } from '@/lib/admin-audit';
 
 const CATEGORIES = ["籃球", "棒球", "足球", "女孩卡", "女優", "TCG", "其他"];
+
+async function runWithConcurrency<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<void>
+): Promise<void> {
+  if (items.length === 0) return;
+  let cursor = 0;
+  const workerCount = Math.max(1, Math.min(limit, items.length));
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const idx = cursor++;
+        if (idx >= items.length) break;
+        await worker(items[idx], idx);
+      }
+    })
+  );
+}
 const AREAS = [
   { id: 'all', name: '全部卡片庫存' },
   { id: 'draw', name: '抽卡區域' },
@@ -161,6 +180,73 @@ export default function CardScannerProPage() {
 
   // 統合卡片列表 (正面資訊 + 背面對應)
   const [cards, setCards] = useState<ScannedCardItem[]>([]);
+
+  // 批次套用分類/分區 + 上傳完成續掃彈窗 + 既有卡片重複比對
+  const [batchApplyCategory, setBatchApplyCategory] = useState<string>('');
+  const [batchApplyArea, setBatchApplyArea] = useState<string>('');
+  const [saveCompleteInfo, setSaveCompleteInfo] = useState<{ count: number; isPrivateVault: boolean } | null>(null);
+
+  const { allCards: existingAllCards } = useAdminCardsDataset(firestore);
+  const existingInventoryCodes = useMemo(() => {
+    const set = new Set<string>();
+    (existingAllCards || []).forEach((c: any) => {
+      const code = String(c?.inventoryCode || '').trim().toUpperCase();
+      if (code) set.add(code);
+    });
+    return set;
+  }, [existingAllCards]);
+
+  const existingCertNumbers = useMemo(() => {
+    const set = new Set<string>();
+    (existingAllCards || []).forEach((c: any) => {
+      const cert = String(c?.certNumber || '').trim().toUpperCase();
+      if (cert) set.add(cert);
+    });
+    return set;
+  }, [existingAllCards]);
+
+  // 離開前防呆：畫布上有尚未入庫的掃描圖時提醒，避免誤按 F5 / 返回遺失進度
+  useEffect(() => {
+    const hasUnsavedWork = Boolean(frontImageSrc) && !saveCompleteInfo;
+    if (!hasUnsavedWork) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [frontImageSrc, saveCompleteInfo]);
+
+  const handleResetForNextScan = () => {
+    setSaveCompleteInfo(null);
+    setIsQcModalOpen(false);
+    setFrontImageSrc(null);
+    setBackImageSrc(null);
+    setFrontBoxes([]);
+    setBackBoxes([]);
+    setCards([]);
+    setSelectedFrontBoxId(null);
+    setSelectedBackBoxId(null);
+    setCurrentSopStep(1);
+    setBatchApplyCategory('');
+    setBatchApplyArea('');
+    toast({ title: '已清空畫布', description: '可直接上傳下一組掃描圖繼續作業。' });
+  };
+
+  const handleApplyBatchCategory = (cat: string) => {
+    if (!cat || cards.length === 0) return;
+    setBatchApplyCategory(cat);
+    setCards(prev => prev.map(c => ({ ...c, category: cat })));
+    toast({ title: `已批次套用分類「${cat}」`, description: `共更新 ${cards.length} 張卡片。` });
+  };
+
+  const handleApplyBatchArea = (area: string) => {
+    if (!area || cards.length === 0) return;
+    setBatchApplyArea(area);
+    setCards(prev => prev.map(c => ({ ...c, targetArea: area })));
+    const areaLabel = AREAS.find(a => a.id === area)?.name || area;
+    toast({ title: `已批次套用上架分區「${areaLabel}」`, description: `共更新 ${cards.length} 張卡片。` });
+  };
 
   // 📋 預查卡表組別快速帶入狀態（內建 47 組 + Firestore 自訂新增組別，支援新增與刪除）
   const [selectedPresetGroupId, setSelectedPresetGroupId] = useState<string>('');
@@ -1053,11 +1139,11 @@ export default function CardScannerProPage() {
     setIsBatchSlabOcrRunning(true);
 
     try {
-      toast({ title: '開始抓取全體 PSA/BGS 標籤文字...', description: `共 ${cards.length} 張卡片依序解析鑑定標籤。` });
+      toast({ title: '開始抓取全體 PSA/BGS 標籤文字...', description: `共 ${cards.length} 張卡片將以 3 路併發加速解析鑑定標籤。` });
 
-      for (let i = 0; i < cards.length; i++) {
-        await runSingleSlabOcr(i);
-      }
+      await runWithConcurrency(cards, 3, async (_card, idx) => {
+        await runSingleSlabOcr(idx);
+      });
 
       toast({ title: '🎉 全體卡片 PSA/BGS 標籤文字抓取完畢！' });
     } finally {
@@ -1358,11 +1444,11 @@ export default function CardScannerProPage() {
     setIsBatchAiRunning(true);
 
     try {
-      toast({ title: '開始批次 PRO 智慧辨識...', description: `共 ${cards.length} 張卡片將依序進行 AI 視覺解析。` });
+      toast({ title: '開始批次 PRO 智慧辨識...', description: `共 ${cards.length} 張卡片將以 3 路併發進行 AI 視覺解析。` });
 
-      for (let i = 0; i < cards.length; i++) {
-        await runSingleAiRecognize(i);
-      }
+      await runWithConcurrency(cards, 3, async (_card, idx) => {
+        await runSingleAiRecognize(idx);
+      });
 
       toast({ title: '🎉 全部卡片 PRO 智慧辨識完畢！', description: '已結合正反面資訊完成辨識，接下來可直接聯網查詢精準市場卡價。' });
       // 步驟 3 完成後，引導至步驟 4 (聯網查詢卡價)
@@ -1528,13 +1614,11 @@ export default function CardScannerProPage() {
     setSaveProgress({ current: 0, total: cards.length });
 
     try {
-      let savedCount = 0;
+      let uploadedCount = 0;
       let usedFallbackStorage = false;
+      const preparedPayloads: Array<Record<string, any>> = new Array(cards.length);
 
-      for (let i = 0; i < cards.length; i++) {
-        const card = cards[i];
-        setSaveProgress({ current: i + 1, total: cards.length });
-
+      await runWithConcurrency(cards, 4, async (card, i) => {
         // 1. 高清正面圖處理（若已去標籤，優先使用已修復之圖片）
         let frontUrl = '';
 
@@ -1616,8 +1700,7 @@ export default function CardScannerProPage() {
           }
         }
 
-        // 3. 寫入 Firestore（`allCards` 或個人隔離私密集合 `privateVaultCards`）
-        await addDoc(collection(firestore, targetCollection), {
+        preparedPayloads[i] = {
           inventoryCode: card.inventoryCode?.trim() || null,
           name: card.name,
           category: card.category,
@@ -1637,25 +1720,39 @@ export default function CardScannerProPage() {
           description: card.description || '',
           createdAt: serverTimestamp(),
           isRecycled: false,
-        });
+        };
 
-        savedCount++;
+        uploadedCount++;
+        setSaveProgress({ current: uploadedCount, total: cards.length });
+      });
+
+      // 3. 使用 writeBatch 批次寫入 Firestore（每 400 筆一個 batch）
+      const CHUNK_SIZE = 400;
+      for (let start = 0; start < preparedPayloads.length; start += CHUNK_SIZE) {
+        const chunk = preparedPayloads.slice(start, start + CHUNK_SIZE);
+        const batch = writeBatch(firestore);
+        chunk.forEach((payload) => {
+          const newRef = doc(collection(firestore, targetCollection));
+          batch.set(newRef, payload);
+        });
+        await batch.commit();
       }
 
+      const savedCount = preparedPayloads.length;
       toast({
         title: isPrivateVault ? '🔒 已加入私人卡庫！' : '🎉 批次匯入成功！',
         description: isPrivateVault
           ? `已將 ${savedCount} 張卡片安全收錄至「私密卡庫（個人收藏）」，完全與前台及後台玩法隔離。`
           : usedFallbackStorage
             ? `已成功將 ${savedCount} 張球員卡以高清直存模式安全匯入卡片資產庫！`
-            : `已成功將 ${savedCount} 張球員卡（含正面與背面）無損匯入卡片資產庫。`,
+            : `已成功將 ${savedCount} 張球員卡無損匯入卡片資產庫。`,
       });
 
       if (!isPrivateVault) {
         invalidateAdminCardsCache();
       }
-      // 導回對應頁面
-      router.push(isPrivateVault ? '/admin/cards/private' : '/admin/cards');
+      setIsQcModalOpen(false);
+      setSaveCompleteInfo({ count: savedCount, isPrivateVault });
     } catch (e: any) {
       toast({ variant: 'destructive', title: '匯入失敗', description: e.message });
     } finally {
@@ -1726,15 +1823,15 @@ export default function CardScannerProPage() {
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             {[
-              { num: 1, title: '1.上傳正反面', shortDesc: '正面與背面皆必填', isDone: Boolean(frontImageSrc && backImageSrc) },
-              { num: 2, title: '2.AI邊框對齊', shortDesc: '自動分割正反面', isDone: frontBoxes.length > 0 && Boolean(frontImageSrc && backImageSrc) && currentSopStep > 2 },
-              { num: 3, title: '3.雙面辨識', shortDesc: '正反面 AI 聯合判讀', isDone: cards.some(c => c.name && !c.name.startsWith('卡片 #')) },
-              { num: 4, title: '4.查詢卡價', shortDesc: '整合雙面資訊聯網估價', isDone: cards.some(c => Boolean(c.priceRange)) || currentSopStep > 4 },
+              { num: 1, title: '1.上傳掃描圖', shortDesc: '正面必填 · 背面選填', isDone: Boolean(frontImageSrc) },
+              { num: 2, title: '2.AI邊框對齊', shortDesc: '自動分割卡片外框', isDone: frontBoxes.length > 0 && Boolean(frontImageSrc) && currentSopStep > 2 },
+              { num: 3, title: '3.智慧辨識', shortDesc: '正反面 / 單面 AI 判讀', isDone: cards.some(c => c.name && !c.name.startsWith('卡片 #')) },
+              { num: 4, title: '4.查詢卡價', shortDesc: '整合資訊聯網估價', isDone: cards.some(c => Boolean(c.priceRange)) || currentSopStep > 4 },
               { num: 5, title: '5.檢查QC', shortDesc: '入庫前品管核對', isDone: currentSopStep > 5 },
               { num: 6, title: '6.一鍵入庫', shortDesc: '寫入卡片資料庫', isDone: isSavingToDb },
             ].map((item) => {
               const isCurrent = currentSopStep === item.num;
-              const isLockedByUpload = item.num > 1 && (!frontImageSrc || !backImageSrc);
+              const isLockedByUpload = item.num > 1 && !frontImageSrc;
               return (
                 <button
                   key={item.num}
@@ -1743,12 +1840,8 @@ export default function CardScannerProPage() {
                     if (isLockedByUpload) {
                       toast({
                         variant: 'destructive',
-                        title: '請先完成正反面圖片上傳',
-                        description: !frontImageSrc && !backImageSrc
-                          ? '請先於上方上傳【正面】、下方上傳【背面】掃描圖，才能進入下一步。'
-                          : !frontImageSrc
-                          ? '尚缺【正面】掃描圖，請於上方工作台補上正面圖。'
-                          : '尚缺【背面】掃描圖，請於下方工作台補上背面圖。',
+                        title: '請先上傳正面掃描圖',
+                        description: '請先於上方工作台上傳【正面】掃描圖即可進入下一步（背面圖可選填）。',
                       });
                       return;
                     }
@@ -1834,23 +1927,19 @@ export default function CardScannerProPage() {
                     <Input type="file" accept="image/*" onChange={handleBackImageUpload} className="hidden" />
                     <div className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-cyan-50 hover:bg-cyan-100 border border-cyan-300 text-cyan-900 font-bold text-xs transition-all">
                       <UploadCloud className="w-3.5 h-3.5 text-cyan-600" />
-                      <span>{backImageSrc ? '更換背面圖' : '上傳背面圖（必填）'}</span>
+                      <span>{backImageSrc ? '更換背面圖' : '上傳背面圖（選填）'}</span>
                     </div>
                   </label>
                   <Button
                     size="sm"
-                    disabled={!frontImageSrc || !backImageSrc}
+                    disabled={!frontImageSrc}
                     onClick={() => setCurrentSopStep(2)}
                     className="h-9 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-500 text-slate-950 text-xs font-black gap-1.5 shadow-sm"
                   >
                     <span>
-                      {frontImageSrc && backImageSrc
-                        ? '進入步驟 2：AI 正反面邊框'
-                        : !frontImageSrc && !backImageSrc
-                        ? '請先上傳正反面圖片'
-                        : !frontImageSrc
-                        ? '尚缺正面圖片'
-                        : '尚缺背面圖片'}
+                      {frontImageSrc
+                        ? (backImageSrc ? '進入步驟 2：AI 正反面邊框' : '進入步驟 2：單面模式邊框')
+                        : '請先上傳正面圖片'}
                     </span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Button>
@@ -2370,6 +2459,33 @@ export default function CardScannerProPage() {
                     <span>更新預覽</span>
                   </Button>
                 </div>
+
+                {/* 整批套用分類 / 分區工具列 */}
+                {cards.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="text-[11px] font-bold text-slate-600 shrink-0">整批套用：</span>
+                    <Select value={batchApplyCategory} onValueChange={handleApplyBatchCategory}>
+                      <SelectTrigger className="h-7 w-[110px] text-[11px] bg-white border-slate-200 rounded-lg">
+                        <SelectValue placeholder="全批改分類" />
+                      </SelectTrigger>
+                      <SelectContent className="light bg-white text-slate-900 border-slate-200">
+                        {CATEGORIES.map((cat) => (
+                          <SelectItem key={cat} value={cat} className="text-xs">{cat}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Select value={batchApplyArea} onValueChange={handleApplyBatchArea}>
+                      <SelectTrigger className="h-7 w-[140px] text-[11px] bg-white border-slate-200 rounded-lg">
+                        <SelectValue placeholder="全批改上架分區" />
+                      </SelectTrigger>
+                      <SelectContent className="light bg-white text-slate-900 border-slate-200">
+                        {AREAS.map((area) => (
+                          <SelectItem key={area.id} value={area.id} className="text-xs">{area.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
 
                 <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
                   {cards.map((card, idx) => (
@@ -3332,15 +3448,33 @@ export default function CardScannerProPage() {
                         )}
                       </div>
                     </td>
-                    <td className="py-2 px-3 max-w-[240px]">
-                      {card.inventoryCode && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 font-mono text-[10px] font-black mb-0.5">
-                          {card.inventoryCode}
-                        </span>
-                      )}
-                      <span className="font-black text-slate-900 block text-xs truncate" title={card.name}>
-                        {card.name}
-                      </span>
+                    <td className="py-2 px-3 max-w-[260px]">
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <Input
+                          value={card.inventoryCode || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCards(prev => prev.map(c => c.id === card.id ? { ...c, inventoryCode: val } : c));
+                          }}
+                          placeholder="庫存碼"
+                          className="h-6 w-24 text-[10px] font-mono bg-white border-slate-200 rounded px-1.5"
+                        />
+                        {Boolean(card.inventoryCode?.trim()) && existingInventoryCodes.has(card.inventoryCode!.trim().toUpperCase()) && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-black shrink-0">庫存碼重複</span>
+                        )}
+                        {Boolean(card.certNumber?.trim()) && existingCertNumbers.has(card.certNumber!.trim().toUpperCase()) && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-black shrink-0">認證碼重複</span>
+                        )}
+                      </div>
+                      <Input
+                        value={card.name}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setCards(prev => prev.map(c => c.id === card.id ? { ...c, name: val } : c));
+                        }}
+                        placeholder="輸入卡片名稱"
+                        className="h-7 text-xs font-bold bg-white border-slate-200 rounded px-2"
+                      />
                       {card.slabLabelText && (
                         <span className="text-[10px] text-slate-500 block truncate font-mono mt-0.5" title={card.slabLabelText}>
                           {card.slabLabelText}
@@ -3362,11 +3496,31 @@ export default function CardScannerProPage() {
                         {card.grade || 'RAW'}
                       </span>
                     </td>
-                    <td className="py-2 px-3 text-slate-800 font-bold text-xs">{card.category}</td>
                     <td className="py-2 px-3">
-                      <span className="font-black font-mono text-emerald-700 text-sm block">
-                        {card.sellPrice?.toLocaleString() || 100} P
-                      </span>
+                      <Select
+                        value={card.category || '其他'}
+                        onValueChange={(val) => setCards(prev => prev.map(c => c.id === card.id ? { ...c, category: val } : c))}
+                      >
+                        <SelectTrigger className="h-7 w-20 text-[11px] bg-white border-slate-200 rounded px-2">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="light bg-white text-slate-900 border-slate-200">
+                          {CATEGORIES.map((cat) => (
+                            <SelectItem key={cat} value={cat} className="text-xs">{cat}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </td>
+                    <td className="py-2 px-3">
+                      <Input
+                        type="number"
+                        value={card.sellPrice ?? 0}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          setCards(prev => prev.map(c => c.id === card.id ? { ...c, sellPrice: Number.isFinite(val) ? val : 0 } : c));
+                        }}
+                        className="h-7 w-24 text-right font-black font-mono text-emerald-700 text-xs bg-white border-slate-200 rounded px-2"
+                      />
                       {card.priceRange && (
                         <span className="text-[10px] text-slate-500 block font-mono font-medium mt-0.5">
                           {card.priceRange}
@@ -3650,6 +3804,42 @@ export default function CardScannerProPage() {
               </div>
             );
           })()}
+        </DialogContent>
+      </Dialog>
+
+      {/* 上傳完成彈窗：可選擇清空畫布繼續掃描下一組，或前往卡片總管 */}
+      <Dialog open={!!saveCompleteInfo} onOpenChange={(open) => { if (!open) setSaveCompleteInfo(null); }}>
+        <DialogContent className="light max-w-md bg-white text-slate-900 border-slate-200 rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-emerald-700 font-black">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+              {saveCompleteInfo?.isPrivateVault ? '私密卡庫入庫完成！' : '批次上傳入庫完成！'}
+            </DialogTitle>
+            <DialogDescription className="text-slate-600 text-xs pt-1">
+              已成功寫入 <strong className="text-slate-900">{saveCompleteInfo?.count || 0}</strong> 張卡片至資料庫。請問接下來要？
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex flex-col sm:flex-row gap-2 pt-2">
+            <Button
+              type="button"
+              onClick={handleResetForNextScan}
+              className="flex-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black"
+            >
+              清空畫布，繼續掃描下一組
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                const target = saveCompleteInfo?.isPrivateVault ? '/admin/cards/private' : '/admin/cards';
+                setSaveCompleteInfo(null);
+                router.push(target);
+              }}
+              className="flex-1 rounded-xl border-slate-300 text-slate-700 font-bold"
+            >
+              {saveCompleteInfo?.isPrivateVault ? '前往私密卡庫' : '前往卡片總管'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
