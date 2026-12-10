@@ -35,17 +35,11 @@ export default function ExhibitionsPage() {
       <div className="absolute -top-20 left-8 w-80 h-44 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
       <div className="absolute -bottom-20 right-8 w-72 h-40 bg-[radial-gradient(ellipse_at_center,rgba(16,185,129,0.08)_0%,transparent_72%)] pointer-events-none" />
 
-      <div className="relative z-10 flex items-center gap-3.5 sm:gap-4">
-        <div className="relative shrink-0">
-          <div className="absolute -inset-1 rounded-2xl bg-amber-300/20 blur-md pointer-events-none" />
-          <div className="relative w-11 h-11 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.35),0_8px_20px_rgba(0,0,0,0.55)] flex items-center justify-center">
-            <CalendarDays className="w-5 h-5 sm:w-7 sm:h-7 text-[#FDE68A] drop-shadow-[0_0_10px_rgba(253,230,138,0.4)]" />
-          </div>
-        </div>
+      <div className="relative z-10 flex items-center justify-center w-full text-center pt-4 pb-1 sm:pt-3">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-3xl font-black font-headline tracking-wide flex items-center gap-1.5">
+          <h1 className="text-[28px] sm:text-4xl font-black font-headline tracking-wide leading-tight flex items-center justify-center gap-2">
             <span className="text-white">卡展</span>
-            <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
+            <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent drop-shadow-[0_2px_12px_rgba(253,230,138,0.2)]">
               行事曆
             </span>
           </h1>

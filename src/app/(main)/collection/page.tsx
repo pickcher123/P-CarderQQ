@@ -1021,17 +1021,10 @@ export default function CollectionPage() {
                 <Crown className="w-40 h-40 text-[#FDE68A]" strokeWidth={1} />
               </div>
 
-              {/* 左側：尊榮藏家徽章與標題 */}
-              <div className="relative z-10 flex items-center gap-2.5 sm:gap-5 text-left">
-                <div className="relative shrink-0">
-                  <div className="absolute -inset-1 rounded-2xl bg-gradient-to-br from-amber-300/30 via-amber-500/10 to-transparent blur-md pointer-events-none" />
-                  <div className="relative w-8 h-8 sm:w-14 sm:h-14 rounded-lg sm:rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.35),0_8px_20px_rgba(0,0,0,0.55)] flex items-center justify-center">
-                    <Crown className="w-4 h-4 sm:w-7 sm:h-7 text-[#FDE68A] drop-shadow-[0_0_10px_rgba(253,230,138,0.45)]" strokeWidth={1.75} />
-                  </div>
-                </div>
-
+              {/* 主題標題（移除左側符號、放大置中） */}
+              <div className="relative z-10 flex items-center justify-center lg:justify-start w-full lg:w-auto text-center lg:text-left">
                 <div className="min-w-0">
-                  <h1 className="font-headline text-base sm:text-[32px] font-black tracking-wide leading-tight flex items-center gap-1.5 sm:gap-2">
+                  <h1 className="font-headline text-2xl sm:text-[34px] font-black tracking-wide leading-tight flex items-center justify-center lg:justify-start gap-2">
                     <span className="text-white">我的卡牌</span>
                     <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent drop-shadow-[0_2px_12px_rgba(253,230,138,0.2)]">
                       典藏庫
@@ -1544,43 +1537,70 @@ export default function CollectionPage() {
                       </div>
 
                       <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-lg sm:text-xl font-black text-white tracking-tight">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h3 className="text-sm sm:text-base font-black text-white tracking-tight">
                             隨機球員 普/特 卡專區
                           </h3>
-                          <span className="font-code font-black text-amber-400 bg-amber-500/20 px-2.5 py-0.5 rounded-lg border border-amber-500/40 text-sm sm:text-base">
+                          <span className="font-code font-black text-amber-400 bg-amber-500/20 px-2 py-0.5 rounded-lg border border-amber-500/40 text-[11px] sm:text-xs tabular-nums">
                             x {randomPlayerCards.length} 張
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-2 text-xs font-code pt-0.5 flex-wrap">
-                          <span className="text-cyan-400 font-bold flex items-center gap-1 tabular-nums">
-                            <Gem className="w-3.5 h-3.5" /> 預估總值 {randomTotalDiamonds.toLocaleString()} 鑽石
-                          </span>
-                          {randomBuybackBreakdown.map((tier) => (
-                            <span
-                              key={tier.diamonds}
-                              className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.12] text-[11px] font-bold text-slate-200 tabular-nums"
-                            >
-                              {tier.diamonds} 鑽 × {tier.count} 張
-                            </span>
-                          ))}
+                        <div className="space-y-1 pt-0.5 font-code">
+                          <div className="text-[11px] text-cyan-400 font-bold flex items-center gap-1 tabular-nums">
+                            <Gem className="w-3 h-3 shrink-0" /> 預估總值 {randomTotalDiamonds.toLocaleString()} 鑽石
+                          </div>
+                          {randomBuybackBreakdown.length > 0 && (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {randomBuybackBreakdown.map((tier) => (
+                                <span
+                                  key={tier.diamonds}
+                                  className="px-1.5 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.12] text-[10px] font-bold text-slate-200 tabular-nums"
+                                >
+                                  {tier.diamonds} 鑽 × {tier.count} 張
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
 
                     {/* Right: Quick Action Controls */}
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                      {/* Quick Sell Dialog Trigger */}
-                      <AlertDialog open={isRandomSellDialogOpen} onOpenChange={setIsRandomSellDialogOpen}>
-                        <AlertDialogTrigger asChild>
-                          <Button 
-                            className="h-10 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-xs gap-1.5 shadow-lg shadow-amber-500/20 active:scale-95 transition-all cursor-pointer"
-                          >
-                            <RefreshCw className="w-3.5 h-3.5" />
-                            <span>批次轉點變現</span>
-                          </Button>
-                        </AlertDialogTrigger>
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      {/* 同列：出貨張數 + 選取出貨 + 批次轉點變現 */}
+                      <div className="flex items-center gap-1.5">
+                        <Input 
+                          type="number" 
+                          min={1} 
+                          max={randomPlayerCards.length} 
+                          value={randomShipQty} 
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value) || 1;
+                            setRandomShipQty(Math.min(Math.max(1, val), randomPlayerCards.length));
+                          }}
+                          className="w-12 h-10 text-center font-code font-black text-xs bg-slate-900 border-white/20 text-white rounded-xl shrink-0 px-1"
+                          title="出貨張數"
+                        />
+                        <Button 
+                          onClick={() => handleSelectRandomForShipping(randomShipQty)}
+                          variant="outline"
+                          className="flex-1 sm:flex-none h-10 px-2.5 sm:px-3.5 rounded-xl border-cyan-500/40 bg-cyan-950/40 hover:bg-cyan-900/50 text-cyan-300 font-black text-xs gap-1 shadow-sm active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                        >
+                          <Ship className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                          <span>選取出貨 ({randomShipQty}張)</span>
+                        </Button>
+
+                        {/* Quick Sell Dialog Trigger */}
+                        <AlertDialog open={isRandomSellDialogOpen} onOpenChange={setIsRandomSellDialogOpen}>
+                          <AlertDialogTrigger asChild>
+                            <Button 
+                              className="flex-1 sm:flex-none h-10 px-2.5 sm:px-4 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-xs gap-1 shadow-lg shadow-amber-500/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                            >
+                              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                              <span>批次轉點變現</span>
+                            </Button>
+                          </AlertDialogTrigger>
                         <AlertDialogContent className="w-[94vw] max-w-md bg-slate-950 border border-amber-500/35 rounded-2xl p-5 sm:p-6 text-white space-y-4">
                           <AlertDialogHeader className="space-y-1 text-left">
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-black uppercase w-fit">
@@ -1720,28 +1740,6 @@ export default function CollectionPage() {
                         </AlertDialogContent>
                       </AlertDialog>
 
-                      {/* Quick Ship Action */}
-                      <div className="flex items-center gap-1.5">
-                        <Input 
-                          type="number" 
-                          min={1} 
-                          max={randomPlayerCards.length} 
-                          value={randomShipQty} 
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value) || 1;
-                            setRandomShipQty(Math.min(Math.max(1, val), randomPlayerCards.length));
-                          }}
-                          className="w-16 h-10 text-center font-code font-black text-xs bg-slate-900 border-white/20 text-white rounded-xl"
-                          title="出貨張數"
-                        />
-                        <Button 
-                          onClick={() => handleSelectRandomForShipping(randomShipQty)}
-                          variant="outline"
-                          className="h-10 px-3.5 rounded-xl border-cyan-500/40 bg-cyan-950/40 hover:bg-cyan-900/50 text-cyan-300 font-black text-xs gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer"
-                        >
-                          <Ship className="w-3.5 h-3.5 text-cyan-400" />
-                          <span>選取出貨 ({randomShipQty}張)</span>
-                        </Button>
                       </div>
 
                       {/* Toggle Detailed View */}

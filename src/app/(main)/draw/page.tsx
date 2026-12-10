@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { SafeImage } from '@/components/safe-image';
 import { Button } from '@/components/ui/button';
@@ -108,6 +108,23 @@ export default function DrawPage() {
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [viewMode, setViewMode] = useState<'stage' | 'grid'>('stage');
   const [focusedPoolId, setFocusedPoolId] = useState<string | null>(null);
+  const showcaseRef = useRef<HTMLDivElement | null>(null);
+  const focusedCardRef = useRef<HTMLDivElement | null>(null);
+
+  // 從旋轉門點進單一卡池時，電腦版對齊展櫃頂端、手機版直接對齊卡池卡片頂端最剛好的滿版視角
+  useEffect(() => {
+    if (!focusedPoolId || typeof window === 'undefined') return;
+    const isDesktop = window.innerWidth >= 1024;
+    const timer = window.setTimeout(() => {
+      const el = isDesktop ? showcaseRef.current : (focusedCardRef.current || showcaseRef.current);
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const offset = isDesktop ? 72 : 56;
+      const targetTop = Math.max(0, window.scrollY + rect.top - offset);
+      window.scrollTo({ top: targetTop, behavior: 'smooth' });
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [focusedPoolId]);
 
   const allPools = useMemo(() => {
     if (!cardPools || cardPools.length === 0) return [];
@@ -288,7 +305,7 @@ export default function DrawPage() {
             <div className="space-y-6 sm:space-y-8 animate-fade-in-up">
                 {/* 品牌級主題標題區（手機版與電腦版皆置中對齊） */}
                 <div className="flex flex-col items-center justify-center text-center gap-1.5 sm:gap-2 px-1 pt-7 sm:pt-4">
-                    <h1 className="text-lg sm:text-2xl font-black font-headline tracking-wide flex items-center justify-center gap-1.5 leading-tight">
+                    <h1 className="text-2xl sm:text-4xl font-black font-headline tracking-wide flex items-center justify-center gap-2 leading-tight">
                         <span className="text-white">GodPack</span>
                         <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
                             一番賞
@@ -313,7 +330,7 @@ export default function DrawPage() {
                 </div>
 
                 {/* 下方一體化精品展櫃（分類導覽與卡池） */}
-                <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
+                <div ref={showcaseRef} className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
                     {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
                     <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
                     <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
@@ -486,7 +503,7 @@ export default function DrawPage() {
                         const focusedPool = focusedPoolId ? displayPools.find((p) => p.id === focusedPoolId) : null;
                         if (viewMode === 'stage' && focusedPool) {
                             return (
-                                <div className="max-w-lg lg:max-w-5xl mx-auto space-y-3 animate-fade-in-up">
+                                <div className="max-w-lg lg:max-w-4xl mx-auto space-y-2.5 animate-fade-in-up">
                                     <div className="flex items-center justify-between gap-2">
                                         <button
                                             type="button"
@@ -500,7 +517,7 @@ export default function DrawPage() {
                                             {focusedPool.name}
                                         </span>
                                     </div>
-                                    <div className="relative w-full pt-2">
+                                    <div ref={focusedCardRef} className="relative w-full pt-2">
                                         {focusedPool.isFeatured && (
                                             <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
                                                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-[10.5px] tracking-wider ring-2 ring-[#0a0f1c] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_6px_16px_rgba(245,158,11,0.35)] whitespace-nowrap">

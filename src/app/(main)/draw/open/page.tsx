@@ -2099,9 +2099,6 @@ export default function OpenPackPage() {
                         </>
                     )}
 
-                    <p className="text-center text-[11px] text-slate-400 font-medium mt-1">
-                        {sessionPrizes.length > 1 ? '左右拖曳或滑動瀏覽戰利品 • 點擊卡片放大查看' : '點擊卡片放大查看詳情'}
-                    </p>
                 </div>
             )}
 

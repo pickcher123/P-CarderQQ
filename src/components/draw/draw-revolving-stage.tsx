@@ -542,7 +542,7 @@ export function DrawRevolvingStage({
 
       {/* 輪播指示點 */}
       {pools.length > 1 && (
-        <div className="flex items-center justify-center gap-1.5 pb-1">
+        <div className="flex items-center justify-center gap-1.5 mt-4 pb-3">
           {pools.slice(0, 15).map((p, i) => (
             <button
               key={p.id}

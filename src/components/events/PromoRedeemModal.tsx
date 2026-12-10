@@ -1123,34 +1123,34 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                     </div>
                                 )}
 
-                                {/* 頂部推薦計畫說明橫幅 (香檳金焦點卡 — 手機版緊湊排版一屏完整呈現) */}
-                                <div className="relative overflow-hidden p-2.5 sm:p-5 rounded-xl bg-gradient-to-br from-[#1b1408] via-[#0e1320] to-[#0a0f1c] border border-amber-300/35">
-                                    <div className="space-y-1 sm:space-y-1.5">
-                                        <div className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 rounded-md bg-amber-400/15 border border-amber-300/30 text-amber-200 text-[10px] sm:text-[11px] font-semibold">
-                                            <Share2 className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-300" />
-                                            <span>好友推廣分享計畫</span>
+                                {/* 頂部推薦計畫說明橫幅 (香檳金焦點卡 — 一屏緊湊排版) */}
+                                <div className="relative overflow-hidden p-2.5 sm:p-3.5 rounded-xl bg-gradient-to-br from-[#1b1408] via-[#0e1320] to-[#0a0f1c] border border-amber-300/35">
+                                    <div className="space-y-1">
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-300/30 text-amber-200 text-[10px] font-semibold">
+                                                <Share2 className="w-2.5 h-2.5 text-amber-300" />
+                                                <span>好友推廣分享計畫</span>
+                                            </div>
+                                            <span className="text-[11px] font-bold text-[#FFF8E7]">邀請好友加入，雙方皆享專屬贈禮</span>
                                         </div>
-                                        <h4 className="text-xs sm:text-base font-bold text-[#FFF8E7] leading-snug">
-                                            邀請好友加入，雙方皆享專屬贈禮
-                                        </h4>
-                                        <p className="text-[11px] sm:text-xs text-slate-300 leading-snug sm:leading-relaxed">
-                                            好友完成註冊並填寫<strong className="text-white">姓名與電話</strong>後綁定推薦碼，即可獲得 <span className="text-amber-300 font-semibold tabular-nums">+{bonusForReferee} 紅利 P+</span>{ticketsForReferee > 0 ? <> 及 <span className="text-amber-200 font-semibold tabular-nums">{ticketsForReferee} 張免費抽卡券</span></> : null}；每成功推薦一位好友，您亦立得 <span className="text-amber-300 font-semibold tabular-nums">+{bonusForReferrer} 紅利 P+</span>。
+                                        <p className="text-[11px] text-slate-300 leading-snug">
+                                            好友註冊填寫<strong className="text-white">姓名與電話</strong>並綁定推薦碼，即領 <span className="text-amber-300 font-semibold tabular-nums">+{bonusForReferee} 紅利 P+</span>{ticketsForReferee > 0 ? <> 及 <span className="text-amber-200 font-semibold tabular-nums">{ticketsForReferee} 張免費抽卡券</span></> : null}；您亦立得 <span className="text-amber-300 font-semibold tabular-nums">+{bonusForReferrer} 紅利 P+</span>。
                                         </p>
                                     </div>
 
                                     {/* 推薦成效簡要統計 */}
-                                    <div className="grid grid-cols-2 divide-x divide-white/[0.08] mt-2 sm:mt-3 border-t border-white/[0.08] bg-black/30 rounded-lg py-1.5 sm:py-2.5">
-                                        <div className="text-center px-2">
-                                            <p className="text-[9.5px] sm:text-[10px] text-slate-400 font-medium">已成功推薦</p>
-                                            <p className="text-sm sm:text-lg font-bold font-mono tabular-nums text-white mt-0.5 leading-tight">
-                                                {userProfile?.inviteCount || 0} <span className="text-[9.5px] sm:text-[10px] text-slate-400 font-normal">人</span>
-                                            </p>
+                                    <div className="grid grid-cols-2 divide-x divide-white/[0.08] mt-2 border-t border-white/[0.08] bg-black/30 rounded-lg py-1.5">
+                                        <div className="text-center px-2 flex items-center justify-center gap-2">
+                                            <span className="text-[10px] text-slate-400 font-medium">已成功推薦</span>
+                                            <span className="text-sm font-bold font-mono tabular-nums text-white leading-tight">
+                                                {userProfile?.inviteCount || 0} <span className="text-[10px] text-slate-400 font-normal">人</span>
+                                            </span>
                                         </div>
-                                        <div className="text-center px-2">
-                                            <p className="text-[9.5px] sm:text-[10px] text-slate-400 font-medium">累計推薦紅利</p>
-                                            <p className="text-sm sm:text-lg font-bold font-mono tabular-nums text-amber-300 mt-0.5 leading-tight">
-                                                {((userProfile?.inviteCount || 0) * bonusForReferrer).toLocaleString()} <span className="text-[9.5px] sm:text-[10px] text-amber-200/70 font-normal">P+</span>
-                                            </p>
+                                        <div className="text-center px-2 flex items-center justify-center gap-2">
+                                            <span className="text-[10px] text-slate-400 font-medium">累計推薦紅利</span>
+                                            <span className="text-sm font-bold font-mono tabular-nums text-amber-300 leading-tight">
+                                                {((userProfile?.inviteCount || 0) * bonusForReferrer).toLocaleString()} <span className="text-[10px] text-amber-200/70 font-normal">P+</span>
+                                            </span>
                                         </div>
                                     </div>
                                 </div>
@@ -1181,11 +1181,11 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                             </Button>
                                         </div>
                                     ) : currentInviteCode ? (
-                                        <div className="space-y-2 sm:space-y-2.5">
-                                            <div className="p-2 sm:p-3.5 rounded-xl bg-black/40 border border-amber-300/30 flex items-center justify-between gap-2">
+                                        <div className="space-y-1.5">
+                                            <div className="p-2 sm:p-2.5 rounded-xl bg-black/40 border border-amber-300/30 flex items-center justify-between gap-2">
                                                 <div className="min-w-0">
-                                                    <span className="text-[8.5px] sm:text-[9px] text-slate-500 uppercase font-mono tracking-wider block leading-none">REFERRAL CODE</span>
-                                                    <span className="text-base sm:text-2xl font-bold font-mono tracking-wider text-amber-300 truncate block mt-0.5">
+                                                    <span className="text-[8.5px] text-slate-500 uppercase font-mono tracking-wider block leading-none">REFERRAL CODE</span>
+                                                    <span className="text-base sm:text-lg font-bold font-mono tracking-wider text-amber-300 truncate block mt-0.5">
                                                         {currentInviteCode}
                                                     </span>
                                                 </div>

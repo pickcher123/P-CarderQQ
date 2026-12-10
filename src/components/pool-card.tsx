@@ -19,6 +19,7 @@ import { userLevels } from '@/components/member-level-crown';
 import { getEffectiveTicketCount, syncLocalPromoClaimsToFirestore } from '@/lib/promo-draw-service';
 import { BlindBoxVisual } from '@/components/draw/BlindBoxVisual';
 import { PoolRuleDisclosure } from '@/components/draw/pool-rule-disclosure';
+import { FairCommitmentBadge } from '@/components/draw/fair-commitment-badge';
 import { HYBRID_TIER_META } from '@/lib/hybrid-pool-preset';
 import type { HybridTierCode } from '@/types/draw';
 import { useAutoMatteImage } from '@/hooks/use-auto-matte-image';
@@ -1172,9 +1173,11 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 {/* 內部核心內容 (提升至 z-10 確保文字與互動按鈕清晰；電腦版橫向模式改為左右雙欄一屏顯示) */}
                 <div className={cn(
                     "relative z-10 flex flex-col justify-between flex-1 w-full",
-                    desktopHorizontal && "lg:grid lg:grid-cols-12 lg:gap-7 lg:items-center lg:py-2"
+                    desktopHorizontal && "lg:grid lg:grid-cols-12 lg:gap-5 lg:items-center lg:px-3 lg:py-1.5"
                 )}>
-                <div className={cn(desktopHorizontal && "lg:col-span-6 lg:flex lg:flex-col lg:justify-center")}>
+                <div className={cn(
+                    desktopHorizontal && "lg:col-span-6 lg:flex lg:flex-col lg:justify-center lg:rounded-2xl lg:py-2 lg:px-2 lg:bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.08)_0%,transparent_70%)]"
+                )}>
                 {/* 📌 卡池標題與完整即時狀態 (讓客人第一時間清楚掌握卡池目前狀態) */}
                 <div className="mb-2.5 sm:mb-3 text-center">
                     {/* 頂部關鍵狀態指示徽章（精簡瘦身：尾盤提示改整合至下方抽數列，避免重複擠壓） */}
@@ -1504,7 +1507,30 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 })()}
                 </div>
 
-                <div className={cn(desktopHorizontal && "lg:col-span-6 lg:flex lg:flex-col lg:justify-center")}>
+                <div className={cn(
+                    desktopHorizontal && "lg:col-span-6 lg:flex lg:flex-col lg:justify-center lg:rounded-2xl lg:bg-[#0a0f1c]/85 lg:backdrop-blur-md lg:border lg:border-amber-300/20 lg:p-4 lg:shadow-[0_16px_40px_rgba(0,0,0,0.6)] lg:space-y-2.5"
+                )}>
+                        {desktopHorizontal && (
+                            <div className="hidden lg:flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
+                                <div className="flex items-center gap-2.5">
+                                    <span className="w-[3px] h-5 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
+                                    <span className="text-sm font-black text-white tracking-wide">
+                                        即時卡包配率與抽卡面板
+                                    </span>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setInventoryFilterTier('all');
+                                        setIsInventoryOpen(true);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-amber-400/15 border border-white/[0.1] hover:border-amber-300/45 text-[11px] font-bold text-[#FDE68A] transition-all cursor-pointer"
+                                >
+                                    <span>查看完整卡表</span>
+                                    <ChevronRight className="w-3.5 h-3.5" />
+                                </button>
+                            </div>
+                        )}
                         {/* 📊 賞別微統計與剩餘進度條（支援 Blez 盲盒 / 明池盲開＋隱藏 SP 透明儀表板 / 一般模式） */}
                         {pool.isHybridBlindSpMode ? (
                             <div className="mb-2.5 bg-white/[0.04] rounded-xl border border-amber-300/35 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] space-y-2">
@@ -1895,6 +1921,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             )
                         })}
                     </div>
+                    <FairCommitmentBadge />
                     </div>
                 )}
                 </div>
