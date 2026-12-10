@@ -87,7 +87,9 @@ import {
   removeTopLeftLabelFromImage,
   detectWhiteStickerBox,
   detectStickerAtPoint,
-  safeLoadImage
+  safeLoadImage,
+  detectCardSkewAngle,
+  trimCardWhiteMargins
 } from '@/lib/card-scanner-utils';
 import { InteractiveCropOverlay } from '@/components/admin/InteractiveCropOverlay';
 import { BASKETBALL_PRESET_GROUPS, type PresetCardEntry, type PresetCardGroup } from '@/data/basketball-preset-cards';
@@ -181,9 +183,12 @@ export default function CardScannerProPage() {
   // 統合卡片列表 (正面資訊 + 背面對應)
   const [cards, setCards] = useState<ScannedCardItem[]>([]);
 
-  // 批次套用分類/分區 + 上傳完成續掃彈窗 + 既有卡片重複比對
+  // 批次套用分類/分區 + 總成本均攤 + 多組檔名自動配對佇列 + 上傳完成續掃彈窗
   const [batchApplyCategory, setBatchApplyCategory] = useState<string>('');
   const [batchApplyArea, setBatchApplyArea] = useState<string>('');
+  const [batchTotalCostInput, setBatchTotalCostInput] = useState<string>('');
+  const [scanQueue, setScanQueue] = useState<Array<{ key: string; label: string; groupNum?: number; frontFile?: File; backFile?: File }>>([]);
+  const [scanQueueIndex, setScanQueueIndex] = useState<number>(0);
   const [saveCompleteInfo, setSaveCompleteInfo] = useState<{ count: number; isPrivateVault: boolean } | null>(null);
 
   const { allCards: existingAllCards } = useAdminCardsDataset(firestore);
@@ -246,6 +251,129 @@ export default function CardScannerProPage() {
     setCards(prev => prev.map(c => ({ ...c, targetArea: area })));
     const areaLabel = AREAS.find(a => a.id === area)?.name || area;
     toast({ title: `已批次套用上架分區「${areaLabel}」`, description: `共更新 ${cards.length} 張卡片。` });
+  };
+
+  // 整批進貨總成本自動均攤至每張卡片
+  const handleDistributeBatchCost = () => {
+    const totalCost = Number(batchTotalCostInput);
+    if (!Number.isFinite(totalCost) || totalCost <= 0 || cards.length === 0) {
+      toast({ variant: 'destructive', title: '請輸入大於 0 的進貨總成本' });
+      return;
+    }
+    const perCardCost = Math.round(totalCost / cards.length);
+    setCards((prev) => prev.map((c) => ({ ...c, costPrice: perCardCost } as any)));
+    toast({
+      title: '已完成成本均攤',
+      description: `總成本 NT$${totalCost.toLocaleString()} ÷ ${cards.length} 張 ＝ 每張 NT$${perCardCost.toLocaleString()}。`,
+    });
+  };
+
+  // 單張卡片一鍵緊貼去白邊
+  const handleTrimSingleCardWhiteMargins = async (idx: number) => {
+    const card = cards[idx];
+    if (!card || !frontImgRef.current) return;
+    const trimmedBox = trimCardWhiteMargins(frontImgRef.current, card.frontCropBox);
+    setFrontBoxes((prev) => prev.map((b) => (b.id === card.frontCropBox.id ? trimmedBox : b)));
+    try {
+      const cropped = await cropImageFromSource(frontImgRef.current, trimmedBox);
+      setCards((prev) =>
+        prev.map((c, i) =>
+          i === idx
+            ? { ...c, frontCropBox: trimmedBox, frontPreview: cropped.dataUrl, frontBlob: cropped.blob }
+            : c
+        )
+      );
+      toast({ title: `已緊貼卡片 #${idx + 1} 外框去白邊` });
+    } catch {
+      toast({ variant: 'destructive', title: '去白邊失敗' });
+    }
+  };
+
+  // 單張卡片重傳替換正面圖片
+  const handleReplaceSingleCardFront = (idx: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      if (!dataUrl) return;
+      setCards((prev) =>
+        prev.map((c, i) =>
+          i === idx
+            ? { ...c, frontPreview: dataUrl, frontBlob: file, hasRemovedSticker: false }
+            : c
+        )
+      );
+      toast({ title: `已替換卡片 #${idx + 1} 正面圖片` });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // 載入多組佇列中的指定組別（並自動比對預查卡組編號）
+  const loadQueueItemAt = (queue: Array<{ key: string; label: string; groupNum?: number; frontFile?: File; backFile?: File }>, targetIdx: number) => {
+    const item = queue[targetIdx];
+    if (!item) return;
+    setScanQueueIndex(targetIdx);
+    setFrontBoxes([]);
+    setBackBoxes([]);
+    setCards([]);
+    setCurrentSopStep(1);
+    if (item.frontFile) {
+      const reader = new FileReader();
+      reader.onload = () => setFrontImageSrc(String(reader.result || ''));
+      reader.readAsDataURL(item.frontFile);
+    } else {
+      setFrontImageSrc(null);
+    }
+    if (item.backFile) {
+      const reader = new FileReader();
+      reader.onload = () => setBackImageSrc(String(reader.result || ''));
+      reader.readAsDataURL(item.backFile);
+    } else {
+      setBackImageSrc(null);
+    }
+    if (item.groupNum !== undefined) {
+      const matchedPreset = allPresetGroups.find((g) => g.groupNumber === item.groupNum);
+      if (matchedPreset) setSelectedPresetGroupId(matchedPreset.id);
+    }
+    toast({
+      title: `已載入佇列第 ${targetIdx + 1}/${queue.length} 組：${item.label}`,
+      description: `${item.frontFile ? '含正面' : '缺正面'} · ${item.backFile ? '含背面' : '單面模式'}`,
+    });
+  };
+
+  // 一次選取多組正反面照片，依檔名數字自動配對成佇列
+  const handleBatchQueueUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const groupsMap = new Map<string, { key: string; label: string; groupNum?: number; frontFile?: File; backFile?: File }>();
+    files.forEach((file) => {
+      const base = file.name.replace(/\.[^.]+$/, '');
+      const numMatch = base.match(/\d+/);
+      const groupNum = numMatch ? Number(numMatch[0]) : undefined;
+      const isBack = /反|背|back|b$/i.test(base);
+      const key = groupNum !== undefined ? `g_${groupNum}` : `f_${base.replace(/正|反|背|front|back/gi, '').trim() || base}`;
+      const existing = groupsMap.get(key) || {
+        key,
+        label: groupNum !== undefined ? `第 ${groupNum} 組` : base,
+        groupNum,
+      };
+      if (isBack) existing.backFile = file;
+      else if (!existing.frontFile) existing.frontFile = file;
+      else existing.backFile = file;
+      groupsMap.set(key, existing);
+    });
+
+    const sortedQueue = Array.from(groupsMap.values()).sort((a, b) => {
+      if (a.groupNum !== undefined && b.groupNum !== undefined) return a.groupNum - b.groupNum;
+      return a.label.localeCompare(b.label, 'zh-Hant');
+    });
+
+    setScanQueue(sortedQueue);
+    loadQueueItemAt(sortedQueue, 0);
   };
 
   // 📋 預查卡表組別快速帶入狀態（內建 47 組 + Firestore 自訂新增組別，支援新增與刪除）
@@ -935,15 +1063,13 @@ export default function CardScannerProPage() {
               const y = Math.max(0, Math.min(99, Math.round((Number(b.ymin) / 10) * 10) / 10));
               const right = Math.max(x + 4, Math.min(100, Math.round((Number(b.xmax) / 10) * 10) / 10));
               const bottom = Math.max(y + 4, Math.min(100, Math.round((Number(b.ymax) / 10) * 10) / 10));
-              const rawRot = Number(b.suggestedRotation);
-              const autoRotation = rawRot === 90 || rawRot === 180 || rawRot === 270 ? rawRot : 0;
               return {
                 id: uuidv4(),
                 x,
                 y,
                 width: Math.round((right - x) * 10) / 10,
                 height: Math.round((bottom - y) * 10) / 10,
-                rotation: autoRotation,
+                rotation: 0,
               };
             })
             .filter((b: CropBox) => {
@@ -965,8 +1091,12 @@ export default function CardScannerProPage() {
         usedLocalFallback = true;
       }
 
-      // 3. 動態行分群排序（由上而下、同一排由左而右）
-      detectedBoxes = sortCropBoxes(detectedBoxes);
+      // 3. 動態行分群排序（由上而下、同一排由左而右）＋ 自動偵測微幅歪斜並拉正回正常角度
+      detectedBoxes = sortCropBoxes(detectedBoxes).map((box) => {
+        if (!imgRef.current) return box;
+        const deskewAngle = detectCardSkewAngle(imgRef.current, box);
+        return deskewAngle !== 0 ? { ...box, rotation: deskewAngle } : box;
+      });
 
       if (usedLocalFallback) {
         toast({
@@ -1705,6 +1835,7 @@ export default function CardScannerProPage() {
           name: card.name,
           category: card.category,
           sellPrice: Number.isFinite(Number(card.sellPrice)) && Number(card.sellPrice) >= 0 ? Number(card.sellPrice) : 0,
+          costPrice: Number.isFinite(Number((card as any).costPrice)) && Number((card as any).costPrice) > 0 ? Number((card as any).costPrice) : 0,
           grade: card.grade || 'RAW',
           rarity: card.rarity || '',
           cardNumber: card.cardNumber || '',
@@ -1930,6 +2061,26 @@ export default function CardScannerProPage() {
                       <span>{backImageSrc ? '更換背面圖' : '上傳背面圖（選填）'}</span>
                     </div>
                   </label>
+                  <label className="cursor-pointer">
+                    <Input type="file" accept="image/*" multiple onChange={handleBatchQueueUpload} className="hidden" />
+                    <div className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-900 font-bold text-xs transition-all">
+                      <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>批次多組匯入（自動配對正反）</span>
+                    </div>
+                  </label>
+                  {scanQueue.length > 1 && (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 h-9 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-bold">
+                      <span>佇列 {scanQueueIndex + 1}/{scanQueue.length} ({scanQueue[scanQueueIndex]?.label})</span>
+                      <button
+                        type="button"
+                        disabled={scanQueueIndex + 1 >= scanQueue.length}
+                        onClick={() => loadQueueItemAt(scanQueue, scanQueueIndex + 1)}
+                        className="px-2 py-0.5 rounded-md bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-slate-950 text-[11px] font-black cursor-pointer"
+                      >
+                        下一組 →
+                      </button>
+                    </div>
+                  )}
                   <Button
                     size="sm"
                     disabled={!frontImageSrc}
@@ -2382,11 +2533,18 @@ export default function CardScannerProPage() {
                         <SelectItem value="__none__" className="text-xs text-slate-500">
                           — 不使用預查組別（手動或 AI 辨識）—
                         </SelectItem>
-                        {allPresetGroups.map((g) => (
-                          <SelectItem key={g.id} value={g.id} className="text-xs font-medium">
-                            {g.isCustom ? '★ ' : ''}{g.label}（{g.cards.length} 張 · {g.cards[0]?.inventoryCode} ~ {g.cards[g.cards.length - 1]?.inventoryCode}）
-                          </SelectItem>
-                        ))}
+                        {allPresetGroups.map((g) => {
+                          const importedCount = g.cards.filter((c) => {
+                            const code = String(c.inventoryCode || '').trim().toUpperCase();
+                            return Boolean(code) && existingInventoryCodes.has(code);
+                          }).length;
+                          const isImported = g.cards.length > 0 && importedCount >= Math.ceil(g.cards.length * 0.5);
+                          return (
+                            <SelectItem key={g.id} value={g.id} className="text-xs font-medium">
+                              {isImported ? '✅ [已入庫] ' : ''}{g.isCustom ? '★ ' : ''}{g.label}（{g.cards.length} 張 · {g.cards[0]?.inventoryCode} ~ {g.cards[g.cards.length - 1]?.inventoryCode}）
+                            </SelectItem>
+                          );
+                        })}
                       </SelectContent>
                     </Select>
                   </div>
@@ -2484,6 +2642,24 @@ export default function CardScannerProPage() {
                         ))}
                       </SelectContent>
                     </Select>
+                    <div className="flex items-center gap-1 ml-auto">
+                      <Input
+                        type="number"
+                        value={batchTotalCostInput}
+                        onChange={(e) => setBatchTotalCostInput(e.target.value)}
+                        placeholder="整批總成本"
+                        className="h-7 w-24 text-[11px] font-mono bg-white border-slate-200 rounded-lg px-2"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={handleDistributeBatchCost}
+                        className="h-7 px-2 text-[11px] font-bold bg-white border-slate-300 text-slate-700 hover:bg-slate-100 rounded-lg"
+                      >
+                        均攤成本
+                      </Button>
+                    </div>
                   </div>
                 )}
 
@@ -2523,6 +2699,32 @@ export default function CardScannerProPage() {
                               <span>點擊放大</span>
                             </div>
                           </button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleTrimSingleCardWhiteMargins(idx);
+                              }}
+                              className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-amber-100 text-[10px] font-bold text-slate-700 border border-slate-200 cursor-pointer"
+                              title="自動緊貼外框去白邊"
+                            >
+                              去白邊
+                            </button>
+                            <label
+                              onClick={(e) => e.stopPropagation()}
+                              className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-indigo-100 text-[10px] font-bold text-slate-700 border border-slate-200 cursor-pointer"
+                              title="單獨重傳替換此卡正面圖片"
+                            >
+                              重傳
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => handleReplaceSingleCardFront(idx, e)}
+                                className="hidden"
+                              />
+                            </label>
+                          </div>
                         </div>
 
                         {/* 卡片屬性輸入 */}
@@ -3806,6 +4008,51 @@ export default function CardScannerProPage() {
           })()}
         </DialogContent>
       </Dialog>
+
+      {/* 送出上傳時的全螢幕防誤關進度條遮罩 */}
+      {isSavingToDb && (
+        <div className="fixed inset-0 z-[120] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#0a0f1c] border border-amber-300/45 shadow-[0_24px_64px_rgba(0,0,0,0.9)] p-6 space-y-5 text-white">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-xl bg-amber-400/15 border border-amber-300/40 flex items-center justify-center shrink-0">
+                <Loader2 className="w-6 h-6 text-[#FDE68A] animate-spin" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-black text-white">正在上傳並寫入卡片資料庫...</h3>
+                <p className="text-xs text-amber-200/80 mt-0.5">
+                  {saveProgress && saveProgress.current >= saveProgress.total
+                    ? '圖片上傳完成，正在批次寫入資料庫...'
+                    : `正在上傳高清卡片圖片（${saveProgress?.current ?? 0} / ${saveProgress?.total ?? cards.length} 張）`}
+                </p>
+              </div>
+            </div>
+
+            {(() => {
+              const total = Math.max(1, saveProgress?.total ?? cards.length);
+              const current = Math.min(total, saveProgress?.current ?? 0);
+              const pct = Math.min(99, Math.round((current / total) * 100));
+              return (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs font-mono font-black tabular-nums">
+                    <span className="text-slate-300">上傳進度</span>
+                    <span className="text-[#FDE68A] text-base">{pct}%</span>
+                  </div>
+                  <div className="w-full h-3 rounded-full bg-white/[0.08] overflow-hidden border border-white/[0.08]">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-500 transition-all duration-300"
+                      style={{ width: `${Math.max(4, pct)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-400/35 text-xs text-rose-200 font-bold text-center">
+              ⚠️ 卡片上傳入庫中，請勿關閉分頁、返回上一頁或重新整理
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 上傳完成彈窗：可選擇清空畫布繼續掃描下一組，或前往卡片總管 */}
       <Dialog open={!!saveCompleteInfo} onOpenChange={(open) => { if (!open) setSaveCompleteInfo(null); }}>

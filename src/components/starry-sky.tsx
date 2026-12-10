@@ -1,8 +1,79 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
+import { useFirestore } from '@/firebase';
+import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
+
+interface WelcomeMeteor {
+  id: string;
+  top: string;
+  left: string;
+  angle: string;
+  dist: string;
+}
 
 export function StarrySky() {
+  const firestore = useFirestore();
+  const [welcomeMeteors, setWelcomeMeteors] = useState<WelcomeMeteor[]>([]);
+  const latestUserIdRef = useRef<string | null>(null);
+  const initializedRef = useRef(false);
+
+  const spawnWelcomeMeteor = useCallback(() => {
+    const presets = [
+      { top: '-4%', left: '96%', angle: '-32deg', dist: '-1150px' },
+      { top: '12%', left: '104%', angle: '-22deg', dist: '-1200px' },
+      { top: '-5%', left: '68%', angle: '-42deg', dist: '-1050px' },
+      { top: '8%', left: '-6%', angle: '-152deg', dist: '-1150px' },
+    ];
+    const pick = presets[Math.floor(Math.random() * presets.length)];
+    const id = `wm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setWelcomeMeteors((prev) => [...prev.slice(-4), { id, ...pick }]);
+    window.setTimeout(() => {
+      setWelcomeMeteors((prev) => prev.filter((m) => m.id !== id));
+    }, 2600);
+  }, []);
+
+  // 監聽新玩家加入（僅監聽最新 1 筆，低流量）＋ 支援自訂事件 pcarder:player-joined
+  useEffect(() => {
+    const onCustomJoin = () => spawnWelcomeMeteor();
+    window.addEventListener('pcarder:player-joined', onCustomJoin);
+
+    let unsub: (() => void) | undefined;
+    if (firestore) {
+      try {
+        const q = query(collection(firestore, 'users'), orderBy('createdAt', 'desc'), limit(1));
+        unsub = onSnapshot(
+          q,
+          (snap) => {
+            const firstDoc = snap.docs[0];
+            if (!firstDoc) {
+              initializedRef.current = true;
+              return;
+            }
+            if (!initializedRef.current) {
+              latestUserIdRef.current = firstDoc.id;
+              initializedRef.current = true;
+              return;
+            }
+            if (latestUserIdRef.current !== firstDoc.id) {
+              latestUserIdRef.current = firstDoc.id;
+              spawnWelcomeMeteor();
+            }
+          },
+          () => {
+            // 若規則限制一般訪客讀取 users，靜默略過不影響畫面
+          }
+        );
+      } catch {
+        // ignore
+      }
+    }
+
+    return () => {
+      window.removeEventListener('pcarder:player-joined', onCustomJoin);
+      if (unsub) unsub();
+    };
+  }, [firestore, spawnWelcomeMeteor]);
   // 基礎星點與進階亮星點綴（使用硬體加速並控制數量，維持流暢 60fps）
   const stars = useMemo(() => {
     return Array.from({ length: 65 }).map((_, i) => {
@@ -78,16 +149,15 @@ export function StarrySky() {
     ];
   }, []);
 
-  // 全方位輕盈流星（由各象限與角度交錯劃過，頻率克制優雅不喧賓奪主）
+  // 外圍隨機劃入的輕盈流星（進畫面時先隱藏，延遲後從四週外圍隨機飛入）
   const shootingStars = useMemo(() => {
     return [
-      { id: 1, top: '12%', left: '78%', delay: '0s', duration: '7.5s', angle: '-38deg', length: 125, dist: '-460px', tone: 'gold' },
-      { id: 2, top: '18%', left: '14%', delay: '2.2s', duration: '9.5s', angle: '-148deg', length: 115, dist: '-440px', tone: 'white' },
-      { id: 3, top: '34%', left: '88%', delay: '4.6s', duration: '8.5s', angle: '-22deg', length: 110, dist: '-480px', tone: 'gold' },
-      { id: 4, top: '48%', left: '8%', delay: '1.1s', duration: '11s', angle: '-165deg', length: 105, dist: '-430px', tone: 'gold' },
-      { id: 5, top: '66%', left: '82%', delay: '6.3s', duration: '10s', angle: '-52deg', length: 120, dist: '-420px', tone: 'white' },
-      { id: 6, top: '78%', left: '22%', delay: '3.4s', duration: '12s', angle: '142deg', length: 100, dist: '-400px', tone: 'gold' },
-      { id: 7, top: '28%', left: '52%', delay: '7.8s', duration: '9s', angle: '28deg', length: 115, dist: '-420px', tone: 'white' },
+      { id: 1, top: '-5%', left: '92%', delay: '2.6s', duration: '9.5s', angle: '-36deg', length: 125, dist: '-620px', tone: 'gold' },
+      { id: 2, top: '14%', left: '-6%', delay: '5.4s', duration: '11s', angle: '-152deg', length: 115, dist: '-600px', tone: 'white' },
+      { id: 3, top: '32%', left: '105%', delay: '8.1s', duration: '10s', angle: '-22deg', length: 110, dist: '-640px', tone: 'gold' },
+      { id: 4, top: '-6%', left: '34%', delay: '11.2s', duration: '12s', angle: '-135deg', length: 105, dist: '-580px', tone: 'gold' },
+      { id: 5, top: '62%', left: '104%', delay: '6.8s', duration: '11.5s', angle: '-48deg', length: 120, dist: '-560px', tone: 'white' },
+      { id: 6, top: '76%', left: '-5%', delay: '13.5s', duration: '12.5s', angle: '148deg', length: 100, dist: '-560px', tone: 'gold' },
     ];
   }, []);
 
@@ -211,7 +281,7 @@ export function StarrySky() {
         </div>
       ))}
 
-      {/* 全方位流星 */}
+      {/* 外圍隨機劃入的流星（opacity: 0 + animationFillMode: both 確保進畫面時不出現） */}
       {shootingStars.map((meteor) => (
         <div
           key={meteor.id}
@@ -220,6 +290,7 @@ export function StarrySky() {
             top: meteor.top,
             left: meteor.left,
             width: `${meteor.length}px`,
+            opacity: 0,
             background:
               meteor.tone === 'gold'
                 ? 'linear-gradient(90deg, rgba(254,243,199,0.95) 0%, rgba(253,230,138,0.65) 28%, rgba(253,230,138,0) 100%)'
@@ -230,11 +301,37 @@ export function StarrySky() {
                 : '0 0 8px rgba(186,230,253,0.3)',
             animationDelay: meteor.delay,
             animationDuration: meteor.duration,
+            animationFillMode: 'both',
             willChange: 'transform, opacity',
             ['--meteor-angle' as any]: meteor.angle,
             ['--meteor-dist' as any]: meteor.dist,
           }}
         />
+      ))}
+
+      {/* 新玩家加入專屬：超亮香檳金流星閃過 */}
+      {welcomeMeteors.map((wm) => (
+        <div
+          key={wm.id}
+          className="absolute h-[3px] rounded-full motion-reduce:hidden animate-[meteor_2.2s_ease-out_1_forwards]"
+          style={{
+            top: wm.top,
+            left: wm.left,
+            width: '220px',
+            background:
+              'linear-gradient(90deg, rgba(255,255,255,1) 0%, rgba(253,230,138,0.95) 18%, rgba(251,191,36,0.55) 55%, rgba(251,191,36,0) 100%)',
+            boxShadow: '0 0 18px 3px rgba(253,230,138,0.85), 0 0 36px 6px rgba(245,158,11,0.45)',
+            willChange: 'transform, opacity',
+            ['--meteor-angle' as any]: wm.angle,
+            ['--meteor-dist' as any]: wm.dist,
+          }}
+        >
+          {/* 明亮流星核心星頭 */}
+          <span
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-white"
+            style={{ boxShadow: '0 0 14px 4px #FDE68A, 0 0 28px 8px rgba(251,191,36,0.75)' }}
+          />
+        </div>
       ))}
     </div>
   );

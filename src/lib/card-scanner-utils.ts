@@ -1136,3 +1136,203 @@ export async function removeTopLeftLabelFromImage(
   });
 }
 
+
+
+/**
+ * 自動偵測單張掃描卡片的微幅歪斜角度（Auto Deskew）
+ * 掃描切框頂部外緣的亮暗邊界，以最小平方法線性回歸計算傾斜角：
+ * - 僅針對 1.0° ~ 14° 的微歪斜進行拉正（回傳反向校正角度，精確至 0.5°）
+ * - 小於 1.0° 視為已端正回傳 0；超過 14° 視為非矩形雜訊回傳 0，避免誤轉
+ */
+export function detectCardSkewAngle(img: HTMLImageElement, box: CropBox): number {
+  try {
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    if (!natW || !natH) return 0;
+
+    // 略微往外擴展 2.5% 以確保完整包含卡片上邊緣與背景交界
+    const padX = Math.min(2.5, box.width * 0.08);
+    const padY = Math.min(2.5, box.height * 0.08);
+    const sx = Math.max(0, ((box.x - padX) / 100) * natW);
+    const sy = Math.max(0, ((box.y - padY) / 100) * natH);
+    const ex = Math.min(natW, ((box.x + box.width + padX) / 100) * natW);
+    const ey = Math.min(natH, ((box.y + box.height + padY) / 100) * natH);
+    const sw = ex - sx;
+    const sh = ey - sy;
+    if (sw < 20 || sh < 20) return 0;
+
+    const targetW = 160;
+    const targetH = Math.max(40, Math.round((sh / sw) * targetW));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return 0;
+
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    const data = ctx.getImageData(0, 0, targetW, targetH).data;
+
+    const getLuma = (x: number, y: number) => {
+      const idx = (y * targetW + x) * 4;
+      return data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114;
+    };
+
+    // 取頂部四角背景參考亮度（掃描機通常為純白或深色底板）
+    const bgSamples: number[] = [];
+    for (let x = 2; x < targetW - 2; x += 12) {
+      bgSamples.push(getLuma(x, 1));
+      bgSamples.push(getLuma(x, 2));
+    }
+    bgSamples.sort((a, b) => a - b);
+    const bgLuma = bgSamples[Math.floor(bgSamples.length / 2)] ?? 245;
+
+    // 沿著切框中段 22% ~ 78% 寬度，從上往下找卡片上緣第一條明顯邊界點
+    const startX = Math.floor(targetW * 0.22);
+    const endX = Math.floor(targetW * 0.78);
+    const maxScanY = Math.floor(targetH * 0.35);
+    const pts: Array<{ x: number; y: number }> = [];
+
+    for (let x = startX; x <= endX; x += 3) {
+      for (let y = 2; y < maxScanY; y++) {
+        const diff = Math.abs(getLuma(x, y) - bgLuma);
+        if (diff > 32) {
+          pts.push({ x, y });
+          break;
+        }
+      }
+    }
+
+    if (pts.length < 10) return 0;
+
+    // 濾除明顯離群點（以中位數 y 為基準 ±14px 內）
+    const ys = pts.map((p) => p.y).sort((a, b) => a - b);
+    const medianY = ys[Math.floor(ys.length / 2)];
+    const inliers = pts.filter((p) => Math.abs(p.y - medianY) <= 14);
+    if (inliers.length < 8) return 0;
+
+    // 最小平方法線性回歸計算斜率
+    const n = inliers.length;
+    let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+    for (const p of inliers) {
+      sumX += p.x;
+      sumY += p.y;
+      sumXY += p.x * p.y;
+      sumXX += p.x * p.x;
+    }
+    const denom = n * sumXX - sumX * sumX;
+    if (Math.abs(denom) < 1e-6) return 0;
+
+    const slope = (n * sumXY - sumX * sumY) / denom;
+    const deg = (Math.atan(slope) * 180) / Math.PI;
+
+    // 僅接受 1.0° ~ 14° 之間的合理微歪斜
+    if (Math.abs(deg) < 1.0 || Math.abs(deg) > 14) return 0;
+
+    // 回傳反向校正角度（精確到 0.5°）
+    return Math.round(-deg * 2) / 2;
+  } catch {
+    return 0;
+  }
+}
+
+
+/**
+ * 單張卡片「一鍵緊貼去白邊」：
+ * 偵測切框內部四邊的純白／背景邊距，自動向內緊縮 CropBox 貼齊卡片實體外框
+ */
+export function trimCardWhiteMargins(img: HTMLImageElement, box: CropBox): CropBox {
+  try {
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    if (!natW || !natH) return box;
+
+    const sx = Math.max(0, (box.x / 100) * natW);
+    const sy = Math.max(0, (box.y / 100) * natH);
+    const sw = Math.min(natW - sx, (box.width / 100) * natW);
+    const sh = Math.min(natH - sy, (box.height / 100) * natH);
+    if (sw < 20 || sh < 20) return box;
+
+    const targetW = 140;
+    const targetH = Math.max(40, Math.round((sh / sw) * targetW));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return box;
+
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    const data = ctx.getImageData(0, 0, targetW, targetH).data;
+
+    const getLuma = (x: number, y: number) => {
+      const idx = (y * targetW + x) * 4;
+      return data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114;
+    };
+
+    // 以四角落中位數亮度當作背景色
+    const corners = [
+      getLuma(1, 1),
+      getLuma(targetW - 2, 1),
+      getLuma(1, targetH - 2),
+      getLuma(targetW - 2, targetH - 2),
+    ].sort((a, b) => a - b);
+    const bgLuma = corners[1];
+
+    const isContent = (x: number, y: number) => Math.abs(getLuma(x, y) - bgLuma) > 26;
+
+    const maxTrimX = Math.floor(targetW * 0.22);
+    const maxTrimY = Math.floor(targetH * 0.22);
+
+    let top = 0;
+    for (let y = 0; y < maxTrimY; y++) {
+      let hits = 0;
+      for (let x = Math.floor(targetW * 0.15); x < Math.floor(targetW * 0.85); x += 3) {
+        if (isContent(x, y)) hits++;
+      }
+      if (hits >= 5) { top = Math.max(0, y - 1); break; }
+    }
+
+    let bottom = targetH - 1;
+    for (let y = targetH - 1; y >= targetH - maxTrimY; y--) {
+      let hits = 0;
+      for (let x = Math.floor(targetW * 0.15); x < Math.floor(targetW * 0.85); x += 3) {
+        if (isContent(x, y)) hits++;
+      }
+      if (hits >= 5) { bottom = Math.min(targetH - 1, y + 1); break; }
+    }
+
+    let left = 0;
+    for (let x = 0; x < maxTrimX; x++) {
+      let hits = 0;
+      for (let y = Math.floor(targetH * 0.15); y < Math.floor(targetH * 0.85); y += 3) {
+        if (isContent(x, y)) hits++;
+      }
+      if (hits >= 5) { left = Math.max(0, x - 1); break; }
+    }
+
+    let right = targetW - 1;
+    for (let x = targetW - 1; x >= targetW - maxTrimX; x--) {
+      let hits = 0;
+      for (let y = Math.floor(targetH * 0.15); y < Math.floor(targetH * 0.85); y += 3) {
+        if (isContent(x, y)) hits++;
+      }
+      if (hits >= 5) { right = Math.min(targetW - 1, x + 1); break; }
+    }
+
+    const newX = box.x + (left / targetW) * box.width;
+    const newY = box.y + (top / targetH) * box.height;
+    const newW = ((right - left + 1) / targetW) * box.width;
+    const newH = ((bottom - top + 1) / targetH) * box.height;
+
+    if (newW < 4 || newH < 4) return box;
+
+    return {
+      ...box,
+      x: Math.round(newX * 10) / 10,
+      y: Math.round(newY * 10) / 10,
+      width: Math.round(newW * 10) / 10,
+      height: Math.round(newH * 10) / 10,
+    };
+  } catch {
+    return box;
+  }
+}

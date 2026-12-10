@@ -408,12 +408,7 @@ STRICT DETECTION RULES:
 4. SINGLE CARD PHOTOS: Even if a single card fills 70%-99% of the image, output 1 tight box_2d matching its exact physical outer edges.
 5. COORDINATE SYSTEM: Return box_2d as [ymin, xmin, ymax, xmax] with integers normalized to 0..1000 (0 = top/left edge of image, 1000 = bottom/right edge of image).
 6. Double-check that every card in the image is accounted for without missing any card or creating duplicate overlapping boxes.
-7. Order cards row-by-row from top to bottom, and left to right within each row.
-8. ORIENTATION / HORIZONTAL CARDS: Inspect the text and player orientation on EACH card. Return suggestedRotation as clockwise degrees (0, 90, 180, or 270) needed to make the card upright and readable:
-   - 0: Card text and player are already upright (normal vertical card).
-   - 90: Horizontal/landscape card placed vertically with top on the left (text reads bottom-to-top; rotating 90° clockwise makes it upright).
-   - 270: Horizontal/landscape card placed vertically with top on the right (text reads top-to-bottom; rotating 270° clockwise / 90° counter-clockwise makes it upright).
-   - 180: Card is upside down.`;
+7. Order cards row-by-row from top to bottom, and left to right within each row.`;
 
       const { response, model: usedModel } = await generateWithModelFallback(
         ai,
@@ -452,13 +447,8 @@ STRICT DETECTION RULES:
                         type: Type.STRING,
                         description: 'Short type label, e.g. PSA Slab, BGS Slab, Magnetic Case, Card.',
                       },
-                      suggestedRotation: {
-                        type: Type.INTEGER,
-                        description:
-                          'Clockwise rotation degrees (0, 90, 180, or 270) needed to orient the card upright (especially horizontal/landscape cards scanned vertically).',
-                      },
                     },
-                    required: ['box_2d', 'suggestedRotation'],
+                    required: ['box_2d'],
                   },
                 },
               },

@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect, useRef, ChangeEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useFirestore, useAuth, useStorage } from '@/firebase';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
-import { collection, addDoc, updateDoc, deleteDoc, doc, writeBatch, serverTimestamp } from '@/lib/audited-firestore';
+import { collection, addDoc, updateDoc, deleteDoc, doc, writeBatch, serverTimestamp, arrayUnion, arrayRemove, getDoc } from '@/lib/audited-firestore';
 import {
   useAdminCardsDataset,
   useAdminCardCreatorLogs,
@@ -12,6 +12,7 @@ import {
   patchAdminCardsBatchInCache,
   addAdminCardToCache,
   removeAdminCardsFromCache,
+  invalidateAdminCardsCache,
 } from '@/lib/admin-cards-cache';
 import { v4 as uuidv4 } from 'uuid';
 import { format, isToday, isYesterday, subDays, isAfter, startOfDay } from 'date-fns';
@@ -669,8 +670,8 @@ export default function CardAreaManagementPage() {
     return { today, yesterday, last7Days, unrecorded, dateGroups };
   }, [areaRawCards]);
 
-  // 異常盤點快篩與單筆刪除/放大預覽/行內改價狀態
-  const [auditFilter, setAuditFilter] = useState<'all' | 'no-code' | 'no-back' | 'low-price' | 'high-price'>('all');
+  // 異常盤點快篩與單筆刪除/放大預覽/行內改價/批次派發狀態
+  const [auditFilter, setAuditFilter] = useState<'all' | 'no-code' | 'no-back' | 'low-price' | 'high-price' | 'duplicate' | 'stale-30d'>('all');
   const [cardToDelete, setCardToDelete] = useState<CardData | null>(null);
   const [isDeletingSingle, setIsDeletingSingle] = useState(false);
   const [lightboxCard, setLightboxCard] = useState<CardData | null>(null);
@@ -679,6 +680,149 @@ export default function CardAreaManagementPage() {
   const [isBatchUpdating, setIsBatchUpdating] = useState(false);
   const [batchCategory, setBatchCategory] = useState<string>('籃球');
   const [batchPriceInput, setBatchPriceInput] = useState<string>('');
+  const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
+  const [dispatchTargetType, setDispatchTargetType] = useState<'pool' | 'betting'>('pool');
+  const [dispatchTargetId, setDispatchTargetId] = useState<string>('');
+  const [isDispatching, setIsDispatching] = useState(false);
+
+  // 計算重複庫存碼 / 重複認證碼的卡片 ID 集合（盤點防超賣健檢）
+  const duplicateCardIdSet = useMemo(() => {
+    const codeCounts = new Map<string, string[]>();
+    const certCounts = new Map<string, string[]>();
+    (areaRawCards || []).forEach((c) => {
+      if (!c.id) return;
+      const code = String(c.inventoryCode || '').trim().toUpperCase();
+      if (code) {
+        const arr = codeCounts.get(code) || [];
+        arr.push(c.id);
+        codeCounts.set(code, arr);
+      }
+      const cert = String((c as any).certNumber || '').trim().toUpperCase();
+      if (cert) {
+        const arr = certCounts.get(cert) || [];
+        arr.push(c.id);
+        certCounts.set(cert, arr);
+      }
+    });
+    const dupIds = new Set<string>();
+    codeCounts.forEach((ids) => { if (ids.length > 1) ids.forEach((id) => dupIds.add(id)); });
+    certCounts.forEach((ids) => { if (ids.length > 1) ids.forEach((id) => dupIds.add(id)); });
+    return dupIds;
+  }, [areaRawCards]);
+
+  // 批次直接派發勾選卡片至指定卡池或拼卡分類
+  const handleDispatchSelectedCards = async () => {
+    if (!firestore || selectedCardIds.length === 0 || !dispatchTargetId || isDispatching) return;
+    const selectedCardsList = areaRawCards.filter((c) => c.id && selectedCardIdSet.has(c.id));
+    if (selectedCardsList.length === 0) return;
+
+    if (dispatchTargetType === 'betting') {
+      const underPriced = selectedCardsList.filter((c) => Number(c.sellPrice || 0) < 300);
+      if (underPriced.length > 0) {
+        toast({
+          variant: 'destructive',
+          title: '⚠️ 拼卡專區卡片不可低於 300 鑽',
+          description: `勾選的卡片中有 ${underPriced.length} 張低於 300 鑽，請先調價後再派發至拼卡專區。`,
+        });
+        return;
+      }
+    }
+
+    setIsDispatching(true);
+    try {
+      if (dispatchTargetType === 'betting') {
+        const betRef = doc(firestore, 'betting-items', dispatchTargetId);
+        const snap = await getDoc(betRef);
+        const batch = writeBatch(firestore);
+        if (snap.exists()) {
+          batch.update(betRef, {
+            allCardIds: arrayUnion(...selectedCardIds),
+            soldCardIds: arrayRemove(...selectedCardIds),
+          });
+        } else {
+          batch.set(betRef, { allCardIds: selectedCardIds, soldCardIds: [] });
+        }
+        selectedCardIds.forEach((cid) => {
+          batch.update(doc(firestore, 'allCards', cid), { isSold: false, status: 'available', bettingSpinCount: 0 });
+        });
+        await batch.commit();
+        invalidateAdminCardsCache();
+        toast({ title: '派發至拼卡成功', description: `已將 ${selectedCardIds.length} 張卡片加入拼卡分類「${dispatchTargetId}」。` });
+      } else {
+        const poolRef = doc(firestore, 'cardPools', dispatchTargetId);
+        const poolSnap = await getDoc(poolRef);
+        if (!poolSnap.exists()) throw new Error('找不到目標卡池');
+        const poolData = poolSnap.data() as any;
+        const existingCards: any[] = Array.isArray(poolData.cards) ? [...poolData.cards] : [];
+        const existingIds = new Set(existingCards.map((c: any) => c.cardId));
+        let addedCount = 0;
+        selectedCardsList.forEach((card) => {
+          if (!card.id || existingIds.has(card.id)) return;
+          existingCards.push({
+            cardId: card.id,
+            name: card.name,
+            imageUrl: card.imageUrl || '',
+            sellPrice: Number(card.sellPrice || 0),
+            quantity: 1,
+            rarity: 'common',
+          });
+          addedCount++;
+        });
+        const nextRemaining = Number(poolData.remainingPacks || 0) + addedCount;
+        const nextTotal = Number(poolData.totalPacks || 0) + addedCount;
+        await updateDoc(poolRef, {
+          cards: existingCards,
+          remainingPacks: nextRemaining,
+          totalPacks: nextTotal,
+        });
+        invalidateAdminCardsCache();
+        toast({ title: '派發至卡池成功', description: `已將 ${addedCount} 張新卡片加入卡池「${poolData.name || dispatchTargetId}」。` });
+      }
+      setIsDispatchModalOpen(false);
+      setSelectedCardIds([]);
+      await forceRefetch();
+    } catch (e: any) {
+      toast({ variant: 'destructive', title: '派發失敗', description: e?.message || '請稍後再試' });
+    } finally {
+      setIsDispatching(false);
+    }
+  };
+
+  // 一鍵匯出目前篩選結果為 CSV 盤點表（UTF-8 BOM，Excel 直接開啟不亂碼）
+  const handleExportFilteredCsv = () => {
+    if (filteredCards.length === 0) {
+      toast({ variant: 'destructive', title: '目前沒有可匯出的卡片' });
+      return;
+    }
+    const escapeCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const headers = ['庫存碼', '卡片名稱', '分類', '等級', '售價(鑽)', '成本價', '狀態', '分配位置', '建立日期'];
+    const rows = filteredCards.map((c) => {
+      const d = parseCardDate(c.createdAt);
+      const assigned = c.id ? cardAssignmentMap.get(c.id)?.name || '閒置' : '閒置';
+      return [
+        c.inventoryCode || '',
+        c.name || '',
+        c.category || '',
+        (c as any).grade || 'RAW',
+        Number(c.sellPrice || 0),
+        Number((c as any).costPrice || 0),
+        c.isSold ? '已售出/抽出' : '在庫中',
+        assigned,
+        d ? format(d, 'yyyy-MM-dd') : '',
+      ].map(escapeCell).join(',');
+    });
+    const csvContent = '\uFEFF' + [headers.map(escapeCell).join(','), ...rows].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cards_${area}_${format(new Date(), 'yyyyMMdd_HHmm')}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast({ title: '已匯出 CSV 盤點表', description: `共匯出 ${filteredCards.length} 筆卡片資料。` });
+  };
 
   const handleSaveInlinePrice = async (card: CardData, rawVal: string) => {
     setInlinePriceEdit(null);
@@ -753,6 +897,15 @@ export default function CardAreaManagementPage() {
       cards = cards.filter(c => Number(c.sellPrice || 0) <= 100);
     } else if (auditFilter === 'high-price') {
       cards = cards.filter(c => Number(c.sellPrice || 0) >= 5000);
+    } else if (auditFilter === 'duplicate') {
+      cards = cards.filter(c => Boolean(c.id) && duplicateCardIdSet.has(c.id!));
+    } else if (auditFilter === 'stale-30d') {
+      const cutoff = subDays(startOfDay(new Date()), 30);
+      cards = cards.filter(c => {
+        if (c.isSold) return false;
+        const d = parseCardDate(c.createdAt);
+        return d ? d < cutoff : false;
+      });
     }
 
     // Assignment filter (已分配至卡池/福袋 vs 閒置中)
@@ -872,7 +1025,7 @@ export default function CardAreaManagementPage() {
         }
         return 0;
     });
-  }, [areaRawCards, resolveCardCreator, debouncedSearchTerm, sportFilter, assignmentFilter, creatorFilter, dateFilter, auditFilter, sortBy, activeTab, cardAssignmentMap]);
+  }, [areaRawCards, resolveCardCreator, debouncedSearchTerm, sportFilter, assignmentFilter, creatorFilter, dateFilter, auditFilter, duplicateCardIdSet, sortBy, activeTab, cardAssignmentMap]);
 
   // 分頁切片（預設每頁 50 張，避免 300~1000+ 張同時掛載 DOM 與圖檔造成卡頓）
   const totalPages = Math.max(1, Math.ceil(filteredCards.length / pageSize));
@@ -1422,6 +1575,18 @@ export default function CardAreaManagementPage() {
                     <Button
                         size="sm"
                         disabled={isBatchUpdating}
+                        onClick={() => {
+                            setDispatchTargetType('pool');
+                            setDispatchTargetId(cardPools?.[0]?.id || '');
+                            setIsDispatchModalOpen(true);
+                        }}
+                        className="h-8 px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black"
+                    >
+                        派發至卡池/拼卡
+                    </Button>
+                    <Button
+                        size="sm"
+                        disabled={isBatchUpdating}
                         onClick={() => handleBatchPatchSelected({ isSold: false, status: 'available' }, '設為在庫中')}
                         className="h-8 px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-xs font-bold text-white"
                     >
@@ -1651,6 +1816,8 @@ export default function CardAreaManagementPage() {
                   { id: 'no-back', label: '缺背面圖' },
                   { id: 'low-price', label: '價格 ≤ 100' },
                   { id: 'high-price', label: '高價 ≥ 5,000' },
+                  { id: 'duplicate', label: `重複編號 (${duplicateCardIdSet.size})` },
+                  { id: 'stale-30d', label: '滯銷 ≥ 30 天' },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -1666,6 +1833,13 @@ export default function CardAreaManagementPage() {
                     {f.label}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={handleExportFilteredCsv}
+                  className="px-2.5 py-1 rounded-lg font-bold transition-all text-xs cursor-pointer bg-slate-900 hover:bg-slate-800 text-amber-300 ml-auto"
+                >
+                  匯出 CSV ({filteredCards.length})
+                </button>
                 <button 
                     onClick={() => setDateFilter('today')}
                     className={cn(
@@ -2698,6 +2872,74 @@ export default function CardAreaManagementPage() {
                     </>
                 )}
             </DialogContent>
+        </Dialog>
+
+        {/* 批次派發至卡池／拼卡分類彈窗 */}
+        <Dialog open={isDispatchModalOpen} onOpenChange={(open) => { if (!isDispatching) setIsDispatchModalOpen(open); }}>
+          <DialogContent className="light max-w-md bg-white text-slate-900 border-slate-200 rounded-2xl">
+            <DialogHeader>
+              <DialogTitle className="font-black text-slate-900">批次派發 {selectedCardIds.length} 張卡片</DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                直接將已勾選的卡片加入指定卡池或拼卡分類（拼卡專區會自動檢查 300 鑽最低售價）。
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 py-2">
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant={dispatchTargetType === 'pool' ? 'default' : 'outline'}
+                  onClick={() => {
+                    setDispatchTargetType('pool');
+                    setDispatchTargetId(cardPools?.[0]?.id || '');
+                  }}
+                  className="rounded-xl text-xs font-bold"
+                >
+                  派發至卡池
+                </Button>
+                <Button
+                  type="button"
+                  variant={dispatchTargetType === 'betting' ? 'default' : 'outline'}
+                  onClick={() => {
+                    setDispatchTargetType('betting');
+                    setDispatchTargetId(bettingItems?.[0]?.id || '');
+                  }}
+                  className="rounded-xl text-xs font-bold"
+                >
+                  派發至拼卡專區
+                </Button>
+              </div>
+              <Select value={dispatchTargetId} onValueChange={setDispatchTargetId}>
+                <SelectTrigger className="h-10 rounded-xl bg-slate-50 border-slate-200 text-xs font-bold">
+                  <SelectValue placeholder={dispatchTargetType === 'pool' ? '選擇目標卡池' : '選擇目標拼卡分類'} />
+                </SelectTrigger>
+                <SelectContent className="light bg-white text-slate-900 border-slate-200 max-h-64">
+                  {dispatchTargetType === 'pool'
+                    ? (cardPools || []).map((p: any) => (
+                        <SelectItem key={p.id} value={p.id} className="text-xs font-bold">
+                          {p.name || p.id}
+                        </SelectItem>
+                      ))
+                    : (bettingItems || []).map((b: any) => (
+                        <SelectItem key={b.id} value={b.id} className="text-xs font-bold">
+                          {b.id}
+                        </SelectItem>
+                      ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter className="gap-2">
+              <Button variant="outline" onClick={() => setIsDispatchModalOpen(false)} disabled={isDispatching} className="rounded-xl">
+                取消
+              </Button>
+              <Button
+                onClick={handleDispatchSelectedCards}
+                disabled={isDispatching || !dispatchTargetId}
+                className="rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black"
+              >
+                {isDispatching ? '派發中...' : '確認派發'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
         </Dialog>
     </div>
   );
