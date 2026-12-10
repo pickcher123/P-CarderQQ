@@ -24,8 +24,12 @@ import {
     Trophy,
     HeartHandshake,
     UserPlus,
-    ShieldCheck
+    ShieldCheck,
+    Disc3,
+    Crown
 } from 'lucide-react';
+import { DailyWheelTab } from './DailyWheelTab';
+import { VipPoolsTab } from './VipPoolsTab';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -107,7 +111,7 @@ interface PromoRedeemModalProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onApplyReward?: (targetEvent: string, freePlays: number) => void;
-    initialTab?: 'redeem' | 'referral' | 'history';
+    initialTab?: 'wheel' | 'vip' | 'redeem' | 'referral' | 'history';
 }
 
 export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab }: PromoRedeemModalProps) {
@@ -122,10 +126,12 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
     const { data: userProfile } = useDoc<UserProfile>(userDocRef);
 
     const [inputCode, setInputCode] = useState('');
-    const [selectedTab, setSelectedTab] = useState<'redeem' | 'referral' | 'history'>(initialTab || 'redeem');
+    const [selectedTab, setSelectedTab] = useState<'wheel' | 'vip' | 'redeem' | 'referral' | 'history'>(
+        initialTab && initialTab !== 'referral' ? initialTab : 'wheel'
+    );
 
     useEffect(() => {
-        if (open && initialTab) {
+        if (open && initialTab && initialTab !== 'referral') {
             setSelectedTab(initialTab);
         }
     }, [open, initialTab]);
@@ -774,13 +780,12 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                             </div>
                             <div className="min-w-0">
                                 <DialogTitle className="text-base sm:text-lg font-black tracking-wide flex items-center gap-1.5">
-                                    <span className="text-white">簽到 /</span>
                                     <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
-                                        領券中心
+                                        每日轉盤
                                     </span>
                                 </DialogTitle>
                                 <DialogDescription className="sr-only">
-                                    簽到與領券中心
+                                    每日轉盤與兌換碼中心
                                 </DialogDescription>
                             </div>
                         </div>
@@ -788,7 +793,20 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
 
                     {/* 2. 內嵌分頁導覽列 */}
                     <div className="relative z-10 shrink-0 bg-black/40 border-b border-white/[0.07] px-4 sm:px-5 py-2.5">
-                        <div className="grid grid-cols-3 gap-1 bg-black/45 p-1 rounded-xl border border-white/[0.07]">
+                        <div className="grid grid-cols-2 gap-1 bg-black/45 p-1 rounded-xl border border-white/[0.07]">
+                            <button
+                                type="button"
+                                onClick={() => setSelectedTab('wheel')}
+                                className={cn(
+                                    "py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
+                                    selectedTab === 'wheel'
+                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm"
+                                        : "text-slate-400 hover:text-white"
+                                )}
+                            >
+                                <Disc3 className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">每日轉盤</span>
+                            </button>
                             <button
                                 type="button"
                                 onClick={() => setSelectedTab('redeem')}
@@ -799,49 +817,20 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                         : "text-slate-400 hover:text-white"
                                 )}
                             >
-                                <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate">簽到領券</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setSelectedTab('referral')}
-                                className={cn(
-                                    "py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
-                                    selectedTab === 'referral'
-                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm"
-                                        : "text-slate-400 hover:text-white"
-                                )}
-                            >
-                                <Share2 className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate">會員推薦</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setSelectedTab('history')}
-                                className={cn(
-                                    "py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
-                                    selectedTab === 'history'
-                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm"
-                                        : "text-slate-400 hover:text-white"
-                                )}
-                            >
-                                <Ticket className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate">領取紀錄</span>
-                                {allClaimedRecords.length > 0 && (
-                                    <span className={cn(
-                                        "hidden xs:inline-block px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black tabular-nums shrink-0",
-                                        selectedTab === 'history' ? "bg-[#120d02]/15 text-[#120d02]" : "bg-white/[0.08] text-slate-300"
-                                    )}>
-                                        {allClaimedRecords.length}
-                                    </span>
-                                )}
+                                <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">兌換碼</span>
                             </button>
                         </div>
                     </div>
 
                     {/* 3. 內容獨立滾動展艙 */}
                     <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 overscroll-contain bg-[radial-gradient(ellipse_75%_35%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]">
-                        {/* 1. 兌換區 */}
+                        {/* 1. 每日轉盤 */}
+                        {selectedTab === 'wheel' && (
+                            <DailyWheelTab userProfile={userProfile} />
+                        )}
+
+                        {/* 2. 兌換碼 */}
                         {selectedTab === 'redeem' && (
                             <div className="space-y-4">
                                 {/* 一體化福利清單盒 */}
@@ -873,8 +862,8 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                     </div>
                                 ) : (
                                     <div className="rounded-xl bg-black/35 border border-amber-300/20 divide-y divide-white/[0.07] overflow-hidden shadow-[inset_0_1px_0_rgba(253,230,138,0.08)]">
-                                        {/* 每日簽到福利 */}
-                                        {showCheckInCard && (
+                                        {/* 每日簽到已由「每日轉盤」取代 */}
+                                        {false && showCheckInCard && (
                                             <div className="relative overflow-hidden p-3.5 sm:p-4 bg-gradient-to-r from-amber-400/[0.08] via-transparent to-transparent flex flex-col gap-2.5">
                                                 <div className="flex items-center justify-between gap-2.5">
                                                     <div className="space-y-1 min-w-0 flex-1">
@@ -1000,20 +989,12 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                     <div className="flex items-center justify-between">
                                         <Label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                                             <KeyRound className="w-3.5 h-3.5 text-[#FDE68A]" />
-                                            <span>輸入兌換碼 / 推薦碼</span>
+                                            <span>輸入活動兌換碼</span>
                                         </Label>
-                                        <button
-                                            type="button"
-                                            onClick={() => setSelectedTab('referral')}
-                                            className="text-[11px] text-[#FDE68A] hover:text-amber-200 flex items-center gap-0.5 cursor-pointer font-medium"
-                                        >
-                                            <span>好友推薦碼專區</span>
-                                            <ChevronRight className="w-3 h-3" />
-                                        </button>
                                     </div>
                                     <div className="flex gap-2">
                                         <Input
-                                            placeholder="請輸入代碼或好友推薦碼 (如 OPEN2024)"
+                                            placeholder="請輸入活動兌換碼 (如 OPEN2024)"
                                             value={inputCode}
                                             onChange={(e) => setInputCode(e.target.value)}
                                             onKeyDown={(e) => e.key === 'Enter' && handleRedeem()}

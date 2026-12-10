@@ -532,7 +532,24 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-champagne-breathe {
+  .animate-champagne-breathe,
+  .animate-page-enter {
     animation: none !important;
   }
+}
+
+/* 前台路由切換進場微浮出轉場（純 GPU 合成層，零重排） */
+@keyframes page-enter-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-page-enter {
+  animation: page-enter-fade-up 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

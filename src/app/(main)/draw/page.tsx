@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { SafeImage } from '@/components/safe-image';
 import { Button } from '@/components/ui/button';
-import { Layers, Gem, Package, Disc3, Info, Sparkles, ChevronRight, Star, Trophy, Clock, Settings, Dices, Search, X, Heart, BellRing, ArrowUpDown, Eye, Gift, LayoutGrid, ArrowLeft } from 'lucide-react';
+import { Layers, Gem, Package, Disc3, Info, Sparkles, ChevronRight, Star, Trophy, Clock, Settings, Dices, Search, X, Heart, BellRing, ArrowUpDown, Eye, Gift, LayoutGrid, ArrowLeft, Crown } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCollection, useFirestore, useMemoFirebase, useDoc, useUser } from "@/firebase";
 import { collection, query, orderBy, doc, where } from "firebase/firestore";
@@ -194,12 +194,21 @@ export default function DrawPage() {
     [trackedActivePools]
   );
 
+  const vipPoolCount = useMemo(
+    () => allPools.filter((p) => Boolean((p as any).isVipOnly)).length,
+    [allPools]
+  );
+
   const displayPools = useMemo(() => {
     let list = allPools;
-    if (selectedCategoryTab === 'favorites') {
-      list = list.filter(p => favoriteIds.includes(p.id));
-    } else if (selectedCategoryTab !== 'all') {
-      list = list.filter(p => p.categoryId === selectedCategoryTab);
+    if (selectedCategoryTab === 'vip') {
+      list = list.filter((p) => Boolean((p as any).isVipOnly));
+    } else if (selectedCategoryTab === 'favorites') {
+      list = list.filter((p) => favoriteIds.includes(p.id));
+    } else if (selectedCategoryTab === 'all') {
+      list = list.filter((p) => !(p as any).isVipOnly);
+    } else {
+      list = list.filter((p) => !(p as any).isVipOnly && p.categoryId === selectedCategoryTab);
     }
     if (searchKeyword.trim()) {
       const q = searchKeyword.trim().toLowerCase();
@@ -460,6 +469,32 @@ export default function DrawPage() {
                                             </button>
                                         );
                                     })}
+                                    {/* VIP 專屬分類（不混入「全部」卡池） */}
+                                    <button
+                                        type="button"
+                                        title={vipPoolCount > 0 ? `VIP 專屬（${vipPoolCount}）` : 'VIP 專屬'}
+                                        aria-label="VIP 專屬"
+                                        onClick={() => setSelectedCategoryTab(selectedCategoryTab === 'vip' ? 'all' : 'vip')}
+                                        className={cn(
+                                            "inline-flex items-center justify-center sm:gap-1 w-7 h-7 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] font-black whitespace-nowrap shrink-0 transition-all border cursor-pointer tabular-nums",
+                                            selectedCategoryTab === 'vip'
+                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200/80 shadow-[0_0_12px_rgba(253,230,138,0.35)]"
+                                                : "bg-amber-400/[0.08] text-[#FDE68A] border-amber-300/35 hover:bg-amber-400/[0.16] hover:border-amber-300/65"
+                                        )}
+                                    >
+                                        <Crown className="w-3.5 h-3.5 shrink-0" />
+                                        <span className="hidden sm:inline">VIP</span>
+                                        {vipPoolCount > 0 && (
+                                            <span className={cn(
+                                                "hidden sm:inline text-[9.5px] font-mono font-black px-1.5 py-0.2 rounded-full leading-tight",
+                                                selectedCategoryTab === 'vip'
+                                                    ? "bg-[#120d02]/20 text-[#120d02]"
+                                                    : "bg-amber-300/20 text-[#FDE68A]"
+                                            )}>
+                                                {vipPoolCount}
+                                            </span>
+                                        )}
+                                    </button>
                                 </div>
                             )}
                         </div>

@@ -63,9 +63,9 @@ const RARITIES = ['legendary', 'rare', 'common'] as const;
 type Rarity = typeof RARITIES[number];
 
 const RARITY_LABELS: Record<Rarity, string> = {
-  legendary: '傳奇 (Legendary)',
-  rare: '稀有 (Rare)',
-  common: '普通 (Common)'
+  legendary: 'A賞',
+  rare: 'B賞',
+  common: 'C賞'
 };
 
 const RARITY_BADGE_STYLES: Record<Rarity, string> = {
@@ -111,6 +111,7 @@ interface CardPool {
   pointMultiplierExpiresAt?: Timestamp;
   dailyLimit?: number;
   minLevel?: string;
+  isVipOnly?: boolean;
   agentId?: string;
   allowFreeDraw?: boolean;
   isEventPool?: boolean;
@@ -330,6 +331,7 @@ export default function CardPoolDetailPage() {
         pointMultiplierExpiresAt: cardPool.pointMultiplierExpiresAt,
         dailyLimit: cardPool.dailyLimit ?? 0,
         minLevel: cardPool.minLevel || '新手收藏家',
+        isVipOnly: (cardPool as any).isVipOnly || false,
         agentId: cardPool.agentId || '',
         allowFreeDraw: cardPool.allowFreeDraw === true,
         isEventPool: cardPool.isEventPool || false,
@@ -1033,9 +1035,10 @@ export default function CardPoolDetailPage() {
       toast({ variant: 'destructive', title: '錯誤', description: '配置數量必須大於 0。' });
       return;
     }
+    const unitDiamonds = Number(newPointPrize.points) === 40 ? 40 : 10;
     const prizeToAdd: PointPrize = { 
       prizeId: uuidv4(),
-      points: 50,
+      points: unitDiamonds,
       quantity: Number(newPointPrize.quantity),
       name: '隨機球員 普/特 卡',
       rarity: newPointPrize.rarity || 'common'
@@ -2041,9 +2044,23 @@ export default function CardPoolDetailPage() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label htmlFor="min-level" className="text-xs font-black text-slate-700">
-                        最低參與等級要求
-                      </Label>
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor="min-level" className="text-xs font-black text-slate-700">
+                          {poolDetails.isVipOnly
+                            ? 'VIP 限定專屬等級（不可跳級或降級）'
+                            : '最低參與等級要求'}
+                        </Label>
+                        <label className="flex items-center gap-1.5 text-[11px] font-black text-amber-700 cursor-pointer">
+                          <Switch
+                            checked={Boolean(poolDetails.isVipOnly)}
+                            onCheckedChange={(checked) => {
+                              setPoolDetails({ ...poolDetails, isVipOnly: checked });
+                              handleUpdatePoolDetails('isVipOnly', checked);
+                            }}
+                          />
+                          <span>設為 VIP 專屬池</span>
+                        </label>
+                      </div>
                       <Select 
                         value={poolDetails.minLevel || '新手收藏家'} 
                         onValueChange={(val) => { 
@@ -2062,6 +2079,11 @@ export default function CardPoolDetailPage() {
                           ))}
                         </SelectContent>
                       </Select>
+                      {poolDetails.isVipOnly && (
+                        <p className="text-[11px] font-semibold text-amber-700">
+                          ※ VIP 專屬池只會顯示在前台「VIP」分類中（不出現在「全部」），且僅限「{poolDetails.minLevel || '新手收藏家'}」單一等級抽卡。
+                        </p>
+                      )}
                     </div>
                   </div>
                 </CardContent>
@@ -2760,16 +2782,27 @@ export default function CardPoolDetailPage() {
                 隨機球員 普/特 卡 (小賞) 配置
               </CardTitle>
               <CardDescription className="text-xs text-slate-500 font-medium">
-                配置隨機球員普卡/特卡等安慰獎小賞，玩家抽出後可選擇放入收藏或於背包 Buy Back 回收為紅利 P 點。
+                配置隨機球員普卡/特卡小賞（統一提供 10 鑽／40 鑽面額），玩家抽出後可選擇實體出貨或於收藏庫轉點。
               </CardDescription>
             </CardHeader>
             <CardContent className="p-6 space-y-6">
               <div className="flex flex-col sm:flex-row items-end gap-4 p-5 border border-amber-200/80 rounded-2xl bg-amber-50/40">
                 <div className="space-y-1.5 flex-1 w-full">
                   <Label htmlFor="points-prize" className="text-xs font-black uppercase text-amber-900 tracking-wider">
-                    小賞 Buy Back 回收價值 (P 點)
+                    小賞卡片價值（鑽石）
                   </Label>
-                  <Input disabled value="300 P" className="h-11 border-slate-200 font-code font-black text-slate-600 bg-slate-100 rounded-xl" />
+                  <Select
+                    value={String(Number(newPointPrize.points) === 40 ? 40 : 10)}
+                    onValueChange={(val) => setNewPointPrize(prev => ({ ...prev, points: Number(val) }))}
+                  >
+                    <SelectTrigger id="points-prize" className="h-11 border-slate-200 font-code font-black bg-white text-slate-900 rounded-xl">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl">
+                      <SelectItem value="10" className="font-bold text-xs">價值 10 鑽（隨機球員 普/特 卡）</SelectItem>
+                      <SelectItem value="40" className="font-bold text-xs">價值 40 鑽（隨機球員 普/特 卡）</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="space-y-1.5 flex-1 w-full">
@@ -2830,7 +2863,7 @@ export default function CardPoolDetailPage() {
                       <TableRow key={prize.prizeId} className="hover:bg-slate-50 border-b border-slate-100">
                         <TableCell className="font-black font-code text-amber-700 flex items-center gap-2 text-sm pl-6 py-3">
                           <PPlusIcon className="w-4 h-4 text-amber-600"/>
-                          隨機球員卡 (可 Buy Back 300 P)
+                          隨機球員 普/特 卡（價值 {prize.points || 10} 鑽）
                         </TableCell>
                         <TableCell className="font-black text-slate-800 text-center font-code">
                           <Badge variant="secondary" className="font-code font-bold bg-slate-100 border border-slate-200">

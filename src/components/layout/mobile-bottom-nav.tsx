@@ -255,10 +255,10 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
                       }}
                       id={`mobile-nav-${link.id}`}
                       className={cn(
-                        "relative flex flex-col items-center justify-center py-1 px-1 rounded-full transition-transform duration-100 active:scale-[0.95] group select-none min-h-[46px] touch-manipulation",
+                        "relative flex flex-col items-center justify-center py-1 px-1 rounded-full transition-[transform,background-color,border-color,box-shadow] duration-200 ease-out active:scale-[0.94] group select-none min-h-[46px] touch-manipulation",
                         isScrollable ? "flex-1 min-w-[48px] snap-center" : "",
                         isActive
-                          ? "bg-gradient-to-b from-amber-300/[0.16] to-amber-400/[0.05] border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.25)]"
+                          ? "bg-gradient-to-b from-amber-300/[0.16] to-amber-400/[0.05] border border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.28),0_0_12px_rgba(253,230,138,0.12)]"
                           : "border border-transparent hover:bg-white/[0.04]"
                       )}
                     >

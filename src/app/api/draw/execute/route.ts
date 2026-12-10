@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { calculateMemberCashbackPPoints } from '@/lib/member-cashback';
+import { meetsVipLevel } from '@/lib/daily-wheel';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { drawFromPool, drawKujiTickets } from '@/lib/draw-utils';
@@ -149,6 +150,20 @@ export async function POST(req: Request) {
             const expiresAtMs = toEpochMs((poolData as any).expiresAt);
             if (expiresAtMs && nowMs > expiresAtMs) {
                 throw new Error('此卡池已超過開放時間。');
+            }
+
+            // 驗證 VIP 專屬卡池（嚴格限定單一等級，不可跳級也不可降級）與一般最低等級門檻
+            const rawUserDoc = userSnap.exists ? (userSnap.data() as any) : null;
+            const currentUserLevel = String(rawUserDoc?.level || rawUserDoc?.userLevel || '新手收藏家').trim();
+            if (poolData.isVipOnly) {
+                const targetVipLevel = String(poolData.minLevel || '進階收藏家').trim();
+                if (currentUserLevel !== targetVipLevel) {
+                    throw new Error(`此為「${targetVipLevel}」專屬 VIP 卡池，僅限該等級會員抽卡（不可跳級或降級），您目前為「${currentUserLevel}」。`);
+                }
+            } else if (poolData.minLevel) {
+                if (!meetsVipLevel(currentUserLevel, poolData.minLevel)) {
+                    throw new Error(`此卡池需達到「${poolData.minLevel}」以上等級方可開啟！`);
+                }
             }
 
             // 預先讀取卡池關聯的所有實體卡片主檔（供原子鎖定 isSold 與完整資訊寫入）

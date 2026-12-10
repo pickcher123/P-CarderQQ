@@ -40,6 +40,7 @@ import {
   ExternalLink,
   ShieldCheck,
   Disc3,
+  Crown,
   Mail,
   Share2,
   ShieldAlert,
@@ -105,14 +106,14 @@ const sidebarNavItems: NavSection[] = [
       { href: '/admin/users', label: '會員資訊', icon: UserCircle, permission: 'users', desc: '帳號查詢、權限與點數' },
       { href: '/admin/login-logs', label: '登入紀錄', icon: LogIn, permission: 'login-logs', desc: '玩家登入時間、IP、裝置與歷程' },
       { href: '/admin/shipping', label: '出貨管理', icon: Truck, permission: 'shipping', desc: '實體卡片寄送與單號' },
-      { href: '/admin/rewards', label: '會員回饋', icon: Gift, permission: 'rewards', desc: '簽到與紅利兌換商城' },
+      { href: '/admin/rewards', label: '會員回饋', icon: Gift, permission: 'rewards', desc: '紅利回饋與兌換設定' },
+      { href: '/admin/daily-wheel', label: '每日轉盤', icon: RefreshCw, permission: 'rewards', desc: '每日轉盤獎項與機率設定' },
     ]
   },
   { 
     title: '行銷與推廣', 
     badge: '活動',
     items: [
-      { href: '/admin/referrals', label: '推薦碼管理', icon: Share2, permission: 'referrals', desc: '好友邀請與專案推廣碼' },
       { href: '/admin/coupons', label: '優惠券管理', icon: Ticket, permission: 'coupons', desc: '折價券與兌換碼發放' },
       { href: '/admin/news', label: '消息管理', icon: Newspaper, permission: 'news', desc: '最新消息與專題文章' },
       { href: '/admin/announcements', label: '站內公告', icon: Megaphone, permission: 'announcements', desc: '彈出公告與跑馬燈' },

@@ -217,9 +217,8 @@ export default function RewardsAdminPage() {
     <div className="space-y-8 text-slate-900">
       <h1 className="text-3xl font-black tracking-tight">會員回饋管理</h1>
 
-      <Tabs defaultValue="checkin" className="space-y-6">
+      <Tabs defaultValue="bonusEvent" className="space-y-6">
         <TabsList className="bg-slate-100 p-1 rounded-xl h-12 w-fit">
-            <TabsTrigger value="checkin" className="rounded-lg px-6 font-bold text-xs">簽到設定</TabsTrigger>
             <TabsTrigger value="bonusEvent" className="rounded-lg px-6 font-bold text-xs flex items-center gap-1.5 text-amber-600 data-[state=active]:text-amber-700">
                 <Flame className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
                 <span>🔥 紅利加倍活動</span>

@@ -67,6 +67,7 @@ export interface CardPool {
     lockedAt?: { seconds: number; nanoseconds: number; };
     dailyLimit?: number;
     minLevel?: string;
+    isVipOnly?: boolean;
     isAdult?: boolean;
     allowFreeDraw?: boolean;
     isEventPool?: boolean;

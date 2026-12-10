@@ -80,15 +80,17 @@ export function RouteProgressBar() {
   return (
     <div
       aria-hidden="true"
-      className="fixed top-0 left-0 right-0 z-[100] h-[2px] pointer-events-none overflow-hidden"
+      className="fixed top-0 left-0 right-0 z-[100] h-[2.5px] pointer-events-none overflow-hidden"
     >
       <div
-        className="h-full bg-gradient-to-r from-amber-400 via-[#FEF3C7] to-amber-400 transition-[width,opacity] duration-200 ease-out"
+        className="relative h-full w-full origin-left bg-gradient-to-r from-amber-500/80 via-[#FDE68A] to-amber-300 transition-[transform,opacity] duration-200 ease-out will-change-transform"
         style={{
-          width: `${progress}%`,
+          transform: `scaleX(${Math.max(0, Math.min(1, progress / 100))})`,
           opacity: progress === 100 ? 0 : 1,
         }}
-      />
+      >
+        <span className="absolute right-0 top-1/2 -translate-y-1/2 w-8 h-[4px] rounded-full bg-[#FEF3C7] shadow-[0_0_10px_2px_rgba(253,230,138,0.85)]" />
+      </div>
     </div>
   );
 }

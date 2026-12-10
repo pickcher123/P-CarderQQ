@@ -1583,14 +1583,15 @@ export default function OpenPackPage() {
 
     if (step === 'summoning' && drawnPrizes.length > 0) {
         const tierOrder: Record<string, number> = { LAST: 6, SP: 5, A: 4, B: 3, C: 2, D: 1 };
-        const topHybridTier = cardPool?.isHybridBlindSpMode
+        const useGodPackAnim = Boolean(cardPool?.isHybridBlindSpMode || cardPool?.isBlindBoxMode);
+        const topHybridTier = useGodPackAnim
             ? drawnPrizes.reduce((best: any, cur: any) => {
                   const t = cur?.tierCode || (cur?.type === 'last-prize' ? 'LAST' : cur?.rarity === 'legendary' ? 'A' : cur?.rarity === 'rare' ? 'B' : 'D');
                   return !best || (tierOrder[t] || 0) > (tierOrder[best] || 0) ? t : best;
               }, undefined)
             : undefined;
         const packBreakdown = drawnPrizes.map((p: any) => ({
-            tier: cardPool?.isHybridBlindSpMode
+            tier: useGodPackAnim
                 ? (p?.tierCode || (p?.type === 'last-prize' ? 'LAST' : p?.rarity === 'legendary' ? 'A' : p?.rarity === 'rare' ? 'B' : 'D'))
                 : undefined,
             rarity: p?.rarity || 'common',

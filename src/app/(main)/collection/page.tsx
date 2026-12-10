@@ -1074,7 +1074,7 @@ export default function CollectionPage() {
                       />
                     )}
                   </div>
-                  <div className="hidden sm:block text-[10px] text-slate-400 mt-1.5">即刻變現回估</div>
+                  <div className="hidden sm:block text-[10px] text-slate-400 mt-1.5">預估轉點價值</div>
                 </div>
 
                 {/* 紅利點數 */}
@@ -1568,8 +1568,8 @@ export default function CollectionPage() {
 
                     {/* Right: Quick Action Controls */}
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                      {/* 同列：出貨張數 + 選取出貨 + 批次轉點變現 */}
-                      <div className="flex items-center gap-1.5">
+                      {/* 同列：出貨張數 + 出貨 + 轉點 */}
+                      <div className="flex items-center gap-1.5 min-w-0 w-full">
                         <Input 
                           type="number" 
                           min={1} 
@@ -1585,27 +1585,27 @@ export default function CollectionPage() {
                         <Button 
                           onClick={() => handleSelectRandomForShipping(randomShipQty)}
                           variant="outline"
-                          className="flex-1 sm:flex-none h-10 px-2.5 sm:px-3.5 rounded-xl border-cyan-500/40 bg-cyan-950/40 hover:bg-cyan-900/50 text-cyan-300 font-black text-xs gap-1 shadow-sm active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                          className="flex-1 sm:flex-none min-w-0 h-10 px-3 sm:px-4 rounded-xl border-cyan-500/40 bg-cyan-950/40 hover:bg-cyan-900/50 text-cyan-300 font-black text-xs gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer whitespace-nowrap"
                         >
                           <Ship className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                          <span>選取出貨 ({randomShipQty}張)</span>
+                          <span>出貨</span>
                         </Button>
 
                         {/* Quick Sell Dialog Trigger */}
                         <AlertDialog open={isRandomSellDialogOpen} onOpenChange={setIsRandomSellDialogOpen}>
                           <AlertDialogTrigger asChild>
                             <Button 
-                              className="flex-1 sm:flex-none h-10 px-2.5 sm:px-4 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-xs gap-1 shadow-lg shadow-amber-500/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                              className="flex-1 sm:flex-none min-w-0 h-10 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs gap-1.5 shadow-lg shadow-amber-500/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
                             >
                               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-                              <span>批次轉點變現</span>
+                              <span>轉點</span>
                             </Button>
                           </AlertDialogTrigger>
                         <AlertDialogContent className="w-[94vw] max-w-md bg-slate-950 border border-amber-500/35 rounded-2xl p-5 sm:p-6 text-white space-y-4">
                           <AlertDialogHeader className="space-y-1 text-left">
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-black uppercase w-fit">
                               <RefreshCw className="w-3 h-3 animate-spin-slow" />
-                              <span>普特卡批量變現</span>
+                              <span>普特卡批量轉點</span>
                             </div>
                             <AlertDialogTitle className="text-lg sm:text-xl font-black text-white">
                               選擇要轉點的普特卡數量
@@ -2140,7 +2140,7 @@ export default function CollectionPage() {
                         <AlertDialogHeader className="space-y-1.5 text-left">
                           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-[#FDE68A] text-[10px] font-black uppercase w-fit">
                             <RefreshCw className="w-3 h-3 animate-spin-slow" />
-                            <span>ASSET RECYCLE • 資產變現轉點</span>
+                            <span>POINT CONVERSION • 卡片轉點</span>
                           </div>
                           <AlertDialogTitle className="text-lg sm:text-xl font-black text-white tracking-tight">
                             確認將 {conversionValues.eligibleCount} 張卡片轉換為點數？
@@ -2185,7 +2185,7 @@ export default function CollectionPage() {
                             disabled={isProcessing}
                             className="flex-1 sm:flex-initial h-10 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs shadow-lg whitespace-nowrap"
                           >
-                            {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : '確認立即變現轉點'}
+                            {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : '確認立即轉點'}
                           </AlertDialogAction>
                         </AlertDialogFooter>
                       </AlertDialogContent>
@@ -2521,7 +2521,7 @@ export default function CollectionPage() {
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-slate-400 font-sans text-xs flex items-center gap-1.5">
                               <Gem className="w-3.5 h-3.5 text-cyan-300" />
-                              變現估值:
+                              轉點估值:
                             </span>
                             <span className="text-cyan-300 text-sm font-bold tabular-nums">
                               {buyback.diamonds.toLocaleString()} 鑽石

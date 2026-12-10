@@ -43,7 +43,7 @@ const rarityStyles: Record<Rarity, { text: string, bg: string, border: string, s
     bg: 'bg-gradient-to-br from-amber-500/20 via-slate-900 to-slate-950', 
     border: 'border-amber-500/50', 
     shadow: 'shadow-[0_0_20px_rgba(245,158,11,0.25)]', 
-    label: '傳說賞', 
+    label: 'A賞', 
     icon: Star,
     badgeBg: 'bg-amber-500/20 text-amber-300 border-amber-500/50'
   },
@@ -52,7 +52,7 @@ const rarityStyles: Record<Rarity, { text: string, bg: string, border: string, s
     bg: 'bg-gradient-to-br from-purple-500/20 via-slate-900 to-slate-950', 
     border: 'border-purple-500/50', 
     shadow: 'shadow-[0_0_20px_rgba(168,85,247,0.25)]', 
-    label: '稀有賞', 
+    label: 'B賞', 
     icon: Diamond,
     badgeBg: 'bg-purple-500/20 text-purple-300 border-purple-500/50'
   },
@@ -61,7 +61,7 @@ const rarityStyles: Record<Rarity, { text: string, bg: string, border: string, s
     bg: 'bg-gradient-to-br from-cyan-500/15 via-slate-900 to-slate-950', 
     border: 'border-cyan-500/40', 
     shadow: 'shadow-[0_0_15px_rgba(34,211,238,0.2)]', 
-    label: '普通賞', 
+    label: 'C賞', 
     icon: Layers,
     badgeBg: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
   },
@@ -392,9 +392,15 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
             }
         }
         if (!isAuthReady || isLoadingStats) return { status: 'loading', disabled: true, message: '驗證中...' };
-        const userLevelInfo = userLevels.find(l => l.level === userProfile?.userLevel) || userLevels[0];
+        const currentUserLevel = String((userProfile as any)?.level || userProfile?.userLevel || '新手收藏家').trim();
+        const userLevelInfo = userLevels.find(l => l.level === currentUserLevel) || userLevels[0];
         const minLevelInfo = userLevels.find(l => l.level === pool.minLevel);
-        if (pool.minLevel && pool.minLevel !== '新手收藏家' && userLevelInfo && minLevelInfo && userLevelInfo.threshold < minLevelInfo.threshold) {
+        if ((pool as any).isVipOnly) {
+            const targetVipLevel = String(pool.minLevel || '進階收藏家').trim();
+            if (currentUserLevel !== targetVipLevel) {
+                return { status: 'level-too-low', disabled: true, message: `僅限「${targetVipLevel}」專屬（不可跨級）` };
+            }
+        } else if (pool.minLevel && pool.minLevel !== '新手收藏家' && userLevelInfo && minLevelInfo && userLevelInfo.threshold < minLevelInfo.threshold) {
              return { status: 'level-too-low', disabled: true, message: `需等級 ${pool.minLevel} 以上` };
         }
         if (isDailyLimitReached) return { status: 'limit-reached', disabled: true, message: '今日次數已用完' };
@@ -477,38 +483,29 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
         if (remainingPacks <= 0) {
             return [{ count: 1, label: '1 抽', isAllIn: false, isMax: false }];
         }
-        if (remainingPacks >= 10) {
-            return [
-                { count: 1, label: '1 抽', isAllIn: false, isMax: false },
-                { count: 3, label: '3 抽', isAllIn: false, isMax: false },
-                { count: 10, label: '10 抽', isAllIn: false, isMax: true },
-            ];
+        const limit = typeof pool.dailyLimit === 'number' && pool.dailyLimit > 0 ? pool.dailyLimit : Infinity;
+        const allow3 = typeof pool.price3Draws === 'number' && pool.price3Draws > 0 && limit >= 3;
+        const allow10 = typeof pool.price10Draws === 'number' && pool.price10Draws > 0 && limit >= 10;
+
+        // 若未設定多抽價格（或每日限 1 抽），僅顯示單抽
+        if (!allow3 && !allow10) {
+            return [{ count: 1, label: '1 抽', isAllIn: remainingPacks === 1, isMax: true }];
         }
-        if (remainingPacks > 3) {
-            // 例如：剩餘 5 包 => [1 抽, 3 抽, 5 抽(全包)]
-            return [
-                { count: 1, label: '1 抽', isAllIn: false, isMax: false },
-                { count: 3, label: '3 抽', isAllIn: false, isMax: false },
-                { count: remainingPacks, label: `${remainingPacks} 抽`, isAllIn: true, isMax: true },
-            ];
-        }
-        if (remainingPacks === 3) {
-            return [
-                { count: 1, label: '1 抽', isAllIn: false, isMax: false },
-                { count: 3, label: '3 抽', isAllIn: true, isMax: true },
-            ];
-        }
-        if (remainingPacks === 2) {
-            return [
-                { count: 1, label: '1 抽', isAllIn: false, isMax: false },
-                { count: 2, label: '2 抽', isAllIn: true, isMax: true },
-            ];
-        }
-        // 剩餘 1 包
-        return [
-            { count: 1, label: '1 抽', isAllIn: true, isMax: true },
+
+        const opts: { count: number; label: string; isAllIn: boolean; isMax: boolean }[] = [
+            { count: 1, label: '1 抽', isAllIn: remainingPacks === 1, isMax: false },
         ];
-    }, [remainingPacks]);
+        if (allow3 && remainingPacks >= 3) {
+            opts.push({ count: 3, label: '3 抽', isAllIn: remainingPacks === 3, isMax: false });
+        }
+        if (allow10 && remainingPacks >= 10) {
+            opts.push({ count: 10, label: '10 抽', isAllIn: remainingPacks === 10, isMax: false });
+        } else if ((allow3 || allow10) && remainingPacks > 1 && remainingPacks < 10 && remainingPacks <= limit && !opts.some((o) => o.count === remainingPacks)) {
+            opts.push({ count: remainingPacks, label: `${remainingPacks} 抽`, isAllIn: true, isMax: false });
+        }
+        opts[opts.length - 1].isMax = true;
+        return opts;
+    }, [remainingPacks, pool.price3Draws, pool.price10Draws, pool.dailyLimit]);
 
     const { systemConfig } = useSystemConfig();
     const foilGradientId = `foilGold-${useId().replace(/:/g, '')}`;
@@ -1514,7 +1511,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             <div className="hidden lg:flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
                                 <div className="flex items-center gap-2.5">
                                     <span className="w-[3px] h-5 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
-                                    <span className="text-sm font-black text-white tracking-wide">
+                                    <span className="text-sm lg:text-base font-black text-white tracking-wide">
                                         即時卡包配率與抽卡面板
                                     </span>
                                 </div>
@@ -1524,7 +1521,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         setInventoryFilterTier('all');
                                         setIsInventoryOpen(true);
                                     }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-amber-400/15 border border-white/[0.1] hover:border-amber-300/45 text-[11px] font-bold text-[#FDE68A] transition-all cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 lg:px-3 lg:py-1.5 rounded-lg bg-white/[0.04] hover:bg-amber-400/15 border border-white/[0.1] hover:border-amber-300/45 text-[11px] lg:text-xs font-bold text-[#FDE68A] transition-all cursor-pointer"
                                 >
                                     <span>查看完整卡表</span>
                                     <ChevronRight className="w-3.5 h-3.5" />
@@ -1533,8 +1530,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         )}
                         {/* 📊 賞別微統計與剩餘進度條（支援 Blez 盲盒 / 明池盲開＋隱藏 SP 透明儀表板 / 一般模式） */}
                         {pool.isHybridBlindSpMode ? (
-                            <div className="mb-2.5 bg-white/[0.04] rounded-xl border border-amber-300/35 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] space-y-2">
-                                <div className="grid grid-cols-5 gap-1 text-center font-mono text-[10px]">
+                            <div className="mb-2.5 bg-white/[0.04] rounded-xl border border-amber-300/35 p-2.5 lg:p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] space-y-2 lg:space-y-2.5">
+                                <div className="grid grid-cols-5 gap-1 lg:gap-2 text-center font-mono text-[10px] lg:text-xs">
                                     {(['A', 'SP', 'B', 'C', 'D'] as const).map((t) => {
                                         const count = hybridStats.counts[t];
                                         const denom = (hybridStats.counts.A + hybridStats.counts.SP + hybridStats.counts.B + hybridStats.counts.C + hybridStats.counts.D) || remainingPacks;
@@ -1550,7 +1547,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                 }}
                                                 title={`點擊查看 ${HYBRID_TIER_META[t].label} 卡表`}
                                                 className={cn(
-                                                    'rounded-lg py-1.5 px-0.5 border cursor-pointer transition-[transform,border-color,background-color] duration-150 active:scale-[0.96]',
+                                                    'rounded-lg py-1.5 px-0.5 lg:py-2.5 lg:px-1.5 border cursor-pointer transition-[transform,border-color,background-color] duration-150 active:scale-[0.96]',
                                                     t === 'A'
                                                         ? 'bg-amber-400/15 hover:bg-amber-400/25 border-amber-300/45 hover:border-amber-300/80 text-[#FDE68A]'
                                                         : t === 'SP'
@@ -1562,15 +1559,15 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                               : 'bg-white/[0.04] hover:bg-white/[0.1] border-white/15 hover:border-white/35 text-slate-300'
                                                 )}
                                             >
-                                                <div className="font-black leading-none">{HYBRID_TIER_META[t].boxName}</div>
-                                                <div className="font-black text-xs tabular-nums mt-0.5 leading-tight">{count}</div>
-                                                <div className="text-[9px] font-semibold opacity-75 tabular-nums leading-none mt-0.5">{pctLabel}</div>
+                                                <div className="font-black leading-none text-[10px] lg:text-sm">{HYBRID_TIER_META[t].boxName}</div>
+                                                <div className="font-black text-xs lg:text-lg tabular-nums mt-0.5 lg:mt-1.5 leading-tight">{count}</div>
+                                                <div className="text-[9px] lg:text-xs font-semibold opacity-80 tabular-nums leading-none mt-0.5 lg:mt-1">{pctLabel}</div>
                                             </button>
                                         );
                                     })}
                                 </div>
                                 <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
-                                    <div className="flex justify-between items-center text-[10px] font-mono gap-2">
+                                    <div className="flex justify-between items-center text-[10px] lg:text-sm font-mono gap-2">
                                         <span className="text-slate-400 font-semibold">剩餘總抽數</span>
                                         <span className="font-black text-[#FDE68A] tabular-nums shrink-0">
                                             {remainingPacks} <span className="text-slate-500 font-semibold">/ {totalPacks} 抽</span>
@@ -1867,7 +1864,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     key={drawCount}
                                     disabled={!canDraw || isDrawing}
                                     className={cn(
-                                        "relative h-auto min-h-[52px] sm:min-h-[56px] py-2 px-1.5 flex flex-col items-center justify-center rounded-xl transition-[transform,border-color,background-color,opacity] duration-150 active:scale-[0.97] overflow-hidden border group cursor-pointer select-none",
+                                        "relative h-auto min-h-[52px] sm:min-h-[56px] lg:min-h-[68px] py-2 lg:py-3 px-1.5 flex flex-col items-center justify-center rounded-xl transition-[transform,border-color,background-color,opacity] duration-150 active:scale-[0.97] overflow-hidden border group cursor-pointer select-none",
                                         isHighlighted
                                             ? opt.isAllIn
                                                 ? "bg-gradient-to-br from-[#FDE68A] via-amber-400 to-rose-400 text-[#120d02] border-amber-200/80 shadow-[0_6px_22px_rgba(244,63,94,0.28)] hover:brightness-105"
@@ -1897,7 +1894,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
 
                                     {/* 抽數名稱 */}
                                     <span className={cn(
-                                        "font-black text-xs sm:text-sm tracking-tight leading-tight",
+                                        "font-black text-xs sm:text-sm lg:text-base tracking-tight leading-tight",
                                         isHighlighted 
                                             ? "text-[#120d02]" 
                                             : "text-slate-100 group-hover:text-[#FDE68A] transition-colors"
@@ -1907,7 +1904,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     
                                     {/* 價格標示 */}
                                     <span className={cn(
-                                        "flex items-center justify-center font-mono font-black text-xs sm:text-sm tracking-tight mt-0.5 leading-none tabular-nums",
+                                        "flex items-center justify-center font-mono font-black text-xs sm:text-sm lg:text-base tracking-tight mt-0.5 lg:mt-1 leading-none tabular-nums",
                                         isHighlighted ? "text-[#120d02]" : "text-amber-200"
                                     )}>
                                         <span>{price.toLocaleString()}</span>
