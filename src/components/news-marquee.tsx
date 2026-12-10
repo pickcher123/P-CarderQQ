@@ -1,10 +1,10 @@
 'use client';
 
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy, limit } from 'firebase/firestore';
+import { useFirestore } from '@/firebase';
+import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { Megaphone, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { cn } from '@/lib/utils';
 import { OFFICIAL_NEWS_LIST } from '@/lib/default-news';
 
@@ -22,20 +22,42 @@ interface NewsMarqueeProps {
     isDrawing?: boolean;
 }
 
+// 模組級快取（TTL 5 分鐘）：全站換頁 0 重複讀取，不再對 news 開長連線 onSnapshot
+const NEWS_CACHE_TTL_MS = 5 * 60 * 1000;
+let cachedMarqueeNews: NewsItem[] | null = null;
+let cachedMarqueeNewsAt = 0;
+
 export function NewsMarquee({ isDrawing }: NewsMarqueeProps) {
     const firestore = useFirestore();
+    const [newsItems, setNewsItems] = useState<NewsItem[] | null>(cachedMarqueeNews);
+    const [isLoading, setIsLoading] = useState<boolean>(cachedMarqueeNews === null);
 
-    // 抓取最近的消息，前端過濾
-    const newsQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
-        return query(
-            collection(firestore, 'news'),
-            orderBy('createdAt', 'desc'),
-            limit(30)
-        );
+    useEffect(() => {
+        if (!firestore) return;
+        const now = Date.now();
+        if (cachedMarqueeNews && now - cachedMarqueeNewsAt < NEWS_CACHE_TTL_MS) {
+            setNewsItems(cachedMarqueeNews);
+            setIsLoading(false);
+            return;
+        }
+        let cancelled = false;
+        const q = query(collection(firestore, 'news'), orderBy('createdAt', 'desc'), limit(5));
+        getDocs(q)
+            .then((snap) => {
+                if (cancelled) return;
+                const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as NewsItem));
+                cachedMarqueeNews = items;
+                cachedMarqueeNewsAt = Date.now();
+                setNewsItems(items);
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (!cancelled) setIsLoading(false);
+            });
+        return () => {
+            cancelled = true;
+        };
     }, [firestore]);
-
-    const { data: newsItems, isLoading } = useCollection<NewsItem>(newsQuery);
 
     const effectiveNews = useMemo(() => {
         const rawItems = newsItems || [];

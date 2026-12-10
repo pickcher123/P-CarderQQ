@@ -329,8 +329,8 @@ export default function DrawPage() {
                     </div>
                 </div>
 
-                {/* 下方一體化精品展櫃（分類導覽與卡池） */}
-                <div ref={showcaseRef} className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
+                {/* 下方一體化精品展櫃（透明背景，讓後方星空與流星直接穿透） */}
+                <div ref={showcaseRef} className="relative rounded-2xl border border-amber-300/25 bg-transparent backdrop-blur-[1px] shadow-[0_24px_64px_rgba(0,0,0,0.4)] overflow-hidden">
                     {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
                     <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
                     <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
@@ -341,7 +341,7 @@ export default function DrawPage() {
                     <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
 
                     {/* 內嵌精品控制艙 */}
-                    <div className="relative z-10 p-2 sm:p-2.5 bg-gradient-to-b from-black/45 via-black/30 to-black/20 border-b border-amber-300/15 flex flex-col gap-2 overflow-hidden">
+                    <div className="relative z-10 p-2 sm:p-2.5 bg-black/20 border-b border-amber-300/15 flex flex-col gap-2 overflow-hidden">
                         {/* 頂部克制香檳金環境聚光 */}
                         <div className="absolute -top-16 left-0 w-[26rem] h-40 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.11)_0%,transparent_70%)] pointer-events-none" />
 

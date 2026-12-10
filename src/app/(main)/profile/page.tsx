@@ -1329,7 +1329,7 @@ export default function UnifiedMemberCenterPage() {
         return cachedProfileUserCardsByUid.get(user.uid) ?? null;
     }, [liveUserCards, user?.uid]);
     
-    const txQuery = useMemoFirebase(() => (firestore && user?.uid && isMounted) ? query(collection(firestore, 'transactions'), where('userId', '==', user.uid), limit(1000)) : null, [firestore, user, isMounted]);
+    const txQuery = useMemoFirebase(() => (firestore && user?.uid && isMounted) ? query(collection(firestore, 'transactions'), where('userId', '==', user.uid), limit(200)) : null, [firestore, user, isMounted]);
     const { data: liveTransactions, isLoading: isTxLoadingRaw } = useCollection<Transaction>(txQuery);
     const allTransactions = useMemo(() => {
         if (!user?.uid) return null;

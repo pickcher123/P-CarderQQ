@@ -127,7 +127,7 @@ export function AnimatedBackground({
         />
       )}
 
-      {isDesktopParticles && activeMode === 'stars' && (
+      {activeMode === 'stars' && (
         <div className="z-[2] absolute inset-0">
           <StarrySky />
         </div>

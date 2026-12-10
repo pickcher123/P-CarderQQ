@@ -137,8 +137,11 @@ export default function BetLandingPage() {
             .filter((c): c is CardData => Boolean(c));
     }, [allBettingItems, bettingReferencedCardIds, rawBetCardsMap]);
 
-    // 讀取兌換獎品 (同時支援 P+ 直購兌換 & 命運轉盤)
-    const redemptionsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'redemptionItems') : null, [firestore]);
+    // 讀取兌換獎品（按需載入：僅切換至獎品兌換專區時才查詢，節省首屏讀取）
+    const redemptionsQuery = useMemoFirebase(
+      () => (firestore && activeSection === 'prizes' ? collection(firestore, 'redemptionItems') : null),
+      [firestore, activeSection]
+    );
     const { data: rawRedemptionItems, isLoading: isLoadingPrizes } = useCollection<RedemptionItem>(redemptionsQuery);
 
     const redemptionItems = useMemo(() => {

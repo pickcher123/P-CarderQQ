@@ -1398,7 +1398,7 @@ export default function CollectionPage() {
                             backImageUrl={card.backImageUrl}
                             imageHint={card.imageHint} 
                             isFlippable={false} 
-                            priority={index < 12} 
+                            priority={index < 4} 
                           />
 
                           {/* Quick Selection Checkbox on Upper-Left */}
@@ -1880,7 +1880,7 @@ export default function CollectionPage() {
                             serialNumber={card.serialNumber} 
                             isFlippable={false} 
                             rarity={card.rarity} 
-                            priority={index < 12} 
+                            priority={index < 4} 
                           />
 
                           {/* Quick Selection Checkbox on Upper-Left */}

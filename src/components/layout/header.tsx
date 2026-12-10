@@ -10,15 +10,23 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { doc } from 'firebase/firestore';
 import type { UserProfile } from '@/types/user-profile';
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import type { SystemConfig } from '@/types/system';
 import { userLevels } from '@/components/member-level-crown';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Badge } from '@/components/ui/badge';
-import { PurchasePointsDialog } from '@/components/purchase-points-dialog';
-import { PromoRedeemModal } from '@/components/events/PromoRedeemModal';
 import { useSiteAnnouncements } from '@/components/site-announcements';
+
+const PurchasePointsDialog = dynamic(
+  () => import('@/components/purchase-points-dialog').then((m) => m.PurchasePointsDialog),
+  { ssr: false }
+);
+const PromoRedeemModal = dynamic(
+  () => import('@/components/events/PromoRedeemModal').then((m) => m.PromoRedeemModal),
+  { ssr: false }
+);
 import { syncLocalPromoClaimsToFirestore } from '@/lib/promo-draw-service';
 import { useToast } from '@/hooks/use-toast';
 import { useFeatureFlags } from '@/hooks/use-feature-flags';
@@ -420,17 +428,19 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
       {/* 🔥 全站頂部紅利加倍即時跑馬燈活動廣播條 */}
       <BonusDoubleTicker onOpenDetail={() => setIsPromoModalOpen(true)} />
 
-      {/* 🎁 全站開幕領券中心 / 兌換碼彈窗 */}
-      <PromoRedeemModal
-        open={isPromoModalOpen}
-        onOpenChange={setIsPromoModalOpen}
-        onApplyReward={(targetEvent, freePlays) => {
-          toast({
-            title: '🎉 兌換成功！',
-            description: `已成功兌換 ${freePlays} 次免費試玩機會！`,
-          });
-        }}
-      />
+      {/* 🎁 全站開幕領券中心 / 兌換碼彈窗（按需掛載，未開啟時 0 JS 與 0 Firestore 讀取） */}
+      {isPromoModalOpen && (
+        <PromoRedeemModal
+          open={isPromoModalOpen}
+          onOpenChange={setIsPromoModalOpen}
+          onApplyReward={(targetEvent, freePlays) => {
+            toast({
+              title: '🎉 兌換成功！',
+              description: `已成功兌換 ${freePlays} 次免費試玩機會！`,
+            });
+          }}
+        />
+      )}
     </header>
   );
 }
