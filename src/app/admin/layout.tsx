@@ -84,7 +84,6 @@ const sidebarNavItems: NavSection[] = [
       { href: '/admin/orders', label: '交易紀錄', icon: FileText, permission: 'orders', desc: '點數與各項消費流水' },
       { href: '/admin/deposits', label: '儲值管理', icon: CreditCard, permission: 'deposits', desc: '金流儲值審核與紀錄' },
       { href: '/admin/conversions', label: '轉點紀錄', icon: RefreshCw, permission: 'conversions', desc: '玩家點數轉換歷史' },
-      { href: '/admin/agents', label: '業務專區', icon: UserCircle, permission: 'agents', desc: '代理業務與分潤報表' },
     ]
   },
   { 
@@ -95,8 +94,6 @@ const sidebarNavItems: NavSection[] = [
       { href: '/admin/cards/scanner', label: '上傳卡片', icon: UploadCloud, permission: 'cards', desc: '卡片上傳、邊框偵測與正反面裁切' },
       { href: '/admin/card-pools', label: '抽卡管理', icon: Package, permission: 'card-pools', desc: '抽卡機率與卡池設定' },
       { href: '/admin/betting', label: '拼卡管理', icon: Swords, permission: 'betting', desc: '拼卡項目與選號管理' },
-      { href: '/admin/lucky-bags', label: '福袋管理', icon: Ticket, permission: 'lucky-bags', desc: '福袋獎品配置與上架' },
-      { href: '/admin/group-breaks', label: '團拆管理', icon: Users2, permission: 'group-breaks', desc: '直播團拆專案建立' },
     ]
   },
   { 
@@ -126,7 +123,6 @@ const sidebarNavItems: NavSection[] = [
     badge: '設定',
     items: [
       { href: '/admin/materials', label: '品牌與背景', icon: Palette, permission: 'materials', desc: '橫幅輪播與全站主題' },
-      { href: '/admin/partners', label: '合作夥伴', icon: Users2, permission: 'partners', desc: '實體店面與合作商' },
       { href: '/admin/alerts', label: '異常預警', icon: ShieldAlert, permission: 'alerts', desc: '庫存與金流異常監控' },
       { href: '/admin/activity-logs', label: '操作日誌', icon: FileText, permission: 'activity-logs', desc: '管理員後台操作軌跡' },
     ]

@@ -126,13 +126,17 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
     const { data: userProfile } = useDoc<UserProfile>(userDocRef);
 
     const [inputCode, setInputCode] = useState('');
+    const resolveSafeTab = (tab?: string): 'wheel' | 'redeem' | 'history' => {
+        if (tab === 'redeem' || tab === 'history') return tab;
+        return 'wheel';
+    };
     const [selectedTab, setSelectedTab] = useState<'wheel' | 'vip' | 'redeem' | 'referral' | 'history'>(
-        initialTab && initialTab !== 'referral' ? initialTab : 'wheel'
+        resolveSafeTab(initialTab)
     );
 
     useEffect(() => {
-        if (open && initialTab && initialTab !== 'referral') {
-            setSelectedTab(initialTab);
+        if (open && initialTab) {
+            setSelectedTab(resolveSafeTab(initialTab));
         }
     }, [open, initialTab]);
     const [claimedHistory, setClaimedHistory] = useState<ClaimHistoryItem[]>([]);
@@ -757,7 +761,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
     const showCheckInCard = !hasClaimedCheckInToday;
     const showStarterCard = !isStarterClaimed;
     const showCommunityCard = !isCommunityClaimed;
-    const areAllRegularRewardsClaimed = !showCheckInCard && !showStarterCard && !showCommunityCard;
+    const areAllRegularRewardsClaimed = !showStarterCard && !showCommunityCard;
 
     return (
         <>

@@ -1392,9 +1392,12 @@ export default function OpenPackPage() {
 
     if (step === 'waiting-to-start' && cardPool) {
         const levelNames = userLevels.map(l => l.level);
-        const userLevelIdx = userProfile ? levelNames.indexOf(userProfile.userLevel) : -1;
+        const currentUserLevel = String((userProfile as any)?.level || userProfile?.userLevel || '新手收藏家').trim();
+        const userLevelIdx = userProfile ? levelNames.indexOf(currentUserLevel) : -1;
         const minLevelIdx = cardPool.minLevel ? levelNames.indexOf(cardPool.minLevel) : 0;
-        const isLevelMet = userLevelIdx >= minLevelIdx;
+        const isLevelMet = (cardPool as any).isVipOnly
+            ? currentUserLevel === String(cardPool.minLevel || '進階收藏家').trim()
+            : userLevelIdx >= minLevelIdx;
         
         return (
             <div 

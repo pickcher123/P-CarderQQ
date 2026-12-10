@@ -81,9 +81,10 @@ export async function POST(req: Request) {
 
       if (prize.amount > 0) {
         if (prize.rewardType === 'diamonds') {
-          updates.diamonds = FieldValue.increment(prize.amount);
+          updates.points = FieldValue.increment(prize.amount);
         } else {
-          updates.pPoints = FieldValue.increment(prize.amount);
+          updates.bonusPoints = FieldValue.increment(prize.amount);
+          updates.totalBonusEarned = FieldValue.increment(prize.amount);
         }
       }
 

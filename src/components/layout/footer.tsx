@@ -189,11 +189,6 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/lucky-bags" className="hover:text-[#FDE68A] transition-colors">
-                  限量福袋專案
-                </Link>
-              </li>
-              <li>
                 <Link href="/exhibitions" className="hover:text-[#FDE68A] transition-colors">
                   卡展賽事行事曆
                 </Link>

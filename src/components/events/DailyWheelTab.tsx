@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { doc, getDoc } from 'firebase/firestore';
 import { useFirestore, useUser } from '@/firebase';
@@ -40,6 +40,15 @@ export function DailyWheelTab({ userProfile }: DailyWheelTabProps) {
   const [rotation, setRotation] = useState(0);
   const [wonPrize, setWonPrize] = useState<DailyWheelSegment | null>(null);
   const [spunTodayLocal, setSpunTodayLocal] = useState(false);
+  const spinTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (spinTimerRef.current !== null) {
+        window.clearTimeout(spinTimerRef.current);
+      }
+    };
+  }, []);
 
   const todayStr = useMemo(() => getTaiwanDateString(), []);
   const hasSpunToday =
@@ -111,7 +120,8 @@ export function DailyWheelTab({ userProfile }: DailyWheelTabProps) {
 
       setRotation(nextRotation);
 
-      window.setTimeout(() => {
+      spinTimerRef.current = window.setTimeout(() => {
+        spinTimerRef.current = null;
         setIsSpinning(false);
         setSpunTodayLocal(true);
         setWonPrize(prize);

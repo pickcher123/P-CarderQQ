@@ -161,7 +161,7 @@ export default function DrawPage() {
       const sortedCategories = [...categories].filter(c => c.isActive !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       const counts = sortedCategories.map(category => ({
           ...category,
-          poolCount: cardPools ? allPools.filter(pool => pool.categoryId === category.id).length : undefined,
+          poolCount: cardPools ? allPools.filter(pool => !(pool as any).isVipOnly && pool.categoryId === category.id).length : undefined,
       }));
       if (counts.length > 0) {
           cachedDrawCategories = counts;
@@ -242,6 +242,9 @@ export default function DrawPage() {
         sportKey: resolveSportCategoryKey(activeCategoryObj.name),
         label: activeCategoryObj.name,
       };
+    }
+    if (selectedCategoryTab === 'vip') {
+      return { sportKey: 'other', label: 'VIP 專屬' };
     }
     if (selectedCategoryTab === 'favorites') {
       return { isFav: true, label: '我的追蹤' };
