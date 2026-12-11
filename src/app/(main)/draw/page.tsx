@@ -549,11 +549,18 @@ export default function DrawPage() {
                                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-amber-300/30 text-xs font-bold text-[#FDE68A] transition-all cursor-pointer"
                                         >
                                             <ArrowLeft className="w-3.5 h-3.5" />
-                                            <span>返回旋轉門</span>
+                                            <span>返回卡池選擇</span>
                                         </button>
-                                        <span className="text-[11px] font-bold text-slate-400 truncate max-w-[200px]">
-                                            {focusedPool.name}
-                                        </span>
+                                        {focusedPool.description?.trim() && (
+                                            <span
+                                                title={focusedPool.description.trim()}
+                                                className="text-[11px] font-bold text-slate-400 truncate max-w-[260px]"
+                                            >
+                                                {focusedPool.description.trim().length > 20
+                                                    ? `${focusedPool.description.trim().slice(0, 20)}…`
+                                                    : focusedPool.description.trim()}
+                                            </span>
+                                        )}
                                     </div>
                                     <div ref={focusedCardRef} className="relative w-full pt-2">
                                         {focusedPool.isFeatured && (

@@ -42,6 +42,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
+import { NewsHeroBannerEditor } from '@/components/admin/NewsHeroBannerEditor';
 import { PlusCircle, Edit, Trash2, Image as ImageIcon, FileText, Loader2, Radio, MessageCircleCode, Users, Sparkles } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -245,6 +246,7 @@ export default function NewsAdminPage() {
 
   return (
     <div className="space-y-8 text-slate-900">
+       <NewsHeroBannerEditor />
        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
                 <h1 className="text-3xl font-black tracking-tight">消息發布管理</h1>

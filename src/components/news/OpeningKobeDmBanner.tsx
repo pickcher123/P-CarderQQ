@@ -4,9 +4,16 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useFirestore } from '@/firebase';
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
-import { ArrowRight, Share2, Sparkles, Ticket, UserCheck } from 'lucide-react';
+import { ArrowRight, Share2, Sparkles, Ticket, UserCheck, X } from 'lucide-react';
 import { SafeImage } from '@/components/safe-image';
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { getTaiwanDateString } from '@/lib/daily-wheel';
+import {
+  DEFAULT_NEWS_HERO_BANNER,
+  type NewsHeroBannerConfig,
+} from '@/components/admin/NewsHeroBannerEditor';
 
 interface LiveKobePoolData {
   poolId: string;
@@ -18,10 +25,17 @@ interface LiveKobePoolData {
   cardName: string;
 }
 
-export function OpeningKobeDmBanner() {
+export function OpeningKobeDmBanner({
+  className,
+  onNavigate,
+}: {
+  className?: string;
+  onNavigate?: () => void;
+} = {}) {
   const firestore = useFirestore();
   const { toast } = useToast();
   const [liveData, setLiveData] = useState<LiveKobePoolData | null>(null);
+  const [heroConfig, setHeroConfig] = useState<NewsHeroBannerConfig>(DEFAULT_NEWS_HERO_BANNER);
 
   const handleShareDm = async () => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://pcarder.com';
@@ -49,13 +63,29 @@ export function OpeningKobeDmBanner() {
 
     const loadKobePool = async () => {
       try {
-        const poolsSnap = await getDocs(
-          query(collection(firestore, 'cardPools'), where('isActive', '==', true))
-        );
-        const pools = poolsSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
-        const targetPool =
-          pools.find((p) => String(p.name || '').toLowerCase().includes('kobe open 01')) ||
-          pools.find((p) => String(p.name || '').toLowerCase().includes('kobe'));
+        const cfgSnap = await getDoc(doc(firestore, 'systemConfig', 'newsHeroBanner')).catch(() => null);
+        const cfg: NewsHeroBannerConfig = cfgSnap && cfgSnap.exists()
+          ? { ...DEFAULT_NEWS_HERO_BANNER, ...(cfgSnap.data() as Partial<NewsHeroBannerConfig>) }
+          : DEFAULT_NEWS_HERO_BANNER;
+        if (!cancelled) setHeroConfig(cfg);
+        if (!cfg.enabled) return;
+
+        let targetPool: any = null;
+        if (cfg.poolId) {
+          const pSnap = await getDoc(doc(firestore, 'cardPools', cfg.poolId)).catch(() => null);
+          if (pSnap && pSnap.exists()) {
+            targetPool = { id: pSnap.id, ...(pSnap.data() as any) };
+          }
+        }
+        if (!targetPool) {
+          const poolsSnap = await getDocs(
+            query(collection(firestore, 'cardPools'), where('isActive', '==', true))
+          );
+          const pools = poolsSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
+          targetPool =
+            pools.find((p) => String(p.name || '').toLowerCase().includes('kobe open 01')) ||
+            pools.find((p) => String(p.name || '').toLowerCase().includes('kobe'));
+        }
 
         if (!targetPool || cancelled) return;
 
@@ -112,15 +142,21 @@ export function OpeningKobeDmBanner() {
     };
   }, [firestore]);
 
+  if (!heroConfig.enabled) return null;
+
   const poolName = liveData?.poolName || 'P+BK-Kobe Open 01';
   const price = liveData?.price || 99;
   const totalPacks = liveData?.totalPacks || 2000;
   const remainingPacks = liveData?.remainingPacks ?? totalPacks;
-  const cardImageUrl = liveData?.cardImageUrl || '';
-  const cardName = liveData?.cardName || 'Kobe Bryant PSA 認證親筆簽名球衣卡';
+  const cardImageUrl = heroConfig.cardImageUrl || liveData?.cardImageUrl || '';
+  const cardName = heroConfig.cardName || liveData?.cardName || 'Kobe Bryant PSA 認證親筆簽名球衣卡';
+  const badgeText = heroConfig.badgeText || 'GRAND OPENING 開幕慶';
+  const cardBadgeText = heroConfig.cardBadgeText || 'A 賞・金包大獎';
+  const ctaLabel = heroConfig.ctaLabel || '立即前往開抽';
+  const ctaHref = heroConfig.ctaHref || '/draw';
 
   return (
-    <div className="relative mx-4 sm:mx-7 mt-5 mb-2 rounded-2xl border border-amber-300/40 bg-gradient-to-br from-[#11192e] via-[#0a0f1c] to-[#070b14] shadow-[0_20px_56px_rgba(0,0,0,0.75)] overflow-hidden">
+    <div className={cn("relative mx-4 sm:mx-7 mt-5 mb-2 rounded-2xl border border-amber-300/40 bg-gradient-to-br from-[#11192e] via-[#0a0f1c] to-[#070b14] shadow-[0_20px_56px_rgba(0,0,0,0.75)] overflow-hidden", className)}>
       {/* 頂部香檳金光線邊條 */}
       <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none" />
       <div className="absolute -top-24 right-1/4 w-72 h-48 bg-amber-400/10 blur-3xl pointer-events-none" />
@@ -131,7 +167,7 @@ export function OpeningKobeDmBanner() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-[11px] font-black tracking-wider">
               <Sparkles className="w-3.5 h-3.5" />
-              GRAND OPENING 開幕慶
+              {badgeText}
             </span>
             <span className="px-2.5 py-1 rounded-full bg-white/[0.04] border border-amber-300/30 text-[#FDE68A] text-[11px] font-bold font-mono tabular-nums">
               {poolName}
@@ -142,59 +178,64 @@ export function OpeningKobeDmBanner() {
           </div>
 
           <div className="space-y-1.5">
-            <h2 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
-              <span className="text-white">1 抽 </span>
-              <span className="text-[#FDE68A] tabular-nums">{price} 元</span>
-              <span className="text-white">・限量 </span>
-              <span className="text-[#FDE68A] tabular-nums">{totalPacks.toLocaleString()} 抽</span>
-              <span className="text-white"> 拼 Kobe 親筆簽名</span>
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight text-white">
+              {heroConfig.title ? (
+                heroConfig.title
+              ) : (
+                <>
+                  <span className="text-white">1 抽 </span>
+                  <span className="text-[#FDE68A] tabular-nums">{price} 元</span>
+                  <span className="text-white">・限量 </span>
+                  <span className="text-[#FDE68A] tabular-nums">{totalPacks.toLocaleString()} 抽</span>
+                  <span className="text-white"> 拼 Kobe 親筆簽名</span>
+                </>
+              )}
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              開幕限定傳奇卡池火熱開抽！完成以下三大任務，直接領取多張免費抽卡券，<strong className="text-[#FDE68A]">免費抽好幾次 Kobe 親筆簽名</strong>！
+              {heroConfig.description}
             </p>
           </div>
 
-          {/* 三大免費抽條件清單 */}
-          <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3.5 sm:p-4 space-y-2.5">
-            <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-[#FDE68A]">
-              <span className="w-[3px] h-4 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
-              <Ticket className="w-4 h-4" />
-              三大免費領券管道（每張皆可免費抽 Kobe 簽名）
+          {/* 活動重點條列清單（可於後台自由增刪與編輯） */}
+          {Array.isArray(heroConfig.bullets) && heroConfig.bullets.length > 0 && (
+            <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3.5 sm:p-4 space-y-2.5">
+              {heroConfig.bulletTitle && (
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-[#FDE68A]">
+                  <span className="w-[3px] h-4 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
+                  <Ticket className="w-4 h-4" />
+                  {heroConfig.bulletTitle}
+                </div>
+              )}
+              <ul className="space-y-2 text-xs sm:text-sm text-slate-200">
+                {heroConfig.bullets.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2.5">
+                    <span className="mt-0.5 w-5 h-5 rounded-full bg-amber-400/15 border border-amber-300/40 text-[#FDE68A] text-[11px] font-black flex items-center justify-center shrink-0 tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <span>
+                      {item.title && <strong className="text-white">{item.title}</strong>}
+                      {item.title && item.desc ? '：' : ''}
+                      {item.desc}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <ul className="space-y-2 text-xs sm:text-sm text-slate-200">
-              <li className="flex items-start gap-2.5">
-                <span className="mt-0.5 w-5 h-5 rounded-full bg-amber-400/15 border border-amber-300/40 text-[#FDE68A] text-[11px] font-black flex items-center justify-center shrink-0 tabular-nums">1</span>
-                <span>
-                  <strong className="text-white">新手註冊直接送</strong>：註冊後至個人中心填寫一次基本資料即可領取
-                  <span className="text-slate-400 text-[11px] ml-1">（每個電話號碼限領乙次）</span>
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <span className="mt-0.5 w-5 h-5 rounded-full bg-amber-400/15 border border-amber-300/40 text-[#FDE68A] text-[11px] font-black flex items-center justify-center shrink-0 tabular-nums">2</span>
-                <span>
-                  <strong className="text-white">加入官方社群也送</strong>：點擊首頁社群入口加入卡友群，免費券立即入帳
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <span className="mt-0.5 w-5 h-5 rounded-full bg-amber-400/15 border border-amber-300/40 text-[#FDE68A] text-[11px] font-black flex items-center justify-center shrink-0 tabular-nums">3</span>
-                <span>
-                  <strong className="text-white">推薦好友也送</strong>：輸入好友推薦碼註冊或邀請好友加入，免費抽卡券再加碼
-                </span>
-              </li>
-            </ul>
-          </div>
+          )}
 
           {/* 行動按鈕列 */}
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <Link
-              href="/draw"
+              href={ctaHref}
+              onClick={onNavigate}
               className="inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs sm:text-sm transition-all shadow-lg shadow-amber-500/20"
             >
-              立即前往開抽 Kobe 簽名
+              {ctaLabel}
               <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
               href="/profile"
+              onClick={onNavigate}
               className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.12] hover:border-amber-300/45 text-slate-200 hover:text-[#FDE68A] font-bold text-xs sm:text-sm transition-all"
             >
               <UserCheck className="w-4 h-4 text-[#FDE68A]" />
@@ -230,7 +271,7 @@ export function OpeningKobeDmBanner() {
               </div>
             )}
             <span className="absolute bottom-2.5 right-2.5 z-10 px-2.5 py-0.5 rounded-full bg-[#0a0f1c]/90 border border-amber-300/45 text-[#FDE68A] text-[10px] font-black tracking-wider">
-              A 賞・金包大獎
+              {cardBadgeText}
             </span>
           </div>
           <p className="mt-2 text-[11px] text-slate-400 text-center line-clamp-1 max-w-[340px]">
@@ -239,5 +280,105 @@ export function OpeningKobeDmBanner() {
         </div>
       </div>
     </div>
+  );
+}
+
+const POPUP_DISMISSED_KEY = 'pcarder_news_hero_popup_dismissed_date';
+
+/**
+ * 進站高質感活動橫幅跳窗：讀取後台 systemConfig/newsHeroBanner，
+ * 每日（台灣時間）預設自動彈出一次，可勾選「今日不再顯示」關閉。
+ */
+export function NewsHeroPopupModal() {
+  const firestore = useFirestore();
+  const [open, setOpen] = useState(false);
+  const [dismissToday, setDismissToday] = useState(true);
+
+  useEffect(() => {
+    if (!firestore || typeof window === 'undefined') return;
+    let active = true;
+    const todayStr = getTaiwanDateString();
+    try {
+      if (window.localStorage.getItem(POPUP_DISMISSED_KEY) === todayStr) {
+        return;
+      }
+    } catch {
+      // ignore
+    }
+
+    (async () => {
+      try {
+        const snap = await getDoc(doc(firestore, 'systemConfig', 'newsHeroBanner')).catch(() => null);
+        if (!active) return;
+        const cfg: NewsHeroBannerConfig =
+          snap && snap.exists()
+            ? { ...DEFAULT_NEWS_HERO_BANNER, ...(snap.data() as Partial<NewsHeroBannerConfig>) }
+            : DEFAULT_NEWS_HERO_BANNER;
+        if (cfg.enabled && cfg.showPopup !== false) {
+          window.setTimeout(() => {
+            if (active) setOpen(true);
+          }, 500);
+        }
+      } catch {
+        // ignore
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [firestore]);
+
+  const handleClose = () => {
+    if (dismissToday && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(POPUP_DISMISSED_KEY, getTaiwanDateString());
+      } catch {
+        // ignore
+      }
+    }
+    setOpen(false);
+  };
+
+  if (!open) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) handleClose(); }}>
+      <DialogContent className="w-[calc(100vw-20px)] sm:w-[94vw] max-w-4xl max-h-[90vh] overflow-y-auto p-0 border-0 bg-transparent shadow-none [&>button]:hidden">
+        <DialogTitle className="sr-only">官方精選活動公告</DialogTitle>
+        <DialogDescription className="sr-only">P+CARDER 最新主打活動橫幅</DialogDescription>
+        <div className="relative">
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="關閉活動彈窗"
+            className="absolute top-3 right-3 z-30 w-8 h-8 rounded-full bg-black/70 hover:bg-black/90 border border-amber-300/40 text-slate-200 hover:text-[#FDE68A] flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+
+          <OpeningKobeDmBanner className="mx-0 mt-0 mb-0" onNavigate={handleClose} />
+
+          <div className="mt-2.5 flex items-center justify-between px-2">
+            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={dismissToday}
+                onChange={(e) => setDismissToday(e.target.checked)}
+                className="rounded border-white/25 bg-black/50 accent-amber-400"
+              />
+              <span>今日不再自動顯示</span>
+            </label>
+            <button
+              type="button"
+              onClick={handleClose}
+              className="text-xs font-bold text-slate-400 hover:text-white transition-colors cursor-pointer"
+            >
+              先逛逛網站
+            </button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

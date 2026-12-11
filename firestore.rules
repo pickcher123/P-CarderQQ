@@ -68,7 +68,7 @@ service cloud.firestore {
              incoming().get('inviteCount', 0) == 0 &&
              incoming().get('totalBonusEarned', 0) == 0 &&
              !incoming().keys().hasAny([
-               'permissions', 'diamondBalance', 'claimedPromoCodes',
+               'permissions', 'diamondBalance', 'level', 'claimedPromoCodes',
                'claimedWelcomeTicket', 'claimedCommunityTicket', 'claimedAchievements'
              ]);
     }
@@ -80,7 +80,7 @@ service cloud.firestore {
              // 🚨 資產與權限防禦鐵壁：前端用戶絕對不可修改任何點數、紅利、票券、鑽石、等級、領獎紀錄或管理員權限
              !incoming().diff(existing()).affectedKeys().hasAny([
                'isAdmin', 'is_admin', 'points', 'bonusPoints', 'freeDrawTickets',
-               'eventPoolTickets', 'totalSpent', 'userLevel', 'referralCount',
+               'eventPoolTickets', 'totalSpent', 'userLevel', 'level', 'referralCount',
                'inviteCount', 'claimedPromoCodes', 'claimedWelcomeTicket',
                'claimedCommunityTicket', 'claimedAchievements', 'invitedBy',
                'referredBy', 'totalBonusEarned', 'achievementPoints',
@@ -142,6 +142,11 @@ service cloud.firestore {
         allow read, write: if false;
       }
 
+      // Provably Fair 種子資料（未公開 serverSeed）：徹底鎖死前端讀寫，僅允許後端 Admin SDK 存取
+      match /fairness/{docId} {
+        allow read, write: if false;
+      }
+
       // 收藏庫卡片子集合：抽卡、拼卡、直購、回收與出貨均由後端 Admin SDK 原子執行，徹底鎖死前端寫入與刪除
       match /userCards/{userCardId} {
         allow read: if isOwner(userId) || isVerifiedAdmin();
@@ -164,10 +169,10 @@ service cloud.firestore {
         allow read, write: if isOwner(userId) || isVerifiedAdmin();
       }
 
-      // 其他使用者個人偏好子集合（明確排除 privatePaymentTokens，防通配規則 OR 繞過）
+      // 其他使用者個人偏好子集合（明確排除 privatePaymentTokens 與 fairness，防通配規則 OR 繞過）
       match /{subcollection}/{docId} {
-        allow read: if subcollection != 'privatePaymentTokens' && (isOwner(userId) || isVerifiedAdmin());
-        allow write: if subcollection != 'privatePaymentTokens' && isVerifiedAdmin();
+        allow read: if subcollection != 'privatePaymentTokens' && subcollection != 'fairness' && (isOwner(userId) || isVerifiedAdmin());
+        allow write: if subcollection != 'privatePaymentTokens' && subcollection != 'fairness' && isVerifiedAdmin();
       }
     }
 
@@ -197,6 +202,11 @@ service cloud.firestore {
         incoming().get('lockedBy', null) == null &&
         incoming().get('lockedAt', null) == null
       );
+
+      // 一番賞挑號模式未開出籤位秘密對照表：徹底鎖死前端讀寫，僅允許後端 Admin SDK 存取
+      match /private/{docId} {
+        allow read, write: if false;
+      }
     }
 
     // --- 系統設定與後台專屬集合 ---

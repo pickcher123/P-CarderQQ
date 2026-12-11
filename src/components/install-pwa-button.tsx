@@ -46,9 +46,11 @@ export function InstallPWAButton() {
       return;
     }
 
-    // Detect iOS devices
+    // Detect iOS / iPadOS devices
     const ua = window.navigator.userAgent.toLowerCase();
-    const isIOSDevice = /iphone|ipad|ipod/.test(ua) && !(window as any).MSStream;
+    const isIOSDevice =
+      (/iphone|ipad|ipod/.test(ua) || (ua.includes('macintosh') && navigator.maxTouchPoints > 1)) &&
+      !(window as any).MSStream;
     setIsIOS(isIOSDevice);
 
     // If on iOS and not standalone, we can make it available to guide the user

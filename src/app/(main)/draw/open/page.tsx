@@ -1303,15 +1303,10 @@ export default function OpenPackPage() {
         const moveDist = Math.hypot(e.clientX - g.x, e.clientY - g.y);
         const rect = squeezeRef.current?.getBoundingClientRect();
 
-        // 若玩家直接輕觸四個折角任一處，立即沿該角落順暢掀開
-        if (elapsed < 280 && moveDist < 12 && rect && isNearCornerHotspot(e.clientX, e.clientY, rect)) {
+        // 輕觸卡片任意處（或四個折角）即可立即掀開，不限於角落熱區
+        if (elapsed < 300 && moveDist < 12) {
             setPeelCorner(g.corner);
-            lastCommittedRevealPctRef.current = 18;
-            setRevealPercent(18);
-            squeezeRafRef.current = requestAnimationFrame(() => {
-                squeezeRafRef.current = null;
-                completeReveal();
-            });
+            completeReveal();
             return;
         }
 
@@ -1326,16 +1321,22 @@ export default function OpenPackPage() {
 
     const completeReveal = () => {
         cancelSqueezeRaf();
+        clearNextPrizeTimers();
         pendingRevealPctRef.current = 100;
         lastCommittedRevealPctRef.current = 100;
+        setIsChanging(false);
+        setIsSqueezing(false);
         setRevealPercent(100);
         setStep('revealing');
         const p = drawnPrizes[revealedIndex];
         if (p) {
             if (p.rarity === 'legendary' || p.type === 'last-prize') {
                 setShowCelebration('legendary');
-            } else if (rarityVisuals[p.rarity]?.celebration !== 'none') {
-                setShowCelebration(rarityVisuals[p.rarity].celebration);
+            } else {
+                const celeb = rarityVisuals[p.rarity]?.celebration;
+                if (celeb && celeb !== 'none') {
+                    setShowCelebration(celeb);
+                }
             }
         }
     };
@@ -1876,7 +1877,10 @@ export default function OpenPackPage() {
                                 return (
                                     <div 
                                         ref={squeezeRef} 
-                                        className="relative bg-transparent rounded-[1.1rem] sm:rounded-[1.3rem] border-2 border-slate-950/60 overflow-hidden w-full h-full flex items-center justify-center touch-none cursor-grab active:cursor-grabbing select-none transition-transform duration-150"
+                                        className={cn(
+                                            "relative bg-transparent rounded-[1.1rem] sm:rounded-[1.3rem] border-2 border-slate-950/60 overflow-hidden w-full h-full flex items-center justify-center select-none transition-transform duration-150",
+                                            step === 'ready-to-reveal' ? "touch-none cursor-grab active:cursor-grabbing" : "cursor-pointer"
+                                        )}
                                         style={{ transform: isSqueezing && revealPercent > 0 ? peelGeo.tiltTransform : 'none' }}
                                         onPointerDown={handleSqueezeStart} 
                                         onPointerMove={handleSqueezeMove} 
@@ -1925,7 +1929,7 @@ export default function OpenPackPage() {
                                                 isSqueezing || isChanging
                                                     ? "transition-none"
                                                     : "transition-[clip-path,opacity] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                                                revealPercent >= 100 ? "opacity-0" : "opacity-100"
+                                                revealPercent >= 100 ? "opacity-0 invisible" : "opacity-100"
                                             )} 
                                             style={{ clipPath: peelGeo.coverClipPath }} 
                                         >

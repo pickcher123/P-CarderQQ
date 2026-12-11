@@ -103,12 +103,14 @@ export async function POST(req: Request) {
         const txResult = await adminDb.runTransaction(async (transaction: any) => {
             const userDocRef = adminDb.collection('users').doc(uid);
             const poolDocRef = adminDb.collection('cardPools').doc(poolId);
+            const kujiSecretRef = poolDocRef.collection('private').doc('kujiSecret');
             const poolStatsRef = adminDb.collection('users').doc(uid).collection('poolStats').doc(poolId);
             const sysConfigRef = adminDb.collection('systemConfig').doc('main');
 
-            const [userSnap, poolSnap, poolStatsSnap, sysSnap] = await Promise.all([
+            const [userSnap, poolSnap, kujiSecretSnap, poolStatsSnap, sysSnap] = await Promise.all([
                 transaction.get(userDocRef),
                 transaction.get(poolDocRef),
+                transaction.get(kujiSecretRef),
                 transaction.get(poolStatsRef),
                 transaction.get(sysConfigRef),
             ]);
@@ -124,6 +126,11 @@ export async function POST(req: Request) {
             }
 
             const poolData = { id: poolSnap.id, ...poolSnap.data() } as CardPool;
+            // 若一番賞挑號池已有私有秘密籤表（僅限後端 Admin SDK 存取），以私有籤表為準避免前端透視未開出號碼
+            const secretKujiTickets = kujiSecretSnap.exists ? (kujiSecretSnap.data() as any)?.tickets : null;
+            if (Array.isArray(secretKujiTickets) && secretKujiTickets.length > 0) {
+                poolData.kujiTickets = secretKujiTickets;
+            }
 
             // 驗證全站抽卡維護開關
             const sysData = sysSnap.exists ? (sysSnap.data() as any) : null;
@@ -153,14 +160,15 @@ export async function POST(req: Request) {
             }
 
             // 驗證 VIP 專屬卡池（嚴格限定單一等級，不可跳級也不可降級）與一般最低等級門檻
+            // 僅信任受 firestore.rules 嚴格保護的 userLevel 欄位
             const rawUserDoc = userSnap.exists ? (userSnap.data() as any) : null;
-            const currentUserLevel = String(rawUserDoc?.level || rawUserDoc?.userLevel || '新手收藏家').trim();
+            const currentUserLevel = String(rawUserDoc?.userLevel || '新手收藏家').trim();
             if (poolData.isVipOnly) {
                 const targetVipLevel = String(poolData.minLevel || '進階收藏家').trim();
                 if (currentUserLevel !== targetVipLevel) {
                     throw new Error(`此為「${targetVipLevel}」專屬 VIP 卡池，僅限該等級會員抽卡（不可跳級或降級），您目前為「${currentUserLevel}」。`);
                 }
-            } else if (poolData.minLevel) {
+            } else if (poolData.minLevel && poolData.minLevel !== '新手收藏家') {
                 if (!meetsVipLevel(currentUserLevel, poolData.minLevel)) {
                     throw new Error(`此卡池需達到「${poolData.minLevel}」以上等級方可開啟！`);
                 }
@@ -225,36 +233,7 @@ export async function POST(req: Request) {
                 }
             }
 
-            // 驗證 VIP 會員等級門檻（優先讀取後台 systemConfig.levelBenefits）
-            const minLevelName = (poolData as any).minLevel as string | undefined;
-            if (minLevelName && minLevelName !== '新手收藏家') {
-                const LEVEL_THRESHOLDS: Record<string, number> = {
-                    '新手收藏家': 0,
-                    '進階收藏家': 15000,
-                    '資深收藏家': 50000,
-                    '卡牌大師': 100000,
-                    '殿堂級玩家': 500000,
-                    '傳奇收藏家': 1000000,
-                    'P+卡神': 2000000,
-                };
-                const configuredBenefits = sysSnap.exists ? (sysSnap.data() as any)?.levelBenefits : undefined;
-                if (Array.isArray(configuredBenefits)) {
-                    for (const b of configuredBenefits) {
-                        if (b?.level && typeof b.threshold === 'number' && Number.isFinite(b.threshold)) {
-                            LEVEL_THRESHOLDS[String(b.level)] = b.threshold;
-                        }
-                    }
-                }
-                const requiredThreshold = LEVEL_THRESHOLDS[minLevelName];
-                if (typeof requiredThreshold === 'number' && requiredThreshold > 0) {
-                    const userThreshold = LEVEL_THRESHOLDS[String(userData?.userLevel || '新手收藏家')] ?? 0;
-                    if (userThreshold < requiredThreshold) {
-                        throw new Error(`此卡池限等級【${minLevelName}】以上會員抽取。`);
-                    }
-                }
-            }
-
-            // 驗證活動專屬限制
+            // 驗證活動專屬限制（VIP / minLevel 已於前方統一以 userLevel 嚴格驗證）
             if (poolData.isEventPool && poolData.exclusiveTicketOnly && !useEventTicketMode) {
                 throw new Error(`此卡池為專屬活動卡池，僅限使用管理員派發之【${poolData.eventTicketName || '專屬活動抽卡券'}】！`);
             }
@@ -537,7 +516,7 @@ export async function POST(req: Request) {
                     const effectiveSpend = !useEventTicketMode && !effectiveUseTicket ? Math.max(0, Number(cost || 0)) : 0;
                     const eligibleSpend = packsConsumed > 0 ? effectiveSpend * (earlyBirdEligiblePacks / packsConsumed) : 0;
                     totalEarlyBirdPPoints = Math.round(eligibleSpend * (earlyBirdBonusPct / 100) * drawBonusMult);
-                } else if (legacyEarlyBirdPerPack > 0) {
+                } else if (legacyEarlyBirdPerPack > 0 && !useEventTicketMode && !effectiveUseTicket) {
                     totalEarlyBirdPPoints = Math.round(earlyBirdEligiblePacks * legacyEarlyBirdPerPack * drawBonusMult);
                 }
             }
@@ -645,7 +624,13 @@ export async function POST(req: Request) {
                 poolUpdates.pointPrizes = updatedPointPrizes;
             }
             if (updatedTickets && updatedTickets.length > 0) {
-                poolUpdates.kujiTickets = updatedTickets;
+                // 完整籤表僅存於私有子集合（firestore.rules 禁止前端讀取）；公開文件僅保留已開出號碼之獎項，未開出號碼完全隱藏 cardId/pointPrizeId
+                transaction.set(kujiSecretRef, cleanFirestoreData({ tickets: updatedTickets }), { merge: true });
+                poolUpdates.kujiTickets = updatedTickets.map((t: any) =>
+                    t?.isDrawn || t?.isSold
+                        ? t
+                        : { number: t.number, isDrawn: false }
+                );
             }
             if (claimLastPrize) {
                 poolUpdates.lastPrizeClaimed = true;

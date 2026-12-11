@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { SafeImage } from '@/components/safe-image';
 import { HeroStageFloor } from '@/components/hero-stage-floor';
+import { OpeningKobeDmBanner, NewsHeroPopupModal } from '@/components/news/OpeningKobeDmBanner';
 import { PLACEHOLDER_CARD_IMAGE } from '@/lib/placeholders';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from '@/components/ui/carousel';
 import type { CardPool, CardItem } from '@/types';
@@ -118,7 +119,7 @@ export default function Home() {
     const now = Math.floor(Date.now() / 1000);
     return rawFeaturedPools
       .filter((p: any) => {
-        if (p.isActive === false || p.status === 'draft') return false;
+        if (p.isActive === false || p.status === 'draft' || p.isVipOnly) return false;
         const rem = typeof p.remainingPacks === 'number' && Number.isFinite(p.remainingPacks)
           ? p.remainingPacks
           : ((p.cards || []).reduce((s: number, c: any) => s + Math.max(0, Number(c?.quantity || 0)), 0) +
@@ -373,6 +374,12 @@ export default function Home() {
                 </Button>
             </div>
             
+            {/* 精選活動主視覺橫幅（與後台消息管理同步） */}
+            <OpeningKobeDmBanner className="mx-0 mt-0 mb-6" />
+
+            {/* 進站精選活動跳窗 */}
+            <NewsHeroPopupModal />
+
             {/* 卡片輪播 */}
             <Carousel 
                 setApi={setNewsApi}

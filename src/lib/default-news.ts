@@ -22,6 +22,88 @@ export interface NewsItem {
  */
 export const OFFICIAL_NEWS_LIST: NewsItem[] = [
   {
+    id: "official-v130-release",
+    title: "🚀 P+Carder OPEN BETA 13.0 全面進化！3D 旋轉卡包舞台・每日幸運轉盤・VIP 專屬卡池・銀行級防作弊封口",
+    category: "版本更新",
+    type: "text",
+    isPinned: true,
+    isMarquee: true,
+    eventUrl: "/draw",
+    createdAt: { seconds: Math.floor(Date.now() / 1000) + 120 },
+    content: `<div class="space-y-5 text-slate-200">
+  <div class="p-4 sm:p-5 rounded-2xl bg-[#0a0f1c] border border-amber-300/45 shadow-lg">
+    <div class="flex items-center gap-2 mb-2.5">
+      <span class="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-xs font-black tracking-wider">OPEN BETA 13.0</span>
+      <span class="text-xs text-[#FDE68A] font-bold">最新旗艦版本</span>
+    </div>
+    <h3 class="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug mb-2">🚀 OPEN BETA 13.0 正式上線！抽卡、拼卡、VIP 與安全全面升級</h3>
+    <p class="text-sm text-slate-300 leading-relaxed">
+      從視覺體驗、互動玩法到全站安全架構一次到位，帶來最順滑、公開透明的線上球員卡收藏體驗。
+    </p>
+  </div>
+
+  <div class="space-y-3.5">
+    <h4 class="text-lg sm:text-xl font-black text-[#FDE68A] tracking-tight">本次更新六大亮點</h4>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-amber-300/35 space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">01</span>3D 旋轉卡包舞台 × 輕觸翻牌
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          抽卡大廳升級立體箔膜卡包旋轉展台，開包頁支援輕觸任意處秒速翻牌。
+        </p>
+      </div>
+
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">02</span>每日幸運轉盤登場
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          取代傳統簽到，每天免費轉一次抽紅利 P+ 與鑽石，還有陪跑小狗陪你開獎。
+        </p>
+      </div>
+
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">03</span>VIP 專屬卡池分類
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          抽卡頁新增獨立 VIP 專區，各等級專屬卡池不跨級、不混入一般卡池。
+        </p>
+      </div>
+
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">04</span>拼卡保底球員卡 × 全站消費回饋
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          拼卡未中大獎保底贈送 10 鑽隨機球員卡，全站任意鑽石消費即時回饋 P+ 紅利。
+        </p>
+      </div>
+
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">05</span>行動端 4 格精簡排版 × GPU 轉場
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          手機版收藏庫與拼卡支援一排四張快速瀏覽，搭配 60fps 零卡頓頁面微浮出轉場。
+        </p>
+      </div>
+
+      <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-1.5">
+        <div class="text-base sm:text-lg font-black text-white leading-snug">
+          <span class="text-[#FDE68A] mr-1.5 tabular-nums">06</span>銀行級防作弊與資安封口
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          全面鎖死 Provably Fair 私有種子、會員等級與一番賞未開出籤表，確保絕對公平。
+        </p>
+      </div>
+    </div>
+  </div>
+</div>`,
+  },
+  {
     id: "official-kobe-open-01",
     title: "🔥 開幕慶｜1 抽 99 元・限量 2,000 抽拼 Kobe 親筆簽名！三大任務免費抽好幾次",
     category: "開幕活動",
