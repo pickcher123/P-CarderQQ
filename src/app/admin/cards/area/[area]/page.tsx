@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect, useRef, ChangeEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useFirestore, useAuth, useStorage } from '@/firebase';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
+import { compressImageToWebP } from '@/lib/image-compress';
 import { collection, addDoc, updateDoc, deleteDoc, doc, writeBatch, serverTimestamp, arrayUnion, arrayRemove, getDoc } from '@/lib/audited-firestore';
 import {
   useAdminCardsDataset,
@@ -179,7 +180,8 @@ function BulkUploadDialog({ area, onComplete }: { area: string, onComplete: (cou
                         const fileExtension = file.name.split('.').pop();
                         const fileName = `P-Carder/cards/bulk-${uuidv4()}.${fileExtension}`;
                         const storageRef = ref(storage, fileName);
-                        const uploadTask = uploadBytesResumable(storageRef, file);
+                        const optimizedFile = await compressImageToWebP(file);
+          const uploadTask = uploadBytesResumable(storageRef, optimizedFile);
                         imageUrl = await new Promise<string>((resolve, reject) => {
                             uploadTask.on('state_changed', null, reject, () => {
                                 getDownloadURL(uploadTask.snapshot.ref).then(resolve).catch(reject);
@@ -1208,7 +1210,8 @@ export default function CardAreaManagementPage() {
             if (storage) {
                 try {
                     const storageRef = ref(storage, `P-Carder/cards/${uuidv4()}`);
-                    const uploadTask = uploadBytesResumable(storageRef, selectedFile);
+                    const optimizedFront = await compressImageToWebP(selectedFile);
+          const uploadTask = uploadBytesResumable(storageRef, optimizedFront);
                     imageUrl = await new Promise((resolve, reject) => {
                         uploadTask.on('state_changed', (s) => setUploadProgress((s.bytesTransferred / s.totalBytes) * 100), reject, () => getDownloadURL(uploadTask.snapshot.ref).then(resolve).catch(reject));
                     });
@@ -1229,7 +1232,8 @@ export default function CardAreaManagementPage() {
             if (storage) {
                 try {
                     const backStorageRef = ref(storage, `P-Carder/cards/${uuidv4()}-back`);
-                    const backUploadTask = uploadBytesResumable(backStorageRef, selectedBackFile);
+                    const optimizedBack = await compressImageToWebP(selectedBackFile);
+          const backUploadTask = uploadBytesResumable(backStorageRef, optimizedBack);
                     backImageUrl = await new Promise((resolve, reject) => {
                         backUploadTask.on('state_changed', (s) => setBackUploadProgress((s.bytesTransferred / s.totalBytes) * 100), reject, () => getDownloadURL(backUploadTask.snapshot.ref).then(resolve).catch(reject));
                     });

@@ -81,6 +81,72 @@ export function generateMarketingEmailHtml(options: EmailTemplateOptions): strin
   const safeBannerUrl = sanitizeEmailUrl(options.bannerImageUrl);
   const safeButtonUrl = sanitizeEmailUrl(options.buttonUrl);
 
+  // 客服日常回覆專屬簡約信件版面（乾淨易讀、無過度行銷感，純文字換行自動轉 <br/>）
+  if (options.templateType === 'support') {
+    const formattedBody = /<(p|div|ul|ol|li|br|h[1-6]|table)\b/i.test(contentHtml)
+      ? contentHtml
+      : contentHtml
+          .split(/\n{2,}/)
+          .map((para) => `<p style="margin:0 0 14px 0;">${para.replace(/\n/g, '<br/>')}</p>`)
+          .join('');
+
+    return `
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${safeSubject}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#0a0f1c;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans TC',Roboto,Helvetica,Arial,sans-serif;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${preheader}</div>
+  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#0a0f1c;padding:28px 14px;">
+    <tr>
+      <td align="center">
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:#111827;border:1px solid rgba(253,230,138,0.28);border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="height:3px;background:linear-gradient(90deg,transparent,#FDE68A,transparent);"></td>
+          </tr>
+          <tr>
+            <td style="padding:22px 28px 18px;border-bottom:1px solid rgba(255,255,255,0.08);">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="font-size:18px;font-weight:900;letter-spacing:1px;color:#FDE68A;">P+CARDER 玩卡人</td>
+                  <td align="right">
+                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;background-color:rgba(253,230,138,0.12);border:1px solid rgba(253,230,138,0.35);color:#FDE68A;font-size:11px;font-weight:700;">客服中心回覆</span>
+                  </td>
+                </tr>
+              </table>
+              ${heading && heading !== safeSubject ? `<div style="margin-top:12px;font-size:17px;font-weight:800;color:#ffffff;line-height:1.4;">${heading}</div>` : ''}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:26px 28px;font-size:15px;line-height:1.85;color:#e2e8f0;">
+              ${formattedBody}
+              ${safeButtonUrl && buttonText ? `
+              <div style="margin-top:22px;">
+                <a href="${safeButtonUrl}" style="display:inline-block;padding:11px 22px;border-radius:10px;background:linear-gradient(90deg,#FDE68A,#F59E0B);color:#120d02;font-size:14px;font-weight:800;text-decoration:none;">${buttonText}</a>
+              </div>` : ''}
+              <div style="margin-top:26px;padding-top:18px;border-top:1px solid rgba(255,255,255,0.08);font-size:13px;color:#94a3b8;line-height:1.7;">
+                如有任何其他需要協助的地方，歡迎直接回覆本信件或聯繫官方客服 LINE，我們將盡快為您處理。<br/>
+                <strong style="color:#FDE68A;">P+Carder 玩卡人 客服團隊 敬上</strong>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 28px;background-color:#0a0f1c;border-top:1px solid rgba(255,255,255,0.06);font-size:11.5px;color:#64748b;text-align:center;line-height:1.6;">
+              ${customFooterNote ? `<div style="margin-bottom:6px;color:#94a3b8;">${customFooterNote}</div>` : ''}
+              此信件由 P+Carder 客服中心寄出 · <a href="${safeSiteUrl}" style="color:#FDE68A;text-decoration:none;">前往官方網站</a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+  }
+
   return `
 <!DOCTYPE html>
 <html lang="zh-TW">

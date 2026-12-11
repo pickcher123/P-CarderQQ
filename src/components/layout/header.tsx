@@ -183,13 +183,13 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
               id="header-free-ticket-btn"
               onClick={() => setIsPromoModalOpen(true)}
               className="relative flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2 sm:px-3.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.12] hover:border-amber-300/40 shadow-[0_1px_2px_rgba(0,0,0,0.4)] text-slate-100 hover:text-white transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] group cursor-pointer shrink-0"
-              title="每日轉盤"
+              title="轉盤/兌換"
             >
               <div className="relative flex items-center justify-center">
                 <CheckInTicketIcon className="h-4 w-4 text-amber-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-rotate-6 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]" />
                 <span className="sm:hidden absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-amber-400 ring-2 ring-[#070b14]" />
               </div>
-              <span className="text-xs font-medium tracking-wide hidden sm:inline">每日轉盤</span>
+              <span className="text-xs font-medium tracking-wide hidden sm:inline">轉盤/兌換</span>
             </button>
 
             {/* 點數區塊 (曜石鉑金香檳膠囊) */}

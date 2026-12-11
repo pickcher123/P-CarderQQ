@@ -1488,7 +1488,9 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                     </div>
 
                     <DialogFooter className="p-3 sm:p-4 border-t border-slate-800/80 shrink-0 bg-[#0c101a] !flex-row flex-row items-center justify-between">
-                        <span className="text-[11px] text-slate-500">每個代碼限領取乙次</span>
+                        <span className="text-[11px] text-slate-500">
+                            {selectedTab === 'wheel' ? '每日免費 1 次・00:00 重置' : '每個代碼限領取乙次'}
+                        </span>
                         <Button
                             variant="ghost"
                             size="sm"

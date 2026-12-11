@@ -87,6 +87,71 @@ interface SmtpSettingsState {
 
 const PRESET_TEMPLATES = [
   {
+    id: 'cs_general',
+    name: '💬 客服日常回覆（簡約版面）',
+    desc: '專為日常客服信件設計，清爽無行銷區塊，直接輸入文字即自動排版',
+    icon: Mail,
+    subject: '【P+Carder 客服回覆】親愛的 {{username}} 您好',
+    preheader: 'P+Carder 客服團隊已收到您的訊息並為您回覆',
+    heading: 'P+Carder 客服通知',
+    bannerImageUrl: '',
+    contentHtml: `親愛的 {{username}} 您好：
+
+感謝您聯繫 P+Carder 玩卡人客服中心！
+
+（在此輸入您要回覆給會員的內容...）
+
+若還有任何疑問，隨時歡迎直接回覆此信件或聯繫官方客服，祝您抽卡順利！`,
+    buttonText: '',
+    buttonUrl: '',
+    promoCode: '',
+    customFooterNote: '客服服務時間：每日 10:00 - 22:00，我們會於收到訊息後盡速回覆。',
+  },
+  {
+    id: 'cs_shipping_overseas',
+    name: '📦 出貨／配送地區說明',
+    desc: '回覆海外（如香港）暫未開放寄送、轉點或台灣親友代收與每週一四出貨說明',
+    icon: Send,
+    subject: '【P+Carder 出貨協助】關於您的卡片配送方式確認',
+    preheader: '親愛的 {{username}}，與您確認本次藏品出貨／轉點方式',
+    heading: '藏品出貨與配送方式確認',
+    bannerImageUrl: '',
+    contentHtml: `親愛的 {{username}} 您好：
+
+感謝您對 P+Carder 的支持！因平台目前仍處於公測階段，尚未完全正式對外營運，暫時還沒有提供郵寄香港及海外地區的服務，還請見諒。
+
+針對您收藏庫中的卡片，我們提供以下兩種處理方式供您選擇：
+1. 全部轉換為平台鑽石／點數繼續遊玩。
+2. 由您在台灣的親友協助收件領取（固定於每週一、週四統一出貨）。
+
+再麻煩您直接回覆本信件告知您的選擇，我們將立即為您安排處理，感謝您的體諒與配合！`,
+    buttonText: '前往查看我的收藏庫',
+    buttonUrl: 'https://pcarder.com/collection',
+    promoCode: '',
+    customFooterNote: '※ 實體出貨固定於每週一、週四統一寄出。',
+  },
+  {
+    id: 'cs_points_issue',
+    name: '💎 儲值／點數異常處理',
+    desc: '回覆會員儲值入帳核對、點數補發完成通知',
+    icon: CheckCircle2,
+    subject: '【P+Carder 帳務通知】您的點數／儲值問題處理進度',
+    preheader: '親愛的 {{username}}，我們已完成您的帳務核對',
+    heading: '帳務核對與點數處理通知',
+    bannerImageUrl: '',
+    contentHtml: `親愛的 {{username}} 您好：
+
+我們已收到您回報的儲值／點數問題，並已完成後台帳務核對。
+
+目前已為您補發／修正對應點數至您的帳號中，請您重新登入「會員中心 → 帳務紀錄」確認餘額是否正確。
+
+造成您的不便深感抱歉，感謝您的耐心等待與支持！`,
+    buttonText: '前往會員中心確認',
+    buttonUrl: 'https://pcarder.com/profile',
+    promoCode: '',
+    customFooterNote: '※ 若餘額仍有異常，請提供訂單編號並直接回覆本信件。',
+  },
+  {
     id: 'carnival',
     name: '🎉 限時狂歡慶典',
     desc: '全館儲值加碼、限時抽卡折扣與紅利加倍',
@@ -680,6 +745,7 @@ function MarketingEmailsContent() {
     const effectiveButtonUrl = isCtaButtonEnabled ? buttonUrl : '';
 
     const options: EmailTemplateOptions = {
+      templateType: currentTemplateId.startsWith('cs_') ? 'support' : 'marketing',
       subject,
       preheader,
       senderName: senderName || 'P+Carder 玩卡人',

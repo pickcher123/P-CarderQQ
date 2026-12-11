@@ -29,13 +29,40 @@ const SLICE_PALETTE = [
   '#232b42',
 ];
 
+// 模組級快取：避免每次打開每日轉盤都重複讀取與顯示載入中
+let cachedDailyWheelConfig: DailyWheelConfig | null = null;
+let dailyWheelFetchPromise: Promise<DailyWheelConfig> | null = null;
+
+export function prefetchDailyWheelConfig(firestore: any): Promise<DailyWheelConfig> {
+  if (cachedDailyWheelConfig) return Promise.resolve(cachedDailyWheelConfig);
+  if (dailyWheelFetchPromise) return dailyWheelFetchPromise;
+  if (!firestore) return Promise.resolve(DEFAULT_DAILY_WHEEL_CONFIG);
+
+  dailyWheelFetchPromise = getDoc(doc(firestore, 'systemConfig', 'dailyWheel'))
+    .then((snap) => {
+      const normalized = normalizeDailyWheelConfig(
+        snap.exists() ? (snap.data() as Partial<DailyWheelConfig>) : null
+      );
+      cachedDailyWheelConfig = normalized;
+      return normalized;
+    })
+    .catch(() => DEFAULT_DAILY_WHEEL_CONFIG)
+    .finally(() => {
+      dailyWheelFetchPromise = null;
+    });
+
+  return dailyWheelFetchPromise;
+}
+
 export function DailyWheelTab({ userProfile }: DailyWheelTabProps) {
   const firestore = useFirestore();
   const { user } = useUser();
   const { toast } = useToast();
 
-  const [config, setConfig] = useState<DailyWheelConfig>(DEFAULT_DAILY_WHEEL_CONFIG);
-  const [isLoadingConfig, setIsLoadingConfig] = useState(true);
+  const [config, setConfig] = useState<DailyWheelConfig>(
+    () => cachedDailyWheelConfig || DEFAULT_DAILY_WHEEL_CONFIG
+  );
+  const [isLoadingConfig, setIsLoadingConfig] = useState(false);
   const [isSpinning, setIsSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
   const [wonPrize, setWonPrize] = useState<DailyWheelSegment | null>(null);
@@ -56,22 +83,14 @@ export function DailyWheelTab({ userProfile }: DailyWheelTabProps) {
 
   useEffect(() => {
     if (!firestore) return;
+    if (cachedDailyWheelConfig) {
+      setConfig(cachedDailyWheelConfig);
+      return;
+    }
     let active = true;
-    (async () => {
-      try {
-        const snap = await getDoc(doc(firestore, 'systemConfig', 'dailyWheel'));
-        if (!active) return;
-        setConfig(
-          normalizeDailyWheelConfig(
-            snap.exists() ? (snap.data() as Partial<DailyWheelConfig>) : null
-          )
-        );
-      } catch {
-        // fallback to default
-      } finally {
-        if (active) setIsLoadingConfig(false);
-      }
-    })();
+    prefetchDailyWheelConfig(firestore).then((normalized) => {
+      if (active) setConfig(normalized);
+    });
     return () => {
       active = false;
     };

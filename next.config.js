@@ -3,6 +3,9 @@ const nextConfig = {
   reactStrictMode: false,
   compress: true,
   poweredByHeader: false,
+  compiler: {
+    removeConsole: process.env.NODE_ENV === 'production' ? { exclude: ['error', 'warn'] } : false,
+  },
   transpilePackages: ['firebase'],
   experimental: {
     serverComponentsExternalPackages: ['firebase-admin'],

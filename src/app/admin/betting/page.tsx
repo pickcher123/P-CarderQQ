@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useCollection, useFirestore, useMemoFirebase, useStorage, useDoc } from '@/firebase';
 import { collection, doc, getDoc, setDoc, writeBatch, updateDoc, query, orderBy } from '@/lib/audited-firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { compressImageToWebP } from '@/lib/image-compress';
 import { v4 as uuidv4 } from 'uuid';
 import { Button } from '@/components/ui/button';
 import { 
@@ -205,7 +206,8 @@ export default function BettingAdminPage() {
                 const fileExtension = selectedFile.name.split('.').pop();
                 const fileName = `P-Carder/betting-categories/${uuidv4()}.${fileExtension}`;
                 const storageRef = ref(storage, fileName);
-                const uploadTask = uploadBytesResumable(storageRef, selectedFile);
+                const optimizedFile = await compressImageToWebP(selectedFile);
+        const uploadTask = uploadBytesResumable(storageRef, optimizedFile);
 
                 imageUrl = await new Promise((resolve, reject) => {
                     uploadTask.on('state_changed', 

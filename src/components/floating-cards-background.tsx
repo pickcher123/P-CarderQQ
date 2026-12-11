@@ -4,7 +4,7 @@ import { motion, useMotionValue, useSpring, useTransform, useReducedMotion } fro
 import { useMemo, useEffect } from 'react';
 import Image from 'next/image';
 import { useRequest, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, query, limit } from 'firebase/firestore';
+import { collection, query, limit, where } from 'firebase/firestore';
 
 import { PLACEHOLDER_CARD_IMAGES } from '@/lib/placeholders';
 
@@ -19,7 +19,8 @@ export function FloatingCardsBackground() {
   const firestore = useFirestore();
   const cardsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
-    return query(collection(firestore, 'allCards'), limit(12));
+    // 隨機抓取後台估值 NT$10,000 以上的高價值卡片作為首頁漂浮背景
+    return query(collection(firestore, 'allCards'), where('sellPrice', '>=', 10000), limit(40));
   }, [firestore]);
 
   const { data: dbCards } = useRequest<CardData[]>(cardsQuery);
@@ -48,18 +49,24 @@ export function FloatingCardsBackground() {
     return () => window.removeEventListener('mousemove', handleMouseMove);
   }, [mouseX, mouseY, shouldReduceMotion]);
 
-  // Create random positions and types for cards
+  // Create random positions and types for cards (Fisher-Yates 隨機洗牌高價卡)
   const cards = useMemo(() => {
-    const images = (dbCards && dbCards.length > 0) 
-      ? dbCards.map(c => c.imageUrl) 
-      : FALLBACK_IMAGES;
+    const validDbImages = (dbCards || [])
+      .map((c) => String(c?.imageUrl || '').trim())
+      .filter((url) => url && !url.includes('picsum.photos'));
+
+    const poolImages = validDbImages.length > 0 ? [...validDbImages] : [...FALLBACK_IMAGES];
+    for (let i = poolImages.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [poolImages[i], poolImages[j]] = [poolImages[j], poolImages[i]];
+    }
 
     const isMobile = typeof window !== 'undefined' ? window.innerWidth < 768 : false;
     const count = isMobile ? 3 : 5;
     
     return Array.from({ length: count }).map((_, i) => ({
       id: i,
-      image: images[i % images.length],
+      image: poolImages[i % poolImages.length],
       x: Math.random() * 90 + 5,
       y: Math.random() * 85 + 5,
       rotate: Math.random() * 50 - 25,

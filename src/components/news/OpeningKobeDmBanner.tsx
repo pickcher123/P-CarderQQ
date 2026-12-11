@@ -76,7 +76,7 @@ export function OpeningKobeDmBanner() {
           const cid = String(entry?.cardId || entry?.id || '').trim();
           if (!cid) continue;
           try {
-            const cardSnap = await getDoc(doc(firestore, 'cards', cid));
+            const cardSnap = await getDoc(doc(firestore, 'allCards', cid));
             if (cardSnap.exists()) {
               const cardData = cardSnap.data() as any;
               if (cardData.imageUrl && !String(cardData.imageUrl).includes('picsum.photos')) {

@@ -393,7 +393,7 @@ export function PackPreview({
                                 ) : isLimitReachedForInitial ? (
                                     <><Ban className="mr-2 h-4 w-4 text-rose-400" /> 今日次數已用完</>
                                 ) : !isLevelMet ? (
-                                    <><Ban className="mr-2 h-4 w-4 text-rose-400" /> 權限不足 ({cardPool.minLevel})</>
+                                    <><Ban className="mr-2 h-4 w-4 text-rose-400" /> {cardPool.minLevel ? `權限不足 (${cardPool.minLevel})` : '請先登入會員'}</>
                                 ) : isEventMode && !hasEnoughTickets ? (
                                     <><Ban className="mr-2 h-4 w-4 text-rose-400" /> 專屬券不足 (持有 {eventPoolTickets} 張 / 需 {actualDrawCount} 張)</>
                                 ) : isEventMode ? (

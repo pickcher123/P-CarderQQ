@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useCollection, useFirestore, useMemoFirebase, useStorage } from '@/firebase';
 import { collection, doc, getDoc, setDoc, deleteDoc, updateDoc, query, orderBy } from '@/lib/audited-firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { compressImageToWebP } from '@/lib/image-compress';
 import { v4 as uuidv4 } from 'uuid';
 import { Card } from "@/components/ui/card";
 import { Button } from '@/components/ui/button';
@@ -151,7 +152,8 @@ export default function DrawCategoriesAdminPage() {
                 const fileExtension = selectedFile.name.split('.').pop();
                 const fileName = `P-Carder/categories/${uuidv4()}.${fileExtension}`;
                 const storageRef = ref(storage, fileName);
-                const uploadTask = uploadBytesResumable(storageRef, selectedFile);
+                const optimizedFile = await compressImageToWebP(selectedFile);
+        const uploadTask = uploadBytesResumable(storageRef, optimizedFile);
 
                 imageUrl = await new Promise((resolve, reject) => {
                     uploadTask.on('state_changed', 

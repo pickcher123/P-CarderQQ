@@ -132,7 +132,7 @@ function resolveTopPrizeCard(pool: any, allCardsMap: Map<string, any>): {
   return {
     imageUrl: safePoolImg,
     cardName: String(pool?.name || '精選大獎'),
-    price: Number(pool?.price || 0),
+    price: 0,
   };
 }
 

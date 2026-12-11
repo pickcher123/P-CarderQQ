@@ -1611,6 +1611,16 @@ export default function UnifiedMemberCenterPage() {
         <div className="container px-3 sm:px-6 py-2.5 sm:py-8 max-w-7xl relative text-white space-y-3 sm:space-y-7 pb-24">
             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[360px] bg-amber-400/[0.05] blur-[120px] pointer-events-none" />
 
+            {/* 獨立主題標題（與抽卡／卡展行事曆／收藏庫統一視覺與上下間距） */}
+            <div className="relative z-10 flex items-center justify-center w-full text-center pt-2 pb-3 sm:pt-1 sm:pb-2">
+                <h1 className="font-headline text-[28px] sm:text-4xl font-black tracking-wide leading-tight flex items-center justify-center gap-2">
+                    <span className="text-white">會員</span>
+                    <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent drop-shadow-[0_2px_12px_rgba(253,230,138,0.2)]">
+                        中心
+                    </span>
+                </h1>
+            </div>
+
             {/* === 區塊一（一體化）：尊榮會員名片 × 資產銘牌 × 四欄數據列 === */}
             <div className="relative z-10 rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.8)] overflow-hidden">
                 {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}

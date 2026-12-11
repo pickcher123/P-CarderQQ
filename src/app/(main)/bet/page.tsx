@@ -508,7 +508,7 @@ export default function BetLandingPage() {
                                             </div>
                                         </div>
                                         <p className="text-xs text-amber-200/90 bg-white/[0.03] border border-amber-300/25 px-3.5 py-2.5 rounded-xl font-bold">
-                                            ※ 實際獎品以「圖片」為主，敘述可能錯誤。
+                                            ※ 實際品項與卡況以實拍圖為準，如有疑問歡迎聯繫客服確認。
                                         </p>
                                     </div>
                                 </DialogContent>

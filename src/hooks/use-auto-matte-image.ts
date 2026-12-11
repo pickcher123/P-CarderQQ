@@ -233,5 +233,6 @@ export function useAutoMatteImage(
 
   if (!trimmedSrc) return '';
   if (mattedState.forSrc === trimmedSrc && mattedState.url) return mattedState.url;
-  return clientMatteCache.get(trimmedSrc) || '';
+  // 尚未完成背景去背前，先立刻回傳原圖秒開顯示，去背完成後再無縫替換
+  return clientMatteCache.get(trimmedSrc) || trimmedSrc;
 }

@@ -1,6 +1,12 @@
 'use client';
 
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import dynamic from 'next/dynamic';
+
+const CollectionCardPreviewDialog = dynamic(
+  () => import('@/components/collection/CollectionCardPreviewDialog').then((m) => m.CollectionCardPreviewDialog),
+  { ssr: false }
+);
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { useCardTemplatesByIds } from '@/lib/pool-cards-cache';
 import { CardItem } from '@/components/card-item';
@@ -997,8 +1003,17 @@ export default function CollectionPage() {
   return (
     <TooltipProvider>
       <div className="min-h-screen text-white pb-36">
-        <div className="container px-3.5 sm:px-6 py-4 sm:py-6 max-w-7xl mx-auto">
-          
+        <div className="container px-3.5 sm:px-6 py-3 sm:py-6 max-w-7xl mx-auto">
+          {/* 獨立主題標題（與卡展行事曆一致，與下方卡片展櫃分開） */}
+          <div className="relative z-10 flex items-center justify-center w-full text-center pt-5 pb-7 sm:pt-9 sm:pb-9">
+            <h1 className="font-headline text-[28px] sm:text-4xl font-black tracking-wide leading-tight flex items-center justify-center gap-2">
+              <span className="text-white">我的卡牌</span>
+              <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent drop-shadow-[0_2px_12px_rgba(253,230,138,0.2)]">
+                收藏庫
+              </span>
+            </h1>
+          </div>
+
           {/* === UNIFIED PRIVATE COLLECTOR VAULT CABINET === */}
           <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_28px_80px_rgba(0,0,0,0.82)] overflow-hidden">
             {/* 頂部與底部香檳金光線邊條 */}
@@ -1011,30 +1026,14 @@ export default function CollectionPage() {
             <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
             <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
 
-            {/* 1. TOP VAULT HEADER & STATS（手機版緊湊壓縮一半高度） */}
-            <div className="relative p-3 sm:p-7 border-b border-amber-300/15 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-6 overflow-hidden">
+            {/* 1. TOP VAULT STATS（3 欄尊貴資產銘牌儀表） */}
+            <div className="relative p-3 sm:p-5 border-b border-amber-300/15 flex items-center justify-center overflow-hidden">
               {/* 柔和香檳金聚光燈光暈（克制不刺眼） */}
               <div className="absolute -top-24 -left-16 w-96 h-56 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
               <div className="absolute -bottom-24 right-8 w-80 h-48 bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.08)_0%,transparent_72%)] pointer-events-none" />
-              {/* 背景浮雕微光紋理 */}
-              <div className="absolute right-6 top-1/2 -translate-y-1/2 pointer-events-none select-none hidden xl:block opacity-[0.035]">
-                <Crown className="w-40 h-40 text-[#FDE68A]" strokeWidth={1} />
-              </div>
 
-              {/* 主題標題（移除左側符號、放大置中） */}
-              <div className="relative z-10 flex items-center justify-center lg:justify-start w-full lg:w-auto text-center lg:text-left">
-                <div className="min-w-0">
-                  <h1 className="font-headline text-2xl sm:text-[34px] font-black tracking-wide leading-tight flex items-center justify-center lg:justify-start gap-2">
-                    <span className="text-white">我的卡牌</span>
-                    <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent drop-shadow-[0_2px_12px_rgba(253,230,138,0.2)]">
-                      典藏庫
-                    </span>
-                  </h1>
-                </div>
-              </div>
-
-              {/* 右側：3 欄尊貴資產銘牌儀表 */}
-              <div className="relative z-10 grid grid-cols-3 divide-x divide-amber-200/[0.09] rounded-xl bg-black/45 backdrop-blur-xl border border-amber-300/20 shadow-[inset_0_1px_0_rgba(253,230,138,0.12),0_12px_32px_rgba(0,0,0,0.5)] py-2 sm:py-3.5 px-1 sm:px-3 lg:min-w-[480px] shrink-0">
+              {/* 3 欄尊貴資產銘牌儀表 */}
+              <div className="relative z-10 w-full grid grid-cols-3 divide-x divide-amber-200/[0.09] rounded-xl bg-black/45 backdrop-blur-xl border border-amber-300/20 shadow-[inset_0_1px_0_rgba(253,230,138,0.12),0_12px_32px_rgba(0,0,0,0.5)] py-2 sm:py-3.5 px-1 sm:px-3">
                 {/* 持有藏品 */}
                 <div className="px-1.5 sm:px-4 text-center sm:text-left flex flex-col justify-between">
                   <div className="text-[10px] sm:text-[11px] text-slate-300 font-semibold flex items-center justify-center sm:justify-start gap-1.5">
@@ -2462,122 +2461,21 @@ export default function CollectionPage() {
             )}
           </AnimatePresence>
 
-          {/* === 3D SHOWROOM PREVIEW DIALOG (全息卡磚鑑賞展廳) === */}
-          <Dialog open={!!previewCard} onOpenChange={(open) => !open && setPreviewCard(null)}>
-            <DialogContent className="max-w-[min(94vw,400px)] bg-[#0a0f1c]/95 backdrop-blur-3xl border border-white/[0.1] border-t-2 border-t-amber-300/65 shadow-[0_24px_64px_rgba(0,0,0,0.9)] p-5 sm:p-6 overflow-hidden flex flex-col items-center justify-center gap-4 rounded-2xl text-white">
-              <DialogTitle><VisuallyHiddenPrimitive.Root>Card Showroom</VisuallyHiddenPrimitive.Root></DialogTitle>
-              {previewCard && (
-                <div className="w-full flex flex-col items-center gap-4">
-                  {/* Spotlight Cone Background */}
-                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-44 bg-amber-400/10 blur-2xl pointer-events-none" />
-
-                  {/* Card Title & Badges */}
-                  <div className="flex flex-col items-center text-center gap-1.5 relative z-10">
-                    <div className="flex items-center gap-1.5 flex-wrap justify-center">
-                      {previewCard.category && (
-                        <span className="bg-white/[0.05] text-[#FDE68A] border border-amber-300/35 text-[10px] px-2 py-0.5 rounded-full font-bold">
-                          {previewCard.category}
-                        </span>
-                      )}
-
-                      {previewCard.serialNumber && previewCard.serialNumber !== '0000' && (
-                        <span className="bg-white/[0.05] text-slate-200 border border-white/[0.12] text-[10px] font-mono font-bold px-2 py-0.5 rounded-full tabular-nums">
-                          #{previewCard.serialNumber}
-                        </span>
-                      )}
-                    </div>
-
-                    <h2 className="text-base sm:text-xl font-black font-headline tracking-tight text-white uppercase max-w-xs text-center leading-snug drop-shadow-md">
-                      {previewCard.name}
-                    </h2>
-                  </div>
-
-                  {/* 3D Flip Card Container */}
-                  <div className="w-full max-w-[210px] aspect-[2.5/3.5] perspective-1000 my-1 relative z-10">
-                    <motion.div 
-                      initial={{ scale: 0.9, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      className="relative w-full h-full group"
-                    >
-                      <div className="absolute -inset-4 bg-amber-400/15 blur-xl opacity-75 group-hover:opacity-100 transition-opacity pointer-events-none" />
-                      <CardItem 
-                        name={previewCard.name} 
-                        imageUrl={previewCard.imageUrl} 
-                        backImageUrl={previewCard.backImageUrl}
-                        imageHint={previewCard.imageHint} 
-                        rarity={previewCard.rarity} 
-                        isFlippable={true}
-                        priority={true}
-                      />
-                    </motion.div>
-                  </div>
-
-                  {/* Valuation & Inspection Buttons */}
-                  {(() => {
-                    const buyback = calculateCardBuyback(previewCard);
-                    return (
-                      <div className="flex flex-col items-center gap-2.5 w-full pt-1 relative z-10">
-                        <div className="w-full bg-white/[0.03] border border-white/[0.1] px-4 py-2.5 rounded-xl text-xs font-code font-black text-white shadow-md space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-slate-400 font-sans text-xs flex items-center gap-1.5">
-                              <Gem className="w-3.5 h-3.5 text-cyan-300" />
-                              轉點估值:
-                            </span>
-                            <span className="text-cyan-300 text-sm font-bold tabular-nums">
-                              {buyback.diamonds.toLocaleString()} 鑽石
-                            </span>
-                          </div>
-                          {previewCard.source !== 'group-break' && (buyback.rebateRatePct > 0 || buyback.pPoints > 0) && (
-                            <div className="flex items-center justify-between text-[11px] font-sans font-bold text-slate-400 pt-1 border-t border-white/[0.06]">
-                              <span>會員回饋 ({buyback.rebateRatePct}%)</span>
-                              <span className="text-[#FDE68A] font-mono tabular-nums">
-                                +{buyback.pPoints.toLocaleString()} P+
-                              </span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2 w-full pt-0.5">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => {
-                              const currentlySelected = selectedCardIds.has(previewCard.id);
-                              handleSelectCard(previewCard.id, !currentlySelected);
-                              setPreviewCard(null);
-                            }}
-                            className="flex-1 h-10 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.14] hover:border-amber-300/45 text-white text-xs font-bold gap-1.5 cursor-pointer"
-                          >
-                            <CheckSquare className="w-3.5 h-3.5 text-[#FDE68A]" />
-                            <span>{selectedCardIds.has(previewCard.id) ? '取消勾選' : '加入選取清單'}</span>
-                          </Button>
-                          {previewCard.source !== 'group-break' && (
-                            <Button
-                              type="button"
-                              onClick={() => {
-                                setSelectedCardIds(new Set([previewCard.id]));
-                                setPreviewCard(null);
-                                setIsQuickSellDialogOpen(true);
-                              }}
-                              className="flex-1 h-10 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] text-xs font-black gap-1.5 cursor-pointer"
-                            >
-                              <RefreshCw className="w-3.5 h-3.5" />
-                              <span>單張快速轉點</span>
-                            </Button>
-                          )}
-                        </div>
-
-                        <p className="text-[10.5px] font-bold text-slate-400 flex items-center gap-1.5">
-                          <RotateCw className="w-3.5 h-3.5 text-cyan-300 animate-spin-slow" /> 
-                          點擊卡片即可 3D 翻轉觀看背卡
-                        </p>
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
-            </DialogContent>
-          </Dialog>
+          {/* === 3D SHOWROOM PREVIEW DIALOG (延遲載入) === */}
+          {previewCard && (
+            <CollectionCardPreviewDialog
+              previewCard={previewCard}
+              buyback={calculateCardBuyback(previewCard)}
+              isSelected={selectedCardIds.has(previewCard.id)}
+              onClose={() => setPreviewCard(null)}
+              onToggleSelect={(cardId, nextSelected) => handleSelectCard(cardId, nextSelected)}
+              onQuickSellSingle={(cardId) => {
+                setSelectedCardIds(new Set([cardId]));
+                setPreviewCard(null);
+                setIsQuickSellDialogOpen(true);
+              }}
+            />
+          )}
 
           {/* 正在轉換點數中：全螢幕防誤觸讀取遮罩 */}
           {convertingOverlay && (

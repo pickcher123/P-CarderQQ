@@ -35,33 +35,39 @@ export function isCardIdSettled(id: string): boolean {
 }
 
 /**
- * 收集卡池陣列實際會顯示到的所有 cardId（去重）
+ * 收集卡池陣列實際會顯示到的所有 cardId（去重，並將 A 賞／最大賞／最後賞排在最前面優先載入）
  */
 function collectPoolCardIds(pools: any[] | null | undefined): string[] {
   if (!pools || pools.length === 0) return [];
-  const ids = new Set<string>();
+  const priorityIds = new Set<string>();
+  const restIds = new Set<string>();
 
   for (const pool of pools) {
     if (!pool) continue;
-    if (pool.lastPrizeCardId) ids.add(pool.lastPrizeCardId);
+    if (pool.lastPrizeCardId) priorityIds.add(pool.lastPrizeCardId);
     if (Array.isArray(pool.cards)) {
-      for (const c of pool.cards) {
-        if (c?.cardId) ids.add(c.cardId);
-      }
+      pool.cards.forEach((c: any, idx: number) => {
+        if (!c?.cardId) return;
+        if (c.tierCode === 'A' || idx === 0) {
+          priorityIds.add(c.cardId);
+        } else if (!priorityIds.has(c.cardId)) {
+          restIds.add(c.cardId);
+        }
+      });
     }
     if (Array.isArray(pool.kujiTickets)) {
       for (const t of pool.kujiTickets) {
-        if (t?.cardId) ids.add(t.cardId);
+        if (t?.cardId && !priorityIds.has(t.cardId)) restIds.add(t.cardId);
       }
     }
     if (pool.cardRarities && typeof pool.cardRarities === 'object') {
       for (const id of Object.keys(pool.cardRarities)) {
-        if (id) ids.add(id);
+        if (id && !priorityIds.has(id)) restIds.add(id);
       }
     }
   }
 
-  return Array.from(ids);
+  return [...Array.from(priorityIds), ...Array.from(restIds)];
 }
 
 /**
@@ -82,8 +88,8 @@ export function useCardTemplatesByIdsWithState(
 
   const cardIdsKey = useMemo(() => {
     if (!cardIds || cardIds.length === 0) return '';
+    // 保留呼叫端傳入的優先順序（A 賞／最大賞排前），僅去重不重排字母
     const unique = Array.from(new Set(cardIds.filter(Boolean)));
-    unique.sort();
     return unique.join(',');
   }, [cardIds]);
 
@@ -140,10 +146,17 @@ export function useCardTemplatesByIdsWithState(
           chunk.forEach((id) => {
             fetchedCardIds.add(id);
             settledCardIds.add(id);
+            inFlightCardIds.delete(id);
           });
+          // 每完成一批立即通知 UI 更新（第一批 A 賞卡秒出，不必等後面 B/C/D 賞批次）
+          notifyCacheListeners();
         } catch {
           // 單批失敗不影響其他批次，仍標記為已結案避免 UI 永久轉圈
-          chunk.forEach((id) => settledCardIds.add(id));
+          chunk.forEach((id) => {
+            settledCardIds.add(id);
+            inFlightCardIds.delete(id);
+          });
+          notifyCacheListeners();
         }
       })
     )

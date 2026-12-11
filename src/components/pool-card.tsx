@@ -20,6 +20,15 @@ import { getEffectiveTicketCount, syncLocalPromoClaimsToFirestore } from '@/lib/
 import { BlindBoxVisual } from '@/components/draw/BlindBoxVisual';
 import { PoolRuleDisclosure } from '@/components/draw/pool-rule-disclosure';
 import { FairCommitmentBadge } from '@/components/draw/fair-commitment-badge';
+
+const PoolCardPreviewModal = dynamic(
+    () => import('@/components/draw/PoolCardPreviewModal').then((m) => m.PoolCardPreviewModal),
+    { ssr: false }
+);
+const PoolHybridBoardModal = dynamic(
+    () => import('@/components/draw/PoolHybridBoardModal').then((m) => m.PoolHybridBoardModal),
+    { ssr: false }
+);
 import { HYBRID_TIER_META } from '@/lib/hybrid-pool-preset';
 import type { HybridTierCode } from '@/types/draw';
 import { useAutoMatteImage } from '@/hooks/use-auto-matte-image';
@@ -1531,10 +1540,21 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         {/* 📊 賞別微統計與剩餘進度條（支援 Blez 盲盒 / 明池盲開＋隱藏 SP 透明儀表板 / 一般模式） */}
                         {pool.isHybridBlindSpMode ? (
                             <div className="mb-2.5 bg-white/[0.04] rounded-xl border border-amber-300/35 p-2.5 lg:p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] space-y-2 lg:space-y-2.5">
-                                <div className="grid grid-cols-5 gap-1 lg:gap-2 text-center font-mono text-[10px] lg:text-xs">
-                                    {(['A', 'SP', 'B', 'C', 'D'] as const).map((t) => {
+                                {(() => {
+                                    const denom = (hybridStats.counts.A + hybridStats.counts.SP + hybridStats.counts.B + hybridStats.counts.C + hybridStats.counts.D) || remainingPacks;
+                                    const getTileCls = (t: 'A' | 'SP' | 'B' | 'C' | 'D') =>
+                                        t === 'A'
+                                            ? 'bg-amber-400/15 hover:bg-amber-400/25 border-amber-300/45 hover:border-amber-300/80 text-[#FDE68A]'
+                                            : t === 'SP'
+                                              ? 'bg-black/60 hover:bg-black/80 border-amber-300/60 hover:border-amber-300 text-[#FDE68A]'
+                                              : t === 'B'
+                                                ? 'bg-slate-200/10 hover:bg-slate-200/20 border-slate-300/35 hover:border-slate-200/70 text-slate-100'
+                                                : t === 'C'
+                                                  ? 'bg-amber-800/25 hover:bg-amber-800/40 border-amber-600/40 hover:border-amber-500/75 text-amber-200'
+                                                  : 'bg-white/[0.04] hover:bg-white/[0.1] border-white/15 hover:border-white/35 text-slate-300';
+
+                                    const renderHorizontalTile = (t: 'A' | 'SP' | 'B' | 'C' | 'D', isTopRow: boolean) => {
                                         const count = hybridStats.counts[t];
-                                        const denom = (hybridStats.counts.A + hybridStats.counts.SP + hybridStats.counts.B + hybridStats.counts.C + hybridStats.counts.D) || remainingPacks;
                                         const pct = denom > 0 ? (count / denom) * 100 : 0;
                                         const pctLabel = pct <= 0 ? '0%' : pct >= 100 ? '100%' : `${Number(pct.toFixed(1))}%`;
                                         return (
@@ -1547,25 +1567,71 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                 }}
                                                 title={`點擊查看 ${HYBRID_TIER_META[t].label} 卡表`}
                                                 className={cn(
-                                                    'rounded-lg py-1.5 px-0.5 lg:py-2.5 lg:px-1.5 border cursor-pointer transition-[transform,border-color,background-color] duration-150 active:scale-[0.96]',
-                                                    t === 'A'
-                                                        ? 'bg-amber-400/15 hover:bg-amber-400/25 border-amber-300/45 hover:border-amber-300/80 text-[#FDE68A]'
-                                                        : t === 'SP'
-                                                          ? 'bg-black/60 hover:bg-black/80 border-amber-300/60 hover:border-amber-300 text-[#FDE68A]'
-                                                          : t === 'B'
-                                                            ? 'bg-slate-200/10 hover:bg-slate-200/20 border-slate-300/35 hover:border-slate-200/70 text-slate-100'
-                                                            : t === 'C'
-                                                              ? 'bg-amber-800/25 hover:bg-amber-800/40 border-amber-600/40 hover:border-amber-500/75 text-amber-200'
-                                                              : 'bg-white/[0.04] hover:bg-white/[0.1] border-white/15 hover:border-white/35 text-slate-300'
+                                                    'rounded-xl border cursor-pointer transition-[transform,border-color,background-color] duration-150 active:scale-[0.97] flex items-center justify-between gap-2 font-mono',
+                                                    isTopRow ? 'px-3 py-2.5' : 'px-2.5 py-2',
+                                                    getTileCls(t)
                                                 )}
                                             >
-                                                <div className="font-black leading-none text-[10px] lg:text-sm">{HYBRID_TIER_META[t].boxName}</div>
-                                                <div className="font-black text-xs lg:text-lg tabular-nums mt-0.5 lg:mt-1.5 leading-tight">{count}</div>
-                                                <div className="text-[9px] lg:text-xs font-semibold opacity-80 tabular-nums leading-none mt-0.5 lg:mt-1">{pctLabel}</div>
+                                                <span className={cn('font-black whitespace-nowrap', isTopRow ? 'text-sm' : 'text-xs')}>
+                                                    {HYBRID_TIER_META[t].boxName}
+                                                </span>
+                                                <span className={cn('font-black tabular-nums whitespace-nowrap', isTopRow ? 'text-base' : 'text-sm')}>
+                                                    {pctLabel}
+                                                </span>
                                             </button>
                                         );
-                                    })}
-                                </div>
+                                    };
+
+                                    return (
+                                        <>
+                                            {/* 桌機橫向模式：上排 2 格（金包＋黑金包）、下排 3 格（銀包＋銅包＋星光包），內部數量與機率橫向並排 */}
+                                            {desktopHorizontal && (
+                                                <div className="hidden lg:block space-y-2">
+                                                    <div className="grid grid-cols-2 gap-2">
+                                                        {(['A', 'SP'] as const).map((t) => renderHorizontalTile(t, true))}
+                                                    </div>
+                                                    <div className="grid grid-cols-3 gap-1.5">
+                                                        {(['B', 'C', 'D'] as const).map((t) => renderHorizontalTile(t, false))}
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {/* 手機版與列表模式：維持 5 欄緊湊單列 */}
+                                            <div className={cn(
+                                                "grid grid-cols-5 gap-1 text-center font-mono text-[10px]",
+                                                desktopHorizontal && "lg:hidden"
+                                            )}>
+                                                {(['A', 'SP', 'B', 'C', 'D'] as const).map((t) => {
+                                                    const count = hybridStats.counts[t];
+                                                    const pct = denom > 0 ? (count / denom) * 100 : 0;
+                                                    const pctLabel = pct <= 0 ? '0%' : pct >= 100 ? '100%' : `${Number(pct.toFixed(1))}%`;
+                                                    return (
+                                                        <button
+                                                            key={t}
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setInventoryFilterTier(t);
+                                                                setIsInventoryOpen(true);
+                                                            }}
+                                                            title={`點擊查看 ${HYBRID_TIER_META[t].label} 卡表`}
+                                                            className={cn(
+                                                                'rounded-lg py-1.5 px-0.5 border cursor-pointer transition-[transform,border-color,background-color] duration-150 active:scale-[0.96]',
+                                                                getTileCls(t)
+                                                            )}
+                                                        >
+                                                            <div className="font-black leading-none whitespace-nowrap text-[9px] sm:text-[9.5px]">
+                                                                {HYBRID_TIER_META[t].boxName}
+                                                            </div>
+                                                            <div className="font-black tabular-nums mt-1 leading-tight text-[11px] sm:text-xs">
+                                                                {pctLabel}
+                                                            </div>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </>
+                                    );
+                                })()}
                                 <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
                                     <div className="flex justify-between items-center text-[10px] lg:text-sm font-mono gap-2">
                                         <span className="text-slate-400 font-semibold">剩餘總抽數</span>
@@ -1859,12 +1925,16 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             const isPPoint = pool.currency === 'p-point';
                             const isHighlighted = opt.isMax;
                             
+                            const isSingleDrawOnly = drawOptions.length === 1;
                             return (
                                 <Button 
                                     key={drawCount}
                                     disabled={!canDraw || isDrawing}
                                     className={cn(
-                                        "relative h-auto min-h-[52px] sm:min-h-[56px] lg:min-h-[68px] py-2 lg:py-3 px-1.5 flex flex-col items-center justify-center rounded-xl transition-[transform,border-color,background-color,opacity] duration-150 active:scale-[0.97] overflow-hidden border group cursor-pointer select-none",
+                                        "relative h-auto min-h-[52px] sm:min-h-[56px] lg:min-h-[68px] py-2 lg:py-3 rounded-xl transition-[transform,border-color,background-color,opacity] duration-150 active:scale-[0.97] overflow-hidden border group cursor-pointer select-none",
+                                        isSingleDrawOnly
+                                            ? "px-4 sm:px-5 flex flex-row items-center justify-between gap-3"
+                                            : "px-1.5 flex flex-col items-center justify-center",
                                         isHighlighted
                                             ? opt.isAllIn
                                                 ? "bg-gradient-to-br from-[#FDE68A] via-amber-400 to-rose-400 text-[#120d02] border-amber-200/80 shadow-[0_6px_22px_rgba(244,63,94,0.28)] hover:brightness-105"
@@ -1876,44 +1946,65 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     {/* 按鈕頂部微高光 */}
                                     <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent pointer-events-none" />
 
-                                    {/* 優惠/全包極簡角標 */}
-                                    {opt.isAllIn ? (
-                                        <span className="absolute top-0 right-0 bg-[#120d02]/90 text-[#FDE68A] font-black text-[8px] px-1.5 py-0.5 rounded-bl-lg leading-none z-10 border-l border-b border-amber-300/30">
-                                            全包
-                                        </span>
-                                    ) : savings > 0 ? (
-                                        <span className={cn(
-                                            "absolute top-0 right-0 font-black text-[8px] px-1.5 py-0.5 rounded-bl-lg leading-none z-10",
-                                            isHighlighted
-                                                ? "bg-[#120d02]/85 text-[#FDE68A]"
-                                                : "bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02]"
-                                        )}>
-                                            省{savings >= 10000 ? `${(savings / 1000).toFixed(0)}k` : savings}
-                                        </span>
-                                    ) : null}
+                                    {isSingleDrawOnly ? (
+                                        <>
+                                            {/* 方案 A：單抽專屬橫向分欄精品 CTA */}
+                                            <span className="flex items-center gap-1.5 font-black text-sm sm:text-base tracking-tight text-[#120d02]">
+                                                <Sparkles className="w-4 h-4 text-[#120d02] shrink-0" />
+                                                <span>立即開抽 · {label}</span>
+                                            </span>
+                                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#120d02]/90 border border-amber-200/35 text-[#FDE68A] font-mono font-black text-xs sm:text-sm tabular-nums shadow-inner shrink-0">
+                                                <span>{price.toLocaleString()}</span>
+                                                {isPPoint ? (
+                                                    <PPlusIcon className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                                ) : (
+                                                    <DiamondIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                                                )}
+                                                <ArrowRight className="w-3.5 h-3.5 text-[#FDE68A] ml-0.5 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                                            </span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            {/* 優惠/全包極簡角標 */}
+                                            {opt.isAllIn ? (
+                                                <span className="absolute top-0 right-0 bg-[#120d02]/90 text-[#FDE68A] font-black text-[8px] px-1.5 py-0.5 rounded-bl-lg leading-none z-10 border-l border-b border-amber-300/30">
+                                                    全包
+                                                </span>
+                                            ) : savings > 0 ? (
+                                                <span className={cn(
+                                                    "absolute top-0 right-0 font-black text-[8px] px-1.5 py-0.5 rounded-bl-lg leading-none z-10",
+                                                    isHighlighted
+                                                        ? "bg-[#120d02]/85 text-[#FDE68A]"
+                                                        : "bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02]"
+                                                )}>
+                                                    省{savings >= 10000 ? `${(savings / 1000).toFixed(0)}k` : savings}
+                                                </span>
+                                            ) : null}
 
-                                    {/* 抽數名稱 */}
-                                    <span className={cn(
-                                        "font-black text-xs sm:text-sm lg:text-base tracking-tight leading-tight",
-                                        isHighlighted 
-                                            ? "text-[#120d02]" 
-                                            : "text-slate-100 group-hover:text-[#FDE68A] transition-colors"
-                                    )}>
-                                        {label}
-                                    </span>
-                                    
-                                    {/* 價格標示 */}
-                                    <span className={cn(
-                                        "flex items-center justify-center font-mono font-black text-xs sm:text-sm lg:text-base tracking-tight mt-0.5 lg:mt-1 leading-none tabular-nums",
-                                        isHighlighted ? "text-[#120d02]" : "text-amber-200"
-                                    )}>
-                                        <span>{price.toLocaleString()}</span>
-                                        {isPPoint ? (
-                                            <PPlusIcon className={cn("w-3.5 h-3.5 ml-0.5 shrink-0", isHighlighted ? "text-[#120d02]" : "text-amber-300")} />
-                                        ) : (
-                                            <DiamondIcon className={cn("w-3.5 h-3.5 ml-0.5 shrink-0", isHighlighted ? "text-[#120d02]" : "text-cyan-300")} />
-                                        )}
-                                    </span>
+                                            {/* 抽數名稱 */}
+                                            <span className={cn(
+                                                "font-black text-xs sm:text-sm lg:text-base tracking-tight leading-tight",
+                                                isHighlighted 
+                                                    ? "text-[#120d02]" 
+                                                    : "text-slate-100 group-hover:text-[#FDE68A] transition-colors"
+                                            )}>
+                                                {label}
+                                            </span>
+                                            
+                                            {/* 價格標示 */}
+                                            <span className={cn(
+                                                "flex items-center justify-center font-mono font-black text-xs sm:text-sm lg:text-base tracking-tight mt-0.5 lg:mt-1 leading-none tabular-nums",
+                                                isHighlighted ? "text-[#120d02]" : "text-amber-200"
+                                            )}>
+                                                <span>{price.toLocaleString()}</span>
+                                                {isPPoint ? (
+                                                    <PPlusIcon className={cn("w-3.5 h-3.5 ml-0.5 shrink-0", isHighlighted ? "text-[#120d02]" : "text-amber-300")} />
+                                                ) : (
+                                                    <DiamondIcon className={cn("w-3.5 h-3.5 ml-0.5 shrink-0", isHighlighted ? "text-[#120d02]" : "text-cyan-300")} />
+                                                )}
+                                            </span>
+                                        </>
+                                    )}
                                 </Button>
                             )
                         })}
@@ -2267,152 +2358,20 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 document.body
             )}
 
-            {/* 📊 GodPack 一番賞：即時看盤數據分析與抽卡機率彈窗 */}
-            {isHybridBoardOpen && typeof document !== 'undefined' && createPortal(
-                <div
-                    className="fixed inset-0 h-[100dvh] w-screen z-[105] bg-black/90 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] animate-fade-in"
-                    onClick={() => setIsHybridBoardOpen(false)}
-                >
-                    <div
-                        className="relative max-w-3xl w-full bg-[#0a0f1c] border border-white/[0.1] border-t-2 border-t-amber-300/65 rounded-2xl p-4 sm:p-6 max-h-[85dvh] overflow-y-auto shadow-[0_24px_64px_rgba(0,0,0,0.9)] text-slate-100 space-y-5"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
-                            <div className="flex items-center gap-2.5">
-                                <div className="w-[3px] h-7 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
-                                <div>
-                                    <h2 className="text-base sm:text-lg font-black text-white">
-                                        {pool.name} · 即時看盤數據分析
-                                    </h2>
-                                    <p className="text-[11px] text-slate-400">
-                                        即時依剩餘抽數動態重算各色卡包抽中機率與公開開獎紀錄
-                                    </p>
-                                </div>
-                            </div>
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => setIsHybridBoardOpen(false)}
-                                className="rounded-full text-slate-400 hover:text-white hover:bg-white/10 h-8 w-8"
-                            >
-                                <X className="w-4 h-4" />
-                            </Button>
-                        </div>
-
-                        {/* 4 個核心即時分析指標 */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                            <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3">
-                                <div className="text-[11px] text-slate-400">剩餘抽數</div>
-                                <div className="text-base font-black text-white font-mono tabular-nums mt-0.5">
-                                    {remainingPacks} <span className="text-xs text-slate-400 font-normal">/ {totalPacks}</span>
-                                </div>
-                            </div>
-                            <div className="rounded-xl bg-white/[0.03] border border-amber-300/35 p-3">
-                                <div className="text-[11px] text-slate-400">翻倍大獎率 (A+SP+B)</div>
-                                <div className="text-base font-black text-[#FDE68A] font-mono tabular-nums mt-0.5">
-                                    {hybridStats.doubleHitRatePct.toFixed(2)}%
-                                </div>
-                            </div>
-                            <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3">
-                                <div className="text-[11px] text-slate-400">頂級大獎率 (A+SP)</div>
-                                <div className="text-base font-black text-emerald-400 font-mono tabular-nums mt-0.5">
-                                    {remainingPacks > 0
-                                        ? (((hybridStats.counts.A + hybridStats.counts.SP) / remainingPacks) * 100).toFixed(2)
-                                        : '0.00'}
-                                    %
-                                </div>
-                            </div>
-                            <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3">
-                                <div className="text-[11px] text-slate-400">包尾全包成本</div>
-                                <div className="text-base font-black text-cyan-300 font-mono tabular-nums mt-0.5">
-                                    {(remainingPacks * (pool.price || 0)).toLocaleString()}{' '}
-                                    <span className="text-[11px]">{pool.currency === 'p-point' ? 'P' : '💎'}</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* 五色卡包即時抽中機率分佈 */}
-                        <div className="space-y-2.5">
-                            <div className="flex items-center justify-between text-xs font-black text-white">
-                                <span>五色卡包即時機率分佈</span>
-                                <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-                                    有效剩餘總包數：{remainingPacks} 包
-                                </span>
-                            </div>
-                            <div className="space-y-2">
-                                {(['A', 'SP', 'B', 'C', 'D'] as const).map((t) => {
-                                    const meta = HYBRID_TIER_META[t];
-                                    const count = hybridStats.counts[t];
-                                    const prob = remainingPacks > 0 ? (count / remainingPacks) * 100 : 0;
-                                    return (
-                                        <div
-                                            key={t}
-                                            className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-3 space-y-2"
-                                        >
-                                            <div className="flex items-center justify-between gap-2">
-                                                <div className="flex items-center gap-2.5">
-                                                    <BlindBoxVisual tier={t} size="xs" />
-                                                    <div>
-                                                        <div className="text-xs font-black text-white">{meta.label}</div>
-                                                        <div className="text-[10px] text-slate-400">
-                                                            {t === 'A' || t === 'B'
-                                                                ? '明池盲開（抽中後從該賞別隨機開出其一）'
-                                                                : t === 'SP'
-                                                                ? '隱藏黑金包（抽中可實體寄送或 80% 點數回收）'
-                                                                : t === 'C'
-                                                                ? '標準化回血卡包'
-                                                                : '標準化保底卡包'}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <div className="text-right font-mono tabular-nums shrink-0">
-                                                    <div className="text-sm font-black text-[#FDE68A]">{prob.toFixed(2)}%</div>
-                                                    <div className="text-[10px] text-slate-400">剩餘 {count} 包</div>
-                                                </div>
-                                            </div>
-                                            <div className="h-1.5 w-full rounded-full bg-black/50 overflow-hidden">
-                                                <div
-                                                    className="h-full rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 transition-all duration-500"
-                                                    style={{ width: `${Math.min(100, prob)}%` }}
-                                                />
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
-
-                        {/* 公開開獎紀錄（防作弊證明） */}
-                        <div className="space-y-2">
-                            <div className="text-xs font-black text-white">公開開獎紀錄（最近 20 筆）</div>
-                            <div className="rounded-xl border border-white/[0.08] bg-black/40 max-h-52 overflow-y-auto divide-y divide-white/[0.06]">
-                                {isLoadingBoardLogs ? (
-                                    <div className="p-4 text-center text-xs text-slate-400">載入紀錄中...</div>
-                                ) : hybridBoardLogs.length === 0 ? (
-                                    <div className="p-4 text-center text-xs text-slate-500">目前尚無開獎紀錄，快來搶頭香！</div>
-                                ) : (
-                                    hybridBoardLogs.slice(0, 20).map((log: any) => (
-                                        <div key={log.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                                            <div className="flex items-center gap-2 min-w-0">
-                                                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-300 tabular-nums">
-                                                    #{log.pullNumber}
-                                                </span>
-                                                <span className="font-mono text-slate-300">{log.maskedUsername}</span>
-                                                <Badge className="text-[10px] bg-amber-400/15 text-[#FDE68A] border-amber-300/35">
-                                                    {HYBRID_TIER_META[log.tierCode as HybridTierCode]?.label || log.tierCode}
-                                                </Badge>
-                                            </div>
-                                            <span className="text-[11px] text-slate-300 truncate max-w-[180px]">
-                                                {log.prizeName}
-                                            </span>
-                                        </div>
-                                    ))
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>,
-                document.body
+            {/* 📊 GodPack 一番賞：即時看盤數據分析與抽卡機率彈窗（延遲載入） */}
+            {isHybridBoardOpen && (
+                <PoolHybridBoardModal
+                    open={isHybridBoardOpen}
+                    onClose={() => setIsHybridBoardOpen(false)}
+                    poolName={pool.name}
+                    poolPrice={pool.price || 0}
+                    poolCurrency={pool.currency}
+                    remainingPacks={remainingPacks}
+                    totalPacks={totalPacks}
+                    hybridStats={hybridStats}
+                    isLoadingBoardLogs={isLoadingBoardLogs}
+                    hybridBoardLogs={hybridBoardLogs}
+                />
             )}
 
             {isInventoryOpen && typeof document !== 'undefined' && createPortal(
@@ -2833,115 +2792,14 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 document.body
             )}
 
-            {/* 卡片大圖預覽對話框 (典藏級高透壓克力微光展台，Portal 置中於當前螢幕最上層) */}
-            {!!previewCard && typeof document !== 'undefined' && createPortal(
-                <div 
-                    className="fixed inset-0 h-[100dvh] w-screen z-[110] flex items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] bg-black/85 backdrop-blur-xl animate-in fade-in-0 duration-200 select-none" 
-                    onClick={() => setPreviewCard(null)}
-                >
-                    <div 
-                        className="relative max-w-[min(92vw,360px)] w-full bg-gradient-to-b from-slate-900/95 via-[#0c1220]/95 to-slate-950/95 border border-white/20 rounded-[28px] p-5 sm:p-6 flex flex-col items-center justify-center gap-3.5 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.9),0_0_50px_rgba(255,255,255,0.06)] overflow-hidden" 
-                        onClick={e => e.stopPropagation()}
-                    >
-                        {/* 頂部柔和微光環境暈染 (消除生硬線條) */}
-                        <div className="absolute -top-16 left-1/2 -translate-x-1/2 w-48 h-32 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-
-                        {/* 右上角優雅懸浮關閉鈕 */}
-                        <button 
-                            type="button"
-                            className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-all cursor-pointer z-20" 
-                            onClick={() => setPreviewCard(null)}
-                            aria-label="關閉預覽"
-                        >
-                            <X className="h-4 w-4" />
-                        </button>
-
-                        {/* 頂部卡片資訊區：稀有度徽章與完整卡名 */}
-                        <div className="text-center w-full px-6 flex flex-col items-center gap-1.5 pt-1">
-                            <div className="flex items-center gap-2 flex-wrap justify-center">
-                                {(() => {
-                                    const resolvedTier: HybridTierCode | undefined = previewCard.isLastPrize
-                                        ? undefined
-                                        : (previewCard.tierCode || (previewCard.id ? pool.cardTiers?.[previewCard.id] : undefined) || (
-                                            pool.isHybridBlindSpMode
-                                                ? (previewCard.rarity === 'legendary' ? 'A' : previewCard.rarity === 'rare' ? 'B' : 'C')
-                                                : undefined
-                                        ));
-
-                                    const tierBadgeStyles: Record<HybridTierCode, { label: string; cls: string }> = {
-                                        A: { label: 'A 賞', cls: 'bg-amber-400/20 text-[#FDE68A] border-amber-300/60' },
-                                        SP: { label: 'SP 賞', cls: 'bg-black/80 text-[#FDE68A] border-amber-300/75' },
-                                        B: { label: 'B 賞', cls: 'bg-slate-200/15 text-slate-100 border-slate-300/50' },
-                                        C: { label: 'C 賞', cls: 'bg-amber-800/35 text-amber-200 border-amber-500/55' },
-                                        D: { label: 'D 賞', cls: 'bg-white/[0.08] text-slate-200 border-white/20' },
-                                        LAST: { label: '最後賞', cls: 'bg-gradient-to-r from-[#FDE68A]/25 to-amber-400/25 text-[#FDE68A] border-amber-300/65' },
-                                    };
-
-                                    const badgeLabel = previewCard.isLastPrize
-                                        ? '最後賞'
-                                        : resolvedTier
-                                            ? tierBadgeStyles[resolvedTier].label
-                                            : (rarityStyles[previewCard.rarity as Rarity]?.label || previewCard.rarity);
-
-                                    const badgeClass = previewCard.isLastPrize
-                                        ? 'bg-gradient-to-r from-[#FDE68A]/25 to-amber-400/25 text-[#FDE68A] border-amber-300/65'
-                                        : resolvedTier
-                                            ? tierBadgeStyles[resolvedTier].cls
-                                            : (rarityStyles[previewCard.rarity as Rarity]?.badgeBg || 'bg-slate-900 text-slate-300 border-white/10');
-
-                                    return (
-                                        <span className={cn(
-                                            "text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm",
-                                            badgeClass
-                                        )}>
-                                            {badgeLabel}
-                                        </span>
-                                    );
-                                })()}
-                                {previewCard.quantity !== undefined && !pool.isBlindBoxMode && !pool.isHybridBlindSpMode && (
-                                    <span className="text-[10px] font-bold text-slate-400 bg-white/5 border border-white/10 px-2 py-0.5 rounded-full font-mono tabular-nums">
-                                        庫存 {previewCard.quantity} 包
-                                    </span>
-                                )}
-                            </div>
-                            <h3 className="font-headline font-black text-sm sm:text-base text-white tracking-tight text-center leading-snug line-clamp-2 mt-0.5">
-                                {previewCard.name}
-                            </h3>
-                        </div>
-
-                        {/* 卡片主體展示區：支援 3D 翻轉與高解析放大 */}
-                        <div className="w-full max-w-[220px] sm:max-w-[240px] aspect-[2.5/3.5] my-1 drop-shadow-[0_15px_30px_rgba(0,0,0,0.85)]">
-                            {previewCard.isPoints ? (
-                                <RandomPlayerCard 
-                                    rarity={previewCard.rarity} 
-                                    points={previewCard.points} 
-                                    title={previewCard.name}
-                                    showBuybackHint={true}
-                                    className="w-full h-full aspect-[2.5/3.5] rounded-xl"
-                                />
-                            ) : (
-                                <CardItem 
-                                    name={previewCard.name} 
-                                    imageUrl={previewCard.imageUrl} 
-                                    backImageUrl={previewCard.backImageUrl} 
-                                    imageHint={previewCard.name} 
-                                    rarity={previewCard.rarity} 
-                                    isFlippable={true}
-                                    className="w-full h-full aspect-[2.5/3.5]"
-                                />
-                            )}
-                        </div>
-
-                        {/* 底部互動導引標籤 */}
-                        {!previewCard.isPoints && (
-                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-semibold text-slate-300 shadow-sm">
-                                <Sparkles className="w-3 h-3 text-amber-400 animate-pulse" />
-                                <span>點擊卡片可 3D 翻面觀看背卡</span>
-                            </div>
-                        )}
-                    </div>
-                </div>,
-                document.body
+            {/* 卡片大圖預覽對話框（延遲載入） */}
+            {!!previewCard && (
+                <PoolCardPreviewModal
+                    previewCard={previewCard}
+                    pool={pool}
+                    rarityStyles={rarityStyles}
+                    onClose={() => setPreviewCard(null)}
+                />
             )}
         </div>
     );

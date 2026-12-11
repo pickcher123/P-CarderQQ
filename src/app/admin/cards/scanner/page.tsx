@@ -72,6 +72,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useFirestore, useStorage, useCollection, useDoc, useMemoFirebase } from '@/firebase';
 import { collection, addDoc, doc, setDoc, deleteDoc, arrayUnion, serverTimestamp, writeBatch } from '@/lib/audited-firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { compressImageToWebP } from '@/lib/image-compress';
 import { v4 as uuidv4 } from 'uuid';
 import { cn } from '@/lib/utils';
 import { 
@@ -1755,7 +1756,7 @@ export default function CardScannerProPage() {
         if (card.frontBlob && storage) {
           try {
             const frontStorageRef = ref(storage, `${storageFolder}/scanned_${uuidv4()}_front.jpg`);
-            await uploadBytes(frontStorageRef, card.frontBlob);
+            await uploadBytes(frontStorageRef, await compressImageToWebP(card.frontBlob));
             frontUrl = await getDownloadURL(frontStorageRef);
           } catch (storageErr: any) {
             console.warn('Firebase Storage upload fallback:', storageErr);
@@ -1774,7 +1775,7 @@ export default function CardScannerProPage() {
           if (storage) {
             try {
               const frontStorageRef = ref(storage, `${storageFolder}/scanned_${uuidv4()}_front.jpg`);
-              await uploadBytes(frontStorageRef, frontResult.blob);
+              await uploadBytes(frontStorageRef, await compressImageToWebP(frontResult.blob));
               frontUrl = await getDownloadURL(frontStorageRef);
             } catch (storageErr: any) {
               usedFallbackStorage = true;
@@ -1816,7 +1817,7 @@ export default function CardScannerProPage() {
             if (storage) {
               try {
                 const backStorageRef = ref(storage, `${storageFolder}/scanned_${uuidv4()}_back.jpg`);
-                await uploadBytes(backStorageRef, backResult.blob);
+                await uploadBytes(backStorageRef, await compressImageToWebP(backResult.blob));
                 backUrl = await getDownloadURL(backStorageRef);
               } catch (storageErr) {
                 usedFallbackStorage = true;

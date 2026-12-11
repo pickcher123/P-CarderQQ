@@ -147,7 +147,7 @@ export function FloatingLineButton({ systemConfig }: { systemConfig: SystemConfi
           >
             <span className="flex items-center gap-2.5">
               <Bell className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
-              <span>站內公告</span>
+              <span>站內信</span>
             </span>
             {unreadCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-[10px] font-black tabular-nums leading-none">

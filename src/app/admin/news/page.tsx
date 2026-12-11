@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useCollection, useFirestore, useMemoFirebase, useStorage } from '@/firebase';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { compressImageToWebP } from '@/lib/image-compress';
 import { collection, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, query, orderBy, getDoc, setDoc } from '@/lib/audited-firestore';
 import { v4 as uuidv4 } from 'uuid';
 import { OFFICIAL_NEWS_LIST } from '@/lib/default-news';
@@ -146,7 +147,8 @@ export default function NewsAdminPage() {
         if (selectedFile && storage) {
             setUploadProgress(0);
             const fileRef = ref(storage, `P-Carder/news/${uuidv4()}`);
-            const uploadTask = uploadBytesResumable(fileRef, selectedFile);
+            const optimizedFile = await compressImageToWebP(selectedFile);
+            const uploadTask = uploadBytesResumable(fileRef, optimizedFile);
             imageUrl = await new Promise((resolve, reject) => {
                 uploadTask.on('state_changed', (s) => setUploadProgress((s.bytesTransferred / s.totalBytes) * 100), reject, () => getDownloadURL(uploadTask.snapshot.ref).then(resolve));
             });
