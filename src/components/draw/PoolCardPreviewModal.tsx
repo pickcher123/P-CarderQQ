@@ -80,7 +80,7 @@ export function PoolCardPreviewModal({
           <X className="h-4 w-4" />
         </button>
 
-        <div className="text-center w-full px-6 flex flex-col items-center gap-1.5 pt-1">
+        <div className="text-center w-full px-2 flex flex-col items-center gap-1 pt-1">
           <div className="flex items-center gap-2 flex-wrap justify-center">
             <span
               className={cn(
@@ -96,7 +96,7 @@ export function PoolCardPreviewModal({
               </span>
             )}
           </div>
-          <h3 className="font-headline font-black text-sm sm:text-base text-white tracking-tight text-center leading-snug line-clamp-2 mt-0.5">
+          <h3 className="font-bold text-[11px] sm:text-xs text-slate-100 tracking-normal text-center leading-snug break-words mt-0.5">
             {previewCard.name}
           </h3>
         </div>

@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
       title = '', 
       category = '', 
       type = 'card-pool', // 'card-pool' | 'news-banner' | 'category' | 'general'
-      style = 'cinematic', 
+      style = 'obsidian-gold', 
       aspectRatio = '16:9', // '16:9' | '4:3' | '3:4' | '1:1' | '9:16'
       enhancePrompt = true
     } = await req.json();
@@ -30,6 +30,7 @@ export async function POST(req: NextRequest) {
     let finalPrompt = prompt || title;
 
     const styleDescriptions: Record<string, string> = {
+      'obsidian-gold': 'P+CARDER signature luxury editorial style: deep dark obsidian navy starry background (#080d1a to #0d1528), subtle constellation lines and faint wireframe collectible card outlines, soft warm champagne-gold radial corner glows, refined metallic champagne-gold (#FDE68A to #C89B3C) icon and hairline divider with center diamond accent, minimalist ultra-premium composition, restrained lighting, zero garish rainbow neon',
       'pixel-art': 'Pixel Art style, authentic 16-bit retro arcade game sprite aesthetic, crisp pixel grid, vibrant nostalgic 90s console gaming colors, pixelated sports card collectibles',
       'cinematic': 'Cinematic luxury, hyper-realistic, dramatic stadium volumetric lighting, glistening metallic gold foil textures',
       'holographic': 'Holographic laser, rainbow prism reflections, chrome metallic shine',
@@ -75,61 +76,65 @@ Output ONLY the prompt text in English, no introductory or concluding remarks.`;
       finalPrompt = `${finalPrompt}, 16-bit retro pixel art style, crisp arcade pixel graphics`;
     }
 
-    // 呼叫生圖模型
-    // 優先使用 gemini-3.1-flash-lite-image
-    try {
-      const imageResponse = await ai.models.generateContent({
-        model: 'gemini-3.1-flash-lite-image',
-        contents: {
-          parts: [{ text: finalPrompt }],
-        },
-        config: {
-          imageConfig: {
-            aspectRatio: aspectRatio as '1:1' | '3:4' | '4:3' | '9:16' | '16:9',
-          },
-        },
-      });
-
-      const parts = imageResponse.candidates?.[0]?.content?.parts || [];
-      for (const part of parts) {
-        if ('inlineData' in part && part.inlineData?.data) {
-          const mime = part.inlineData.mimeType || 'image/png';
-          const imageUrl = `data:${mime};base64,${part.inlineData.data}`;
-          return NextResponse.json({
-            success: true,
-            imageUrl,
-            usedPrompt: finalPrompt,
-          });
-        }
-      }
-    } catch (liteErr: any) {
-      console.warn('gemini-3.1-flash-lite-image failed, trying fallback model:', liteErr?.message);
-      
-      // 嘗試備援模型 imagen-3.0-generate-002
+    // 呼叫生圖模型：全站預設使用 Nano Banana 3 (gemini-3-pro-image-preview)，失敗時自動備援
+    const imageModels = ['gemini-3-pro-image-preview', 'gemini-3.1-flash-image-preview'];
+    for (const modelName of imageModels) {
       try {
-        const imagenResponse = await ai.models.generateImages({
-          model: 'imagen-3.0-generate-002',
-          prompt: finalPrompt,
+        const imageResponse = await ai.models.generateContent({
+          model: modelName,
+          contents: {
+            parts: [{ text: finalPrompt }],
+          },
           config: {
-            numberOfImages: 1,
-            aspectRatio: (['1:1', '3:4', '4:3', '9:16', '16:9'].includes(aspectRatio) ? aspectRatio : '16:9') as any,
-            outputMimeType: 'image/jpeg',
+            imageConfig: {
+              aspectRatio: aspectRatio as '1:1' | '3:4' | '4:3' | '9:16' | '16:9',
+            },
           },
         });
 
-        const generatedImage = imagenResponse.generatedImages?.[0];
-        if (generatedImage?.image?.imageBytes) {
-          const imageUrl = `data:image/jpeg;base64,${generatedImage.image.imageBytes}`;
-          return NextResponse.json({
-            success: true,
-            imageUrl,
-            usedPrompt: finalPrompt,
-          });
+        const parts = imageResponse.candidates?.[0]?.content?.parts || [];
+        for (const part of parts) {
+          if ('inlineData' in part && part.inlineData?.data) {
+            const mime = part.inlineData.mimeType || 'image/png';
+            const imageUrl = `data:${mime};base64,${part.inlineData.data}`;
+            return NextResponse.json({
+              success: true,
+              imageUrl,
+              usedPrompt: finalPrompt,
+              model: modelName,
+            });
+          }
         }
-      } catch (imagenErr: any) {
-        console.error('All image generation models failed:', imagenErr);
-        throw imagenErr;
+      } catch (modelErr: any) {
+        console.warn(`${modelName} failed, trying next model:`, modelErr?.message);
       }
+    }
+
+    // 最終備援模型 imagen-3.0-generate-002
+    try {
+      const imagenResponse = await ai.models.generateImages({
+        model: 'imagen-3.0-generate-002',
+        prompt: finalPrompt,
+        config: {
+          numberOfImages: 1,
+          aspectRatio: (['1:1', '3:4', '4:3', '9:16', '16:9'].includes(aspectRatio) ? aspectRatio : '16:9') as any,
+          outputMimeType: 'image/jpeg',
+        },
+      });
+
+      const generatedImage = imagenResponse.generatedImages?.[0];
+      if (generatedImage?.image?.imageBytes) {
+        const imageUrl = `data:image/jpeg;base64,${generatedImage.image.imageBytes}`;
+        return NextResponse.json({
+          success: true,
+          imageUrl,
+          usedPrompt: finalPrompt,
+          model: 'imagen-3.0-generate-002',
+        });
+      }
+    } catch (imagenErr: any) {
+      console.error('All image generation models failed:', imagenErr);
+      throw imagenErr;
     }
 
     return NextResponse.json(

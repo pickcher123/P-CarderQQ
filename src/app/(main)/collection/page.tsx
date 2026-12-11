@@ -1440,7 +1440,7 @@ export default function CollectionPage() {
                         <div className={cn("mt-1 sm:mt-1.5 space-y-0.5", viewMode === 'compact' && "mt-1")}>
                           <h4 
                             className={cn(
-                              "hidden sm:block font-bold text-white group-hover:text-cyan-300 transition-colors leading-tight truncate",
+                              "hidden sm:block font-bold text-white group-hover:text-cyan-300 transition-colors leading-snug break-words",
                               viewMode === 'grid' ? "text-xs min-h-[1.25rem]" : "text-[10px]"
                             )} 
                             title={card.name}

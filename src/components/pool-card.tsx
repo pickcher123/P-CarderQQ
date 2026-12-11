@@ -2578,7 +2578,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                     <SafeImage src={c.imageUrl} alt={c.name} sizes="160px" fill className="object-contain p-0.5" />
                                                                 )}
                                                             </div>
-                                                            <p className="text-[11px] font-bold text-slate-100 truncate w-full text-center">{c.name}</p>
+                                                            <p className="text-[11px] font-bold text-slate-100 leading-snug break-words w-full text-center">{c.name}</p>
                                                             {c.type === 'points' && (() => {
                                                                 const rawPts = Number(c.points || 0);
                                                                 const buybackVal = Number.isFinite(rawPts) && rawPts > 0 && rawPts !== 50 ? Math.round(rawPts) : 40;

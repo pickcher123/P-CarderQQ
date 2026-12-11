@@ -27,7 +27,7 @@ export function DrawPrizePreviewModal({ previewCard, onClose }: DrawPrizePreview
         {previewCard && (
           <div className="w-full flex flex-col items-center gap-3">
             <div className="text-center w-full px-2 space-y-1">
-              <p className="text-sm font-black text-white leading-snug line-clamp-2">{previewCard.name}</p>
+              <p className="text-[11px] sm:text-xs font-bold text-slate-100 leading-snug break-words px-1">{previewCard.name}</p>
               {!isPointsCard && (
                 <div className="flex items-center justify-center gap-1.5 flex-wrap">
                   {previewCard.category && (

@@ -500,7 +500,7 @@ export function BettingGameDialog({
                         </button>
                         <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex items-center justify-between gap-2">
-                                <h2 className="text-xs font-bold text-white leading-tight line-clamp-1">
+                                <h2 className="text-xs font-bold text-white leading-snug break-words">
                                     {card.name}
                                 </h2>
                                 <button
@@ -559,7 +559,7 @@ export function BettingGameDialog({
                             </div>
 
                             <div className="text-center space-y-3 w-full">
-                                <h2 className="text-lg font-bold text-white leading-snug line-clamp-2">
+                                <h2 className="text-base sm:text-lg font-bold text-white leading-snug break-words">
                                     {card.name}
                                 </h2>
 
@@ -958,7 +958,7 @@ export function BettingGameDialog({
                         </div>
 
                         <div className="text-center space-y-1 max-w-[280px] px-2" onClick={(e) => e.stopPropagation()}>
-                            <p className="text-sm font-bold text-white leading-snug line-clamp-2">{card.name}</p>
+                            <p className="text-sm font-bold text-white leading-snug break-words">{card.name}</p>
                             <p className="text-[11px] text-amber-200/80 font-medium">
                                 {card.backImageUrl ? '點擊卡片可翻面檢視背面 · 點擊空白處返回轉盤' : '點擊空白處返回轉盤'}
                             </p>

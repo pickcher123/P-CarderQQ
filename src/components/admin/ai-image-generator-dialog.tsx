@@ -96,6 +96,7 @@ const PRESET_TEMPLATES = [
 ];
 
 const STYLES = [
+  { value: 'obsidian-gold', label: '👑 暗黑曜石 × 香檳金 (P+CARDER 官方預設)' },
   { value: 'cinematic', label: '🎬 奢華寫實 (Cinematic Luxury)' },
   { value: 'pixel-art', label: '👾 像素風格 (Pixel Art / 16-bit 復古)' },
   { value: 'holographic', label: '✨ 雷射金屬全息 (Holographic Laser)' },
@@ -124,7 +125,7 @@ export function AIImageGeneratorDialog({
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(initialTitle);
   const [prompt, setPrompt] = useState('');
-  const [style, setStyle] = useState('cinematic');
+  const [style, setStyle] = useState('obsidian-gold');
   const [aspectRatio, setAspectRatio] = useState<string>(initialRatio);
   const [enhancePrompt, setEnhancePrompt] = useState(true);
   
