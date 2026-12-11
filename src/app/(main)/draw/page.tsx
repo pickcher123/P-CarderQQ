@@ -502,8 +502,8 @@ export default function DrawPage() {
                             )}
                         </div>
 
-                        {/* 右側：旋轉門 / 列表 視圖切換按鈕（與分類同一排） */}
-                        <div className="flex items-center shrink-0">
+                        {/* 右側：旋轉門 / 列表 視圖切換按鈕（僅電腦版顯示，手機版維持旋轉門） */}
+                        <div className="hidden lg:flex items-center shrink-0">
                             <button
                                 type="button"
                                 onClick={() => {

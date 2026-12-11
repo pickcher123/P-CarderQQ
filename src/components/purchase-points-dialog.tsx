@@ -27,7 +27,7 @@ const pointPackages = [
   { points: 1000, basePoints: 1000, bonusPoints: 0, price: 1000, label: '1,000 點', bonus: null },
   { points: 2000, basePoints: 2000, bonusPoints: 0, price: 2000, label: '2,000 點', bonus: null },
   { points: 3000, basePoints: 3000, bonusPoints: 0, price: 3000, label: '3,000 點', bonus: null },
-  { points: 5300, basePoints: 5000, bonusPoints: 300, price: 5000, label: '5,000 點', bonus: 6 },
+  { points: 5300, basePoints: 5000, bonusPoints: 300, price: 5000, label: '5,000 點', bonus: 6, isHot: true },
   { points: 10800, basePoints: 10000, bonusPoints: 800, price: 10000, label: '10,000 點', bonus: 8 },
   { points: 33000, basePoints: 30000, bonusPoints: 3000, price: 30000, label: '30,000 點', bonus: 10 },
 ];
@@ -447,7 +447,7 @@ export function PurchasePointsDialog({
                         'text-[10px] font-semibold tabular-nums',
                         isSelected ? 'text-[#FDE68A]' : 'text-amber-300/80'
                       )}>
-                        含贈 {pkg.bonusPoints.toLocaleString()} 鑽
+                        {(pkg as any).isHot ? '🔥 熱門 · ' : ''}含贈 {pkg.bonusPoints.toLocaleString()} 鑽
                       </span>
                     ) : (
                       <span className="text-[10px] text-slate-500 font-medium">標準方案</span>
@@ -570,11 +570,16 @@ export function PurchasePointsDialog({
             </div>
           ) : (
             <label className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.02] border border-white/[0.07] hover:border-amber-300/30 px-3 py-2 cursor-pointer select-none transition-colors">
-              <div className="flex items-center gap-2 min-w-0">
-                <CreditCard className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
-                <span className="text-[11.5px] text-slate-200 font-medium truncate">
-                  記住信用卡號，下次結帳免重填
-                </span>
+              <div className="flex items-start gap-2 min-w-0">
+                <CreditCard className="w-3.5 h-3.5 text-[#FDE68A] shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <span className="text-[11.5px] text-slate-200 font-medium block truncate">
+                    記住信用卡號，下次結帳免重填
+                  </span>
+                  <span className="text-[10px] text-slate-400 block leading-tight mt-0.5">
+                    由統一金流 PAYUNi 銀行級加密，本平台不儲存卡號
+                  </span>
+                </div>
               </div>
               <button
                 type="button"

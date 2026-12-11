@@ -477,38 +477,38 @@ export default function BetLandingPage() {
                                         </div>
                                     </DialogHeader>
 
-                                    <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4 text-sm text-slate-300">
-                                        <p className="text-xs text-amber-100/90 bg-amber-400/[0.08] border border-amber-300/30 p-3.5 rounded-xl leading-relaxed">
-                                            💡 <strong className="text-[#FDE68A]">拼卡與命運轉盤玩法（全席有獎・無空門）</strong>：挑選心儀的球員卡或實體獎品，每格僅需 1/10 成本挑戰 10% 主卡命中率（最多可選 9 格達 90% 主卡命中率）。若未命中主卡／主獎，系統將自動發放【隨機球員 普/特 卡】乙張存入收藏庫（可申請實體寄送或站內回收），絕無空門！也可直接使用紅利 P+ 點數或鑽石直購帶走。
+                                    <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3 text-sm text-slate-300">
+                                        <p className="text-xs text-amber-100/90 bg-amber-400/[0.08] border border-amber-300/30 p-3 rounded-xl leading-relaxed">
+                                            💡 每格 <strong className="text-[#FDE68A]">1/10 成本</strong>挑戰 10% 命中主卡（最多選 9 格達 90%），未命中必得【隨機球員 普/特 卡】乙張，也可直接購買帶走。
                                         </p>
                                         <div className="rounded-xl bg-black/35 border border-white/[0.08] grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:gap-px sm:bg-white/[0.07] overflow-hidden">
-                                            <div className="p-4 bg-[#0a0f1c] space-y-1.5">
-                                                <div className="flex items-center gap-2 text-[#FDE68A] font-bold text-xs sm:text-sm">
-                                                    <Percent className="w-4 h-4 shrink-0" /> 1/10 幸運命中
+                                            <div className="p-3 bg-[#0a0f1c] space-y-1">
+                                                <div className="flex items-center gap-1.5 text-[#FDE68A] font-bold text-xs">
+                                                    <Percent className="w-3.5 h-3.5 shrink-0" /> 1/10 幸運命中
                                                 </div>
-                                                <p className="text-xs text-slate-400 leading-relaxed">每次 1~10 號碼隨機搖號，命中直接帶走心儀卡片或實體獎品。</p>
+                                                <p className="text-[11px] text-slate-400">1~10 號隨機搖號，命中即得主卡或獎品。</p>
                                             </div>
-                                            <div className="p-4 bg-[#0a0f1c] space-y-1.5">
-                                                <div className="flex items-center gap-2 text-[#FDE68A] font-bold text-xs sm:text-sm">
-                                                    <Coins className="w-4 h-4 shrink-0" /> 雙幣自由參與
+                                            <div className="p-3 bg-[#0a0f1c] space-y-1">
+                                                <div className="flex items-center gap-1.5 text-[#FDE68A] font-bold text-xs">
+                                                    <Coins className="w-3.5 h-3.5 shrink-0" /> 雙幣自由參與
                                                 </div>
-                                                <p className="text-xs text-slate-400 leading-relaxed">支援鑽石 💎 或紅利 P+ 點數自由選擇參與挑戰。</p>
+                                                <p className="text-[11px] text-slate-400">支援鑽石 💎 或紅利 P+ 自由挑戰與直購。</p>
                                             </div>
-                                            <div className="p-4 bg-[#0a0f1c] space-y-1.5">
-                                                <div className="flex items-center gap-2 text-[#FDE68A] font-bold text-xs sm:text-sm">
-                                                    <Award className="w-4 h-4 shrink-0" /> 全席保底・絕無空門
+                                            <div className="p-3 bg-[#0a0f1c] space-y-1">
+                                                <div className="flex items-center gap-1.5 text-[#FDE68A] font-bold text-xs">
+                                                    <Award className="w-3.5 h-3.5 shrink-0" /> 全席保底・無空門
                                                 </div>
-                                                <p className="text-xs text-slate-400 leading-relaxed">未命中主卡時，必得【隨機球員 普/特 卡】乙張入庫，支援實體出貨或站內回收。</p>
+                                                <p className="text-[11px] text-slate-400">未中主卡必得隨機球員卡，可出貨或回收。</p>
                                             </div>
-                                            <div className="p-4 bg-[#0a0f1c] space-y-1.5">
-                                                <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs sm:text-sm">
-                                                    <ShieldCheck className="w-4 h-4 shrink-0" /> 即時入庫與免運寄出
+                                            <div className="p-3 bg-[#0a0f1c] space-y-1">
+                                                <div className="flex items-center gap-1.5 text-emerald-400 font-bold text-xs">
+                                                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> 即時入庫・快速寄出
                                                 </div>
-                                                <p className="text-xs text-slate-400 leading-relaxed">主卡與保底球員卡皆即時存入收藏庫，實體獎品命中直接填單免費寄送到府。</p>
+                                                <p className="text-[11px] text-slate-400">中獎即時存入收藏庫，隨時申請出貨。</p>
                                             </div>
                                         </div>
-                                        <p className="text-xs text-amber-200/90 bg-white/[0.03] border border-amber-300/25 px-3.5 py-2.5 rounded-xl font-bold">
-                                            ※ 實際品項與卡況以實拍圖為準，如有疑問歡迎聯繫客服確認。
+                                        <p className="text-[11px] text-amber-200/90 bg-white/[0.03] border border-amber-300/25 px-3 py-2 rounded-xl font-bold">
+                                            ※ 實際品項與卡況以實拍圖為準。
                                         </p>
                                     </div>
                                 </DialogContent>
