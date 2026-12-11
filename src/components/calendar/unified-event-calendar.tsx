@@ -791,16 +791,16 @@ export function UnifiedEventCalendar({
                                     ))}
                                 </div>
                             ) : (
-                            <div className="flex lg:grid lg:grid-cols-2 gap-2.5 sm:gap-4 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-1 lg:pb-0 scrollbar-none">
+                            <div className="grid grid-cols-1 gap-2.5 sm:gap-4">
                     
-                    {/* 卡片 1: 台灣焦點卡展 */}
+                    {/* 卡片 1: 台灣焦點卡展（僅顯示最近期台灣焦點） */}
                     {spotlightTaiwanExhibition && (() => {
                         const countdown = getCountdownStatus(spotlightTaiwanExhibition.startDate, spotlightTaiwanExhibition.endDate);
 
                         return (
                             <div 
                                 onClick={() => setActiveModalEvent(spotlightTaiwanExhibition)}
-                                className="min-w-[85%] sm:min-w-[75%] lg:min-w-0 snap-start group relative cursor-pointer overflow-hidden rounded-xl bg-gradient-to-br from-[#131e33]/95 via-[#0e1526]/95 to-[#0a0f1c]/95 border border-emerald-400/25 border-t-2 border-t-emerald-400/75 hover:border-emerald-300/55 hover:-translate-y-0.5 p-3 sm:p-5 transition-[border-color,transform] duration-200 flex flex-col justify-between gap-2 sm:gap-3.5 select-none shadow-[inset_0_1px_0_rgba(52,211,153,0.12),0_10px_28px_rgba(0,0,0,0.45)]"
+                                className="w-full group relative cursor-pointer overflow-hidden rounded-xl bg-gradient-to-br from-[#131e33]/95 via-[#0e1526]/95 to-[#0a0f1c]/95 border border-emerald-400/25 border-t-2 border-t-emerald-400/75 hover:border-emerald-300/55 hover:-translate-y-0.5 p-3 sm:p-5 transition-[border-color,transform] duration-200 flex flex-col justify-between gap-2 sm:gap-3.5 select-none shadow-[inset_0_1px_0_rgba(52,211,153,0.12),0_10px_28px_rgba(0,0,0,0.45)]"
                             >
                                 <div className="absolute -top-12 -right-10 w-44 h-44 bg-emerald-400/12 rounded-full blur-3xl pointer-events-none" />
                                 <div className="relative z-10 space-y-2 sm:space-y-3">
@@ -885,8 +885,8 @@ export function UnifiedEventCalendar({
                         );
                     })()}
 
-                    {/* 卡片 2: 國際重量級展會 (亞洲 / 美國) */}
-                    {spotlightInternationalExhibition && (() => {
+                    {/* 僅保留台灣焦點卡展 */}
+                    {false && spotlightInternationalExhibition && (() => {
                         const countdown = getCountdownStatus(spotlightInternationalExhibition.startDate, spotlightInternationalExhibition.endDate);
                         const isUsa = spotlightInternationalExhibition.region === 'usa';
                         const reg = isUsa ? REGION_CONFIGS.usa : REGION_CONFIGS.asia;
@@ -1041,7 +1041,6 @@ export function UnifiedEventCalendar({
                                                 : "bg-white/[0.04] text-slate-200 hover:text-white border-white/[0.08] hover:border-amber-300/35 hover:bg-white/[0.08]"
                                         )}
                                     >
-                                        <span className="text-sm leading-none" aria-hidden="true">{cfg.flag}</span>
                                         <span>{cfg.label}</span>
                                         <span className={cn(
                                             "text-[10px] font-mono tabular-nums px-1 py-0 rounded-full",
@@ -1121,14 +1120,14 @@ export function UnifiedEventCalendar({
                     )}
 
                     {/* 第二排：關鍵字搜尋（左） × 年份／月份下拉選單（右） */}
-                    <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5 pt-2.5 border-t border-white/[0.08]">
+                    <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2 pt-2 border-t border-white/[0.08]">
                         <div className="relative w-full md:flex-1">
-                            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <Input
                                 placeholder="搜尋卡展名稱、國家城市、場館地址..."
                                 value={keyword}
                                 onChange={(e) => setKeyword(e.target.value)}
-                                className="bg-black/35 border-white/[0.08] text-white pl-9 pr-8 h-9 rounded-xl text-base sm:text-xs placeholder:text-slate-500 focus-visible:ring-amber-300/30 focus-visible:border-amber-300/40 w-full"
+                                className="bg-black/35 border-white/[0.08] text-white pl-8 pr-8 h-8 sm:h-9 rounded-xl text-xs placeholder:text-slate-500 placeholder:text-[11px] focus-visible:ring-amber-300/30 focus-visible:border-amber-300/40 w-full"
                             />
                             {keyword && (
                                 <button

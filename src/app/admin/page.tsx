@@ -97,8 +97,6 @@ const CORE_MODULES = [
       { label: '卡片總管', desc: '全站卡牌資產管理', href: '/admin/cards', icon: Archive },
       { label: '抽卡管理', desc: '轉蛋卡池機率配置', href: '/admin/card-pools', icon: Package },
       { label: '拼卡管理', desc: '選號競猜項目', href: '/admin/betting', icon: Swords },
-      { label: '福袋管理', desc: '福袋獎品配置與上架', href: '/admin/lucky-bags', icon: Ticket },
-      { label: '團拆管理', desc: '直播拆盒專案', href: '/admin/group-breaks', icon: Layers },
     ]
   },
   {
@@ -114,7 +112,7 @@ const CORE_MODULES = [
     category: '行銷與運營',
     items: [
       { label: '卡展行事曆', desc: '線下卡展活動日程與區域', href: '/admin/card-exhibitions', icon: Calendar },
-      { label: '推薦邀請碼', desc: '推廣碼統計與設定', href: '/admin/referrals', icon: Share2 },
+      { label: '每日轉盤', desc: '轉盤獎項與機率設定', href: '/admin/daily-wheel', icon: Sparkles },
       { label: '優惠券管理', desc: '折價券與兌換碼發放', href: '/admin/coupons', icon: Ticket },
       { label: '素材管理', desc: '全站橫幅與主題圖庫', href: '/admin/materials', icon: Palette },
     ]
@@ -1053,9 +1051,7 @@ export default function AdminDashboardPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {[
                   { label: '抽卡轉蛋池', flag: 'isDrawEnabled', desc: '控制全站轉蛋抽卡', defaultVal: true },
-                  { label: '幸運福袋', flag: 'isLuckyBagEnabled', desc: '控制福袋選購拆封', defaultVal: true },
                   { label: '競猜拼卡', flag: 'isBettingEnabled', desc: '控制拼卡選號專區', defaultVal: true },
-                  { label: '直播團拆', flag: 'isGroupBreakEnabled', desc: '控制團拆開盒專案', defaultVal: true },
                   { label: '卡展行事曆', flag: 'isExhibitionsEnabled', desc: '線下卡展行程資訊', defaultVal: true },
                   { label: '中獎跑馬燈廣播', flag: 'isMarqueeEnabled', desc: '首頁中獎輪播通知', defaultVal: true },
                   { label: '活動代碼公開展示', flag: 'showPromoHints', desc: '前台顯示優惠碼提示', defaultVal: false },

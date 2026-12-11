@@ -103,26 +103,6 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
       flag: 'isBettingEnabled'
     },
     { 
-      id: 'lucky-bags',
-      href: '/lucky-bags', 
-      label: '福袋', 
-      icon: NavLuckyBagIcon, 
-      activeColor: "text-[#FDE68A]", 
-      activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
-      dotColor: "bg-[#FDE68A]",
-      flag: 'isLuckyBagEnabled'
-    },
-    { 
-      id: 'group-break',
-      href: '/group-break', 
-      label: '團拆', 
-      icon: NavGroupBreakIcon, 
-      activeColor: "text-[#FDE68A]", 
-      activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
-      dotColor: "bg-[#FDE68A]",
-      flag: 'isGroupBreakEnabled'
-    },
-    { 
       id: 'calendar',
       href: '/exhibitions', 
       label: '行事曆', 

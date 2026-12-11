@@ -171,7 +171,7 @@ export default function DrawPage() {
 
   // 只按需載入目前開放卡池中實際用到的卡片（跨頁共享快取），取代原本整座 allCards 下載
   const allCardsMap = usePoolCardsMap(firestore, allPools);
-  const { favoriteIds } = useFavoritePools(userProfile?.favoritePoolIds);
+  const { favoriteIds, toggleFavorite } = useFavoritePools(userProfile?.favoritePoolIds);
 
   // 已追蹤卡池與「尾盤提醒」（剩餘 <= 20% 或 <= 15 抽）
   const trackedActivePools = useMemo(
@@ -388,29 +388,40 @@ export default function DrawPage() {
                     {/* 單列整合控制列：分類導覽（左） × 列表/旋轉門切換（右） */}
                     <div className="relative z-10 flex items-center justify-between gap-2 p-1.5 rounded-2xl bg-black/45 border border-white/[0.08] shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]">
                         <div className="flex items-center gap-1 min-w-0 flex-1 overflow-x-auto scrollbar-none">
-                            {/* 全部 & 追蹤 */}
+                            {/* 全部 & 追蹤（無追蹤時精簡為愛心圖示） */}
                             {[
                                 { id: 'all', label: '全部卡池', shortLabel: '全部' },
-                                { id: 'favorites', label: `我的追蹤${trackedActivePools.length > 0 ? ` ${trackedActivePools.length}` : ''}`, shortLabel: trackedActivePools.length > 0 ? `${trackedActivePools.length}` : '', isFav: true },
+                                {
+                                    id: 'favorites',
+                                    label: trackedActivePools.length > 0 ? `我的追蹤 ${trackedActivePools.length}` : '',
+                                    shortLabel: trackedActivePools.length > 0 ? `${trackedActivePools.length}` : '',
+                                    isFav: true,
+                                },
                             ].map((tab) => {
                                 const isActive = selectedCategoryTab === tab.id;
+                                const isCompactFav = 'isFav' in tab && tab.isFav && trackedActivePools.length === 0 && !isActive;
                                 return (
                                     <button
                                         key={tab.id}
                                         type="button"
+                                        title={tab.id === 'favorites' ? '我的追蹤' : tab.label}
+                                        aria-label={tab.id === 'favorites' ? '我的追蹤' : tab.label}
                                         onClick={() => setSelectedCategoryTab(tab.id)}
                                         className={cn(
-                                            "px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap transition-all cursor-pointer shrink-0 inline-flex items-center gap-1 tabular-nums",
+                                            "py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap transition-all cursor-pointer shrink-0 inline-flex items-center justify-center gap-1 tabular-nums",
+                                            isCompactFav ? "w-8 px-0" : "px-2.5 sm:px-3",
                                             isActive
                                                 ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_14px_rgba(245,158,11,0.28)]"
                                                 : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
                                         )}
                                     >
                                         {'isFav' in tab && tab.isFav && (
-                                            <Heart className={cn("w-3 h-3", isActive ? "fill-[#120d02] text-[#120d02]" : "text-rose-400 fill-rose-400/80")} />
+                                            <Heart className={cn("w-3 h-3 shrink-0", isActive ? "fill-[#120d02] text-[#120d02]" : trackedActivePools.length > 0 ? "text-rose-400 fill-rose-400/80" : "text-slate-400")} />
                                         )}
-                                        <span className="sm:hidden">{tab.shortLabel}</span>
-                                        <span className="hidden sm:inline">{tab.label}</span>
+                                        {tab.shortLabel && <span className="sm:hidden">{tab.shortLabel}</span>}
+                                        {(tab.label || isActive) && (
+                                            <span className="hidden sm:inline">{tab.label || '我的追蹤'}</span>
+                                        )}
                                     </button>
                                 );
                             })}
@@ -423,10 +434,28 @@ export default function DrawPage() {
                             {/* 運動 / 主題分類 */}
                             {!isCarouselLoading && categoriesWithCounts.length > 0 && (
                                 <div className="inline-flex items-center flex-wrap gap-0.5 sm:gap-1">
-                                    {categoriesWithCounts.map((cat) => {
+                                    {categoriesWithCounts
+                                        .filter((cat) => Boolean(cat.linkUrl) || cat.poolCount === undefined || cat.poolCount > 0 || selectedCategoryTab === cat.id)
+                                        .map((cat) => {
                                         const isActive = selectedCategoryTab === cat.id;
                                         const count = cat.poolCount ?? 0;
                                         const sportKey = resolveSportCategoryKey(cat.name);
+                                        const activeSportCls =
+                                            sportKey === 'soccer'
+                                                ? "bg-emerald-400/[0.16] text-emerald-300 border-emerald-400/60 shadow-[inset_0_1px_0_rgba(110,231,183,0.25)]"
+                                                : sportKey === 'baseball'
+                                                  ? "bg-sky-400/[0.16] text-sky-300 border-sky-400/60 shadow-[inset_0_1px_0_rgba(125,211,252,0.25)]"
+                                                  : sportKey === 'pokemon'
+                                                    ? "bg-violet-400/[0.16] text-violet-300 border-violet-400/60 shadow-[inset_0_1px_0_rgba(216,180,254,0.25)]"
+                                                    : "bg-amber-400/[0.18] text-[#FDE68A] border-amber-400/65 shadow-[inset_0_1px_0_rgba(253,230,138,0.25)]";
+                                        const activeCountCls =
+                                            sportKey === 'soccer'
+                                                ? "bg-emerald-400/25 text-emerald-200"
+                                                : sportKey === 'baseball'
+                                                  ? "bg-sky-400/25 text-sky-200"
+                                                  : sportKey === 'pokemon'
+                                                    ? "bg-violet-400/25 text-violet-200"
+                                                    : "bg-amber-300/25 text-[#FDE68A]";
 
                                         if (cat.linkUrl) {
                                             return (
@@ -453,7 +482,7 @@ export default function DrawPage() {
                                                 className={cn(
                                                     "inline-flex items-center justify-center sm:gap-1 w-7 h-7 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-all border cursor-pointer tabular-nums",
                                                     isActive
-                                                        ? "bg-amber-400/[0.15] text-[#FDE68A] border-amber-300/55 shadow-[inset_0_1px_0_rgba(253,230,138,0.22)]"
+                                                        ? activeSportCls
                                                         : "bg-transparent text-slate-300 border-transparent hover:bg-white/[0.05] hover:border-white/[0.08] hover:text-white"
                                                 )}
                                             >
@@ -463,7 +492,7 @@ export default function DrawPage() {
                                                     <span className={cn(
                                                         "hidden sm:inline text-[9.5px] font-mono font-black px-1.5 py-0.2 rounded-full leading-tight",
                                                         isActive
-                                                            ? "bg-amber-300/25 text-[#FDE68A]"
+                                                            ? activeCountCls
                                                             : "bg-white/[0.07] text-slate-400"
                                                     )}>
                                                         {count}
@@ -590,6 +619,8 @@ export default function DrawPage() {
                                     allCardsMap={allCardsMap}
                                     getCategoryName={(catId) => categoriesWithCounts.find(c => c.id === catId)?.name}
                                     onOpenPool={(pool) => setFocusedPoolId(pool.id)}
+                                    favoriteIds={favoriteIds}
+                                    onToggleFavorite={toggleFavorite}
                                 />
                             );
                         }

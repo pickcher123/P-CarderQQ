@@ -110,6 +110,7 @@ const statusTabs = [
     { value: 'pending', label: '待處理' },
     { value: 'processing', label: '處理中' },
     { value: 'shipped', label: '已出貨' },
+    { value: 'redeemed', label: '已核銷' },
     { value: 'cancelled', label: '已取消' }
 ];
 
@@ -673,8 +674,13 @@ export default function ShippingAdminPage() {
     }
 
     try {
-        await updateDoc(doc(firestore, 'shippingOrders', order.id), { status: newStatus });
-        toast({ title: '狀態已更新' });
+        const updatePayload: Record<string, any> = { status: newStatus };
+        if (newStatus === 'redeemed') {
+            updatePayload.isRedeemed = true;
+            updatePayload.redeemedAt = serverTimestamp();
+        }
+        await updateDoc(doc(firestore, 'shippingOrders', order.id), updatePayload);
+        toast({ title: newStatus === 'redeemed' ? '已完成核銷（此憑證不可再重複使用）' : '狀態已更新' });
     } catch (e) {
         toast({ variant: 'destructive', title: '更新失敗' });
     }

@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Sparkles, Crown, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Sparkles, Crown, Loader2, Heart } from 'lucide-react';
 import { SafeImage } from '@/components/safe-image';
-import { DiamondIcon, PPlusIcon } from '@/components/icons';
+import { DiamondIcon, PPlusIcon, SportCategoryIcon, resolveSportCategoryKey } from '@/components/icons';
 import { getSafeRemaining, getSafeTotal } from '@/lib/draw-utils';
 import { cn } from '@/lib/utils';
 
@@ -12,6 +12,8 @@ interface DrawRevolvingStageProps {
   allCardsMap: Map<string, any>;
   getCategoryName?: (categoryId: string) => string | undefined;
   onOpenPool: (pool: any) => void;
+  favoriteIds?: string[];
+  onToggleFavorite?: (poolId: string) => void;
 }
 
 interface PackTheme {
@@ -29,51 +31,63 @@ interface PackTheme {
 function resolvePackTheme(categoryName?: string, poolName?: string, isFeatured?: boolean): PackTheme {
   const key = `${categoryName || ''} ${poolName || ''}`.toLowerCase();
 
-  if (key.includes('籃球') || key.includes('nba') || key.includes('basketball')) {
+  if (key.includes('籃球') || key.includes('nba') || key.includes('basketball') || key.includes('bk-')) {
     return {
       editionLabel: 'BASKETBALL EDITION',
-      bodyGradient: 'from-[#1f1910] via-[#0e111b] to-[#080a12]',
-      foilTint: 'rgba(253, 230, 138, 0.20)',
-      accentGlow: 'rgba(245, 158, 11, 0.28)',
-      borderColor: 'border-amber-300/60',
-      crimpBg: '#1b160d',
-      crimpStroke: 'rgba(253, 230, 138, 0.34)',
+      bodyGradient: 'from-[#38210c] via-[#1c130c] to-[#0b090d]',
+      foilTint: 'rgba(251, 146, 60, 0.28)',
+      accentGlow: 'rgba(245, 158, 11, 0.36)',
+      borderColor: 'border-amber-400/75',
+      crimpBg: '#2b1808',
+      crimpStroke: 'rgba(253, 186, 116, 0.48)',
       badgeText: 'NBA / 籃球',
     };
   }
-  if (key.includes('棒球') || key.includes('mlb') || key.includes('baseball')) {
+  if (key.includes('棒球') || key.includes('mlb') || key.includes('baseball') || key.includes('bb-')) {
     return {
       editionLabel: 'BASEBALL EDITION',
-      bodyGradient: 'from-[#101a2e] via-[#0a1020] to-[#060913]',
-      foilTint: 'rgba(186, 230, 253, 0.16)',
-      accentGlow: 'rgba(253, 230, 138, 0.22)',
-      borderColor: 'border-amber-200/55',
-      crimpBg: '#0d1526',
-      crimpStroke: 'rgba(226, 232, 240, 0.28)',
+      bodyGradient: 'from-[#0e264d] via-[#0b1730] to-[#070b18]',
+      foilTint: 'rgba(56, 189, 248, 0.26)',
+      accentGlow: 'rgba(56, 189, 248, 0.32)',
+      borderColor: 'border-sky-400/70',
+      crimpBg: '#0b1e3d',
+      crimpStroke: 'rgba(125, 211, 252, 0.45)',
       badgeText: 'MLB / 棒球',
     };
   }
-  if (key.includes('足球') || key.includes('soccer') || key.includes('football') || key.includes('uefa')) {
+  if (key.includes('足球') || key.includes('soccer') || key.includes('football') || key.includes('uefa') || key.includes('sc-')) {
     return {
       editionLabel: 'FOOTBALL EDITION',
-      bodyGradient: 'from-[#0d1f1c] via-[#091318] to-[#060a10]',
-      foilTint: 'rgba(167, 243, 208, 0.15)',
-      accentGlow: 'rgba(253, 230, 138, 0.22)',
-      borderColor: 'border-amber-300/55',
-      crimpBg: '#0a1917',
-      crimpStroke: 'rgba(253, 230, 138, 0.28)',
+      bodyGradient: 'from-[#0b3328] via-[#091e1c] to-[#060e12]',
+      foilTint: 'rgba(52, 211, 153, 0.25)',
+      accentGlow: 'rgba(16, 185, 129, 0.32)',
+      borderColor: 'border-emerald-400/70',
+      crimpBg: '#08261e',
+      crimpStroke: 'rgba(110, 231, 183, 0.45)',
       badgeText: '足球系列',
+    };
+  }
+  if (key.includes('寶可夢') || key.includes('pokemon') || key.includes('ptcg') || key.includes('pk-')) {
+    return {
+      editionLabel: 'POKEMON EDITION',
+      bodyGradient: 'from-[#2c1545] via-[#170e29] to-[#0a0814]',
+      foilTint: 'rgba(192, 132, 252, 0.26)',
+      accentGlow: 'rgba(168, 85, 247, 0.32)',
+      borderColor: 'border-violet-400/70',
+      crimpBg: '#211036',
+      crimpStroke: 'rgba(216, 180, 254, 0.45)',
+      badgeText: '寶可夢系列',
     };
   }
   if (key.includes('女孩') || key.includes('啦啦') || key.includes('女優') || key.includes('idol')) {
     return {
       editionLabel: 'STARLIGHT EDITION',
-      bodyGradient: 'from-[#26121d] via-[#130d19] to-[#080710]',
-      foilTint: 'rgba(253, 186, 116, 0.18)',
-      accentGlow: 'rgba(251, 191, 36, 0.24)',
-      borderColor: 'border-amber-200/55',
-      crimpBg: '#1e0f18',
-      crimpStroke: 'rgba(253, 230, 138, 0.30)',
+      bodyGradient: 'from-[#3d1429] via-[#1f0e1c] to-[#0c0710]',
+      foilTint: 'rgba(251, 113, 133, 0.26)',
+      accentGlow: 'rgba(244, 63, 94, 0.30)',
+      borderColor: 'border-rose-400/65',
+      crimpBg: '#2e0f1f',
+      crimpStroke: 'rgba(253, 164, 175, 0.45)',
       badgeText: '星光限定',
     };
   }
@@ -177,6 +191,8 @@ export function DrawRevolvingStage({
   allCardsMap,
   getCategoryName,
   onOpenPool,
+  favoriteIds = [],
+  onToggleFavorite,
 }: DrawRevolvingStageProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const touchStartXRef = useRef<number | null>(null);
@@ -233,7 +249,7 @@ export function DrawRevolvingStage({
     <div className="relative flex flex-col items-center select-none">
       {/* 3D 旋轉門舞台（卡包放大為全頁主角，單抽金額與剩餘抽數直接整合於卡包底部） */}
       <div
-        className="relative w-full h-[325px] sm:h-[420px] flex items-center justify-center overflow-hidden"
+        className="relative w-full h-[375px] sm:h-[480px] py-4 flex items-center justify-center overflow-x-clip overflow-y-visible"
         style={{ perspective: '1300px' }}
         onTouchStart={(e) => {
           touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -325,14 +341,23 @@ export function DrawRevolvingStage({
                 }}
                 className={cn(
                   'absolute transition-[transform,opacity] duration-300 ease-out will-change-transform cursor-pointer focus:outline-none group',
-                  isCenter ? 'w-[186px] sm:w-[244px]' : 'w-[176px] sm:w-[232px]'
+                  isCenter ? 'w-[186px] sm:w-[244px]' : 'w-[176px] sm:w-[232px] brightness-[0.82]'
                 )}
               >
-                {/* 焦點卡包外圍柔光（僅桌機顯示，避免手機 GPU 重繪卡頓） */}
-                {isCenter && (
+                {/* 焦點／精選卡包背後柔和光暈（往外擴散 -inset-6/-inset-8，讓卡包四週透出淡淡金光） */}
+                {(isCenter || pool.isFeatured) && (
                   <div
-                    className="hidden sm:block absolute -inset-3 rounded-3xl blur-2xl opacity-75 group-hover:opacity-100 transition-opacity pointer-events-none"
-                    style={{ background: `radial-gradient(circle, ${theme.accentGlow} 0%, transparent 70%)` }}
+                    className={cn(
+                      'absolute -inset-6 sm:-inset-8 rounded-[36px] blur-2xl transition-opacity pointer-events-none',
+                      pool.isFeatured
+                        ? 'opacity-90 animate-pulse'
+                        : 'hidden sm:block opacity-70 group-hover:opacity-95'
+                    )}
+                    style={{
+                      background: pool.isFeatured
+                        ? 'radial-gradient(circle, rgba(253, 230, 138, 0.50) 0%, rgba(245, 158, 11, 0.24) 48%, transparent 75%)'
+                        : `radial-gradient(circle, ${theme.accentGlow} 0%, transparent 70%)`,
+                    }}
                   />
                 )}
 
@@ -341,9 +366,11 @@ export function DrawRevolvingStage({
                   className={cn(
                     'relative flex flex-col transition-transform duration-300 shadow-2xl',
                     isCenter && 'sm:group-hover:-translate-y-1.5 sm:group-hover:scale-[1.02]',
-                    isCenter
-                      ? 'sm:[filter:drop-shadow(0_20px_30px_rgba(0,0,0,0.85))]'
-                      : 'sm:[filter:drop-shadow(0_12px_18px_rgba(0,0,0,0.7))]'
+                    pool.isFeatured
+                      ? '[filter:drop-shadow(0_0_26px_rgba(253,230,138,0.42))_drop-shadow(0_16px_28px_rgba(0,0,0,0.8))]'
+                      : isCenter
+                        ? 'sm:[filter:drop-shadow(0_20px_30px_rgba(0,0,0,0.85))]'
+                        : 'sm:[filter:drop-shadow(0_12px_18px_rgba(0,0,0,0.7))]'
                   )}
                 >
                   {/* 1. 頂部鋸齒鋁箔邊 */}
@@ -365,7 +392,11 @@ export function DrawRevolvingStage({
                     className={cn(
                       'relative overflow-hidden border-x bg-gradient-to-b',
                       theme.bodyGradient,
-                      isCenter ? theme.borderColor : 'border-white/15'
+                      pool.isFeatured
+                        ? 'border-amber-300 ring-1 ring-amber-300/75 animate-champagne-breathe shadow-[0_0_26px_rgba(253,230,138,0.38),inset_0_0_24px_rgba(253,230,138,0.22)]'
+                        : isCenter
+                          ? theme.borderColor
+                          : 'border-white/15'
                     )}
                   >
                     {/* 左／右側真實撕開缺口 (Tear Notch) */}
@@ -402,6 +433,13 @@ export function DrawRevolvingStage({
                       )}
                     />
 
+                    {/* 精選卡包專屬：低調奢華香檳金斜向流光掃過（每 3.8 秒輕掃一次） */}
+                    {pool.isFeatured && (
+                      <div className="absolute inset-0 overflow-hidden pointer-events-none z-20">
+                        <div className="w-1/2 h-full bg-gradient-to-r from-transparent via-[#FEF3C7]/35 to-transparent animate-foil-sweep" />
+                      </div>
+                    )}
+
                     {/* 卡包頂部燙金品牌頭標（下方顯示卡池名稱） */}
                     <div className="relative z-10 px-2.5 pt-2 pb-1.5 flex items-center justify-between gap-1.5">
                       <div className="flex flex-col items-start min-w-0">
@@ -412,16 +450,41 @@ export function DrawRevolvingStage({
                           {pool.name}
                         </span>
                       </div>
-                      {pool.isFeatured ? (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-[8px] font-black shadow-sm shrink-0">
-                          <Sparkles className="w-2 h-2" />
-                          精選
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span
+                          title={theme.badgeText}
+                          className="w-6 h-6 rounded-full bg-black/45 border border-amber-300/30 flex items-center justify-center shrink-0"
+                        >
+                          <SportCategoryIcon
+                            category={resolveSportCategoryKey(`${getCategoryName?.(pool.categoryId) || ''} ${pool.name || ''}`)}
+                            className="w-3.5 h-3.5"
+                          />
                         </span>
-                      ) : (
-                        <span className="px-1.5 py-0.5 rounded-md bg-white/[0.06] border border-amber-300/25 text-[7.5px] font-bold text-amber-200/85 shrink-0">
-                          {theme.badgeText}
-                        </span>
-                      )}
+                        {onToggleFavorite && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleFavorite(pool.id);
+                            }}
+                            aria-label={favoriteIds.includes(pool.id) ? '取消追蹤此卡池' : '追蹤此卡池'}
+                            title={favoriteIds.includes(pool.id) ? '已追蹤（點擊取消）' : '追蹤此卡池'}
+                            className={cn(
+                              'w-6 h-6 rounded-full flex items-center justify-center border transition-all active:scale-90 cursor-pointer relative z-30',
+                              favoriteIds.includes(pool.id)
+                                ? 'bg-rose-500/20 border-rose-400/60 text-rose-400 shadow-[0_0_8px_rgba(244,63,94,0.35)]'
+                                : 'bg-black/45 border-white/15 text-slate-300 hover:text-rose-300 hover:border-rose-400/45'
+                            )}
+                          >
+                            <Heart
+                              className={cn(
+                                'w-3 h-3 transition-transform',
+                                favoriteIds.includes(pool.id) && 'fill-rose-400 scale-110'
+                              )}
+                            />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {/* 中央「大獎卡片透明展示窗」— 內含自適應氛圍模糊底圖，橫卡/直卡皆無死黑空洞 */}
@@ -483,7 +546,7 @@ export function DrawRevolvingStage({
                     </div>
 
                     {/* 卡包底部：單抽金額（左）＋ 剩餘抽數與進度條（右） */}
-                    <div className="relative z-10 px-3 pb-2.5 pt-0.5 flex items-center justify-between gap-2">
+                    <div className="relative z-10 px-3 pb-3.5 pt-1 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1 shrink-0">
                         {poolIsPPoint ? (
                           <PPlusIcon className="w-4 h-4 text-[#FDE68A] shrink-0" />

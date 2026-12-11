@@ -128,10 +128,11 @@ const statusVariant: Record<OrderStatus, 'default' | 'secondary' | 'destructive'
     cancelled: 'outline',
 };
 
-const statusText: Record<OrderStatus, string> = {
+const statusText: Record<string, string> = {
     pending: '待處理',
     processing: '處理中',
     shipped: '已出貨',
+    redeemed: '已核銷（無法重複使用）',
     cancelled: '已取消',
 };
 
@@ -679,6 +680,7 @@ function ShippingOrdersTab({ userId }: { userId: string }) {
                         { id: 'pending', label: '待處理' },
                         { id: 'processing', label: '備貨中' },
                         { id: 'shipped', label: '已出貨' },
+                        { id: 'redeemed', label: '已核銷' },
                         { id: 'completed', label: '已完成' },
                         { id: 'cancelled', label: '已取消' },
                     ].map((tab) => {

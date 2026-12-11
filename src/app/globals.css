@@ -553,3 +553,26 @@
 .animate-page-enter {
   animation: page-enter-fade-up 210ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
+
+/* 精選卡包：低調奢華香檳金斜向流光掃過效果 */
+@keyframes foil-featured-sweep {
+  0% {
+    transform: translateX(-160%) skewX(-22deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.75;
+  }
+  45% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.animate-foil-sweep {
+  animation: foil-featured-sweep 3.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}

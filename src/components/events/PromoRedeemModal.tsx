@@ -29,7 +29,6 @@ import {
     Crown
 } from 'lucide-react';
 import { DailyWheelTab } from './DailyWheelTab';
-import { VipPoolsTab } from './VipPoolsTab';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -144,22 +143,14 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
     const [lastClaimedReward, setLastClaimedReward] = useState<ClaimHistoryItem | null>(null);
     const [isClaimingCommunity, setIsClaimingCommunity] = useState(false);
 
-    // 推薦系統獎勵配置與使用者推薦紀錄
-    const referralConfigRef = useMemoFirebase(() => firestore ? doc(firestore, 'systemConfig', 'referral') : null, [firestore]);
+    // 推薦碼已停用，不再訂閱 Firestore referralConfig 與 referralLogs
+    const referralConfigRef = useMemoFirebase(() => null, []);
     const { data: referralConfig } = useDoc<any>(referralConfigRef);
-    const bonusForReferrer = referralConfig?.referrerBonusPoints ?? 100;
-    const bonusForReferee = referralConfig?.refereeBonusPoints ?? 50;
-    const ticketsForReferee = referralConfig?.freeDrawTickets ?? 1;
+    const bonusForReferrer = 0;
+    const bonusForReferee = 0;
+    const ticketsForReferee = 0;
 
-    // 查詢我的成功推薦名單 (referralLogs) - 避免 Firestore composite index 要求
-    const logsQuery = useMemoFirebase(() => {
-        if (!firestore || !user?.uid || !open) return null;
-        return query(
-            collection(firestore, 'referralLogs'),
-            where('referrerId', '==', user.uid),
-            limit(50)
-        );
-    }, [firestore, user?.uid, open]);
+    const logsQuery = useMemoFirebase(() => null, []);
     const { data: rawReferralLogs, isLoading: isLoadingLogs } = useCollection<any>(logsQuery);
 
     const myReferralLogs = useMemo(() => {
