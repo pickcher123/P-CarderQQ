@@ -33,6 +33,7 @@ import { useFeatureFlags } from '@/hooks/use-feature-flags';
 import { RefinedPoints } from '@/components/ui/refined-points';
 import { SafeImage } from '@/components/safe-image';
 import { BonusDoubleTicker } from '@/components/events/bonus-double-banner';
+import { getTaiwanDateString } from '@/lib/daily-wheel';
 import { isSuperAdminEmail, useIsAdmin } from '@/hooks/use-is-admin';
 
 const navLinks = [
@@ -113,6 +114,11 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
     userProfile?.role?.toLowerCase() === 'superadmin' ||
     userProfile?.isAdmin === true
   ));
+  const todayTwStr = getTaiwanDateString();
+  const hasSpunWheelToday = Boolean(
+    user && (userProfile as any)?.lastDailyWheelDate === todayTwStr
+  );
+  const showWheelReminder = !isProfileLoading && !hasSpunWheelToday;
 
   return (
     <header className="sticky top-0 z-40 w-full overflow-x-clip border-b border-white/[0.08] bg-[#070b14]/94 backdrop-blur-md pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
@@ -179,19 +185,44 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
             )}
 
             {/* 每日轉盤按鈕 */}
-            <button
-              type="button"
-              id="header-free-ticket-btn"
-              onClick={() => setIsPromoModalOpen(true)}
-              className="relative flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2 sm:px-3.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.12] hover:border-amber-300/40 shadow-[0_1px_2px_rgba(0,0,0,0.4)] text-slate-100 hover:text-white transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] group cursor-pointer shrink-0"
-              title="轉盤/兌換"
-            >
-              <div className="relative flex items-center justify-center">
-                <CheckInTicketIcon className="h-4 w-4 text-amber-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-rotate-6 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]" />
-                <span className="sm:hidden absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-amber-400 ring-2 ring-[#070b14]" />
-              </div>
-              <span className="text-xs font-medium tracking-wide hidden sm:inline">轉盤/兌換</span>
-            </button>
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                id="header-free-ticket-btn"
+                onClick={() => setIsPromoModalOpen(true)}
+                className={cn(
+                  "relative flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2 sm:px-3.5 rounded-lg border shadow-[0_1px_2px_rgba(0,0,0,0.4)] transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] group cursor-pointer shrink-0",
+                  showWheelReminder
+                    ? "bg-amber-400/[0.08] hover:bg-amber-400/[0.14] border-amber-300/45 hover:border-amber-300/70 text-amber-100"
+                    : "bg-white/[0.05] hover:bg-white/[0.09] border-white/[0.12] hover:border-amber-300/40 text-slate-100 hover:text-white"
+                )}
+                title="轉盤/兌換"
+              >
+                <div className="relative flex items-center justify-center">
+                  <CheckInTicketIcon className="h-4 w-4 text-amber-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-rotate-6 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]" />
+                  {showWheelReminder && (
+                    <span className="absolute -top-1 -right-1 flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400 ring-1 ring-[#070b14]" />
+                    </span>
+                  )}
+                </div>
+                <span className="text-xs font-medium tracking-wide hidden sm:inline">轉盤/兌換</span>
+              </button>
+
+              {/* 未抽每日轉盤時的簡短提醒氣泡（桌機＋手機同步顯示） */}
+              {showWheelReminder && (
+                <button
+                  type="button"
+                  onClick={() => setIsPromoModalOpen(true)}
+                  className="flex items-center gap-1 absolute left-1/2 -translate-x-1/2 top-[calc(100%+6px)] sm:top-[calc(100%+7px)] z-50 whitespace-nowrap rounded-full border border-amber-300/50 bg-[#0a0f1c]/95 px-2 sm:px-2.5 py-0.5 text-[9px] sm:text-[10px] font-bold text-[#FDE68A] shadow-[0_6px_20px_rgba(0,0,0,0.75)] hover:bg-amber-400/20 transition-colors cursor-pointer"
+                >
+                  <span className="absolute -top-1 left-1/2 -translate-x-1/2 h-2 w-2 rotate-45 border-l border-t border-amber-300/50 bg-[#0a0f1c]" />
+                  <span className="sm:hidden">還沒抽唷✦</span>
+                  <span className="hidden sm:inline">今日還沒抽獎唷 ✦</span>
+                </button>
+              )}
+            </div>
 
             {/* 點數區塊 (曜石鉑金香檳膠囊) */}
             {user && (

@@ -14,7 +14,7 @@ import {
   type DailyWheelConfig,
   type DailyWheelSegment,
 } from '@/lib/daily-wheel';
-import { CheckCircle2, Disc3, Gem, Loader2, Sparkles } from 'lucide-react';
+import { CheckCircle2, Disc3, Gem, Loader2, Sparkles, Trophy } from 'lucide-react';
 import { PPlusIcon } from '@/components/icons';
 import type { UserProfile } from '@/types/user-profile';
 
@@ -67,7 +67,36 @@ export function DailyWheelTab({ userProfile }: DailyWheelTabProps) {
   const [rotation, setRotation] = useState(0);
   const [wonPrize, setWonPrize] = useState<DailyWheelSegment | null>(null);
   const [spunTodayLocal, setSpunTodayLocal] = useState(false);
+  const [winners, setWinners] = useState<
+    { id: string; maskedName: string; prizeLabel: string; rewardType: string; date: string }[]
+  >([]);
+  const [tickerIndex, setTickerIndex] = useState(0);
   const spinTimerRef = useRef<number | null>(null);
+
+  const loadWinners = React.useCallback(async () => {
+    try {
+      const res = await fetch('/api/daily-wheel/winners');
+      const json = await res.json();
+      if (json.success && Array.isArray(json.winners)) {
+        setWinners(json.winners);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    loadWinners();
+  }, [loadWinners]);
+
+  // 中獎紀錄上下輪播計時器（每 2.8 秒向上切換一筆）
+  useEffect(() => {
+    if (winners.length <= 1) return;
+    const id = window.setInterval(() => {
+      setTickerIndex((prev) => (prev + 1) % winners.length);
+    }, 2800);
+    return () => window.clearInterval(id);
+  }, [winners.length]);
 
   useEffect(() => {
     return () => {
@@ -144,6 +173,7 @@ export function DailyWheelTab({ userProfile }: DailyWheelTabProps) {
         setIsSpinning(false);
         setSpunTodayLocal(true);
         setWonPrize(prize);
+        loadWinners();
         try {
           confetti({
             particleCount: 60,
@@ -345,6 +375,51 @@ export function DailyWheelTab({ userProfile }: DailyWheelTabProps) {
           </p>
         </div>
       )}
+
+      {/* 每日轉盤中獎紀錄（上下輪播） */}
+      <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 flex items-center gap-2.5 overflow-hidden">
+        <div className="flex items-center gap-1 shrink-0 rounded-full bg-amber-400/15 border border-amber-300/30 px-2 py-0.5 text-[10px] font-bold text-[#FDE68A]">
+          <Trophy className="w-3 h-3" />
+          <span>中獎榜</span>
+        </div>
+        <div className="relative flex-1 h-6 overflow-hidden">
+          {winners.length === 0 ? (
+            <div className="h-6 flex items-center text-[11px] text-slate-400 truncate">
+              今日幸運轉盤進行中，立即轉動成為下一位得主！
+            </div>
+          ) : (
+            <div
+              className="transition-transform duration-500 ease-out"
+              style={{ transform: `translateY(-${(tickerIndex % winners.length) * 24}px)` }}
+            >
+              {winners.map((w) => (
+                <div
+                  key={w.id}
+                  className="h-6 flex items-center justify-between gap-2 text-[11px]"
+                >
+                  <div className="truncate text-slate-200">
+                    <span className="font-semibold text-white">{w.maskedName}</span>
+                    <span className="text-slate-400 mx-1">抽中</span>
+                    <span
+                      className={cn(
+                        'font-bold tabular-nums',
+                        w.rewardType === 'diamonds' ? 'text-cyan-300' : 'text-[#FDE68A]'
+                      )}
+                    >
+                      {w.prizeLabel}
+                    </span>
+                  </div>
+                  {w.date && (
+                    <span className="shrink-0 text-[10px] text-slate-500 tabular-nums">
+                      {w.date.slice(5)}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

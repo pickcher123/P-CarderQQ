@@ -100,6 +100,27 @@ export async function POST(req: Request) {
         date: todayStr,
       });
 
+      // 寫入公開中獎輪播紀錄（遮罩會員名稱以保護隱私）
+      const rawName = String(
+        userData.displayName || userData.username || userData.email?.split('@')[0] || '會員'
+      ).trim();
+      const maskedName =
+        rawName.length <= 1
+          ? `${rawName || '會'}***`
+          : rawName.length === 2
+            ? `${rawName[0]}*`
+            : `${rawName.slice(0, 2)}***${rawName.slice(-1)}`;
+
+      const winnerLogRef = db.collection('dailyWheelWinners').doc();
+      tx.set(winnerLogRef, {
+        maskedName,
+        prizeLabel: prize.label,
+        rewardType: prize.rewardType,
+        amount: prize.amount,
+        date: todayStr,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
       return { winningIndex, prize, todayStr };
     });
 
