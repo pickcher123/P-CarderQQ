@@ -134,8 +134,8 @@ export default function AboutPage() {
     },
     {
       icon: Zap,
-      title: "五大多元玩法體驗",
-      desc: "涵蓋 GodPack 五色一番賞、1/10 幸運拼卡對戰、直播團拆 (Group Break)、限量福袋與全球卡展行事曆。",
+      title: "多元玩法與卡展生態",
+      desc: "涵蓋線上 GodPack 一番賞、1/10 幸運拼卡、每日幸運轉盤與全球卡展行事曆。",
       color: "text-[#FDE68A] bg-amber-400/10 border-amber-300/30"
     }
   ];

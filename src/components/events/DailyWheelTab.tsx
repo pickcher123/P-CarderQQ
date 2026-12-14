@@ -213,24 +213,49 @@ export function DailyWheelTab({ userProfile }: DailyWheelTabProps) {
 
   return (
     <div className="space-y-4">
-      {/* 頂部說明 */}
-      <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.08]">
-        <div className="flex items-center gap-2">
-          <Disc3 className="w-4 h-4 text-[#FDE68A] shrink-0" />
-          <span className="text-xs font-bold text-slate-200">
-            每日免費 1 次・台灣時間 00:00 重置
-          </span>
+      {/* 頂部：每日轉盤中獎榜（上下輪播） */}
+      <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 flex items-center gap-2.5 overflow-hidden">
+        <div className="flex items-center gap-1 shrink-0 rounded-full bg-amber-400/15 border border-amber-300/30 px-2 py-0.5 text-[10px] font-bold text-[#FDE68A]">
+          <Trophy className="w-3 h-3" />
+          <span>中獎榜</span>
         </div>
-        <span
-          className={cn(
-            'text-[10px] font-black px-2 py-0.5 rounded-full border',
-            hasSpunToday
-              ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
-              : 'bg-amber-400/15 border-amber-300/40 text-[#FDE68A]'
+        <div className="relative flex-1 h-6 overflow-hidden">
+          {winners.length === 0 ? (
+            <div className="h-6 flex items-center text-[11px] text-slate-400 truncate">
+              今日幸運轉盤進行中，立即轉動成為下一位得主！
+            </div>
+          ) : (
+            <div
+              className="transition-transform duration-500 ease-out"
+              style={{ transform: `translateY(-${(tickerIndex % winners.length) * 24}px)` }}
+            >
+              {winners.map((w) => (
+                <div
+                  key={w.id}
+                  className="h-6 flex items-center justify-between gap-2 text-[11px]"
+                >
+                  <div className="truncate text-slate-200">
+                    <span className="font-semibold text-white">{w.maskedName}</span>
+                    <span className="text-slate-400 mx-1">抽中</span>
+                    <span
+                      className={cn(
+                        'font-bold tabular-nums',
+                        w.rewardType === 'diamonds' ? 'text-cyan-300' : 'text-[#FDE68A]'
+                      )}
+                    >
+                      {w.prizeLabel}
+                    </span>
+                  </div>
+                  {w.date && (
+                    <span className="shrink-0 text-[10px] text-slate-500 tabular-nums">
+                      {w.date.slice(5)}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
           )}
-        >
-          {hasSpunToday ? '今日已領取' : '今日可抽'}
-        </span>
+        </div>
       </div>
 
       {/* SVG 轉盤主體 + 旁邊陪跑小狗 */}
@@ -375,51 +400,6 @@ export function DailyWheelTab({ userProfile }: DailyWheelTabProps) {
           </p>
         </div>
       )}
-
-      {/* 每日轉盤中獎紀錄（上下輪播） */}
-      <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 flex items-center gap-2.5 overflow-hidden">
-        <div className="flex items-center gap-1 shrink-0 rounded-full bg-amber-400/15 border border-amber-300/30 px-2 py-0.5 text-[10px] font-bold text-[#FDE68A]">
-          <Trophy className="w-3 h-3" />
-          <span>中獎榜</span>
-        </div>
-        <div className="relative flex-1 h-6 overflow-hidden">
-          {winners.length === 0 ? (
-            <div className="h-6 flex items-center text-[11px] text-slate-400 truncate">
-              今日幸運轉盤進行中，立即轉動成為下一位得主！
-            </div>
-          ) : (
-            <div
-              className="transition-transform duration-500 ease-out"
-              style={{ transform: `translateY(-${(tickerIndex % winners.length) * 24}px)` }}
-            >
-              {winners.map((w) => (
-                <div
-                  key={w.id}
-                  className="h-6 flex items-center justify-between gap-2 text-[11px]"
-                >
-                  <div className="truncate text-slate-200">
-                    <span className="font-semibold text-white">{w.maskedName}</span>
-                    <span className="text-slate-400 mx-1">抽中</span>
-                    <span
-                      className={cn(
-                        'font-bold tabular-nums',
-                        w.rewardType === 'diamonds' ? 'text-cyan-300' : 'text-[#FDE68A]'
-                      )}
-                    >
-                      {w.prizeLabel}
-                    </span>
-                  </div>
-                  {w.date && (
-                    <span className="shrink-0 text-[10px] text-slate-500 tabular-nums">
-                      {w.date.slice(5)}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

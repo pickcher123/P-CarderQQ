@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
-import { useFirestore } from '@/firebase';
-import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { useFirestore, useUser } from '@/firebase';
+import { collection, doc, getCountFromServer, getDoc, query, orderBy, limit, onSnapshot, where } from 'firebase/firestore';
 
 interface WelcomeMeteor {
   id: string;
@@ -10,10 +10,28 @@ interface WelcomeMeteor {
   left: string;
   angle: string;
   dist: string;
+  label?: string;
+}
+
+/** 優先取「會員名稱」(username，絕不顯示 Google 本名)；若無則取後台會員編號 (#0001) */
+function resolvePlayerMeteorLabel(data?: Record<string, any> | null): string | undefined {
+  if (!data) return undefined;
+  const rawUsername = String(data.username || data.nickname || '').trim();
+  if (rawUsername && !rawUsername.includes('@') && rawUsername.length <= 20) {
+    return rawUsername;
+  }
+  const rawMemberNo = String(
+    data.memberNumber || data.memberNo || data.memberCode || data.memberId || ''
+  ).trim();
+  if (rawMemberNo && rawMemberNo.length <= 16) {
+    return rawMemberNo.startsWith('#') ? rawMemberNo : `#${rawMemberNo}`;
+  }
+  return undefined;
 }
 
 export function StarrySky() {
   const firestore = useFirestore();
+  const { user, isUserLoading } = useUser();
   const [welcomeMeteors, setWelcomeMeteors] = useState<WelcomeMeteor[]>([]);
   const [isMobileScreen, setIsMobileScreen] = useState(false);
   const latestUserIdRef = useRef<string | null>(null);
@@ -26,24 +44,30 @@ export function StarrySky() {
     return () => window.removeEventListener('resize', check);
   }, []);
 
-  const spawnWelcomeMeteor = useCallback(() => {
+  const spawnWelcomeMeteor = useCallback((label?: string) => {
     const presets = [
-      { top: '-4%', left: '96%', angle: '-32deg', dist: '-1150px' },
-      { top: '12%', left: '104%', angle: '-22deg', dist: '-1200px' },
-      { top: '-5%', left: '68%', angle: '-42deg', dist: '-1050px' },
-      { top: '8%', left: '-6%', angle: '-152deg', dist: '-1150px' },
+      { top: '6%', left: '96%', angle: '-24deg', dist: '-1150px' },
+      { top: '16%', left: '104%', angle: '-18deg', dist: '-1200px' },
+      { top: '8%', left: '78%', angle: '-30deg', dist: '-1050px' },
     ];
     const pick = presets[Math.floor(Math.random() * presets.length)];
     const id = `wm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setWelcomeMeteors((prev) => [...prev.slice(-4), { id, ...pick }]);
+    setWelcomeMeteors((prev) => [...prev.slice(-4), { id, ...pick, label }]);
     window.setTimeout(() => {
       setWelcomeMeteors((prev) => prev.filter((m) => m.id !== id));
-    }, 2600);
+    }, 9200);
   }, []);
 
   // 監聽新玩家加入（僅監聽最新 1 筆，低流量）＋ 支援自訂事件 pcarder:player-joined
   useEffect(() => {
-    const onCustomJoin = () => spawnWelcomeMeteor();
+    const onCustomJoin = (e: Event) => {
+      const detail = (e as CustomEvent<Record<string, any>>)?.detail;
+      const label =
+        typeof detail?.label === 'string' && detail.label.trim()
+          ? detail.label.trim()
+          : resolvePlayerMeteorLabel(detail);
+      spawnWelcomeMeteor(label);
+    };
     window.addEventListener('pcarder:player-joined', onCustomJoin);
 
     let unsub: (() => void) | undefined;
@@ -65,7 +89,20 @@ export function StarrySky() {
             }
             if (latestUserIdRef.current !== firstDoc.id) {
               latestUserIdRef.current = firstDoc.id;
-              spawnWelcomeMeteor();
+              const userData = firstDoc.data() as Record<string, any>;
+              const directLabel = resolvePlayerMeteorLabel(userData);
+              if (directLabel) {
+                spawnWelcomeMeteor(directLabel);
+              } else if (firestore) {
+                getCountFromServer(collection(firestore, 'users'))
+                  .then((countSnap) => {
+                    const count = countSnap.data().count;
+                    spawnWelcomeMeteor(count > 0 ? `#${String(count).padStart(4, '0')}` : undefined);
+                  })
+                  .catch(() => spawnWelcomeMeteor());
+              } else {
+                spawnWelcomeMeteor();
+              }
             }
           },
           () => {
@@ -82,6 +119,64 @@ export function StarrySky() {
       if (unsub) unsub();
     };
   }, [firestore, spawnWelcomeMeteor]);
+
+  // 自己登入後也觸發專屬歡迎流星（每次登入／新分頁會顯示一次，登出後重置）
+  useEffect(() => {
+    if (isUserLoading) return;
+    if (!user?.uid) {
+      try {
+        sessionStorage.removeItem('pcarder_welcome_meteor_uid');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    const storageKey = 'pcarder_welcome_meteor_uid';
+    try {
+      if (sessionStorage.getItem(storageKey) === user.uid) return;
+      sessionStorage.setItem(storageKey, user.uid);
+    } catch {
+      // ignore
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      let label: string | undefined;
+      if (firestore) {
+        try {
+          const snap = await getDoc(doc(firestore, 'users', user.uid));
+          if (snap.exists()) {
+            const userData = snap.data() as Record<string, any>;
+            label = resolvePlayerMeteorLabel(userData);
+            if (!label && userData.createdAt) {
+              try {
+                const countSnap = await getCountFromServer(
+                  query(collection(firestore, 'users'), where('createdAt', '<=', userData.createdAt))
+                );
+                const count = countSnap.data().count;
+                if (count > 0) {
+                  label = `#${String(count).padStart(4, '0')}`;
+                }
+              } catch {
+                // ignore
+              }
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (!cancelled) {
+        spawnWelcomeMeteor(label);
+      }
+    }, 900);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isUserLoading, user?.uid, user?.displayName, firestore, spawnWelcomeMeteor]);
   // 基礎星點與進階亮星點綴（手機端精簡為 22 顆星點大幅降低老手機 GPU 合成負載，桌機維持 65 顆）
   const stars = useMemo(() => {
     const starCount = isMobileScreen ? 22 : 65;
@@ -318,28 +413,65 @@ export function StarrySky() {
         />
       ))}
 
-      {/* 新玩家加入專屬：超亮香檳金流星閃過 */}
+      {/* 新玩家加入專屬：細緻香檳金彗星（微芒四芒星頭 + 漸細流光尾跡 + 無框星光字） */}
       {welcomeMeteors.map((wm) => (
         <div
           key={wm.id}
-          className="absolute h-[3px] rounded-full motion-reduce:hidden animate-[meteor_2.2s_ease-out_1_forwards]"
+          className="absolute motion-reduce:hidden animate-[welcome-meteor_8.5s_linear_1_forwards]"
           style={{
             top: wm.top,
             left: wm.left,
-            width: '220px',
-            background:
-              'linear-gradient(90deg, rgba(255,255,255,1) 0%, rgba(253,230,138,0.95) 18%, rgba(251,191,36,0.55) 55%, rgba(251,191,36,0) 100%)',
-            boxShadow: '0 0 18px 3px rgba(253,230,138,0.85), 0 0 36px 6px rgba(245,158,11,0.45)',
+            width: '260px',
+            height: '2px',
             willChange: 'transform, opacity',
             ['--meteor-angle' as any]: wm.angle,
             ['--meteor-dist' as any]: wm.dist,
           }}
         >
-          {/* 明亮流星核心星頭 */}
-          <span
-            className="absolute left-0 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-white"
-            style={{ boxShadow: '0 0 14px 4px #FDE68A, 0 0 28px 8px rgba(251,191,36,0.75)' }}
+          {/* 外層柔光尾暈 */}
+          <div
+            className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[6px] rounded-full blur-[3px] opacity-45"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(254,243,199,0.9) 0%, rgba(253,230,138,0.45) 30%, rgba(251,191,36,0) 100%)',
+            }}
           />
+          {/* 核心極細彗尾 */}
+          <div
+            className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1.5px] rounded-full"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(255,255,255,1) 0%, rgba(254,243,199,0.9) 14%, rgba(253,230,138,0.45) 45%, rgba(253,230,138,0) 100%)',
+            }}
+          />
+          {/* 精緻四芒星頭 */}
+          <div className="absolute left-0 top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 pointer-events-none">
+            <span
+              className="absolute left-1/2 top-0 bottom-0 w-[1px] -translate-x-1/2"
+              style={{ background: 'linear-gradient(to bottom, transparent, #FFFBEB, transparent)' }}
+            />
+            <span
+              className="absolute top-1/2 left-0 right-0 h-[1px] -translate-y-1/2"
+              style={{ background: 'linear-gradient(to right, transparent, #FFFBEB, transparent)' }}
+            />
+            <span
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[3.5px] h-[3.5px] rounded-full bg-white"
+              style={{ boxShadow: '0 0 8px 2px rgba(253,230,138,0.9)' }}
+            />
+          </div>
+          {/* 無框星光暱稱／編號（輕盈漂浮在星頭旁，反向旋轉維持水平） */}
+          {wm.label && (
+            <span
+              className="absolute left-3 -top-3 whitespace-nowrap text-[11px] font-semibold tracking-[0.12em] text-[#FEF3C7]/95 select-none"
+              style={{
+                transform: `rotate(calc(${wm.angle} * -1))`,
+                transformOrigin: 'left center',
+                textShadow: '0 0 10px rgba(253,230,138,0.75), 0 1px 4px rgba(0,0,0,0.95)',
+              }}
+            >
+              {wm.label}
+            </span>
+          )}
         </div>
       ))}
     </div>

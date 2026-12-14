@@ -447,14 +447,14 @@ export default function Home() {
                                                   )}
                                               </div>
                                             ) : (
-                                              /* 無封面圖：純文字編輯式公告卡，不顯示空佔位圖框 */
-                                              <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
-                                                  <div className="space-y-3">
+                                              /* 無封面圖：與圖片卡完全一致的 16:9 比例，避免撐高輪播造成手機版下方大片留白 */
+                                              <div className="aspect-[16/9] w-full p-4 sm:p-5 flex flex-col justify-between gap-2 overflow-hidden">
+                                                  <div className="space-y-1.5 sm:space-y-2 min-h-0">
                                                       <div className="flex items-center justify-between gap-2">
-                                                          <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
+                                                          <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-400 font-medium">
                                                               <span className="text-amber-300/90">{item.category || '官方公告'}</span>
                                                               <span aria-hidden="true">·</span>
-                                                              <span className="font-code">{typeof item.createdAt?.seconds === 'number' && Number.isFinite(item.createdAt.seconds) ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd') : '---'}</span>
+                                                              <span className="font-code tabular-nums">{formattedDate || '---'}</span>
                                                           </div>
                                                           {item.isPinned && (
                                                               <span className="bg-amber-400/15 text-amber-300 border border-amber-400/30 font-semibold text-[10px] px-2 py-0.5 rounded">
@@ -463,16 +463,16 @@ export default function Home() {
                                                           )}
                                                       </div>
 
-                                                      <h3 className="font-headline font-bold text-base sm:text-lg text-white group-hover:text-amber-200 transition-colors line-clamp-2 leading-snug text-left">
+                                                      <h3 className="font-headline font-bold text-sm sm:text-base text-white group-hover:text-amber-200 transition-colors line-clamp-2 leading-snug text-left">
                                                           {cleanTitle}
                                                       </h3>
 
-                                                      <p className="text-xs sm:text-sm text-slate-400 line-clamp-6 leading-relaxed text-left">
+                                                      <p className="text-[11px] sm:text-xs text-slate-400 line-clamp-2 sm:line-clamp-3 leading-relaxed text-left">
                                                           {rawSnippet || '點擊查看完整公告內容'}
                                                       </p>
                                                   </div>
 
-                                                  <div className="pt-3 border-t border-white/[0.06] flex items-center justify-end text-xs">
+                                                  <div className="pt-2 border-t border-white/[0.06] flex items-center justify-end text-[11px] sm:text-xs shrink-0">
                                                       <span className="text-amber-300 group-hover:text-amber-200 font-medium flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
                                                           <span>閱讀全文</span>
                                                           <ChevronRight className="w-3.5 h-3.5" />
@@ -494,7 +494,7 @@ export default function Home() {
 
                 {/* 手機專用滑動指示圓點 (修正為 effectiveNews 同步數量) */}
                 {effectiveNews.length > 1 && (
-                    <div className="flex sm:hidden justify-center items-center gap-1.5 mt-5">
+                    <div className="flex sm:hidden justify-center items-center gap-1.5 mt-3.5">
                         {effectiveNews.map((_, dotIdx) => (
                             <button
                                 key={dotIdx}

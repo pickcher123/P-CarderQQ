@@ -1610,11 +1610,11 @@ export default function UnifiedMemberCenterPage() {
             : levelInfo.rebateRate;
 
     return (
-        <div className="container px-3 sm:px-6 py-2.5 sm:py-8 max-w-7xl relative text-white space-y-3 sm:space-y-7 pb-24">
+        <div className="container px-3 sm:px-6 pt-6 sm:pt-9 pb-24 max-w-7xl relative text-white space-y-4 sm:space-y-6">
             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[360px] bg-amber-400/[0.05] blur-[120px] pointer-events-none" />
 
-            {/* 獨立主題標題（與抽卡／卡展行事曆／收藏庫統一視覺與上下間距） */}
-            <div className="relative z-10 flex items-center justify-center w-full text-center pt-2 pb-3 sm:pt-1 sm:pb-2">
+            {/* 獨立主題標題（與卡展行事曆上下間距一致） */}
+            <div className="relative z-10 flex items-center justify-center w-full text-center !mt-0 pt-1 pb-3 sm:pt-1 sm:pb-4">
                 <h1 className="font-headline text-[28px] sm:text-4xl font-black tracking-wide leading-tight flex items-center justify-center gap-2">
                     <span className="text-white">會員</span>
                     <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent drop-shadow-[0_2px_12px_rgba(253,230,138,0.2)]">

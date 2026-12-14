@@ -394,7 +394,7 @@ export function PurchasePointsDialog({
                 <button
                   key={pkg.price}
                   type="button"
-                  onClick={() => setSelectedPackage(pkg)}
+                  onClick={() => setSelectedPackage({ ...pkg, bonus: pkg.bonus ?? 0 })}
                   className={cn(
                     'group relative flex flex-col items-center justify-between px-2.5 pt-4 pb-3 rounded-xl border transition-all duration-200 text-center outline-none cursor-pointer',
                     isSelected

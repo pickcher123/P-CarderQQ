@@ -1003,9 +1003,9 @@ export default function CollectionPage() {
   return (
     <TooltipProvider>
       <div className="min-h-screen text-white pb-36">
-        <div className="container px-3.5 sm:px-6 py-3 sm:py-6 max-w-7xl mx-auto">
-          {/* 獨立主題標題（與卡展行事曆一致，與下方卡片展櫃分開） */}
-          <div className="relative z-10 flex items-center justify-center w-full text-center pt-5 pb-7 sm:pt-9 sm:pb-9">
+        <div className="container px-3.5 sm:px-6 pt-6 sm:pt-9 pb-6 max-w-7xl mx-auto">
+          {/* 獨立主題標題（與卡展行事曆上下間距一致） */}
+          <div className="relative z-10 flex items-center justify-center w-full text-center pt-1 pb-6 sm:pt-1 sm:pb-7">
             <h1 className="font-headline text-[28px] sm:text-4xl font-black tracking-wide leading-tight flex items-center justify-center gap-2">
               <span className="text-white">我的卡牌</span>
               <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent drop-shadow-[0_2px_12px_rgba(253,230,138,0.2)]">

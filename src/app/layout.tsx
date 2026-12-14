@@ -17,9 +17,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'P+Carder 玩卡人｜球員卡線上抽卡、福袋、團拆平台',
-  description: 'P+Carder 玩卡人是專業領先的球員卡數位收藏平台，提供線上抽卡、拼卡競技、幸運福袋、直播團拆等多元玩法。公平透明的機率機制，讓您安心收藏心愛的球星卡。立即加入，開啟您的玩卡之旅！',
-  keywords: '球員卡, P+Carder, 抽卡, 福袋, 團拆, 籃球卡, 棒球卡, 數位收藏, 玩卡人',
+  title: 'P+Carder 玩卡人｜線上 GodPack 一番賞、紅利拼卡、球員卡收藏平台',
+  description: 'P+Carder 玩卡人是專業領先的球員卡數位收藏平台，提供線上 GodPack 一番賞、自選紅利拼卡、每日幸運轉盤與全球卡展資訊。公平透明的機率機制，讓您安心收藏心愛的球星卡。',
+  keywords: '球員卡, P+Carder, 抽卡, GodPack, 一番賞, 拼卡, 籃球卡, 棒球卡, 足球卡, 數位收藏, 玩卡人',
   metadataBase: new URL('https://p-carder.com'),
   alternates: {
     canonical: '/',
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     type: 'website',
     url: 'https://p-carder.com/',
     title: 'P+Carder 玩卡人｜抽卡，從來不只是抽卡而已',
-    description: '專業領先的球員卡數位收藏平台，提供線上抽卡、自選拼卡、限量福袋等多元玩法。公開透明、機率披露、數位存證。',
+    description: '專業領先的球員卡數位收藏平台，提供線上 GodPack 一番賞、自選紅利拼卡與全球卡展資訊。公開透明、機率披露、數位存證。',
     images: [
       {
         url: '/og-cover.png?v=3',
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'P+Carder 玩卡人｜抽卡，從來不只是抽卡而已',
-    description: '專業領先的球員卡數位收藏平台，提供線上抽卡、自選拼卡、限量福袋等多元玩法',
+    description: '專業領先的球員卡數位收藏平台，提供線上 GodPack 一番賞、自選紅利拼卡與全球卡展資訊',
     images: ['/og-cover.png?v=3'],
   },
   icons: {

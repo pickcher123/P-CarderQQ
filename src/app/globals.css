@@ -256,6 +256,23 @@
   }
 }
 
+@keyframes welcome-meteor {
+  0% {
+    transform: rotate(var(--meteor-angle, -22deg)) translateX(0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(var(--meteor-angle, -22deg)) translateX(var(--meteor-dist, -1200px));
+    opacity: 0;
+  }
+}
+
 @keyframes move-twink-back {
     from {background-position:0 0;}
     to {background-position:-10000px 5000px;}

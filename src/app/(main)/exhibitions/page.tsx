@@ -30,12 +30,12 @@ export default function ExhibitionsPage() {
   }
 
   const headerContent = (
-    <div className="relative px-1 py-1 sm:py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+    <div className="relative px-1 pt-0 pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
       {/* 柔和香檳金與微光氛圍 */}
       <div className="absolute -top-20 left-8 w-80 h-44 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
       <div className="absolute -bottom-20 right-8 w-72 h-40 bg-[radial-gradient(ellipse_at_center,rgba(16,185,129,0.08)_0%,transparent_72%)] pointer-events-none" />
 
-      <div className="relative z-10 flex items-center justify-center w-full text-center pt-4 pb-1 sm:pt-3">
+      <div className="relative z-10 flex items-center justify-center w-full text-center pt-1 pb-1 sm:pt-0.5">
         <div className="min-w-0">
           <h1 className="text-[28px] sm:text-4xl font-black font-headline tracking-wide leading-tight flex items-center justify-center gap-2">
             <span className="text-white">卡展</span>

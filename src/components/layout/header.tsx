@@ -40,9 +40,7 @@ const navLinks = [
   { href: '/draw', label: '抽卡', icon: Package, color: "text-[#FDE68A]", flag: 'isDrawEnabled' },
   { href: '/wish-pack', label: '許願包', icon: Sparkles, color: "text-[#FDE68A]", flag: 'isWishPackEnabled' },
   { href: '/bet', label: '拼卡', icon: CrossedCardsIcon, color: "text-[#FDE68A]", flag: 'isBettingEnabled' },
-  { href: '/lucky-bags', label: '福袋', icon: LuckyBagIcon, color: "text-[#FDE68A]", flag: 'isLuckyBagEnabled' },
-  { href: '/group-break', label: '團拆', icon: Users2, color: "text-[#FDE68A]", flag: 'isGroupBreakEnabled' },
-  { href: '/exhibitions', label: '卡展行事曆', icon: Calendar, color: "text-slate-100", flag: 'isExhibitionsEnabled' },
+  { href: '/exhibitions', label: '卡展', icon: Calendar, color: "text-slate-100", flag: 'isExhibitionsEnabled' },
   { href: '/collection', label: '收藏庫', icon: Library, color: "text-[#FDE68A]" },
   { href: '/profile', label: '會員中心', icon: User, color: "text-[#FDE68A]" },
 ];

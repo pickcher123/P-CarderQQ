@@ -535,12 +535,12 @@ export default function BetLandingPage() {
                                 )}
                             >
                                 <span>{cat.name}</span>
-                                {typeof cat.poolCount === 'number' && cat.poolCount > 0 && (
+                                {typeof cat.count === 'number' && cat.count > 0 && (
                                     <span className={cn(
                                         "text-[10.5px] font-mono font-black px-1.5 py-0.2 rounded-full",
                                         isActive ? "bg-[#120d02]/15 text-[#120d02]" : "bg-white/[0.07] text-slate-400"
                                     )}>
-                                        {cat.poolCount}
+                                        {cat.count}
                                     </span>
                                 )}
                             </button>

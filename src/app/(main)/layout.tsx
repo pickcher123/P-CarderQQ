@@ -136,7 +136,11 @@ export default function MainLayout({
           <SiteAnnouncementBanner />
           {isMarqueeVisible && <NewsMarquee isDrawing={isDrawing} />}
           <main
-            className="flex-1 pb-[calc(8.5rem+env(safe-area-inset-bottom))] sm:pb-40 lg:pb-16 overflow-x-clip max-w-full w-full"
+            className={
+              pathname === '/'
+                ? "flex-1 pb-0 overflow-x-clip max-w-full w-full"
+                : "flex-1 pb-[calc(8.5rem+env(safe-area-inset-bottom))] sm:pb-40 lg:pb-16 overflow-x-clip max-w-full w-full"
+            }
           >
             {children}
           </main>

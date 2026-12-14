@@ -151,7 +151,7 @@ export function Footer() {
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-xs">
-                專業球員卡數位收藏平台，提供線上抽卡、自選拼卡、限量福袋與直播團拆服務，公開透明守護每份收藏。
+                專業球員卡數位收藏平台，提供線上 GodPack 一番賞、自選紅利拼卡與全球卡展資訊，公開透明守護每份收藏。
               </p>
             </div>
 
