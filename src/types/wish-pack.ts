@@ -12,6 +12,8 @@ export interface WishCatalogCard {
   stock: number; // 實體庫存（>= 1 才顯示於前台）
   buybackDiamonds?: number; // 入收藏庫後可站內買回鑽石數
   isActive: boolean;
+  reservedUntil?: string | null;
+  reservedByMe?: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
 }
@@ -20,6 +22,7 @@ export interface WishSharedPoolItem {
   id: string;
   priceTier: WishPriceTier;
   rewardTier: 'B' | 'C' | 'D';
+  sport?: WishSportCategory;
   title: string;
   imageUrl: string;
   backImageUrl?: string;

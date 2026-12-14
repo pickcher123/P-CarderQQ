@@ -138,34 +138,102 @@ export function getLegalPriceRange(cards: WishMathCardInput[]): {
   return { minPrice, maxPrice, harmonicMean };
 }
 
+export interface WishPackRtpConfig {
+  lambdaA: number;    // 預設 0.15 (15%)
+  lambdaB: number;    // 預設 0.12 (12%)
+  lambdaC: number;    // 預設 0.10 (10%)
+  lambdaD: number;    // 預設 0.08 (8%)
+  energyRate: number; // 預設 0.25 (25%)
+}
+
+export const DEFAULT_WISH_PACK_RTP: WishPackRtpConfig = {
+  lambdaA: 0.15,
+  lambdaB: 0.12,
+  lambdaC: 0.10,
+  lambdaD: 0.08,
+  energyRate: 0.25,
+};
+
+export function normalizeWishPackRtp(raw?: Partial<WishPackRtpConfig> | null): WishPackRtpConfig {
+  const clamp = (v: unknown, fallback: number, max = 0.5) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n > max) return fallback;
+    return Math.round(n * 10000) / 10000;
+  };
+  return {
+    lambdaA: clamp(raw?.lambdaA, DEFAULT_WISH_PACK_RTP.lambdaA, 0.5),
+    lambdaB: clamp(raw?.lambdaB, DEFAULT_WISH_PACK_RTP.lambdaB, 0.4),
+    lambdaC: clamp(raw?.lambdaC, DEFAULT_WISH_PACK_RTP.lambdaC, 0.4),
+    lambdaD: clamp(raw?.lambdaD, DEFAULT_WISH_PACK_RTP.lambdaD, 0.3),
+    energyRate: clamp(raw?.energyRate, DEFAULT_WISH_PACK_RTP.energyRate, 0.5),
+  };
+}
+
 export interface SharedPoolAverages {
   avgBValue?: number;
   avgCValue?: number;
+  avgDValue?: number;
 }
 
 /**
- * 計算統一 B / C 賞共用池的實際均價（僅計入有庫存且估值 > 0 的品項）
+ * 計算統一 B / C / D 賞共用池的「調和平均數」（搭配價值反比抽卡權重，期望值精準無誤差）
  */
 export function computeSharedPoolAverages(
   items: { rewardTier: string; value: number; stock?: number }[]
-): { avgBValue: number; avgCValue: number } {
+): { avgBValue: number; avgCValue: number; avgDValue: number } {
+  const harmonicOf = (vals: number[], fallback: number): number => {
+    const valid = vals.filter((v) => Number.isFinite(v) && v > 0);
+    if (valid.length === 0) return fallback;
+    const sumInv = valid.reduce((acc, v) => acc + 1 / v, 0);
+    return sumInv > 0 ? Math.round(valid.length / sumInv) : fallback;
+  };
+
   const bVals = items
     .filter((i) => i.rewardTier === 'B' && i.value > 0 && (i.stock === undefined || i.stock === -1 || i.stock > 0))
     .map((i) => Number(i.value));
   const cVals = items
     .filter((i) => i.rewardTier === 'C' && i.value > 0 && (i.stock === undefined || i.stock === -1 || i.stock > 0))
     .map((i) => Number(i.value));
+  const dVals = items
+    .filter((i) => i.rewardTier === 'D' && i.value > 40 && (i.stock === undefined || i.stock === -1 || i.stock > 0))
+    .map((i) => Number(i.value));
 
-  const avgBValue =
-    bVals.length > 0
-      ? Math.round(bVals.reduce((a, b) => a + b, 0) / bVals.length)
-      : WISH_PACK_CONFIG.DEFAULT_AVG_B;
-  const avgCValue =
-    cVals.length > 0
-      ? Math.round(cVals.reduce((a, b) => a + b, 0) / cVals.length)
-      : WISH_PACK_CONFIG.DEFAULT_AVG_C;
+  return {
+    avgBValue: harmonicOf(bVals, WISH_PACK_CONFIG.DEFAULT_AVG_B),
+    avgCValue: harmonicOf(cVals, WISH_PACK_CONFIG.DEFAULT_AVG_C),
+    avgDValue: harmonicOf(dVals, 250),
+  };
+}
 
-  return { avgBValue, avgCValue };
+/**
+ * 計算落入 D 賞時，抽中「D 賞實體小卡（NT$100~599）」的條件機率（其餘為隨機球員普/特卡保底）
+ * 單抽價越低，保底普/特卡機率越高（確保 99 鑽絕不虧本）；單抽價越高，出實體小卡機率越高
+ */
+export function computeDPhysicalCardProb(
+  singlePrice: number,
+  probD: number,
+  avgDValue: number,
+  lambdaD: number = DEFAULT_WISH_PACK_RTP.lambdaD
+): number {
+  const safeDVal = Math.max(50, Number(avgDValue) || 250);
+  const safeProbD = Math.max(WISH_PACK_CONFIG.MIN_PROB_D, Number(probD) || 0.5);
+  const raw = (lambdaD * singlePrice) / (safeProbD * safeDVal);
+  return Math.max(0.01, Math.min(0.75, raw));
+}
+
+/**
+ * 通用價值反比權重抽取（適用於 A / B / C / D 全賞別：越貴的卡權重越低、越便宜的卡權重越高）
+ */
+export function pickWeightedByInverseValue<T extends { value: number }>(items: T[], u: number): T {
+  if (items.length <= 1) return items[0];
+  const safeVal = (v: number) => Math.max(1, Number(v) || 1);
+  const sumInv = items.reduce((acc, item) => acc + 1 / safeVal(item.value), 0);
+  let cumulative = 0;
+  for (let i = 0; i < items.length; i++) {
+    cumulative += (1 / safeVal(items[i].value)) / sumInv;
+    if (u < cumulative) return items[i];
+  }
+  return items[items.length - 1];
 }
 
 /**
@@ -174,13 +242,15 @@ export function computeSharedPoolAverages(
 export function calculateWishPackByPrice(
   cards: WishMathCardInput[],
   rawSinglePrice: number,
-  sharedAvg?: SharedPoolAverages
+  sharedAvg?: SharedPoolAverages,
+  rawRtp?: Partial<WishPackRtpConfig> | null
 ): WishPackCalculation {
   const validation = validateSelectedCards(cards);
   if (!validation.ok) {
     throw new Error(validation.error || 'A 賞池設定無效');
   }
 
+  const rtp = normalizeWishPackRtp(rawRtp);
   const { minPrice, maxPrice, harmonicMean } = getLegalPriceRange(cards);
   const singlePrice = Math.max(
     minPrice,
@@ -192,15 +262,15 @@ export function calculateWishPackByPrice(
 
   const probA = Math.min(
     WISH_PACK_CONFIG.MAX_PROB_A,
-    (WISH_PACK_CONFIG.LAMBDA_A * singlePrice) / harmonicMean
+    (rtp.lambdaA * singlePrice) / harmonicMean
   );
   let probB = Math.min(
     WISH_PACK_CONFIG.MAX_PROB_B,
-    (WISH_PACK_CONFIG.LAMBDA_B * singlePrice) / avgB
+    (rtp.lambdaB * singlePrice) / avgB
   );
   let probC = Math.min(
     WISH_PACK_CONFIG.MAX_PROB_C,
-    (WISH_PACK_CONFIG.LAMBDA_C * singlePrice) / avgC
+    (rtp.lambdaC * singlePrice) / avgC
   );
 
   // 確保 A + B + C 不超過 (1 - MIN_PROB_D)，避免 D 賞被歸零
@@ -213,7 +283,7 @@ export function calculateWishPackByPrice(
   const probD = Math.max(0, 1 - probA - probB - probC);
 
   // 每抽未中 A 賞獲得的能量（四捨五入至小數點後 2 位，避免浮點誤差）
-  const energyPerMiss = Math.round(WISH_PACK_CONFIG.ENERGY_RATE * singlePrice * 100) / 100;
+  const energyPerMiss = Math.round(rtp.energyRate * singlePrice * 100) / 100;
 
   const sumInv = cards.reduce((acc, c) => acc + 1 / Number(c.value), 0);
   const cardProbs: WishCardProbability[] = cards.map((c) => {
@@ -253,17 +323,19 @@ export function calculateWishPackByPrice(
 export function calculateWishPackByProb(
   cards: WishMathCardInput[],
   targetProbA: number,
-  sharedAvg?: SharedPoolAverages
+  sharedAvg?: SharedPoolAverages,
+  rawRtp?: Partial<WishPackRtpConfig> | null
 ): WishPackCalculation {
   const validation = validateSelectedCards(cards);
   if (!validation.ok) {
     throw new Error(validation.error || 'A 賞池設定無效');
   }
+  const rtp = normalizeWishPackRtp(rawRtp);
   const { minPrice, maxPrice, harmonicMean } = getLegalPriceRange(cards);
   const clampedProb = Math.max(0.001, Math.min(WISH_PACK_CONFIG.MAX_PROB_A, Number(targetProbA) || 0.01));
-  const rawPrice = Math.round((clampedProb * harmonicMean) / WISH_PACK_CONFIG.LAMBDA_A);
+  const rawPrice = Math.round((clampedProb * harmonicMean) / Math.max(0.01, rtp.lambdaA));
   const finalPrice = Math.max(minPrice, Math.min(maxPrice, rawPrice));
-  return calculateWishPackByPrice(cards, finalPrice, sharedAvg);
+  return calculateWishPackByPrice(cards, finalPrice, sharedAvg, rtp);
 }
 
 /**

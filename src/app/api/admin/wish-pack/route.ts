@@ -1,8 +1,19 @@
 import { NextResponse } from 'next/server';
+import { createHash, timingSafeEqual } from 'crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyAdminRequest } from '@/lib/server-auth';
 import { cleanFirestoreData } from '@/lib/utils';
+import { normalizeWishPackRtp } from '@/lib/wish-pack-math';
+
+function verifyRtpPassword(input: unknown): boolean {
+  const raw = typeof input === 'string' ? input.trim() : '';
+  if (!raw) return false;
+  const expected = (process.env.WISH_PACK_RTP_PASSWORD || '90301251').trim();
+  const h1 = createHash('sha256').update(raw).digest();
+  const h2 = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(h1, h2);
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -32,17 +43,22 @@ export async function GET(req: Request) {
       return NextResponse.json({ success: false, error: '資料庫服務尚未就緒' }, { status: 503 });
     }
 
-    const [catalogSnap, sharedSnap, drawsSnap, energyUsersSnap, sysSnap, allCardsSnap] = await Promise.all([
+    const [catalogSnap, sharedSnap, drawsSnap, energyUsersSnap, sysSnap, rtpSnap, allCardsSnap, poolsSnap, bettingSnap] = await Promise.all([
       db.collection('wish_catalog').get(),
       db.collection('wish_shared_pools').get(),
       db.collection('wish_draws').orderBy('createdAt', 'desc').limit(300).get().catch(() => db.collection('wish_draws').limit(300).get()),
       db.collection('users').where('wishEnergy', '>', 0).get().catch(() => null),
       db.collection('systemConfig').doc('main').get().catch(() => null),
+      db.collection('systemConfig').doc('wishPackRtp').get().catch(() => null),
       db.collection('allCards')
         .select('name', 'title', 'category', 'sport', 'imageUrl', 'sellPrice', 'price', 'value', 'marketValue', 'isSold', 'status')
         .get()
         .catch(() => null),
+      db.collection('cardPools').select('cards', 'kujiTickets', 'lastPrizeCardId', 'lastPrizeClaimed', 'status', 'remainingPacks').get().catch(() => null),
+      db.collection('betting-items').select('allCardIds', 'soldCardIds', 'status').get().catch(() => null),
     ]);
+
+    const rtpConfig = normalizeWishPackRtp(rtpSnap?.exists ? (rtpSnap.data() as any) : null);
 
     const parsePrice = (raw: unknown): number => {
       if (typeof raw === 'number') return Number.isFinite(raw) ? Math.round(raw) : 0;
@@ -60,11 +76,50 @@ export async function GET(req: Request) {
         ? sysData.featureFlags.isWishPackEnabled
         : true;
 
-    const existingSourceIds = new Set(
-      catalogSnap.docs
-        .map((doc) => String((doc.data() as any)?.sourceCardId || ''))
-        .filter(Boolean)
-    );
+    // 收集所有已被「其他卡池 / 拼卡 / 許願 A 賞 / 許願 BCD 賞」調用的卡片 ID，嚴格禁止重複調用
+    const usedCardIds = new Set<string>();
+
+    catalogSnap.docs.forEach((doc) => {
+      const sid = String((doc.data() as any)?.sourceCardId || '');
+      if (sid) usedCardIds.add(sid);
+    });
+    sharedSnap.docs.forEach((doc) => {
+      const sid = String((doc.data() as any)?.sourceCardId || '');
+      if (sid) usedCardIds.add(sid);
+    });
+    if (poolsSnap) {
+      poolsSnap.docs.forEach((doc) => {
+        const p = doc.data() || {};
+        if (String(p.status || '').toLowerCase() === 'ended') return;
+        if (Array.isArray(p.cards)) {
+          p.cards.forEach((c: any) => {
+            if (c?.cardId && (c.quantity === undefined || Number(c.quantity) > 0)) {
+              usedCardIds.add(String(c.cardId));
+            }
+          });
+        }
+        if (Array.isArray(p.kujiTickets)) {
+          p.kujiTickets.forEach((t: any) => {
+            if (t?.cardId && !t.isDrawn) usedCardIds.add(String(t.cardId));
+          });
+        }
+        if (p.lastPrizeCardId && !p.lastPrizeClaimed) {
+          usedCardIds.add(String(p.lastPrizeCardId));
+        }
+      });
+    }
+    if (bettingSnap) {
+      bettingSnap.docs.forEach((doc) => {
+        const b = doc.data() || {};
+        const soldSet = new Set(Array.isArray(b.soldCardIds) ? b.soldCardIds.map(String) : []);
+        if (Array.isArray(b.allCardIds)) {
+          b.allCardIds.forEach((cid: any) => {
+            const s = String(cid || '');
+            if (s && !soldSet.has(s)) usedCardIds.add(s);
+          });
+        }
+      });
+    }
 
     const availableAllCards = allCardsSnap
       ? allCardsSnap.docs
@@ -80,10 +135,10 @@ export async function GET(req: Request) {
               backImageUrl: '',
               value: val,
               isSold,
-              alreadyImported: existingSourceIds.has(doc.id),
+              alreadyImported: usedCardIds.has(doc.id),
             };
           })
-          .filter((c) => !c.isSold && c.value <= 150000)
+          .filter((c) => !c.isSold && !c.alreadyImported && c.value <= 150000)
           .sort((a, b) => b.value - a.value)
       : [];
 
@@ -113,6 +168,7 @@ export async function GET(req: Request) {
           id: doc.id,
           priceTier: String(d.priceTier || 'mid'),
           rewardTier: String(d.rewardTier || 'D'),
+          sport: String(d.sport || 'basketball'),
           title: String(d.title || ''),
           imageUrl: sanitizeListImageUrl(d.imageUrl),
           backImageUrl: sanitizeListImageUrl(d.backImageUrl),
@@ -180,6 +236,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       success: true,
       isWishPackEnabled,
+      rtpConfig,
       catalog,
       sharedPools,
       availableAllCards,
@@ -211,6 +268,42 @@ export async function POST(req: Request) {
 
     const body = await req.json();
 
+    // 0. 驗證 RTP 保護密碼（解鎖面板用）
+    if (body.target === 'verify_rtp_password') {
+      if (!verifyRtpPassword(body.password)) {
+        return NextResponse.json({ success: false, error: 'RTP 安全密碼錯誤，拒絕解鎖' }, { status: 403 });
+      }
+      return NextResponse.json({ success: true });
+    }
+
+    // 0.5 更新許願池 RTP 設定（強制後端驗證密碼 + 安全上下限檢查）
+    if (body.target === 'update_rtp') {
+      if (!verifyRtpPassword(body.password)) {
+        return NextResponse.json({ success: false, error: 'RTP 安全密碼錯誤，無法修改' }, { status: 403 });
+      }
+      const nextRtp = normalizeWishPackRtp(body.rtp);
+      const totalRtp =
+        nextRtp.lambdaA + nextRtp.lambdaB + nextRtp.lambdaC + nextRtp.lambdaD + nextRtp.energyRate;
+      if (totalRtp < 0.3 || totalRtp > 0.95) {
+        return NextResponse.json(
+          { success: false, error: `總 RTP（${(totalRtp * 100).toFixed(1)}%）必須介於 30% ～ 95% 之間` },
+          { status: 400 }
+        );
+      }
+      await db
+        .collection('systemConfig')
+        .doc('wishPackRtp')
+        .set(
+          {
+            ...nextRtp,
+            updatedBy: auth.uid || 'admin',
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+      return NextResponse.json({ success: true, rtpConfig: nextRtp });
+    }
+
     // 1. 切換前台顯示開關 (systemConfig/main -> featureFlags.isWishPackEnabled)
     if (body.target === 'toggle_feature') {
       const enabled = Boolean(body.enabled);
@@ -221,7 +314,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, isWishPackEnabled: enabled });
     }
 
-    // 2. 從卡片總管 (allCards) 批次調用匯入至許願池 A 賞卡庫
+    // 2. 從卡片總管 (allCards) 批次調用匯入至許願池 A 賞 或 B/C/D 賞
     if (body.target === 'import_from_all_cards') {
       const cardIds: string[] = Array.isArray(body.cardIds)
         ? Array.from(new Set(body.cardIds.map((x: any) => String(x || '').trim()).filter(Boolean)))
@@ -229,6 +322,9 @@ export async function POST(req: Request) {
       if (cardIds.length === 0) {
         return NextResponse.json({ success: false, error: '請至少選擇 1 張卡片' }, { status: 400 });
       }
+
+      const dest = body.dest === 'auto' ? 'auto' : body.dest === 'shared' ? 'shared' : 'catalog';
+      const fixedRewardTier = ['B', 'C', 'D'].includes(body.rewardTier) ? body.rewardTier : 'B';
 
       const mapSport = (cat: string) => {
         const s = cat.toLowerCase();
@@ -239,8 +335,16 @@ export async function POST(req: Request) {
         return 'other';
       };
 
+      const classifyAutoTier = (val: number): 'A' | 'B' | 'C' | 'D' => {
+        if (val >= 8000) return 'A';
+        if (val >= 3000) return 'B';
+        if (val >= 600) return 'C';
+        return 'D';
+      };
+
       const batch = db.batch();
       let importedCount = 0;
+      const breakdown = { A: 0, B: 0, C: 0, D: 0 };
 
       for (const cid of cardIds.slice(0, 50)) {
         const snap = await db.collection('allCards').doc(cid).get();
@@ -250,23 +354,55 @@ export async function POST(req: Request) {
         const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 1000;
         if (value > 150000) continue;
 
-        const docRef = db.collection('wish_catalog').doc();
-        batch.set(
-          docRef,
-          cleanFirestoreData({
-            sourceCardId: cid,
-            title: String(d.name || d.title || '未命名卡片'),
-            sport: mapSport(String(d.category || d.sport || '')),
-            imageUrl: sanitizeListImageUrl(d.imageUrl),
-            backImageUrl: sanitizeListImageUrl(d.backImageUrl),
-            value,
-            stock: 1,
-            buybackDiamonds: Math.round(value * 0.7),
-            isActive: true,
-            createdAt: FieldValue.serverTimestamp(),
-            updatedAt: FieldValue.serverTimestamp(),
-          })
-        );
+        const targetTier: 'A' | 'B' | 'C' | 'D' =
+          dest === 'auto'
+            ? classifyAutoTier(value)
+            : dest === 'shared'
+            ? fixedRewardTier
+            : 'A';
+
+        if (targetTier !== 'A') {
+          const docRef = db.collection('wish_shared_pools').doc();
+          batch.set(
+            docRef,
+            cleanFirestoreData({
+              sourceCardId: cid,
+              priceTier: 'mid',
+              rewardTier: targetTier,
+              sport: mapSport(String(d.category || d.sport || '')),
+              title: String(d.name || d.title || '未命名卡片'),
+              imageUrl: sanitizeListImageUrl(d.imageUrl),
+              backImageUrl: sanitizeListImageUrl(d.backImageUrl),
+              value,
+              stock: 1,
+              buybackDiamonds: targetTier === 'D' ? 10 : Math.round(value * 0.7),
+              isActive: true,
+              isPoints: false,
+              points: 0,
+              createdAt: FieldValue.serverTimestamp(),
+              updatedAt: FieldValue.serverTimestamp(),
+            })
+          );
+        } else {
+          const docRef = db.collection('wish_catalog').doc();
+          batch.set(
+            docRef,
+            cleanFirestoreData({
+              sourceCardId: cid,
+              title: String(d.name || d.title || '未命名卡片'),
+              sport: mapSport(String(d.category || d.sport || '')),
+              imageUrl: sanitizeListImageUrl(d.imageUrl),
+              backImageUrl: sanitizeListImageUrl(d.backImageUrl),
+              value,
+              stock: 1,
+              buybackDiamonds: Math.round(value * 0.7),
+              isActive: true,
+              createdAt: FieldValue.serverTimestamp(),
+              updatedAt: FieldValue.serverTimestamp(),
+            })
+          );
+        }
+        breakdown[targetTier] += 1;
         importedCount++;
       }
 
@@ -278,7 +414,7 @@ export async function POST(req: Request) {
       }
 
       await batch.commit();
-      return NextResponse.json({ success: true, importedCount });
+      return NextResponse.json({ success: true, importedCount, breakdown });
     }
 
     const target = body.target === 'shared' ? 'shared' : 'catalog';
@@ -327,6 +463,7 @@ export async function POST(req: Request) {
         title,
         priceTier,
         rewardTier,
+        sport: String(body.sport || 'basketball'),
         imageUrl: String(body.imageUrl || '').trim(),
         backImageUrl: String(body.backImageUrl || '').trim(),
         value,

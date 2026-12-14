@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
+import { normalizeWishPackRtp } from '@/lib/wish-pack-math';
 import type { WishCatalogCard, WishSharedPoolItem, WishUserEnergyState } from '@/types/wish-pack';
 
 export const dynamic = 'force-dynamic';
@@ -29,14 +30,33 @@ export async function GET(req: Request) {
       );
     }
 
-    const [catalogSnap, sharedSnap] = await Promise.all([
+    const authHeader = req.headers.get('authorization') || '';
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const adminAuth = getAdminAuth();
+    let currentUid: string | null = null;
+    if (idToken && adminAuth) {
+      try {
+        const decoded = await adminAuth.verifyIdToken(idToken);
+        currentUid = decoded.uid;
+      } catch {
+        // ignore invalid token
+      }
+    }
+
+    const nowMsForReserve = Date.now();
+    const [catalogSnap, sharedSnap, rtpSnap] = await Promise.all([
       db.collection('wish_catalog').where('isActive', '==', true).get(),
       db.collection('wish_shared_pools').where('isActive', '==', true).get(),
+      db.collection('systemConfig').doc('wishPackRtp').get().catch(() => null),
     ]);
+    const rtpConfig = normalizeWishPackRtp(rtpSnap?.exists ? (rtpSnap.data() as any) : null);
 
     const catalog: WishCatalogCard[] = catalogSnap.docs
       .map((doc) => {
         const d = doc.data() || {};
+        const resIso = toIso(d.reservedUntil);
+        const resMs = resIso ? new Date(resIso).getTime() : null;
+        const isActivelyReserved = Boolean(resMs && resMs > nowMsForReserve && d.reservedByUid);
         return {
           id: doc.id,
           title: String(d.title || '未命名卡片'),
@@ -47,6 +67,8 @@ export async function GET(req: Request) {
           stock: Number(d.stock || 0),
           buybackDiamonds: Number(d.buybackDiamonds || 0),
           isActive: Boolean(d.isActive),
+          reservedUntil: isActivelyReserved ? resIso : null,
+          reservedByMe: Boolean(isActivelyReserved && currentUid && d.reservedByUid === currentUid),
           createdAt: toIso(d.createdAt),
           updatedAt: toIso(d.updatedAt),
         };
@@ -62,6 +84,7 @@ export async function GET(req: Request) {
           id: doc.id,
           priceTier: (['light', 'mid', 'high'].includes(d.priceTier) ? d.priceTier : 'mid') as WishSharedPoolItem['priceTier'],
           rewardTier: (['B', 'C', 'D'].includes(d.rewardTier) ? d.rewardTier : 'D') as WishSharedPoolItem['rewardTier'],
+          sport: (d.sport || 'basketball') as WishSharedPoolItem['sport'],
           title: String(d.title || '未命名獎項'),
           imageUrl: sanitizeCatalogImageUrl(d.imageUrl),
           backImageUrl: sanitizeCatalogImageUrl(d.backImageUrl) || undefined,
@@ -85,14 +108,9 @@ export async function GET(req: Request) {
     let userState: WishUserEnergyState | null = null;
     let userPoints: number | null = null;
 
-    const authHeader = req.headers.get('authorization') || '';
-    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const adminAuth = getAdminAuth();
-
-    if (idToken && adminAuth) {
+    if (currentUid) {
       try {
-        const decoded = await adminAuth.verifyIdToken(idToken);
-        const userSnap = await db.collection('users').doc(decoded.uid).get();
+        const userSnap = await db.collection('users').doc(currentUid).get();
         if (userSnap.exists) {
           const u = userSnap.data() || {};
           const nowMs = Date.now();
@@ -126,6 +144,7 @@ export async function GET(req: Request) {
       success: true,
       catalog,
       sharedPools,
+      rtpConfig,
       userState,
       userPoints,
     });

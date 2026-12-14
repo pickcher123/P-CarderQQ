@@ -20,7 +20,11 @@ import {
   Search,
   Upload,
   Loader2,
+  Lock,
+  Unlock,
+  ShieldCheck,
 } from 'lucide-react';
+import { DEFAULT_WISH_PACK_RTP, type WishPackRtpConfig } from '@/lib/wish-pack-math';
 import type {
   WishCatalogCard,
   WishPriceTier,
@@ -90,12 +94,29 @@ export default function AdminWishPackPage() {
   const [isWishPackEnabled, setIsWishPackEnabled] = useState<boolean>(true);
   const [togglingFeature, setTogglingFeature] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [importDest, setImportDest] = useState<'auto' | 'catalog' | 'shared'>('auto');
+  const [importRewardTier, setImportRewardTier] = useState<'B' | 'C' | 'D'>('B');
   const [importSearch, setImportSearch] = useState('');
+  const [importCategoryFilter, setImportCategoryFilter] = useState<string>('ALL');
+  const [importPriceFilter, setImportPriceFilter] = useState<'ALL' | 'UNDER_1K' | '1K_5K' | '5K_20K' | 'OVER_20K'>('ALL');
+  const [importPage, setImportPage] = useState(1);
   const [selectedImportIds, setSelectedImportIds] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [recentDraws, setRecentDraws] = useState<RecentDrawRow[]>([]);
+  const [sharedSportFilter, setSharedSportFilter] = useState<'all' | WishSportCategory>('all');
   const [sharedTierFilter, setSharedTierFilter] = useState<WishPriceTier>('mid');
+
+  // RTP 密碼保護設定面板狀態
+  const [rtpConfig, setRtpConfig] = useState<WishPackRtpConfig>(DEFAULT_WISH_PACK_RTP);
+  const [rtpDraft, setRtpDraft] = useState<WishPackRtpConfig>(DEFAULT_WISH_PACK_RTP);
+  const [rtpUnlocked, setRtpUnlocked] = useState(false);
+  const [rtpPasswordInput, setRtpPasswordInput] = useState('');
+  const [verifiedRtpPassword, setVerifiedRtpPassword] = useState('');
+  const [verifyingRtpPwd, setVerifyingRtpPwd] = useState(false);
+  const [showRtpUnlockModal, setShowRtpUnlockModal] = useState(false);
+  const [showRtpConfirmModal, setShowRtpConfirmModal] = useState(false);
+  const [savingRtp, setSavingRtp] = useState(false);
 
   // 編輯彈窗狀態
   const [modalMode, setModalMode] = useState<'catalog' | 'shared' | null>(null);
@@ -142,6 +163,10 @@ export default function AdminWishPackPage() {
       setSharedPools(json.sharedPools || []);
       setAvailableAllCards(json.availableAllCards || []);
       setIsWishPackEnabled(json.isWishPackEnabled !== false);
+      if (json.rtpConfig) {
+        setRtpConfig(json.rtpConfig);
+        setRtpDraft(json.rtpConfig);
+      }
       setStats(json.stats || null);
       setRecentDraws(json.recentDraws || []);
     } catch (e: any) {
@@ -203,6 +228,7 @@ export default function AdminWishPackPage() {
     setFormBackImageUrl(item?.backImageUrl || '');
     setFormPriceTier(item?.priceTier || sharedTierFilter);
     setFormRewardTier(item?.rewardTier || 'B');
+    setFormSport((item?.sport || 'basketball') as WishSportCategory);
     setFormValue(String(item?.value ?? 4000));
     setFormStock(String(item?.stock ?? -1));
     setFormBuyback(String(item?.buybackDiamonds ?? 10));
@@ -233,6 +259,7 @@ export default function AdminWishPackPage() {
               target: 'shared',
               id: editId,
               title: formTitle,
+              sport: formSport,
               priceTier: formPriceTier,
               rewardTier: formRewardTier,
               imageUrl: formImageUrl,
@@ -301,6 +328,8 @@ export default function AdminWishPackPage() {
         },
         body: JSON.stringify({
           target: 'import_from_all_cards',
+          dest: importDest,
+          rewardTier: importRewardTier,
           cardIds: selectedImportIds,
         }),
       });
@@ -308,7 +337,12 @@ export default function AdminWishPackPage() {
       if (!json.success) throw new Error(json.error || '匯入失敗');
       setShowImportModal(false);
       setSelectedImportIds([]);
-      showSuccess(`已成功匯入 ${json.importedCount || selectedImportIds.length} 張卡片至許願池`);
+      const b = json.breakdown;
+      const summary =
+        b && importDest === 'auto'
+          ? `已自動分類匯入 ${json.importedCount} 張（A賞 ${b.A}、B賞 ${b.B}、C賞 ${b.C}、D賞 ${b.D}）`
+          : `已成功匯入 ${json.importedCount || selectedImportIds.length} 張卡片至許願池`;
+      showSuccess(summary);
       await loadData();
     } catch (e: any) {
       setError(e?.message || '從卡片總管匯入失敗');
@@ -333,7 +367,70 @@ export default function AdminWishPackPage() {
     }
   };
 
-  const filteredShared = sharedPools;
+  const handleUnlockRtp = async () => {
+    if (!rtpPasswordInput.trim()) {
+      setError('請輸入 RTP 安全密碼');
+      return;
+    }
+    setVerifyingRtpPwd(true);
+    setError(null);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/admin/wish-pack', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ target: 'verify_rtp_password', password: rtpPasswordInput.trim() }),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || '密碼驗證失敗');
+      setVerifiedRtpPassword(rtpPasswordInput.trim());
+      setRtpPasswordInput('');
+      setRtpDraft(rtpConfig);
+      setRtpUnlocked(true);
+      setShowRtpUnlockModal(false);
+      showSuccess('RTP 設定面板已解鎖');
+    } catch (e: any) {
+      setError(e?.message || '密碼錯誤');
+    } finally {
+      setVerifyingRtpPwd(false);
+    }
+  };
+
+  const handleConfirmSaveRtp = async () => {
+    setSavingRtp(true);
+    setError(null);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/admin/wish-pack', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          target: 'update_rtp',
+          password: verifiedRtpPassword,
+          rtp: rtpDraft,
+        }),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || '儲存 RTP 設定失敗');
+      if (json.rtpConfig) {
+        setRtpConfig(json.rtpConfig);
+        setRtpDraft(json.rtpConfig);
+      }
+      setShowRtpConfirmModal(false);
+      setRtpUnlocked(false);
+      setVerifiedRtpPassword('');
+      showSuccess('RTP 設定已更新並自動重新上鎖！');
+    } catch (e: any) {
+      setError(e?.message || '儲存 RTP 設定失敗');
+    } finally {
+      setSavingRtp(false);
+    }
+  };
+
+  const filteredShared =
+    sharedSportFilter === 'all'
+      ? sharedPools
+      : sharedPools.filter((s) => (s.sport || 'basketball') === sharedSportFilter);
 
   return (
     <div className="space-y-6 text-slate-100">
@@ -373,36 +470,42 @@ export default function AdminWishPackPage() {
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             重新整理
           </button>
+          <button
+            onClick={() => {
+              setImportDest('auto');
+              setSelectedImportIds([]);
+              setImportSearch('');
+              setImportCategoryFilter('ALL');
+              setImportPriceFilter('ALL');
+              setImportPage(1);
+              setShowImportModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-4 py-2 text-xs font-bold text-[#120d02]"
+          >
+            <Sparkles className="h-4 w-4" />
+            自動分類調用 (A/B/C/D)
+          </button>
           {tab === 'catalog' && (
             <>
-              <button
-                onClick={() => {
-                  setSelectedImportIds([]);
-                  setImportSearch('');
-                  setShowImportModal(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-4 py-2 text-xs font-bold text-[#120d02]"
-              >
-                <Download className="h-4 w-4" />
-                從卡片總管調用
-              </button>
               <button
                 onClick={() => openCatalogModal()}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/40 bg-amber-400/10 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/20"
               >
                 <Plus className="h-4 w-4" />
-                手動新增
+                手動新增 A 賞
               </button>
             </>
           )}
           {tab === 'shared' && (
-            <button
-              onClick={() => openSharedModal()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-4 py-2 text-xs font-bold text-[#120d02]"
-            >
-              <Plus className="h-4 w-4" />
-              新增共用池獎項
-            </button>
+            <>
+              <button
+                onClick={() => openSharedModal()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/40 bg-amber-400/10 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/20"
+              >
+                <Plus className="h-4 w-4" />
+                手動新增 B/C/D 賞
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -533,11 +636,130 @@ export default function AdminWishPackPage() {
         </div>
       )}
 
-      {/* Tab 2: 統一 B/C/D 共用池（依賞別價位分級，機率隨玩家單抽價動態提升） */}
-      {tab === 'shared' && (
+      {/* Tab 2: 統一 B/C/D 共用池（依運動分流 + 低於建議張數提醒器 + 均價紀錄器） */}
+      {tab === 'shared' && (() => {
+        const activeB = filteredShared.filter((s) => s.isActive && s.rewardTier === 'B' && s.value > 0 && (s.stock === -1 || s.stock > 0));
+        const activeC = filteredShared.filter((s) => s.isActive && s.rewardTier === 'C' && s.value > 0 && (s.stock === -1 || s.stock > 0));
+        const avgB = activeB.length > 0 ? Math.round(activeB.reduce((a, b) => a + b.value, 0) / activeB.length) : 0;
+        const avgC = activeC.length > 0 ? Math.round(activeC.reduce((a, b) => a + b.value, 0) / activeC.length) : 0;
+        const effB = avgB || 5000;
+        const effC = avgC || 1500;
+        const bProbMin = Math.min(25, (0.12 * 99 * 100) / effB);
+        const bProbMax = Math.min(25, (0.12 * 10000 * 100) / effB);
+        const cProbMin = Math.min(35, (0.10 * 99 * 100) / effC);
+        const cProbMax = Math.min(35, (0.10 * 10000 * 100) / effC);
+        const bHealthy = avgB >= 3500 && avgB <= 6000;
+        const cHealthy = avgC >= 1000 && avgC <= 2500;
+
+        // 檢查所有「已有上架 A 賞」的運動，是否有 B 賞 < 3 張 或 C 賞 < 5 張
+        const activeASports = Array.from(
+          new Set(catalog.filter((c) => c.isActive && c.stock > 0).map((c) => c.sport))
+        );
+        const lowCountWarnings = activeASports
+          .map((sp) => {
+            const bCnt = sharedPools.filter((s) => s.isActive && (s.sport || 'basketball') === sp && s.rewardTier === 'B' && (s.stock === -1 || s.stock > 0)).length;
+            const cCnt = sharedPools.filter((s) => s.isActive && (s.sport || 'basketball') === sp && s.rewardTier === 'C' && (s.stock === -1 || s.stock > 0)).length;
+            return { sport: sp, bCnt, cCnt, lowB: bCnt < 3, lowC: cCnt < 5 };
+          })
+          .filter((w) => w.lowB || w.lowC);
+
+        return (
         <div className="space-y-4">
-          <div className="rounded-xl border border-amber-300/25 bg-amber-400/[0.06] px-4 py-2.5 text-xs text-amber-100/90">
-            全站統一 B / C / D 賞共用池：無須再分輕量／進階／頂級檔，系統會依各賞別均價與玩家單抽價自動動態計算機率（毛利鎖定 ≥ 30%）。
+          {/* 運動分類篩選列 */}
+          <div className="flex flex-wrap items-center gap-2">
+            {(['all', 'basketball', 'baseball', 'soccer', 'pokemon', 'other'] as const).map((sp) => (
+              <button
+                key={sp}
+                type="button"
+                onClick={() => setSharedSportFilter(sp)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                  sharedSportFilter === sp
+                    ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200'
+                    : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:text-white'
+                }`}
+              >
+                {sp === 'all' ? '全部運動' : SPORT_LABELS[sp]}
+              </button>
+            ))}
+          </div>
+
+          {/* B / C 賞低於建議張數提醒器（B < 3 張、C < 5 張） */}
+          {lowCountWarnings.length > 0 && (
+            <div className="rounded-2xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-bold text-rose-200">
+                <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+                <span>B / C 賞備貨張數不足提醒（建議每種已開 A 賞的運動：B 賞 ≥ 3 張、C 賞 ≥ 5 張）</span>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                {lowCountWarnings.map((w) => (
+                  <span
+                    key={w.sport}
+                    className="rounded-lg border border-rose-400/30 bg-black/35 px-2.5 py-1 text-[11px] text-rose-200 tabular-nums"
+                  >
+                    <strong>{SPORT_LABELS[w.sport]}</strong>：
+                    {w.lowB && <span className="text-amber-300"> B 賞僅 {w.bCnt}/3 張</span>}
+                    {w.lowB && w.lowC && '、'}
+                    {w.lowC && <span className="text-cyan-300"> C 賞僅 {w.cCnt}/5 張</span>}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {/* B / C 賞均價範圍紀錄器 */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="rounded-2xl border border-amber-300/30 bg-[#0a0f1c] p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold text-amber-200">B 賞均價紀錄器（共 {activeB.length} 張上架）</div>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  avgB === 0
+                    ? 'bg-slate-700/60 text-slate-300'
+                    : bHealthy
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
+                    : 'bg-amber-500/20 text-amber-200 border border-amber-400/35'
+                }`}>
+                  {avgB === 0 ? '尚未上架（預設 NT$5,000）' : bHealthy ? '健康區間' : avgB < 3500 ? '均價偏低' : '均價偏高'}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                <div className="text-xl font-black text-[#FDE68A]">
+                  NT${(avgB || 5000).toLocaleString()}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  建議均價：NT$3,500 ～ NT$6,000
+                </div>
+              </div>
+              <div className="text-[11px] text-slate-400 flex items-center justify-between pt-1 border-t border-white/[0.06] tabular-nums">
+                <span>99 鑽機率：<strong className="text-slate-200">{bProbMin.toFixed(2)}%</strong></span>
+                <span>10,000 鑽機率：<strong className="text-amber-200">{bProbMax.toFixed(1)}%</strong></span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-cyan-300/25 bg-[#0a0f1c] p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold text-cyan-200">C 賞均價紀錄器（共 {activeC.length} 張上架）</div>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  avgC === 0
+                    ? 'bg-slate-700/60 text-slate-300'
+                    : cHealthy
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
+                    : 'bg-amber-500/20 text-amber-200 border border-amber-400/35'
+                }`}>
+                  {avgC === 0 ? '尚未上架（預設 NT$1,500）' : cHealthy ? '健康區間' : avgC < 1000 ? '均價偏低' : '均價偏高'}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                <div className="text-xl font-black text-cyan-300">
+                  NT${(avgC || 1500).toLocaleString()}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  建議均價：NT$1,000 ～ NT$2,500
+                </div>
+              </div>
+              <div className="text-[11px] text-slate-400 flex items-center justify-between pt-1 border-t border-white/[0.06] tabular-nums">
+                <span>99 鑽機率：<strong className="text-slate-200">{cProbMin.toFixed(2)}%</strong></span>
+                <span>10,000 鑽機率：<strong className="text-cyan-300">{cProbMax.toFixed(1)}%</strong></span>
+              </div>
+            </div>
           </div>
 
           <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] overflow-hidden">
@@ -613,11 +835,129 @@ export default function AdminWishPackPage() {
             </table>
           </div>
         </div>
-      )}
+        );
+      })()}
 
-      {/* Tab 3: 營運數據與能量負債 */}
+      {/* Tab 3: 營運數據、能量負債與 RTP 安全控制面板 */}
       {tab === 'stats' && stats && (
         <div className="space-y-6">
+          {/* RTP 密碼保護設定面板 */}
+          {(() => {
+            const currentTotal =
+              (rtpConfig.lambdaA + rtpConfig.lambdaB + rtpConfig.lambdaC + rtpConfig.lambdaD + rtpConfig.energyRate) * 100;
+            const draftTotal =
+              (rtpDraft.lambdaA + rtpDraft.lambdaB + rtpDraft.lambdaC + rtpDraft.lambdaD + rtpDraft.energyRate) * 100;
+            const draftMargin = 100 - draftTotal;
+            return (
+              <div className="rounded-2xl border border-amber-300/35 bg-[#0a0f1c] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <div className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
+                      rtpUnlocked
+                        ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300'
+                        : 'border-amber-300/40 bg-amber-400/10 text-amber-300'
+                    }`}>
+                      {rtpUnlocked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                        許願池 RTP 返獎率控制面板
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          rtpUnlocked
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-rose-500/20 text-rose-300'
+                        }`}>
+                          {rtpUnlocked ? '已解鎖（修改後自動上鎖）' : '密碼鎖定中'}
+                        </span>
+                      </h2>
+                      <p className="text-[11px] text-slate-400">
+                        後端伺服器雙重密碼驗證，修改即時同步至全站公開機率與抽卡引擎
+                      </p>
+                    </div>
+                  </div>
+
+                  {!rtpUnlocked ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setRtpPasswordInput('');
+                        setShowRtpUnlockModal(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-4 py-2 text-xs font-bold text-[#120d02]"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      輸入密碼解鎖修改
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRtpDraft(rtpConfig);
+                          setRtpUnlocked(false);
+                          setVerifiedRtpPassword('');
+                        }}
+                        className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-slate-300 hover:bg-white/[0.08]"
+                      >
+                        取消並上鎖
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowRtpConfirmModal(true)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-4 py-2 text-xs font-bold text-[#120d02]"
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        儲存並再次確認
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+                  {(
+                    [
+                      { key: 'lambdaA' as const, label: 'A 賞直中 (%)', max: 50 },
+                      { key: 'lambdaB' as const, label: 'B 賞預算 (%)', max: 40 },
+                      { key: 'lambdaC' as const, label: 'C 賞預算 (%)', max: 40 },
+                      { key: 'lambdaD' as const, label: 'D 賞預算 (%)', max: 30 },
+                      { key: 'energyRate' as const, label: '許願能量 (%)', max: 50 },
+                    ] as const
+                  ).map((field) => (
+                    <div key={field.key} className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+                      <label className="block text-[11px] text-slate-400 mb-1.5">{field.label}</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        max={field.max}
+                        disabled={!rtpUnlocked}
+                        value={Math.round((rtpUnlocked ? rtpDraft[field.key] : rtpConfig[field.key]) * 10000) / 100}
+                        onChange={(e) => {
+                          const pct = Math.max(0, Math.min(field.max, Number(e.target.value) || 0));
+                          setRtpDraft((prev) => ({ ...prev, [field.key]: Math.round(pct * 100) / 10000 }));
+                        }}
+                        className="w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-sm font-bold text-amber-200 tabular-nums outline-none disabled:opacity-60 focus:border-amber-300/60"
+                      />
+                    </div>
+                  ))}
+
+                  <div className="rounded-xl border border-amber-300/35 bg-amber-400/[0.08] p-3 flex flex-col justify-between">
+                    <div className="text-[11px] text-amber-200/80">總 RTP / 毛利</div>
+                    <div className="tabular-nums">
+                      <div className="text-base font-black text-[#FDE68A]">
+                        {(rtpUnlocked ? draftTotal : currentTotal).toFixed(1)}%
+                      </div>
+                      <div className={`text-[11px] font-bold ${draftMargin < 20 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                        毛利 {(rtpUnlocked ? draftMargin : 100 - currentTotal).toFixed(1)}%
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-5">
               <div className="text-xs text-slate-400">累計總抽數（近 300 筆）</div>
@@ -700,18 +1040,45 @@ export default function AdminWishPackPage() {
         </div>
       )}
 
-      {/* 從卡片總管調用彈窗 */}
-      {showImportModal && (
+      {/* 從卡片總管調用彈窗（支援 A 賞 & B/C/D 賞、自動排除已調用卡片、分類+價格篩選、分頁） */}
+      {showImportModal && (() => {
+        const PAGE_SIZE = 12;
+        const matchCategory = (cat: string) => {
+          if (importCategoryFilter === 'ALL') return true;
+          const s = cat.toLowerCase();
+          if (importCategoryFilter === 'basketball') return s.includes('籃') || s.includes('basket') || s.includes('nba');
+          if (importCategoryFilter === 'baseball') return s.includes('棒') || s.includes('base') || s.includes('mlb');
+          if (importCategoryFilter === 'soccer') return s.includes('足') || s.includes('soc') || s.includes('foot');
+          if (importCategoryFilter === 'pokemon') return s.includes('寶') || s.includes('poke') || s.includes('ptcg');
+          return !s.includes('籃') && !s.includes('basket') && !s.includes('nba') && !s.includes('棒') && !s.includes('base') && !s.includes('mlb') && !s.includes('足') && !s.includes('soc') && !s.includes('foot') && !s.includes('寶') && !s.includes('poke') && !s.includes('ptcg');
+        };
+        const matchPrice = (v: number) => {
+          if (importPriceFilter === 'ALL') return true;
+          if (importPriceFilter === 'UNDER_1K') return v < 1000;
+          if (importPriceFilter === '1K_5K') return v >= 1000 && v < 5000;
+          if (importPriceFilter === '5K_20K') return v >= 5000 && v < 20000;
+          return v >= 20000;
+        };
+        const filteredCandidates = availableAllCards.filter((c) => {
+          const q = importSearch.trim().toLowerCase();
+          const matchQ = !q || c.title.toLowerCase().includes(q) || c.category.toLowerCase().includes(q);
+          return matchQ && matchCategory(c.category) && matchPrice(c.value);
+        });
+        const totalPages = Math.max(1, Math.ceil(filteredCandidates.length / PAGE_SIZE));
+        const safePage = Math.min(importPage, totalPages);
+        const pageCards = filteredCandidates.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+        return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl border border-amber-300/40 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
-            <div className="flex items-center justify-between border-b border-white/[0.08] p-5">
+          <div className="flex max-h-[88vh] w-full max-w-4xl flex-col rounded-2xl border border-amber-300/40 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
+            <div className="flex items-center justify-between border-b border-white/[0.08] p-4 sm:p-5">
               <div>
                 <h2 className="text-base font-bold text-white flex items-center gap-2">
-                  <Download className="h-4 w-4 text-amber-300" />
-                  從卡片總管（allCards）調用至許願池 A 賞
+                  <Sparkles className="h-4 w-4 text-amber-300" />
+                  從卡片總管一鍵自動分類調用（A / B / C / D 賞）
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-400">
-                  僅顯示未售出且估值 NT$1 ～ NT$150,000 的卡片（已勾選 {selectedImportIds.length} 張）
+                  自動分級：A 賞 ≥ NT$8,000 ｜ B 賞 NT$3,000~7,999 ｜ C 賞 NT$600~2,999 ｜ D 賞 ≤ NT$599（可用 {filteredCandidates.length} 張・已勾選 {selectedImportIds.length} 張）
                 </p>
               </div>
               <button onClick={() => setShowImportModal(false)} className="text-slate-400 hover:text-white">
@@ -719,61 +1086,110 @@ export default function AdminWishPackPage() {
               </button>
             </div>
 
-            <div className="border-b border-white/[0.08] px-5 py-3">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  value={importSearch}
-                  onChange={(e) => setImportSearch(e.target.value)}
-                  placeholder="搜尋卡片名稱或分類..."
-                  className="w-full rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-3 py-2 text-xs text-white outline-none focus:border-amber-300/50"
-                />
+            {/* 搜尋 + 分類 + 價格區間 + BCD 賞別選擇 */}
+            <div className="border-b border-white/[0.08] px-4 sm:px-5 py-3 space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[180px]">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    value={importSearch}
+                    onChange={(e) => { setImportSearch(e.target.value); setImportPage(1); }}
+                    placeholder="搜尋卡片名稱或分類..."
+                    className="w-full rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-3 py-2 text-xs text-white outline-none focus:border-amber-300/50"
+                  />
+                </div>
+                <select
+                  value={importCategoryFilter}
+                  onChange={(e) => { setImportCategoryFilter(e.target.value); setImportPage(1); }}
+                  className="rounded-xl border border-white/10 bg-[#0d1424] px-3 py-2 text-xs text-white outline-none"
+                >
+                  <option value="ALL">全部分類</option>
+                  <option value="basketball">籃球</option>
+                  <option value="baseball">棒球</option>
+                  <option value="soccer">足球</option>
+                  <option value="pokemon">寶可夢</option>
+                  <option value="other">其他</option>
+                </select>
+                <select
+                  value={importPriceFilter}
+                  onChange={(e) => { setImportPriceFilter(e.target.value as any); setImportPage(1); }}
+                  className="rounded-xl border border-white/10 bg-[#0d1424] px-3 py-2 text-xs text-white outline-none"
+                >
+                  <option value="ALL">全部價位</option>
+                  <option value="UNDER_1K">NT$1,000 以下</option>
+                  <option value="1K_5K">NT$1,000 ~ 5,000</option>
+                  <option value="5K_20K">NT$5,000 ~ 20,000</option>
+                  <option value="OVER_20K">NT$20,000 以上</option>
+                </select>
+                {importDest === 'shared' && (
+                  <select
+                    value={importRewardTier}
+                    onChange={(e) => setImportRewardTier(e.target.value as 'B' | 'C' | 'D')}
+                    className="rounded-xl border border-amber-300/40 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200 outline-none"
+                  >
+                    <option value="B" className="bg-[#0d1424]">匯入為 B 賞</option>
+                    <option value="C" className="bg-[#0d1424]">匯入為 C 賞</option>
+                    <option value="D" className="bg-[#0d1424]">匯入為 D 賞</option>
+                  </select>
+                )}
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5 grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {availableAllCards
-                .filter((c) => {
-                  const q = importSearch.trim().toLowerCase();
-                  if (!q) return true;
-                  return c.title.toLowerCase().includes(q) || c.category.toLowerCase().includes(q);
-                })
-                .map((c) => {
-                  const checked = selectedImportIds.includes(c.id);
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() =>
-                        setSelectedImportIds((prev) =>
-                          prev.includes(c.id) ? prev.filter((x) => x !== c.id) : [...prev, c.id]
-                        )
-                      }
-                      className={`flex flex-col rounded-xl border p-2.5 text-left transition ${
-                        checked
-                          ? 'border-amber-300/70 bg-amber-400/15'
-                          : 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06]'
-                      }`}
-                    >
-                      <div className="aspect-[3/4] w-full rounded-lg bg-black/40 overflow-hidden mb-2 flex items-center justify-center">
-                        {c.imageUrl ? (
-                          <img src={c.imageUrl} alt={c.title} className="h-full w-full object-contain" />
-                        ) : (
-                          <Sparkles className="h-6 w-6 text-amber-300/30" />
-                        )}
-                      </div>
-                      <div className="line-clamp-2 text-xs font-medium text-white">{c.title}</div>
-                      <div className="mt-1.5 flex items-center justify-between text-xs tabular-nums">
-                        <span className="font-bold text-amber-200">NT${c.value.toLocaleString()}</span>
-                        {c.alreadyImported && (
-                          <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                            已在池內
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5">
+              {pageCards.length === 0 ? (
+                <div className="py-12 text-center text-xs text-slate-400">
+                  沒有符合條件的可用卡片
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                  {pageCards.map((c) => {
+                    const checked = selectedImportIds.includes(c.id);
+                    const autoTier = c.value >= 8000 ? 'A' : c.value >= 3000 ? 'B' : c.value >= 600 ? 'C' : 'D';
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() =>
+                          setSelectedImportIds((prev) =>
+                            prev.includes(c.id) ? prev.filter((x) => x !== c.id) : [...prev, c.id]
+                          )
+                        }
+                        className={`relative flex flex-col rounded-xl border p-2.5 text-left transition ${
+                          checked
+                            ? 'border-amber-300/70 bg-amber-400/15'
+                            : 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        <span
+                          className={`absolute left-2 top-2 z-10 rounded-full px-2 py-0.5 text-[10px] font-black ${
+                            autoTier === 'A'
+                              ? 'bg-gradient-to-r from-amber-300 to-rose-400 text-[#120d02]'
+                              : autoTier === 'B'
+                              ? 'bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02]'
+                              : autoTier === 'C'
+                              ? 'bg-cyan-400/25 border border-cyan-300/40 text-cyan-200'
+                              : 'bg-slate-800/90 border border-white/15 text-slate-300'
+                          }`}
+                        >
+                          自動 {autoTier} 賞
+                        </span>
+                        <div className="aspect-[3/4] w-full rounded-lg bg-black/40 overflow-hidden mb-2 flex items-center justify-center">
+                          {c.imageUrl ? (
+                            <img src={c.imageUrl} alt={c.title} className="h-full w-full object-contain" loading="lazy" />
+                          ) : (
+                            <Sparkles className="h-6 w-6 text-amber-300/30" />
+                          )}
+                        </div>
+                        <div className="line-clamp-2 text-xs font-medium text-white">{c.title}</div>
+                        <div className="mt-1.5 flex items-center justify-between text-xs tabular-nums">
+                          <span className="font-bold text-amber-200">NT${c.value.toLocaleString()}</span>
+                          <span className="text-[10px] text-slate-500 truncate max-w-[60px]">{c.category}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div className="border-t border-white/[0.08] p-4 flex flex-col gap-2">
@@ -783,25 +1199,154 @@ export default function AdminWishPackPage() {
                   <span>{error}</span>
                 </div>
               )}
-              <div className="flex justify-end gap-2">
-                <button
-                  onClick={() => setShowImportModal(false)}
-                  className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-xs text-slate-300"
-                >
-                  取消
-                </button>
-                <button
-                  onClick={handleImportAllCards}
-                  disabled={importing || selectedImportIds.length === 0}
-                  className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-5 py-2 text-xs font-bold text-[#120d02] disabled:opacity-50"
-                >
-                  {importing ? '匯入中...' : `確認匯入 (${selectedImportIds.length} 張)`}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {/* 分頁控制 */}
+                <div className="flex items-center gap-2 text-xs text-slate-300 tabular-nums">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setImportPage((p) => Math.max(1, p - 1))}
+                    className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 hover:bg-white/[0.08] disabled:opacity-40"
+                  >
+                    上一頁
+                  </button>
+                  <span>第 {safePage} / {totalPages} 頁</span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setImportPage((p) => Math.min(totalPages, p + 1))}
+                    className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 hover:bg-white/[0.08] disabled:opacity-40"
+                  >
+                    下一頁
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setShowImportModal(false)}
+                    className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-xs text-slate-300"
+                  >
+                    取消
+                  </button>
+                  <button
+                    onClick={handleImportAllCards}
+                    disabled={importing || selectedImportIds.length === 0}
+                    className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-5 py-2 text-xs font-bold text-[#120d02] disabled:opacity-50"
+                  >
+                    {importing
+                      ? '匯入中...'
+                      : `確認自動分類匯入 (${selectedImportIds.length} 張)`}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         </div>
+        );
+      })()}
+
+      {/* RTP 解鎖密碼彈窗 */}
+      {showRtpUnlockModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-2xl border border-amber-300/40 bg-[#0a0f1c] p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <Lock className="h-4 w-4 text-amber-300" />
+                驗證 RTP 安全密碼
+              </h3>
+              <button onClick={() => setShowRtpUnlockModal(false)} className="text-slate-400 hover:text-white">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-2">
+              <label className="block text-xs text-slate-400">請輸入 8 位數安全密碼以解鎖 RTP 設定</label>
+              <input
+                type="password"
+                autoFocus
+                value={rtpPasswordInput}
+                onChange={(e) => setRtpPasswordInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleUnlockRtp();
+                }}
+                placeholder="輸入安全密碼..."
+                className="w-full rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm text-white tracking-widest outline-none focus:border-amber-300/60"
+              />
+              {error && (
+                <div className="rounded-lg border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+                  {error}
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowRtpUnlockModal(false)}
+                className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-xs text-slate-300"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={verifyingRtpPwd}
+                onClick={handleUnlockRtp}
+                className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-5 py-2 text-xs font-bold text-[#120d02] disabled:opacity-50"
+              >
+                {verifyingRtpPwd ? '驗證中...' : '確認解鎖'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
+
+      {/* RTP 二次確認彈窗 */}
+      {showRtpConfirmModal && (() => {
+        const prevTotal = (rtpConfig.lambdaA + rtpConfig.lambdaB + rtpConfig.lambdaC + rtpConfig.lambdaD + rtpConfig.energyRate) * 100;
+        const nextTotal = (rtpDraft.lambdaA + rtpDraft.lambdaB + rtpDraft.lambdaC + rtpDraft.lambdaD + rtpDraft.energyRate) * 100;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-md rounded-2xl border border-rose-400/45 bg-[#0a0f1c] p-5 shadow-2xl space-y-4">
+              <div className="flex items-center gap-2 text-amber-200 font-bold text-sm border-b border-white/[0.08] pb-3">
+                <AlertTriangle className="h-4 w-4 text-amber-300" />
+                再次確認：即將變更全站許願池 RTP
+              </div>
+              <div className="space-y-2 text-xs text-slate-300 tabular-nums">
+                <div className="flex justify-between rounded-lg bg-white/[0.03] px-3 py-2">
+                  <span>A 賞 / B 賞 / C 賞 / D 賞 / 能量</span>
+                  <span className="font-bold text-amber-200">
+                    {(rtpDraft.lambdaA * 100).toFixed(1)}% / {(rtpDraft.lambdaB * 100).toFixed(1)}% / {(rtpDraft.lambdaC * 100).toFixed(1)}% / {(rtpDraft.lambdaD * 100).toFixed(1)}% / {(rtpDraft.energyRate * 100).toFixed(1)}%
+                  </span>
+                </div>
+                <div className="flex justify-between rounded-lg bg-amber-400/10 border border-amber-300/30 px-3 py-2.5">
+                  <span className="font-bold text-white">總 RTP 變更</span>
+                  <span className="font-black text-[#FDE68A]">
+                    {prevTotal.toFixed(1)}% → {nextTotal.toFixed(1)}%（毛利 {(100 - nextTotal).toFixed(1)}%）
+                  </span>
+                </div>
+                <p className="text-[11px] text-rose-300">
+                  ※ 確認後將立即寫入伺服器並同步生效，面板會自動重新上鎖。
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRtpConfirmModal(false)}
+                  className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-xs text-slate-300"
+                >
+                  返回檢查
+                </button>
+                <button
+                  type="button"
+                  disabled={savingRtp}
+                  onClick={handleConfirmSaveRtp}
+                  className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-5 py-2 text-xs font-bold text-[#120d02] disabled:opacity-50"
+                >
+                  {savingRtp ? '寫入中...' : '確認修改並上鎖'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 新增 / 編輯彈窗 */}
       {modalMode && (
@@ -844,17 +1389,33 @@ export default function AdminWishPackPage() {
                   </select>
                 </div>
               ) : (
-                <div>
-                  <label className="block text-xs text-slate-400 mb-1">獎項層級（依卡片價位分級）</label>
-                  <select
-                    value={formRewardTier}
-                    onChange={(e) => setFormRewardTier(e.target.value as 'B' | 'C' | 'D')}
-                    className="w-full rounded-xl border border-white/10 bg-[#0d1424] px-3 py-2 text-white outline-none"
-                  >
-                    <option value="B">B 賞（高價池）</option>
-                    <option value="C">C 賞（中價池）</option>
-                    <option value="D">D 賞（保底小卡）</option>
-                  </select>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">運動分類</label>
+                    <select
+                      value={formSport}
+                      onChange={(e) => setFormSport(e.target.value as WishSportCategory)}
+                      className="w-full rounded-xl border border-white/10 bg-[#0d1424] px-3 py-2 text-white outline-none"
+                    >
+                      <option value="basketball">籃球</option>
+                      <option value="baseball">棒球</option>
+                      <option value="soccer">足球</option>
+                      <option value="pokemon">寶可夢</option>
+                      <option value="other">其他</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">獎項層級（依卡片價位分級）</label>
+                    <select
+                      value={formRewardTier}
+                      onChange={(e) => setFormRewardTier(e.target.value as 'B' | 'C' | 'D')}
+                      className="w-full rounded-xl border border-white/10 bg-[#0d1424] px-3 py-2 text-white outline-none"
+                    >
+                      <option value="B">B 賞（高價池）</option>
+                      <option value="C">C 賞（中價池）</option>
+                      <option value="D">D 賞（保底小卡）</option>
+                    </select>
+                  </div>
                 </div>
               )}
 

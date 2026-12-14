@@ -8,9 +8,12 @@ import { cleanFirestoreData } from '@/lib/utils';
 import {
   WISH_PACK_CONFIG,
   calculateWishPackByPrice,
+  computeDPhysicalCardProb,
   computeSharedPoolAverages,
   getNextEnergyExpiryDate,
+  normalizeWishPackRtp,
   pickWeightedACard,
+  pickWeightedByInverseValue,
   validateSelectedCards,
 } from '@/lib/wish-pack-math';
 import type {
@@ -98,17 +101,19 @@ export async function POST(req: Request) {
       );
     }
 
-    // 預先讀取共用池清單（共用池為全體共用，避免 transaction 讀取整個 collection 過重）
-    const sharedSnap = await db
-      .collection('wish_shared_pools')
-      .where('isActive', '==', true)
-      .get();
+    // 預先讀取共用池清單與 RTP 設定（避免 transaction 讀取過重）
+    const [sharedSnap, rtpSnap] = await Promise.all([
+      db.collection('wish_shared_pools').where('isActive', '==', true).get(),
+      db.collection('systemConfig').doc('wishPackRtp').get().catch(() => null),
+    ]);
+    const rtpConfig = normalizeWishPackRtp(rtpSnap?.exists ? (rtpSnap.data() as any) : null);
     const allSharedItems: WishSharedPoolItem[] = sharedSnap.docs.map((doc) => {
       const d = doc.data() || {};
       return {
         id: doc.id,
         priceTier: d.priceTier || 'mid',
         rewardTier: d.rewardTier || 'D',
+        sport: (d.sport || 'basketball') as WishSharedPoolItem['sport'],
         title: String(d.title || '共用池獎項'),
         imageUrl: String(d.imageUrl || ''),
         backImageUrl: d.backImageUrl ? String(d.backImageUrl) : undefined,
@@ -153,6 +158,16 @@ export async function POST(req: Request) {
         if (!d.isActive || stock < 1) {
           throw new Error(`卡片「${d.title || snap.id}」目前已無庫存，請移除後再試。`);
         }
+        const resUntilMs =
+          d.reservedUntil && typeof d.reservedUntil.toMillis === 'function'
+            ? d.reservedUntil.toMillis()
+            : d.reservedUntil && typeof d.reservedUntil.toDate === 'function'
+            ? d.reservedUntil.toDate().getTime()
+            : null;
+        if (resUntilMs && resUntilMs > Date.now() && d.reservedByUid && d.reservedByUid !== uid) {
+          const remainMin = Math.max(1, Math.ceil((resUntilMs - Date.now()) / 60000));
+          throw new Error(`卡片「${d.title || snap.id}」正由其他藏家衝刺鎖定中（剩餘約 ${remainMin} 分鐘），請先移除後再抽。`);
+        }
         const card: WishCatalogCard = {
           id: snap.id,
           title: String(d.title || '典藏卡片'),
@@ -173,10 +188,18 @@ export async function POST(req: Request) {
         throw new Error(validCheck.error || 'A 賞池設定不合法');
       }
 
-      // 3. 統一 B/C/D 共用池均價 & 伺服器端重算合法單抽價與動態機率（絕不信任前端數值）
-      const activeShared = allSharedItems.filter((item) => item.stock === -1 || item.stock > 0);
+      // 2.5 強制檢查 A 賞同運動分類，禁止混搭
+      const lockedSport = selectedCards[0].sport;
+      if (selectedCards.some((c) => c.sport !== lockedSport)) {
+        throw new Error('專屬 A 賞池僅能挑選同一種運動分類，不可混搭！');
+      }
+
+      // 3. 依所選運動過濾 B/C/D 共用池 & 伺服器端重算合法單抽價與動態機率（絕不信任前端數值）
+      const activeShared = allSharedItems.filter(
+        (item) => (item.stock === -1 || item.stock > 0) && (item.sport || 'basketball') === lockedSport
+      );
       const sharedAvg = computeSharedPoolAverages(activeShared);
-      const calc = calculateWishPackByPrice(selectedCards, requestedPrice, sharedAvg);
+      const calc = calculateWishPackByPrice(selectedCards, requestedPrice, sharedAvg, rtpConfig);
       if (requestedPrice < calc.minPrice || requestedPrice > calc.maxPrice) {
         throw new Error(
           `此組合的合法單抽金額為 NT$${calc.minPrice.toLocaleString()} ～ NT$${calc.maxPrice.toLocaleString()}。`
@@ -276,9 +299,27 @@ export async function POST(req: Request) {
 
           const pool = tier === 'B' ? bPool : tier === 'C' ? cPool : dPool;
           let picked: WishSharedPoolItem | null = null;
-          if (pool.length > 0) {
-            const idx = fairRound.rng.int(pool.length);
-            picked = pool[idx];
+          if (tier === 'D') {
+            // D 賞動態權重：單抽價越低，隨機球員普/特卡機率越高；抽中實體小卡時再依價值反比抽取（599 最低）
+            const dPhysicalProb = computeDPhysicalCardProb(
+              calc.singlePrice,
+              calc.probD,
+              sharedAvg.avgDValue,
+              rtpConfig.lambdaD
+            );
+            const uD = fairRound.rng.float();
+            if (pool.length > 0 && uD < dPhysicalProb) {
+              picked = pickWeightedByInverseValue(pool, fairRound.rng.float());
+              if (picked.stock > 0) {
+                sharedStockDecrements.set(
+                  picked.id,
+                  (sharedStockDecrements.get(picked.id) || 0) + 1
+                );
+              }
+            }
+          } else if (pool.length > 0) {
+            // B / C 賞全面採用價值反比權重抽取（單卡越貴機率越低，期望值精準鎖死調和均價）
+            picked = pickWeightedByInverseValue(pool, fairRound.rng.float());
             if (picked.stock > 0) {
               sharedStockDecrements.set(
                 picked.id,
