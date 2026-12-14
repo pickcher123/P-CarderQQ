@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
-import type { WishCatalogCard, WishUserEnergyState } from '@/types/wish-pack';
+import type { WishCatalogCard, WishSharedPoolItem, WishUserEnergyState } from '@/types/wish-pack';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,10 +29,10 @@ export async function GET(req: Request) {
       );
     }
 
-    const catalogSnap = await db
-      .collection('wish_catalog')
-      .where('isActive', '==', true)
-      .get();
+    const [catalogSnap, sharedSnap] = await Promise.all([
+      db.collection('wish_catalog').where('isActive', '==', true).get(),
+      db.collection('wish_shared_pools').where('isActive', '==', true).get(),
+    ]);
 
     const catalog: WishCatalogCard[] = catalogSnap.docs
       .map((doc) => {
@@ -53,6 +53,33 @@ export async function GET(req: Request) {
       })
       .filter((c) => c.stock >= 1 && c.value > 0)
       .sort((a, b) => b.value - a.value);
+
+    const tierOrder: Record<string, number> = { B: 0, C: 1, D: 2 };
+    const sharedPools: WishSharedPoolItem[] = sharedSnap.docs
+      .map((doc) => {
+        const d = doc.data() || {};
+        return {
+          id: doc.id,
+          priceTier: (['light', 'mid', 'high'].includes(d.priceTier) ? d.priceTier : 'mid') as WishSharedPoolItem['priceTier'],
+          rewardTier: (['B', 'C', 'D'].includes(d.rewardTier) ? d.rewardTier : 'D') as WishSharedPoolItem['rewardTier'],
+          title: String(d.title || '未命名獎項'),
+          imageUrl: sanitizeCatalogImageUrl(d.imageUrl),
+          backImageUrl: sanitizeCatalogImageUrl(d.backImageUrl) || undefined,
+          value: Number(d.value || 0),
+          buybackDiamonds: Number(d.buybackDiamonds || 0),
+          stock: Number(d.stock ?? -1),
+          isActive: Boolean(d.isActive),
+          isPoints: Boolean(d.isPoints),
+          points: Number(d.points || 0),
+          createdAt: toIso(d.createdAt),
+          updatedAt: toIso(d.updatedAt),
+        };
+      })
+      .filter((s) => s.stock === -1 || s.stock >= 1)
+      .sort((a, b) => {
+        const td = (tierOrder[a.rewardTier] ?? 9) - (tierOrder[b.rewardTier] ?? 9);
+        return td !== 0 ? td : b.value - a.value;
+      });
 
     // 若請求附帶登入 Token，順便回傳會員的許願能量與已存選擇
     let userState: WishUserEnergyState | null = null;
@@ -98,6 +125,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       success: true,
       catalog,
+      sharedPools,
       userState,
       userPoints,
     });

@@ -788,20 +788,28 @@ export default function AdminWishPackPage() {
                 })}
             </div>
 
-            <div className="border-t border-white/[0.08] p-4 flex justify-end gap-2">
-              <button
-                onClick={() => setShowImportModal(false)}
-                className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-xs text-slate-300"
-              >
-                取消
-              </button>
-              <button
-                onClick={handleImportAllCards}
-                disabled={importing || selectedImportIds.length === 0}
-                className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-5 py-2 text-xs font-bold text-[#120d02] disabled:opacity-50"
-              >
-                {importing ? '匯入中...' : `確認匯入 (${selectedImportIds.length} 張)`}
-              </button>
+            <div className="border-t border-white/[0.08] p-4 flex flex-col gap-2">
+              {error && (
+                <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200 flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setShowImportModal(false)}
+                  className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-xs text-slate-300"
+                >
+                  取消
+                </button>
+                <button
+                  onClick={handleImportAllCards}
+                  disabled={importing || selectedImportIds.length === 0}
+                  className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-5 py-2 text-xs font-bold text-[#120d02] disabled:opacity-50"
+                >
+                  {importing ? '匯入中...' : `確認匯入 (${selectedImportIds.length} 張)`}
+                </button>
+              </div>
             </div>
           </div>
         </div>

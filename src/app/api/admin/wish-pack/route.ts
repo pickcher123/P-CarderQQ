@@ -38,8 +38,21 @@ export async function GET(req: Request) {
       db.collection('wish_draws').orderBy('createdAt', 'desc').limit(300).get().catch(() => db.collection('wish_draws').limit(300).get()),
       db.collection('users').where('wishEnergy', '>', 0).get().catch(() => null),
       db.collection('systemConfig').doc('main').get().catch(() => null),
-      db.collection('allCards').limit(400).get().catch(() => null),
+      db.collection('allCards')
+        .select('name', 'title', 'category', 'sport', 'imageUrl', 'sellPrice', 'price', 'value', 'marketValue', 'isSold', 'status')
+        .get()
+        .catch(() => null),
     ]);
+
+    const parsePrice = (raw: unknown): number => {
+      if (typeof raw === 'number') return Number.isFinite(raw) ? Math.round(raw) : 0;
+      if (typeof raw === 'string') {
+        const cleaned = raw.replace(/[^0-9.]/g, '');
+        const n = Number(cleaned);
+        return Number.isFinite(n) ? Math.round(n) : 0;
+      }
+      return 0;
+    };
 
     const sysData = sysSnap?.exists ? (sysSnap.data() as any) : null;
     const isWishPackEnabled =
@@ -58,19 +71,19 @@ export async function GET(req: Request) {
           .map((doc) => {
             const d = doc.data() || {};
             const isSold = Boolean(d.isSold) || String(d.status || '').toLowerCase() === 'sold';
-            const rawVal = Number(d.sellPrice ?? d.price ?? d.value ?? 0);
+            const val = parsePrice(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0);
             return {
               id: doc.id,
               title: String(d.name || d.title || '未命名卡片'),
               category: String(d.category || d.sport || 'basketball'),
               imageUrl: sanitizeListImageUrl(d.imageUrl),
               backImageUrl: '',
-              value: Number.isFinite(rawVal) ? Math.round(rawVal) : 0,
+              value: val,
               isSold,
               alreadyImported: existingSourceIds.has(doc.id),
             };
           })
-          .filter((c) => !c.isSold && c.value > 0 && c.value <= 150000)
+          .filter((c) => !c.isSold && c.value <= 150000)
           .sort((a, b) => b.value - a.value)
       : [];
 
@@ -233,8 +246,9 @@ export async function POST(req: Request) {
         const snap = await db.collection('allCards').doc(cid).get();
         if (!snap.exists) continue;
         const d = snap.data() || {};
-        const value = Math.round(Number(d.sellPrice ?? d.price ?? d.value ?? 0));
-        if (!Number.isFinite(value) || value <= 0 || value > 150000) continue;
+        const rawNum = Number(String(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0).replace(/[^0-9.]/g, ''));
+        const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 1000;
+        if (value > 150000) continue;
 
         const docRef = db.collection('wish_catalog').doc();
         batch.set(
