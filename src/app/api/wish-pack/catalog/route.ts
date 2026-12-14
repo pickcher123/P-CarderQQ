@@ -107,6 +107,7 @@ export async function GET(req: Request) {
     // 若請求附帶登入 Token，順便回傳會員的許願能量與已存選擇
     let userState: WishUserEnergyState | null = null;
     let userPoints: number | null = null;
+    let userBonusPoints: number | null = null;
 
     if (currentUid) {
       try {
@@ -125,6 +126,7 @@ export async function GET(req: Request) {
               : null;
 
           userPoints = Number(u.points || 0);
+          userBonusPoints = Number(u.bonusPoints || 0);
           userState = {
             wishEnergy: effectiveEnergy,
             wishEnergyExpiresAt: effectiveEnergy > 0 ? expIso : null,
@@ -147,6 +149,7 @@ export async function GET(req: Request) {
       rtpConfig,
       userState,
       userPoints,
+      userBonusPoints,
     });
   } catch (err: any) {
     console.error('[GET /api/wish-pack/catalog] error:', err);

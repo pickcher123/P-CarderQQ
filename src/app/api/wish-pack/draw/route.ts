@@ -50,14 +50,15 @@ function pickFallbackPrize(
       stock: -1,
     };
   }
+  const dDiamondVal = singlePrice >= 500 ? 40 : 10;
   return {
     title: '隨機球員 普/特 卡',
     imageUrl: '',
-    value: Math.max(10, Math.round(singlePrice * 0.09)),
-    buybackDiamonds: 10,
+    value: dDiamondVal,
+    buybackDiamonds: dDiamondVal,
     stock: -1,
     isPoints: true,
-    points: 10,
+    points: dDiamondVal,
   };
 }
 

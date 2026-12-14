@@ -1,10 +1,23 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
-import { Diamond, Loader2, Scissors, Sparkles, X, Zap } from 'lucide-react';
+import { ArrowLeft, Gem, Loader2, Sparkles, X, Zap } from 'lucide-react';
 import { WishPackFoilCard } from './WishPackFoilCard';
+import { CloveSummoningAnimation } from '@/components/draw/CloveSummoningAnimation';
+import { RevealComponent } from '@/components/draw/RevealComponent';
+import { DrawResults } from '@/components/draw/DrawResults';
+import { CelebrationVFX } from '@/components/draw/CelebrationVFX';
+import { rarityVisuals, pointPrizeRarityStyles } from '@/lib/draw-constants';
+import {
+  type PeelCorner,
+  detectPeelCorner,
+  detectPeelDirectionFromSwipe,
+  computeCornerPeelPercent,
+} from '@/lib/corner-peel';
+import type { HybridTierCode } from '@/types/draw';
 import type { WishCatalogCard, WishDrawOutcomeItem, WishSportCategory } from '@/types/wish-pack';
 
 export interface WishDrawResponseData {
@@ -24,10 +37,13 @@ interface WishPackOpeningModalProps {
   probAPct: number;
   initialDrawCount: 1 | 3 | 10;
   userPoints: number | null;
+  userBonusPoints?: number | null;
   onExecuteDraw: (count: 1 | 3 | 10) => Promise<WishDrawResponseData | null>;
 }
 
 type Stage = 'confirm' | 'tear' | 'reveal' | 'summary';
+
+const DRAW_STAGE_BG = '/draw_background.jpg';
 
 export function WishPackOpeningModal({
   open,
@@ -39,59 +55,89 @@ export function WishPackOpeningModal({
   probAPct,
   initialDrawCount,
   userPoints,
+  userBonusPoints = null,
   onExecuteDraw,
 }: WishPackOpeningModalProps) {
   const [stage, setStage] = useState<Stage>('confirm');
   const [drawCount, setDrawCount] = useState<1 | 3 | 10>(initialDrawCount);
   const [submitting, setSubmitting] = useState(false);
-  const [tearing, setTearing] = useState(false);
   const [result, setResult] = useState<WishDrawResponseData | null>(null);
-  const [flippedIndices, setFlippedIndices] = useState<number[]>([]);
+  const [cumulativeOutcomes, setCumulativeOutcomes] = useState<WishDrawOutcomeItem[]>([]);
+  const [cumulativeEnergyGained, setCumulativeEnergyGained] = useState(0);
+
+  // 與 /draw/open 完全一致的全方位 8 向咪牌狀態
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [revealPercent, setRevealPercent] = useState(0);
+  const [peelCorner, setPeelCorner] = useState<PeelCorner>('bottom');
+  const [showCelebration, setShowCelebration] = useState<'none' | 'rare' | 'legendary'>('none');
+  const [isSqueezing, setIsSqueezing] = useState(false);
+  const [isChanging, setIsChanging] = useState(false);
+  const [previewCard, setPreviewCard] = useState<any | null>(null);
+  const squeezeRef = useRef<HTMLDivElement | null>(null);
+  const squeezeStartRef = useRef<{ x: number; y: number; corner: PeelCorner; lockedDir: boolean } | null>(null);
 
   useEffect(() => {
     if (open) {
       setStage('confirm');
       setDrawCount(initialDrawCount);
       setSubmitting(false);
-      setTearing(false);
       setResult(null);
-      setFlippedIndices([]);
+      setCumulativeOutcomes([]);
+      setCumulativeEnergyGained(0);
+      setCurrentIdx(0);
+      setRevealPercent(0);
+      setPeelCorner('bottom');
+      setShowCelebration('none');
+      setIsSqueezing(false);
+      setPreviewCard(null);
     }
   }, [open, initialDrawCount]);
+
+  const mapOutcomesToPrizes = (outcomes: WishDrawOutcomeItem[]) =>
+    outcomes.map((o) => {
+      // 對齊官方 rarityVisuals（A 賞 = legendary 金光 / B,C 賞 = rare 冰藍閃光 / D 賞 = common）
+      const rarity =
+        o.tier === 'A'
+          ? 'legendary'
+          : o.tier === 'B' || o.tier === 'C'
+          ? 'rare'
+          : 'common';
+      const isPoints = o.tier === 'D' && !o.imageUrl;
+      return {
+        id: o.userCardId,
+        name: o.title,
+        imageUrl: o.imageUrl || '',
+        backImageUrl: o.backImageUrl || '',
+        rarity,
+        tier: o.tier,
+        type: isPoints ? 'points' : 'card',
+        isPoints,
+        points: isPoints ? (o.value >= 40 ? 40 : 10) : 0,
+        value: o.value,
+      };
+    });
+
+  // 本輪咪牌用（僅翻本輪新抽到的卡片）
+  const currentBatchPrizes = useMemo(
+    () => (result ? mapOutcomesToPrizes(result.outcomes) : []),
+    [result]
+  );
+
+  // 本次總結用（累計本次連抽所有戰利品，與 /draw/open 邏輯完全一致）
+  const allSessionPrizes = useMemo(
+    () => mapOutcomesToPrizes(cumulativeOutcomes),
+    [cumulativeOutcomes]
+  );
 
   if (!open) return null;
 
   const totalCost = singlePrice * drawCount;
-
-  const handleConfirmDraw = async (countToDraw: 1 | 3 | 10 = drawCount) => {
-    setDrawCount(countToDraw);
-    setSubmitting(true);
-    try {
-      const data = await onExecuteDraw(countToDraw);
-      if (data) {
-        setResult(data);
-        setFlippedIndices([]);
-        setTearing(false);
-        setStage('tear');
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleTearPack = () => {
-    if (tearing) return;
-    setTearing(true);
-    window.setTimeout(() => {
-      setTearing(false);
-      setStage('reveal');
-    }, 650);
-  };
+  const currentPrize = currentBatchPrizes[currentIdx] || null;
 
   const triggerCelebration = () => {
     try {
       confetti({
-        particleCount: 85,
+        particleCount: 90,
         spread: 75,
         origin: { y: 0.55 },
         colors: ['#FDE68A', '#F59E0B', '#38BDF8', '#FFFFFF'],
@@ -101,322 +147,457 @@ export function WishPackOpeningModal({
     }
   };
 
-  const handleFlipCard = (idx: number, tier: string) => {
-    if (flippedIndices.includes(idx)) return;
-    setFlippedIndices((prev) => [...prev, idx]);
-    if (tier === 'A' || tier === 'B') {
-      triggerCelebration();
+  const handleConfirmDraw = async (countToDraw: 1 | 3 | 10 = drawCount) => {
+    setDrawCount(countToDraw);
+    setSubmitting(true);
+    try {
+      const data = await onExecuteDraw(countToDraw);
+      if (data) {
+        setResult(data);
+        setCumulativeOutcomes((prev) => [...prev, ...(data.outcomes || [])]);
+        setCumulativeEnergyGained((prev) => Math.round((prev + (data.totalEnergyGained || 0)) * 100) / 100);
+        setCurrentIdx(0);
+        setRevealPercent(0);
+        setShowCelebration('none');
+        setIsSqueezing(false);
+        setStage('tear');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleRevealAll = () => {
-    if (!result) return;
-    const all = result.outcomes.map((_, i) => i);
-    setFlippedIndices(all);
-    if (result.outcomes.some((o) => o.tier === 'A' || o.tier === 'B')) {
-      triggerCelebration();
+  // 與 /draw/open 完全一致的全方位 8 向滑動咪牌（上下左右＋四角）+ 輕觸翻牌 + ABCD 閃光特效
+  const completeReveal = () => {
+    setIsSqueezing(false);
+    setRevealPercent(100);
+    if (currentPrize) {
+      const vfx = rarityVisuals[currentPrize.rarity]?.celebration || 'none';
+      setShowCelebration(vfx);
+      if (vfx !== 'none') {
+        triggerCelebration();
+      }
     }
   };
 
-  const allFlipped = Boolean(result && flippedIndices.length >= result.outcomes.length);
+  const handleSqueezeStart = (e: React.PointerEvent) => {
+    if (revealPercent >= 100) return;
+    const rect = squeezeRef.current?.getBoundingClientRect();
+    const initialCorner = rect ? detectPeelCorner(e.clientX, e.clientY, rect) : 'bottom';
+    setPeelCorner(initialCorner);
+    setIsSqueezing(true);
+    squeezeStartRef.current = { x: e.clientX, y: e.clientY, corner: initialCorner, lockedDir: false };
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3 sm:p-5 backdrop-blur-md">
-      <div className="relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-amber-300/40 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#060912] shadow-[0_28px_80px_rgba(0,0,0,0.95)]">
-        {/* 頂部香檳金光條 */}
-        <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none" />
+  const handleSqueezeMove = (e: React.PointerEvent) => {
+    if (!isSqueezing || !squeezeStartRef.current || revealPercent >= 100) return;
+    const dx = e.clientX - squeezeStartRef.current.x;
+    const dy = e.clientY - squeezeStartRef.current.y;
+    const dist = Math.hypot(dx, dy);
 
-        {/* 標題與階段指示 */}
-        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
-          <div className="flex items-center gap-2 text-sm font-bold text-white">
-            <Sparkles className="h-4 w-4 text-amber-300" />
-            <span>
-              {stage === 'confirm' && '步驟 1 / 4：確認開抽'}
-              {stage === 'tear' && '步驟 2 / 4：撕開專屬卡包'}
-              {stage === 'reveal' && '步驟 3 / 4：咪牌翻卡'}
-              {stage === 'summary' && '步驟 4 / 4：開卡總結'}
-            </span>
-          </div>
-          {!submitting && (
-            <button onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
-              <X className="h-5 w-5" />
-            </button>
-          )}
-        </div>
+    // 拖曳超過 10px 時自動依手勢向量判定上下左右／四角方向
+    if (!squeezeStartRef.current.lockedDir && dist >= 10) {
+      const swipeDir = detectPeelDirectionFromSwipe(dx, dy);
+      squeezeStartRef.current.corner = swipeDir;
+      squeezeStartRef.current.lockedDir = true;
+      setPeelCorner(swipeDir);
+    }
 
-        {/* 主體區 */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
-          {/* === 階段 1：確認開抽 === */}
-          {stage === 'confirm' && (
-            <div className="flex flex-col items-center gap-5">
-              <WishPackFoilCard
-                sport={sport}
-                topCard={topCard}
-                selectedCount={selectedCount}
-                singlePrice={singlePrice}
-                probAPct={probAPct}
-                clickable={false}
-              />
+    const rect = squeezeRef.current?.getBoundingClientRect();
+    const pct = computeCornerPeelPercent(
+      squeezeStartRef.current.corner,
+      dx,
+      dy,
+      rect?.width || 220,
+      rect?.height || 340
+    );
+    setRevealPercent(pct);
+    if (pct >= 72) {
+      completeReveal();
+    }
+  };
 
-              <div className="w-full max-w-md space-y-3">
-                <div className="grid grid-cols-3 gap-2">
-                  {([1, 3, 10] as const).map((cnt) => (
-                    <button
-                      key={cnt}
-                      type="button"
-                      onClick={() => setDrawCount(cnt)}
-                      className={`rounded-xl border py-2.5 text-center transition cursor-pointer ${
-                        drawCount === cnt
-                          ? 'border-amber-300 bg-amber-400/20 text-[#FDE68A]'
-                          : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
-                      }`}
-                    >
-                      <div className="text-sm font-black">{cnt} 抽</div>
-                      <div className="text-[11px] tabular-nums opacity-80">
-                        {(singlePrice * cnt).toLocaleString()} 鑽
-                      </div>
-                    </button>
-                  ))}
-                </div>
+  const handleSqueezeEnd = () => {
+    if (!isSqueezing) return;
+    setIsSqueezing(false);
+    if (revealPercent >= 45 || !squeezeStartRef.current?.lockedDir) {
+      // 滑超過 45% 或單純輕觸一下皆直接翻開
+      completeReveal();
+    } else {
+      setRevealPercent(0);
+    }
+  };
 
-                <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-black/40 px-4 py-2.5 text-xs tabular-nums">
-                  <span className="text-slate-400">本次消耗鑽石</span>
-                  <span className="flex items-center gap-1 text-base font-black text-[#FDE68A]">
-                    <Diamond className="h-4 w-4 text-cyan-300" />
-                    {totalCost.toLocaleString()} 鑽
-                    {userPoints !== null && (
-                      <span className="ml-1 text-[11px] font-normal text-slate-400">
-                        （餘額 {userPoints.toLocaleString()}）
-                      </span>
-                    )}
-                  </span>
-                </div>
+  const handleNextCard = () => {
+    setShowCelebration('none');
+    if (currentIdx + 1 < currentBatchPrizes.length) {
+      setIsChanging(true);
+      setRevealPercent(0);
+      setPeelCorner('bottom');
+      setCurrentIdx((prev) => prev + 1);
+      window.setTimeout(() => setIsChanging(false), 120);
+    } else {
+      setStage('summary');
+    }
+  };
 
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => handleConfirmDraw(drawCount)}
-                  className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-3.5 text-sm font-black text-[#120d02] shadow-[0_8px_28px_rgba(251,191,36,0.35)] hover:brightness-105 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>SHA-256 加密開獎中...</span>
-                    </>
-                  ) : (
-                    <span>確認開抽（{drawCount} 抽・{totalCost.toLocaleString()} 鑽）</span>
-                  )}
-                </button>
-              </div>
+  // === 階段 1：確認開抽（輕巧確認框） ===
+  if (stage === 'confirm') {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3 sm:p-5 backdrop-blur-md">
+        <div className="relative flex max-h-[94vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-amber-300/40 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#060912] shadow-[0_28px_80px_rgba(0,0,0,0.95)]">
+          <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none" />
+          <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+            <div className="flex items-center gap-2 text-sm font-bold text-white">
+              <Sparkles className="h-4 w-4 text-amber-300" />
+              <span>確認開抽專屬許願卡包</span>
             </div>
-          )}
+            {!submitting && (
+              <button onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            )}
+          </div>
 
-          {/* === 階段 2：撕開卡包 === */}
-          {stage === 'tear' && (
-            <div className="flex flex-col items-center justify-center py-4 gap-5">
-              <div
-                onClick={handleTearPack}
-                className={`relative cursor-pointer transition-all duration-500 ${
-                  tearing ? 'scale-110 opacity-0 -translate-y-4' : 'hover:scale-[1.03]'
-                }`}
-              >
-                {/* 虛線撕開提示條 */}
-                <div className="absolute inset-x-0 top-5 z-20 flex items-center justify-center pointer-events-none">
-                  <div className="w-full border-t-2 border-dashed border-[#FDE68A] shadow-[0_0_14px_rgba(253,230,138,0.9)]" />
-                  <span className="absolute rounded-full bg-[#FDE68A] px-3 py-0.5 text-[11px] font-black text-[#120d02] flex items-center gap-1 shadow-lg animate-pulse">
-                    <Scissors className="h-3 w-3" />
-                    點擊撕開卡包
-                  </span>
-                </div>
+          <div className="overflow-y-auto p-5 flex flex-col items-center gap-4">
+            <WishPackFoilCard
+              sport={sport}
+              topCard={topCard}
+              selectedCount={selectedCount}
+              singlePrice={singlePrice}
+              probAPct={probAPct}
+              clickable={false}
+            />
 
-                <WishPackFoilCard
-                  sport={sport}
-                  topCard={topCard}
-                  selectedCount={selectedCount}
-                  singlePrice={singlePrice}
-                  probAPct={probAPct}
-                  clickable={false}
-                />
+            <div className="w-full space-y-3">
+              <div className="grid grid-cols-3 gap-2">
+                {([1, 3, 10] as const).map((cnt) => (
+                  <button
+                    key={cnt}
+                    type="button"
+                    onClick={() => setDrawCount(cnt)}
+                    className={`rounded-xl border py-2.5 text-center transition cursor-pointer ${
+                      drawCount === cnt
+                        ? 'border-amber-300 bg-amber-400/20 text-[#FDE68A]'
+                        : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <div className="text-sm font-black">{cnt} 抽</div>
+                    <div className="text-[11px] tabular-nums opacity-80">
+                      {(singlePrice * cnt).toLocaleString()} 鑽
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-black/40 px-4 py-2.5 text-xs tabular-nums">
+                <span className="text-slate-400">本次消耗鑽石</span>
+                <span className="flex items-center gap-1 text-base font-black text-[#FDE68A]">
+                  <Gem className="h-4 w-4 text-cyan-300" />
+                  {totalCost.toLocaleString()} 鑽
+                  {userPoints !== null && (
+                    <span className="ml-1 text-[11px] font-normal text-slate-400">
+                      （餘額 {userPoints.toLocaleString()}）
+                    </span>
+                  )}
+                </span>
               </div>
 
               <button
                 type="button"
-                onClick={handleTearPack}
-                className="rounded-full border border-amber-300/50 bg-amber-400/15 px-6 py-2 text-xs font-bold text-[#FDE68A] hover:bg-amber-400/25 cursor-pointer"
+                disabled={submitting}
+                onClick={() => handleConfirmDraw(drawCount)}
+                className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-3.5 text-sm font-black text-[#120d02] shadow-[0_8px_28px_rgba(251,191,36,0.35)] hover:brightness-105 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
               >
-                ✂️ 撕開卡包封口（共 {result?.outcomes.length || 0} 張）
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>SHA-256 加密開獎中...</span>
+                  </>
+                ) : (
+                  <span>確認開抽（{drawCount} 抽・{totalCost.toLocaleString()} 鑽）</span>
+                )}
               </button>
             </div>
-          )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-          {/* === 階段 3：咪牌翻卡 === */}
-          {stage === 'reveal' && result && (
-            <div className="space-y-5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-slate-300">
-                  點擊卡片逐張咪牌翻開（已翻開 {flippedIndices.length} / {result.outcomes.length} 張）
-                </p>
-                {!allFlipped && (
-                  <button
-                    type="button"
-                    onClick={handleRevealAll}
-                    className="rounded-lg border border-amber-300/40 bg-amber-400/10 px-3 py-1.5 text-xs font-bold text-[#FDE68A] hover:bg-amber-400/20 cursor-pointer"
-                  >
-                    一鍵全開
-                  </button>
-                )}
+  // === 階段 2 / 3 / 4：與 /draw/open 100% 同款全螢幕 P+CARDER 舞台 ===
+  const hasA = Boolean(result?.outcomes.some((o) => o.tier === 'A'));
+  const hasB = Boolean(result?.outcomes.some((o) => o.tier === 'B'));
+  const hasC = Boolean(result?.outcomes.some((o) => o.tier === 'C'));
+  const highestRarity = hasA ? 'legendary' : hasB || hasC ? 'rare' : 'common';
+  const hybridTier: HybridTierCode = hasA ? 'A' : hasB ? 'B' : hasC ? 'C' : 'D';
+  const isRevealed = revealPercent >= 100;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex flex-col justify-between items-center h-[100dvh] min-h-[100dvh] w-screen p-2 sm:p-4 overflow-hidden select-none text-white"
+      style={{
+        backgroundImage: `url("${DRAW_STAGE_BG}")`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+      }}
+    >
+      {/* 與 /draw/open 完全一致的深色景深遮罩 + ABCD 賞別閃光特效 */}
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm z-[5]" />
+      <CelebrationVFX type={showCelebration} />
+
+      {/* 頂部導覽列（撕包階段隱藏，避免與 CloveSummoningAnimation 內建頂欄重疊；中央顯示所剩鑽石與 P+ 紅利） */}
+      {stage !== 'tear' && (
+        <div className="w-full max-w-4xl mx-auto grid grid-cols-[1fr_auto_1fr] items-center gap-2 z-[30] shrink-0 px-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
+          <div className="flex justify-start">
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0a0f1c]/85 hover:bg-white/10 border border-white/15 text-xs font-bold text-slate-200 transition cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>返回</span>
+            </button>
+          </div>
+
+          {/* 中央即時餘額膠囊：所剩鑽石 + P+ 紅利 */}
+          <div className="inline-flex items-center gap-2.5 sm:gap-3.5 px-3.5 py-1.5 rounded-full bg-[#0a0f1c]/90 backdrop-blur-md border border-amber-300/30 text-xs font-bold tabular-nums shadow-[0_8px_24px_rgba(0,0,0,0.6)]">
+            <span className="inline-flex items-center gap-1 text-white">
+              <Gem className="w-3.5 h-3.5 text-cyan-300" />
+              <span>{userPoints !== null ? userPoints.toLocaleString() : '--'}</span>
+            </span>
+            <span className="h-3 w-px bg-white/15" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 text-[#FDE68A]">
+              <span className="text-[10px] font-black px-1 py-0.2 rounded bg-amber-400/20 border border-amber-300/35">P+</span>
+              <span>{userBonusPoints !== null ? userBonusPoints.toLocaleString() : '--'}</span>
+            </span>
+          </div>
+
+          <div className="flex justify-end">
+            {stage !== 'summary' && (
+              <button
+                type="button"
+                onClick={() => setStage('summary')}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-xs font-black shadow-[0_4px_18px_rgba(251,191,36,0.35)] hover:brightness-105 transition cursor-pointer"
+              >
+                <Zap className="w-3.5 h-3.5 fill-[#120d02]" />
+                <span>一鍵跳過結算</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 中央主舞台 */}
+      <div className="relative z-20 flex-1 w-full flex flex-col items-center justify-center overflow-y-auto py-2">
+        {/* === 階段 2：全螢幕 CloveSummoningAnimation 撕包 === */}
+        {stage === 'tear' && result && (
+          <CloveSummoningAnimation
+            highestRarity={highestRarity}
+            drawCount={result.outcomes.length}
+            poolName="許願自組卡包"
+            hybridTier={hybridTier}
+            onAnimationComplete={() => setStage('reveal')}
+          />
+        )}
+
+        {/* === 階段 3：全螢幕 RevealComponent 咪牌翻卡（100% 同款） === */}
+        {stage === 'reveal' && currentPrize && (
+          <div className="flex flex-col items-center justify-center gap-4 w-full max-w-md px-3">
+            {/* 上方資訊（翻開後顯示 第 X / N 項 + 卡名 + 賞別膠囊） */}
+            {isRevealed && (
+              <div className="text-center space-y-1 animate-fade-in-up">
+                <div className="text-[11px] font-mono text-slate-400 tabular-nums">
+                  第 {currentIdx + 1} / {currentBatchPrizes.length} 項
+                </div>
+                <div className="text-base sm:text-lg font-black text-white leading-snug">
+                  {currentPrize.name}
+                </div>
+                <div className="inline-flex items-center gap-2">
+                  <span className="rounded-full bg-[#0a0f1c]/90 border border-white/20 px-3 py-0.5 text-xs font-black text-[#FDE68A]">
+                    {currentPrize.tier} 賞
+                  </span>
+                </div>
               </div>
+            )}
 
-              <div className={`grid gap-3 ${result.outcomes.length === 1 ? 'grid-cols-1 max-w-[220px] mx-auto' : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-5'}`}>
-                {result.outcomes.map((o, idx) => {
-                  const isFlipped = flippedIndices.includes(idx);
-                  const isHighTier = o.tier === 'A' || o.tier === 'B';
-                  return (
-                    <button
-                      key={o.userCardId || idx}
-                      type="button"
-                      onClick={() => handleFlipCard(idx, o.tier)}
-                      className={`group relative aspect-[3/4] rounded-xl border transition-all duration-300 overflow-hidden cursor-pointer ${
-                        isFlipped
-                          ? o.tier === 'A'
-                            ? 'border-amber-300 bg-amber-400/15 shadow-[0_0_24px_rgba(251,191,36,0.4)]'
-                            : o.tier === 'B'
-                            ? 'border-amber-300/60 bg-amber-400/10'
-                            : 'border-white/15 bg-white/[0.04]'
-                          : isHighTier
-                          ? 'border-amber-300/80 bg-gradient-to-b from-[#231a08] via-[#0f1628] to-[#070b14] shadow-[0_0_18px_rgba(251,191,36,0.35)] animate-pulse'
-                          : 'border-white/15 bg-gradient-to-b from-[#131b2e] to-[#070b14] hover:border-amber-300/45'
-                      }`}
-                    >
-                      {!isFlipped ? (
-                        <div className="flex h-full w-full flex-col items-center justify-center p-3 text-center">
-                          <div className="text-[10px] font-black tracking-[0.22em] text-[#FDE68A]/85">
-                            P+ CARDER
-                          </div>
-                          <Sparkles className={`my-2 h-6 w-6 ${isHighTier ? 'text-amber-300' : 'text-slate-500'}`} />
-                          <span className="text-[10px] text-slate-400">點擊翻開</span>
-                        </div>
-                      ) : (
-                        <div className="flex h-full w-full flex-col p-2 text-left">
-                          <span
-                            className={`self-start rounded-full px-2 py-0.5 text-[10px] font-black ${
-                              o.tier === 'A'
-                                ? 'bg-amber-300 text-[#120d02]'
-                                : o.tier === 'B'
-                                ? 'bg-amber-400/25 text-amber-200'
-                                : o.tier === 'C'
-                                ? 'bg-cyan-400/20 text-cyan-200'
-                                : 'bg-white/10 text-slate-300'
-                            }`}
-                          >
-                            {o.tier} 賞
-                          </span>
-                          <div className="my-1.5 flex-1 flex items-center justify-center overflow-hidden">
-                            {o.imageUrl ? (
-                              <img src={o.imageUrl} alt={o.title} className="h-full w-full object-contain" />
-                            ) : (
-                              <Sparkles className="h-6 w-6 text-amber-300/40" />
-                            )}
-                          </div>
-                          <div className="line-clamp-1 text-[10.5px] font-bold text-white">{o.title}</div>
-                          <div className="text-[10px] font-bold text-amber-200 tabular-nums">
-                            NT${o.value.toLocaleString()}
-                          </div>
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {allFlipped && (
-                <div className="flex justify-center pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setStage('summary')}
-                    className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-8 py-2.5 text-sm font-black text-[#120d02] cursor-pointer"
-                  >
-                    查看開卡總結 →
-                  </button>
+            {/* 官方同款 RevealComponent + A/B/C/D 賞雙層能量衝擊波閃光（固定寬度防止縮小成橢圓） */}
+            <div className="relative w-[170px] md:w-[220px] flex items-center justify-center">
+              {isRevealed && (
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
+                  <motion.div
+                    initial={{ scale: 0.8, opacity: 0.9 }}
+                    animate={{ scale: [0.8, 2.2], opacity: [0.9, 0] }}
+                    transition={{ duration: 1.1, ease: 'easeOut', repeat: Infinity, repeatDelay: 0.4 }}
+                    className={`absolute w-full h-full rounded-[2.2rem] border-2 transform-gpu will-change-transform ${
+                      currentPrize.tier === 'B'
+                        ? 'border-slate-200 shadow-[0_0_30px_rgba(226,232,240,0.75)]'
+                        : currentPrize.tier === 'C'
+                        ? 'border-amber-600 shadow-[0_0_28px_rgba(217,119,6,0.7)]'
+                        : currentPrize.tier === 'D'
+                        ? 'border-white shadow-[0_0_26px_rgba(255,255,255,0.65)]'
+                        : 'border-amber-300 shadow-[0_0_34px_rgba(251,191,36,0.75)]'
+                    }`}
+                  />
+                  <motion.div
+                    initial={{ scale: 0.8, opacity: 0.7 }}
+                    animate={{ scale: [0.8, 2.7], opacity: [0.7, 0] }}
+                    transition={{ duration: 1.3, ease: 'easeOut', delay: 0.2, repeat: Infinity, repeatDelay: 0.4 }}
+                    className={`absolute w-full h-full rounded-[2.8rem] border transform-gpu will-change-transform ${
+                      currentPrize.tier === 'B'
+                        ? 'border-slate-300 shadow-[0_0_35px_rgba(203,213,225,0.55)]'
+                        : currentPrize.tier === 'C'
+                        ? 'border-amber-500 shadow-[0_0_30px_rgba(217,119,6,0.5)]'
+                        : currentPrize.tier === 'D'
+                        ? 'border-slate-100 shadow-[0_0_28px_rgba(255,255,255,0.45)]'
+                        : 'border-yellow-200 shadow-[0_0_40px_rgba(245,158,11,0.55)]'
+                    }`}
+                  />
                 </div>
               )}
+              <div className="relative z-10 w-full">
+                <RevealComponent
+                  currentPrize={currentPrize}
+                  step={isRevealed ? 'revealing' : 'squeezing'}
+                  isChanging={isChanging}
+                  isSqueezing={isSqueezing}
+                  revealPercent={revealPercent}
+                  peelCorner={peelCorner}
+                  rarityVisuals={rarityVisuals}
+                  pointPrizeRarityStyles={pointPrizeRarityStyles}
+                  handleSqueezeStart={handleSqueezeStart}
+                  handleSqueezeMove={handleSqueezeMove}
+                  handleSqueezeEnd={handleSqueezeEnd}
+                  completeReveal={completeReveal}
+                  squeezeRef={squeezeRef}
+                />
+              </div>
             </div>
-          )}
+          </div>
+        )}
 
-          {/* === 階段 4：總結 & 再來一抽 === */}
-          {stage === 'summary' && result && (
-            <div className="space-y-5">
-              <div className="rounded-xl border border-amber-300/30 bg-amber-400/[0.08] p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 text-amber-200 font-bold">
-                  <Zap className="h-4 w-4 text-amber-300" />
-                  <span>本次累積許願能量：+{result.totalEnergyGained.toLocaleString()}</span>
-                </div>
-                <span className="text-slate-300 tabular-nums">
-                  目前總能量：<strong className="text-[#FDE68A]">{result.wishEnergy.toLocaleString()}</strong>
-                </span>
+        {/* === 階段 4：全螢幕 DrawResults 戰利品總結（累計本次所有連抽） === */}
+        {stage === 'summary' && result && (
+          <div className="w-full max-w-5xl flex flex-col items-center gap-4 px-2">
+            <div className="text-center space-y-1">
+              <div className="text-xl sm:text-2xl font-black text-white">
+                開卡戰利品總結（共 {allSessionPrizes.length} 項）
               </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 max-h-[42vh] overflow-y-auto pr-1">
-                {result.outcomes.map((o, i) => (
-                  <div
-                    key={o.userCardId || i}
-                    className={`rounded-xl border p-2.5 flex flex-col gap-1.5 ${
-                      o.tier === 'A'
-                        ? 'border-amber-300 bg-amber-400/15'
-                        : 'border-white/10 bg-white/[0.03]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-black text-[#FDE68A]">
-                        {o.tier} 賞
-                      </span>
-                      <span className="text-[11px] font-bold text-amber-200 tabular-nums">
-                        NT${o.value.toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="line-clamp-2 text-xs font-medium text-white">{o.title}</div>
-                  </div>
-                ))}
+              <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/35 bg-amber-400/10 px-4 py-1 text-xs font-bold text-[#FDE68A] tabular-nums">
+                <Zap className="w-3.5 h-3.5 text-amber-300" />
+                <span>本次累計許願能量 +{cumulativeEnergyGained.toLocaleString()}</span>
+                <span className="text-slate-400">｜</span>
+                <span>總能量 {result.wishEnergy.toLocaleString()}</span>
               </div>
+            </div>
 
-              <div className="border-t border-white/[0.08] pt-4 space-y-3">
+            <DrawResults
+              sessionPrizes={allSessionPrizes}
+              pointPrizeRarityStyles={pointPrizeRarityStyles}
+              setPreviewCard={setPreviewCard}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 底部操作面板（z-30 浮於景深遮罩之上，與 /draw/open 完全一致） */}
+      {((stage === 'reveal' && isRevealed) || stage === 'summary') && (
+        <div className="relative z-30 w-full max-w-md mx-auto shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+          <div className="rounded-2xl border border-amber-300/30 bg-[#0a0f1c]/90 backdrop-blur-xl p-3 shadow-[0_16px_48px_rgba(0,0,0,0.85)] space-y-2.5">
+            {stage === 'reveal' && currentIdx + 1 < currentBatchPrizes.length ? (
+              <button
+                type="button"
+                onClick={handleNextCard}
+                className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-3 text-sm font-black text-[#120d02] hover:brightness-105 cursor-pointer"
+              >
+                下一張（{currentIdx + 2} / {currentBatchPrizes.length}）→
+              </button>
+            ) : (
+              <>
+                {/* 第一排：1抽 / 3連抽 / 10連抽 */}
                 <div className="grid grid-cols-3 gap-2">
-                  {([1, 3, 10] as const).map((cnt) => (
-                    <button
-                      key={cnt}
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => handleConfirmDraw(cnt)}
-                      className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-center text-[#120d02] font-black hover:brightness-105 disabled:opacity-50 cursor-pointer"
-                    >
-                      <div className="text-xs sm:text-sm">再來 {cnt} 抽</div>
-                      <div className="text-[10px] tabular-nums opacity-80">
-                        {(singlePrice * cnt).toLocaleString()} 鑽
-                      </div>
-                    </button>
-                  ))}
+                  {([1, 3, 10] as const).map((cnt) => {
+                    const isTen = cnt === 10;
+                    return (
+                      <button
+                        key={cnt}
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => handleConfirmDraw(cnt)}
+                        className={`rounded-xl py-2 px-2 text-center transition disabled:opacity-50 cursor-pointer ${
+                          isTen
+                            ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-md'
+                            : 'border border-white/10 bg-white/[0.04] text-white hover:border-amber-300/40 font-bold'
+                        }`}
+                      >
+                        <div className="text-xs sm:text-sm">{cnt === 1 ? '1 抽' : `${cnt} 連抽`}</div>
+                        <div className={`mt-0.5 text-[11px] tabular-nums flex items-center justify-center gap-0.5 ${isTen ? 'text-[#120d02]' : 'text-amber-200'}`}>
+                          <Gem className={`w-3 h-3 ${isTen ? 'text-sky-700' : 'text-cyan-300'}`} />
+                          <span>{(singlePrice * cnt).toLocaleString()}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="flex justify-center gap-3">
-                  <Link
-                    href="/collection"
-                    onClick={onClose}
-                    className="rounded-xl border border-amber-300/35 bg-amber-400/10 px-5 py-2 text-xs font-bold text-[#FDE68A] hover:bg-amber-400/20"
-                  >
-                    前往收藏庫查看
-                  </Link>
+
+                {/* 第二排：返回卡池 / 查看本次總結（或前往收藏庫） */}
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="rounded-xl border border-white/10 bg-white/[0.04] px-5 py-2 text-xs text-slate-300 hover:bg-white/[0.08] cursor-pointer"
+                    className="rounded-xl border border-white/10 bg-white/[0.04] py-2.5 text-xs font-bold text-slate-200 hover:bg-white/[0.08] cursor-pointer"
                   >
                     返回許願池
                   </button>
+                  {stage === 'reveal' ? (
+                    <button
+                      type="button"
+                      onClick={() => setStage('summary')}
+                      className="rounded-xl border border-amber-300/35 bg-amber-400/10 py-2.5 text-xs font-bold text-[#FDE68A] hover:bg-amber-400/20 cursor-pointer"
+                    >
+                      查看本次總結
+                    </button>
+                  ) : (
+                    <Link
+                      href="/collection"
+                      onClick={onClose}
+                      className="rounded-xl border border-amber-300/35 bg-amber-400/10 py-2.5 text-center text-xs font-bold text-[#FDE68A] hover:bg-amber-400/20"
+                    >
+                      前往收藏庫
+                    </Link>
+                  )}
                 </div>
-              </div>
-            </div>
-          )}
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* 點擊戰利品放大預覽 */}
+      {previewCard && (
+        <div
+          onClick={() => setPreviewCard(null)}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm cursor-pointer"
+        >
+          <div className="max-w-xs w-full rounded-2xl border border-amber-300/40 bg-[#0a0f1c] p-4 text-center space-y-2">
+            {previewCard.imageUrl ? (
+              <img src={previewCard.imageUrl} alt={previewCard.name} className="w-full max-h-[55vh] object-contain rounded-xl" />
+            ) : (
+              <div className="py-12 text-amber-200 font-bold">{previewCard.name}</div>
+            )}
+            <div className="text-sm font-bold text-white">{previewCard.name}</div>
+            <div className="text-xs font-bold text-amber-200 tabular-nums">
+              NT${Number(previewCard.value || 0).toLocaleString()}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

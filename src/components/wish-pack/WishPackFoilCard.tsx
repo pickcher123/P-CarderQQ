@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Crown, Diamond, Sparkles } from 'lucide-react';
+import { Crown, Gem, Sparkles } from 'lucide-react';
 import type { WishCatalogCard, WishSportCategory } from '@/types/wish-pack';
 
 interface WishPackFoilCardProps {
@@ -177,7 +177,7 @@ export function WishPackFoilCard({
         <div className="px-3.5 pt-3 pb-2.5 space-y-1.5">
           <div className="flex items-baseline justify-between gap-2 tabular-nums">
             <div className="flex items-center gap-1 text-base font-black text-[#FDE68A]">
-              <Diamond className="h-4 w-4 text-cyan-300 fill-cyan-300/20" />
+              <Gem className="h-4 w-4 text-cyan-300" />
               <span>{selectedCount > 0 ? singlePrice.toLocaleString() : '---'}</span>
               <span className="text-[10.5px] font-medium text-slate-400">/抽</span>
             </div>
