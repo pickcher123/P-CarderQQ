@@ -8,6 +8,7 @@ import { cleanFirestoreData } from '@/lib/utils';
 import {
   WISH_PACK_CONFIG,
   calculateWishPackByPrice,
+  computeSharedPoolAverages,
   getNextEnergyExpiryDate,
   pickWeightedACard,
   validateSelectedCards,
@@ -172,8 +173,10 @@ export async function POST(req: Request) {
         throw new Error(validCheck.error || 'A 賞池設定不合法');
       }
 
-      // 3. 伺服器端重算合法單抽價與機率（絕不信任前端數值）
-      const calc = calculateWishPackByPrice(selectedCards, requestedPrice);
+      // 3. 統一 B/C/D 共用池均價 & 伺服器端重算合法單抽價與動態機率（絕不信任前端數值）
+      const activeShared = allSharedItems.filter((item) => item.stock === -1 || item.stock > 0);
+      const sharedAvg = computeSharedPoolAverages(activeShared);
+      const calc = calculateWishPackByPrice(selectedCards, requestedPrice, sharedAvg);
       if (requestedPrice < calc.minPrice || requestedPrice > calc.maxPrice) {
         throw new Error(
           `此組合的合法單抽金額為 NT$${calc.minPrice.toLocaleString()} ～ NT$${calc.maxPrice.toLocaleString()}。`
@@ -203,13 +206,10 @@ export async function POST(req: Request) {
         currentEnergy = 0;
       }
 
-      // 5. 依對應檔次過濾 B/C/D 共用池
-      const tierShared = allSharedItems.filter(
-        (item) => item.priceTier === calc.priceTier && (item.stock === -1 || item.stock > 0)
-      );
-      const bPool = tierShared.filter((i) => i.rewardTier === 'B');
-      const cPool = tierShared.filter((i) => i.rewardTier === 'C');
-      const dPool = tierShared.filter((i) => i.rewardTier === 'D');
+      // 5. 統一 B/C/D 共用池（不再依輕量/進階/頂級分檔，依賞別直接抽取）
+      const bPool = activeShared.filter((i) => i.rewardTier === 'B');
+      const cPool = activeShared.filter((i) => i.rewardTier === 'C');
+      const dPool = activeShared.filter((i) => i.rewardTier === 'D');
 
       // 6. 執行 drawCount 次獨立抽卡
       const outcomes: WishDrawOutcomeItem[] = [];

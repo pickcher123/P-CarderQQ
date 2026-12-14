@@ -22,6 +22,7 @@ import {
   WISH_PACK_CONFIG,
   calculateWishPackByPrice,
   calculateWishPackByProb,
+  computeSharedPoolAverages,
   getLegalPriceRange,
 } from '@/lib/wish-pack-math';
 import type {
@@ -49,7 +50,7 @@ export default function WishPackPage() {
   const [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState<WishCatalogCard[]>([]);
   const [sharedPools, setSharedPools] = useState<WishSharedPoolItem[]>([]);
-  const [previewTier, setPreviewTier] = useState<WishPriceTier>('mid');
+  const [sharedRewardFilter, setSharedRewardFilter] = useState<'ALL' | 'B' | 'C' | 'D'>('ALL');
   const [userState, setUserState] = useState<WishUserEnergyState | null>(null);
   const [userPoints, setUserPoints] = useState<number | null>(null);
 
@@ -142,16 +143,18 @@ export default function WishPackPage() {
     setSinglePrice((prev) => Math.max(legalRange.minPrice, Math.min(legalRange.maxPrice, prev)));
   }, [legalRange.minPrice, legalRange.maxPrice, selectedCards.length]);
 
+  const sharedAvg = useMemo(() => computeSharedPoolAverages(sharedPools), [sharedPools]);
+
   const calculation = useMemo(() => {
     if (selectedCards.length === 0) return null;
     try {
       return mode === 'price'
-        ? calculateWishPackByPrice(selectedCards, singlePrice)
-        : calculateWishPackByProb(selectedCards, targetProbPct / 100);
+        ? calculateWishPackByPrice(selectedCards, singlePrice, sharedAvg)
+        : calculateWishPackByProb(selectedCards, targetProbPct / 100, sharedAvg);
     } catch {
       return null;
     }
-  }, [selectedCards, mode, singlePrice, targetProbPct]);
+  }, [selectedCards, mode, singlePrice, targetProbPct, sharedAvg]);
 
   const toggleCard = (card: WishCatalogCard) => {
     if (selectedIds.includes(card.id)) {
@@ -446,112 +449,102 @@ export default function WishPackPage() {
               </div>
             )}
 
-            {/* 各檔次共用卡池與公開機率展示（輕量檔 / 進階檔 / 頂級檔） */}
+            {/* 統一 B / C / D 賞共用卡池與動態公開機率 */}
             <div className="mt-6 rounded-2xl border border-white/[0.08] bg-[#0a0f1c]/90 p-4 sm:p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <span className="h-6 w-[3px] rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
                   <div>
                     <h2 className="text-sm sm:text-base font-bold text-white">
-                      各檔次 B / C / D 賞共用卡池與公開機率
+                      B / C / D 賞共用卡池與公開機率
                     </h2>
                     <p className="text-[11px] text-slate-400">
-                      單抽價越高，A 賞命中機率線性提升（最高 25%），B / C / D 共用池卡片同步升級！
+                      單抽價越高，A / B / C 賞命中機率全部同步線性提升！
                     </p>
                   </div>
                 </div>
 
-                {/* 檔次切換器 */}
+                {/* 賞別篩選器 */}
                 <div className="inline-flex rounded-xl bg-black/45 p-1 border border-white/[0.08]">
                   {(
                     [
-                      { id: 'light' as WishPriceTier, label: '輕量檔', range: '99~499' },
-                      { id: 'mid' as WishPriceTier, label: '進階檔', range: '500~2,999' },
-                      { id: 'high' as WishPriceTier, label: '頂級檔', range: '3,000~10,000' },
+                      { id: 'ALL', label: '全部' },
+                      { id: 'B', label: 'B 賞' },
+                      { id: 'C', label: 'C 賞' },
+                      { id: 'D', label: 'D 賞' },
                     ] as const
                   ).map((t) => {
-                    const isActive = previewTier === t.id;
-                    const isCurrentDrawTier = calculation?.priceTier === t.id;
+                    const isActive = sharedRewardFilter === t.id;
+                    const count =
+                      t.id === 'ALL'
+                        ? sharedPools.length
+                        : sharedPools.filter((s) => s.rewardTier === t.id).length;
                     return (
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => setPreviewTier(t.id)}
-                        className={`relative rounded-lg px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                        onClick={() => setSharedRewardFilter(t.id)}
+                        className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition cursor-pointer tabular-nums ${
                           isActive
                             ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02]'
                             : 'text-slate-300 hover:text-white'
                         }`}
                       >
-                        <span>{t.label}</span>
-                        <span className={`ml-1 text-[10px] font-normal tabular-nums ${isActive ? 'text-[#120d02]/80' : 'text-slate-500'}`}>
-                          ({t.range})
-                        </span>
-                        {isCurrentDrawTier && (
-                          <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 align-middle" title="目前單抽價對應檔次" />
-                        )}
+                        {t.label} ({count})
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* 公開機率總覽（四賞別） */}
-              {(() => {
-                const isSameAsCalc = calculation && calculation.priceTier === previewTier;
-                const probAPct = isSameAsCalc
-                  ? `${(calculation.probA * 100).toFixed(2)}%`
-                  : previewTier === 'light'
-                  ? '0.5% ~ 5%'
-                  : previewTier === 'mid'
-                  ? '2% ~ 15%'
-                  : '8% ~ 25%';
-                const probDPct = isSameAsCalc
-                  ? `${(calculation.probD * 100).toFixed(2)}%`
-                  : previewTier === 'light'
-                  ? '約 84% ~ 88.5%'
-                  : previewTier === 'mid'
-                  ? '約 74% ~ 87%'
-                  : '約 64% ~ 81%';
-                return (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                    <div className="rounded-xl border border-amber-300/35 bg-amber-400/[0.08] px-3 py-2">
-                      <div className="text-[10px] text-amber-200/80">A 賞（自選大獎）</div>
-                      <div className="mt-0.5 font-black text-[#FDE68A] tabular-nums">{probAPct}</div>
-                    </div>
-                    <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2">
-                      <div className="text-[10px] text-slate-400">B 賞（3~5 倍回報）</div>
-                      <div className="mt-0.5 font-bold text-amber-200 tabular-nums">
-                        {(WISH_PACK_CONFIG.PROB_B * 100).toFixed(1)}%
-                      </div>
-                    </div>
-                    <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2">
-                      <div className="text-[10px] text-slate-400">C 賞（1~1.5 倍回報）</div>
-                      <div className="mt-0.5 font-bold text-cyan-300 tabular-nums">
-                        {(WISH_PACK_CONFIG.PROB_C * 100).toFixed(1)}%
-                      </div>
-                    </div>
-                    <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2">
-                      <div className="text-[10px] text-slate-400">D 賞（保底小卡）</div>
-                      <div className="mt-0.5 font-bold text-slate-200 tabular-nums">{probDPct}</div>
-                    </div>
+              {/* 公開動態機率總覽（四賞別，隨單抽價即時跳動） */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div className="rounded-xl border border-amber-300/35 bg-amber-400/[0.08] px-3 py-2">
+                  <div className="text-[10px] text-amber-200/80">A 賞（自選大獎）</div>
+                  <div className="mt-0.5 font-black text-[#FDE68A] tabular-nums">
+                    {calculation ? `${(calculation.probA * 100).toFixed(2)}%` : '依單抽價動態計算'}
                   </div>
-                );
-              })()}
+                </div>
+                <div className="rounded-xl border border-amber-300/20 bg-white/[0.03] px-3 py-2">
+                  <div className="text-[10px] text-slate-400">B 賞（高價池）</div>
+                  <div className="mt-0.5 font-bold text-amber-200 tabular-nums">
+                    {calculation
+                      ? `${(calculation.probB * 100).toFixed(2)}%`
+                      : `最高 ${(WISH_PACK_CONFIG.MAX_PROB_B * 100).toFixed(0)}%`}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-cyan-300/20 bg-white/[0.03] px-3 py-2">
+                  <div className="text-[10px] text-slate-400">C 賞（中價池）</div>
+                  <div className="mt-0.5 font-bold text-cyan-300 tabular-nums">
+                    {calculation
+                      ? `${(calculation.probC * 100).toFixed(2)}%`
+                      : `最高 ${(WISH_PACK_CONFIG.MAX_PROB_C * 100).toFixed(0)}%`}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2">
+                  <div className="text-[10px] text-slate-400">D 賞（保底小卡）</div>
+                  <div className="mt-0.5 font-bold text-slate-200 tabular-nums">
+                    {calculation ? `${(calculation.probD * 100).toFixed(2)}%` : '剩餘保底機率'}
+                  </div>
+                </div>
+              </div>
 
-              {/* 該檔次所有 B / C / D 賞卡片列表 */}
+              {/* 所有 B / C / D 賞卡片列表 */}
               {(() => {
-                const tierCards = sharedPools.filter((s) => s.priceTier === previewTier);
-                if (tierCards.length === 0) {
+                const visibleCards =
+                  sharedRewardFilter === 'ALL'
+                    ? sharedPools
+                    : sharedPools.filter((s) => s.rewardTier === sharedRewardFilter);
+                if (visibleCards.length === 0) {
                   return (
                     <div className="rounded-xl border border-dashed border-white/10 bg-black/25 py-8 text-center text-xs text-slate-400">
-                      此檔次尚無上架的 B / C / D 賞卡片（抽中時將自動以等值鑽石／保底小卡補發）
+                      此賞別尚無上架卡片（抽中時將自動以等值鑽石／保底小卡補發）
                     </div>
                   );
                 }
                 return (
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-                    {tierCards.map((item) => (
+                    {visibleCards.map((item) => (
                       <div
                         key={item.id}
                         className="relative flex flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]"
@@ -756,9 +749,9 @@ export default function WishPackPage() {
                       </div>
                     </div>
                     <div>
-                      <div className="text-[10px] text-slate-400">共用池檔次</div>
-                      <div className="mt-0.5 text-xs font-bold text-cyan-300">
-                        {WISH_PACK_CONFIG.PRICE_TIERS[calculation.priceTier].label}
+                      <div className="text-[10px] text-slate-400">B+C 賞機率</div>
+                      <div className="mt-0.5 text-xs font-bold text-cyan-300 tabular-nums">
+                        {((calculation.probB + calculation.probC) * 100).toFixed(2)}%
                       </div>
                     </div>
                   </div>

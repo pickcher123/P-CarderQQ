@@ -333,7 +333,7 @@ export default function AdminWishPackPage() {
     }
   };
 
-  const filteredShared = sharedPools.filter((s) => s.priceTier === sharedTierFilter);
+  const filteredShared = sharedPools;
 
   return (
     <div className="space-y-6 text-slate-100">
@@ -533,23 +533,11 @@ export default function AdminWishPackPage() {
         </div>
       )}
 
-      {/* Tab 2: B/C/D 分檔共用池 */}
+      {/* Tab 2: 統一 B/C/D 共用池（依賞別價位分級，機率隨玩家單抽價動態提升） */}
       {tab === 'shared' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            {(['light', 'mid', 'high'] as WishPriceTier[]).map((tier) => (
-              <button
-                key={tier}
-                onClick={() => setSharedTierFilter(tier)}
-                className={`rounded-xl px-4 py-2 text-xs font-semibold border transition ${
-                  sharedTierFilter === tier
-                    ? 'border-amber-300/50 bg-amber-400/15 text-amber-200'
-                    : 'border-white/[0.08] bg-white/[0.03] text-slate-400 hover:text-white'
-                }`}
-              >
-                {TIER_LABELS[tier]}
-              </button>
-            ))}
+          <div className="rounded-xl border border-amber-300/25 bg-amber-400/[0.06] px-4 py-2.5 text-xs text-amber-100/90">
+            全站統一 B / C / D 賞共用池：無須再分輕量／進階／頂級檔，系統會依各賞別均價與玩家單抽價自動動態計算機率（毛利鎖定 ≥ 30%）。
           </div>
 
           <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] overflow-hidden">
@@ -856,31 +844,17 @@ export default function AdminWishPackPage() {
                   </select>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">對應單抽檔次</label>
-                    <select
-                      value={formPriceTier}
-                      onChange={(e) => setFormPriceTier(e.target.value as WishPriceTier)}
-                      className="w-full rounded-xl border border-white/10 bg-[#0d1424] px-3 py-2 text-white outline-none"
-                    >
-                      <option value="light">輕量檔 (99~499)</option>
-                      <option value="mid">進階檔 (500~2,999)</option>
-                      <option value="high">頂級檔 (3,000~10,000)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">獎項層級</label>
-                    <select
-                      value={formRewardTier}
-                      onChange={(e) => setFormRewardTier(e.target.value as 'B' | 'C' | 'D')}
-                      className="w-full rounded-xl border border-white/10 bg-[#0d1424] px-3 py-2 text-white outline-none"
-                    >
-                      <option value="B">B 賞（3~5P）</option>
-                      <option value="C">C 賞（1~1.5P）</option>
-                      <option value="D">D 賞（保底小卡）</option>
-                    </select>
-                  </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">獎項層級（依卡片價位分級）</label>
+                  <select
+                    value={formRewardTier}
+                    onChange={(e) => setFormRewardTier(e.target.value as 'B' | 'C' | 'D')}
+                    className="w-full rounded-xl border border-white/10 bg-[#0d1424] px-3 py-2 text-white outline-none"
+                  >
+                    <option value="B">B 賞（高價池）</option>
+                    <option value="C">C 賞（中價池）</option>
+                    <option value="D">D 賞（保底小卡）</option>
+                  </select>
                 </div>
               )}
 
