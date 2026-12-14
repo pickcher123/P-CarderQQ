@@ -53,6 +53,7 @@ export interface SystemConfig {
         showPromoHints?: boolean; // 新增：前台活動代碼快捷推薦開關
         isPredictionsEnabled?: boolean; // 新增：賽事預測開關
         isExhibitionsEnabled?: boolean; // 新增：卡展行事曆開關
+        isWishPackEnabled?: boolean; // 新增：許願自組卡包開關
     };
     showPromoCodeHints?: boolean; // 前台活動專區是否公開顯示熱門兌換碼清單 (預設隱藏)
     levelBenefits?: LevelBenefit[];

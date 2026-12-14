@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { User, LogIn, LogOut, Loader2, Package, Library, Plus, Users2, ChevronDown, Crown, Info, Wallet, Award, Trophy, Calendar, Gift, Ticket, HelpCircle, Bell } from 'lucide-react';
+import { User, LogIn, LogOut, Loader2, Package, Library, Plus, Users2, ChevronDown, Crown, Info, Wallet, Award, Trophy, Calendar, Gift, Ticket, HelpCircle, Bell, Sparkles } from 'lucide-react';
 import { Logo, CrossedCardsIcon, LuckyBagIcon, PPlusIcon, NavDrawIcon, NavCollectionIcon, DiamondIcon, AdminConsoleIcon, CheckInTicketIcon } from '@/components/icons';
 import { useUser, useAuth, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
 import { signOut } from 'firebase/auth';
@@ -37,6 +37,7 @@ import { isSuperAdminEmail, useIsAdmin } from '@/hooks/use-is-admin';
 
 const navLinks = [
   { href: '/draw', label: '抽卡', icon: Package, color: "text-[#FDE68A]", flag: 'isDrawEnabled' },
+  { href: '/wish-pack', label: '許願包', icon: Sparkles, color: "text-[#FDE68A]", flag: 'isWishPackEnabled' },
   { href: '/bet', label: '拼卡', icon: CrossedCardsIcon, color: "text-[#FDE68A]", flag: 'isBettingEnabled' },
   { href: '/lucky-bags', label: '福袋', icon: LuckyBagIcon, color: "text-[#FDE68A]", flag: 'isLuckyBagEnabled' },
   { href: '/group-break', label: '團拆', icon: Users2, color: "text-[#FDE68A]", flag: 'isGroupBreakEnabled' },

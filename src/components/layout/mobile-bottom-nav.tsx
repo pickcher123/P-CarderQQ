@@ -11,7 +11,7 @@ import {
   NavGroupBreakIcon, 
   NavCollectionIcon 
 } from "@/components/icons";
-import { Trophy, Calendar, Gift, User } from "lucide-react";
+import { Trophy, Calendar, Gift, User, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SystemConfig } from '@/types/system';
 import { useFeatureFlags } from '@/hooks/use-feature-flags';
@@ -61,7 +61,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
   // 掛載後於閒置時預先載入底部常用分頁，大幅加速手機切換速度
   useEffect(() => {
     if (!isMounted) return;
-    const routesToPrefetch = ['/draw', '/bet', '/exhibitions', '/collection', '/profile'];
+    const routesToPrefetch = ['/draw', '/wish-pack', '/bet', '/exhibitions', '/collection', '/profile'];
     const timer = window.setTimeout(() => {
       routesToPrefetch.forEach((r) => {
         if (r !== pathname) {
@@ -91,6 +91,16 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
       activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
       dotColor: "bg-[#FDE68A]",
       flag: 'isDrawEnabled'
+    },
+    { 
+      id: 'wish-pack',
+      href: '/wish-pack', 
+      label: '許願包', 
+      icon: Sparkles, 
+      activeColor: "text-[#FDE68A]", 
+      activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
+      dotColor: "bg-[#FDE68A]",
+      flag: 'isWishPackEnabled'
     },
     { 
       id: 'bet',

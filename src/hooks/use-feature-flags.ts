@@ -14,6 +14,7 @@ export interface FeatureFlagsState {
   showPromoHints?: boolean;
   isPredictionsEnabled?: boolean;
   isExhibitionsEnabled?: boolean;
+  isWishPackEnabled?: boolean;
 }
 
 // 同步取得本機端快取，杜絕頁面重新整理時「先出現又消失」的畫面跳動 (Anti-Flicker)
