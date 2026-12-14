@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useAuth } from '@/firebase';
+import { useAuth, useStorage, useUser } from '@/firebase';
+import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
   Sparkles,
   Plus,
@@ -17,6 +18,8 @@ import {
   EyeOff,
   Download,
   Search,
+  Upload,
+  Loader2,
 } from 'lucide-react';
 import type {
   WishCatalogCard,
@@ -72,10 +75,14 @@ const TIER_LABELS: Record<WishPriceTier, string> = {
 
 export default function AdminWishPackPage() {
   const auth = useAuth();
+  const storage = useStorage();
+  const { user, isUserLoading } = useUser();
   const [tab, setTab] = useState<'catalog' | 'shared' | 'stats'>('catalog');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const [catalog, setCatalog] = useState<WishCatalogCard[]>([]);
   const [sharedPools, setSharedPools] = useState<WishSharedPoolItem[]>([]);
@@ -105,10 +112,15 @@ export default function AdminWishPackPage() {
   const [formRewardTier, setFormRewardTier] = useState<'B' | 'C' | 'D'>('B');
 
   const getToken = useCallback(async () => {
-    const u = auth?.currentUser;
+    const u = user || auth?.currentUser;
     if (!u) throw new Error('請先登入管理員帳號');
     return u.getIdToken();
-  }, [auth]);
+  }, [user, auth]);
+
+  const showSuccess = (msg: string) => {
+    setSuccessMsg(msg);
+    setTimeout(() => setSuccessMsg((prev) => (prev === msg ? null : prev)), 3500);
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -118,7 +130,13 @@ export default function AdminWishPackPage() {
       const res = await fetch('/api/admin/wish-pack', {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const json = await res.json();
+      const text = await res.text();
+      let json: any;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        throw new Error(`伺服器回應格式錯誤 (HTTP ${res.status})`);
+      }
       if (!json.success) throw new Error(json.error || '讀取失敗');
       setCatalog(json.catalog || []);
       setSharedPools(json.sharedPools || []);
@@ -134,10 +152,35 @@ export default function AdminWishPackPage() {
   }, [getToken]);
 
   useEffect(() => {
-    if (auth?.currentUser) {
+    if (isUserLoading) return;
+    if (user || auth?.currentUser) {
       loadData();
+    } else {
+      setLoading(false);
     }
-  }, [auth?.currentUser, loadData]);
+  }, [isUserLoading, user?.uid, auth, loadData]);
+
+  const handleUploadImage = async (file: File) => {
+    if (!storage) {
+      setError('圖片儲存服務尚未就緒，請改用圖片網址');
+      return;
+    }
+    setUploadingImage(true);
+    setError(null);
+    try {
+      const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+      const path = `wish-pack/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const fileRef = storageRef(storage, path);
+      await uploadBytes(fileRef, file);
+      const url = await getDownloadURL(fileRef);
+      setFormImageUrl(url);
+      showSuccess('圖片上傳成功');
+    } catch (e: any) {
+      setError(e?.message || '圖片上傳失敗');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   const openCatalogModal = (card?: WishCatalogCard) => {
     setModalMode('catalog');
@@ -211,6 +254,7 @@ export default function AdminWishPackPage() {
       const json = await res.json();
       if (!json.success) throw new Error(json.error || '儲存失敗');
       setModalMode(null);
+      showSuccess(editId ? '已更新項目' : '已新增項目');
       await loadData();
     } catch (e: any) {
       setError(e?.message || '儲存失敗');
@@ -264,6 +308,7 @@ export default function AdminWishPackPage() {
       if (!json.success) throw new Error(json.error || '匯入失敗');
       setShowImportModal(false);
       setSelectedImportIds([]);
+      showSuccess(`已成功匯入 ${json.importedCount || selectedImportIds.length} 張卡片至許願池`);
       await loadData();
     } catch (e: any) {
       setError(e?.message || '從卡片總管匯入失敗');
@@ -361,6 +406,13 @@ export default function AdminWishPackPage() {
           )}
         </div>
       </div>
+
+      {successMsg && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-200">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{successMsg}</span>
+        </div>
+      )}
 
       {error && (
         <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300 flex items-center gap-2">
@@ -830,7 +882,16 @@ export default function AdminWishPackPage() {
                   <input
                     type="number"
                     value={formValue}
-                    onChange={(e) => setFormValue(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormValue(val);
+                      if (!editId && modalMode === 'catalog') {
+                        const num = Number(val);
+                        if (Number.isFinite(num) && num > 0) {
+                          setFormBuyback(String(Math.round(num * 0.7)));
+                        }
+                      }
+                    }}
                     className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-white tabular-nums outline-none"
                   />
                 </div>
@@ -857,14 +918,54 @@ export default function AdminWishPackPage() {
               </div>
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">正面圖片網址</label>
-                <input
-                  value={formImageUrl}
-                  onChange={(e) => setFormImageUrl(e.target.value)}
-                  placeholder="https://..."
-                  className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-white outline-none"
-                />
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs text-slate-400">正面圖片（網址或直接上傳）</label>
+                  <label className="inline-flex items-center gap-1 rounded-lg border border-amber-300/35 bg-amber-400/10 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-400/20 cursor-pointer">
+                    {uploadingImage ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+                    <span>{uploadingImage ? '上傳中...' : '上傳圖片'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={uploadingImage}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleUploadImage(f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <input
+                    value={formImageUrl}
+                    onChange={(e) => setFormImageUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-white outline-none"
+                  />
+                  {formImageUrl && (
+                    <img
+                      src={formImageUrl}
+                      alt="預覽"
+                      className="h-10 w-8 rounded border border-white/15 bg-black/50 object-contain shrink-0"
+                    />
+                  )}
+                </div>
               </div>
+
+              {successMsg && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-200">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+
+      {error && (
+                <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200 flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
 
               <label className="flex items-center gap-2 text-xs text-slate-300 pt-1">
                 <input

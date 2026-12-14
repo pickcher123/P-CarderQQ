@@ -3,7 +3,6 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
-import { SafeImage } from '@/components/safe-image';
 
 interface WhyChooseBentoGridProps {
   onCommunityJoin?: () => void;
@@ -14,9 +13,9 @@ interface WhyChooseBentoGridProps {
 interface PillarCardItem {
   num: string;
   tag: string;
+  heroText: string;
   title: string;
   subtitle: string;
-  image: string;
   href: string;
   actionLabel: string;
 }
@@ -25,20 +24,20 @@ const PILLAR_ITEMS: PillarCardItem[] = [
   {
     num: '01',
     tag: 'PROVABLY FAIR',
+    heroText: '100% 公開驗證',
     title: '全公開機率獨立驗證',
     subtitle: '後端加密抽獎＋雜湊承諾種子，每一抽的開獎亂數皆可獨立複算驗證',
-    image: '/images/why-choose/provably-fair.jpg',
     href: '/fairness',
     actionLabel: '線上公平驗證',
   },
   {
     num: '02',
     tag: 'SECOND CHANCE',
-    title: '二次中獎機會・紅利拚卡',
-    subtitle: '抽卡失利賺 P+ 紅利回饋，自選心儀好卡再拚一次大獎',
-    image: '/images/why-choose/flexible-play.jpg',
+    heroText: '2X 二次中獎',
+    title: '紅利回饋・自選拼卡',
+    subtitle: '抽卡失利賺 P+ 紅利回饋，自選心儀好卡再拼一次大獎',
     href: '/bet',
-    actionLabel: '前往自選拚卡',
+    actionLabel: '前往自選拼卡',
   },
 ];
 
@@ -46,48 +45,46 @@ export function WhyChooseBentoGrid(_props: WhyChooseBentoGridProps) {
   return (
     <section className="py-10 sm:py-16 container px-3 sm:px-4 max-w-5xl mx-auto relative">
       {/* 精簡區塊標題 */}
-      <div className="text-center mb-7 sm:mb-10 space-y-2">
-        <h2 className="text-2xl sm:text-3xl font-black font-headline tracking-tight text-white">
+      <div className="text-center mb-8 sm:mb-12">
+        <h2 className="text-3xl sm:text-5xl font-black font-headline tracking-tight text-white">
           為什麼選擇 <span className="text-[#FDE68A]">P+Carder</span>
         </h2>
-        <p className="text-xs sm:text-sm text-slate-400 max-w-lg mx-auto">
-          公開驗證・二次中獎，給藏家最純粹透明且充滿驚喜的開卡體驗
-        </p>
       </div>
 
-      {/* 雙核心旗艦展示卡片 */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
+      {/* 雙核心大字排版卡片（零圖片負擔、極速載入、高衝擊力） */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
         {PILLAR_ITEMS.map((item) => (
           <Link key={item.num} href={item.href} className="block w-full h-full outline-none">
-            <div className="group h-full rounded-2xl bg-[#0a0f1c] border border-white/[0.09] hover:border-amber-300/50 overflow-hidden flex flex-col transition-[border-color,transform] duration-200 shadow-[0_20px_48px_rgba(0,0,0,0.65)]">
+            <div className="group relative h-full rounded-2xl bg-[#0a0f1c] border border-white/[0.09] hover:border-amber-300/55 overflow-hidden flex flex-col justify-between transition-[border-color,transform] duration-200 shadow-[0_20px_48px_rgba(0,0,0,0.65)]">
               {/* 頂部香檳金極細微光線 */}
-              <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-amber-300/60 to-transparent" />
+              <div className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-amber-300/70 to-transparent" />
+              {/* 右上角極淡香檳金柔光 */}
+              <div className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-amber-400/[0.08] blur-2xl pointer-events-none" />
+              {/* 右上角浮水印編號 */}
+              <span
+                aria-hidden="true"
+                className="absolute top-4 right-5 font-mono font-black text-5xl sm:text-6xl text-white/[0.04] select-none pointer-events-none tabular-nums"
+              >
+                {item.num}
+              </span>
 
-              {/* 主視覺圖像區 */}
-              <div className="relative w-full aspect-[16/10] overflow-hidden bg-[#0a0f1c]">
-                <SafeImage
-                  src={item.image}
-                  alt={item.title}
-                  fill
-                  sizes="(max-width: 768px) 94vw, 48vw"
-                  className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                />
-                {/* 底部平滑融色漸層 */}
-                <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0a0f1c] via-[#0a0f1c]/60 to-transparent pointer-events-none" />
-              </div>
+              {/* 大字主張區（手機與電腦皆置中對齊） */}
+              <div className="relative z-10 p-6 sm:p-8 flex-1 flex flex-col items-center text-center justify-between gap-6">
+                <div className="space-y-3 flex flex-col items-center text-center">
+                  <div className="text-3xl sm:text-5xl font-black tracking-tight leading-none bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-500 bg-clip-text text-transparent pt-1 tabular-nums">
+                    {item.heroText}
+                  </div>
 
-              {/* 標題與行動列 */}
-              <div className="px-5 pb-5 pt-2 flex-1 flex flex-col justify-between gap-4">
-                <div className="space-y-1.5">
                   <h3 className="text-lg sm:text-xl font-black text-white tracking-tight leading-snug group-hover:text-[#FDE68A] transition-colors">
                     {item.title}
                   </h3>
-                  <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+
+                  <p className="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-sm">
                     {item.subtitle}
                   </p>
                 </div>
 
-                <div className="pt-3 border-t border-white/[0.07] flex items-center justify-between text-xs sm:text-sm font-bold">
+                <div className="w-full pt-4 border-t border-white/[0.08] flex items-center justify-center gap-2 text-xs sm:text-sm font-bold">
                   <span className="inline-flex items-center gap-1.5 text-[#FDE68A]/90 group-hover:text-[#FDE68A] transition-colors">
                     {item.num === '01' ? (
                       <ShieldCheck className="w-4 h-4 text-cyan-300" />
@@ -96,7 +93,7 @@ export function WhyChooseBentoGrid(_props: WhyChooseBentoGridProps) {
                     )}
                     <span>{item.actionLabel}</span>
                   </span>
-                  <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#FDE68A] group-hover:translate-x-0.5 transition-all" />
+                  <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#FDE68A] group-hover:translate-x-1 transition-all" />
                 </div>
               </div>
             </div>

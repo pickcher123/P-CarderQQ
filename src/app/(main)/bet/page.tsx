@@ -41,7 +41,6 @@ import type { SystemConfig } from '@/types/system';
 import type { UserProfile } from '@/types/user-profile';
 import { CardItem } from '@/components/card-item';
 import { VisuallyHidden } from '@/components/ui/visually-hidden';
-import { RevolvingDoorThemeCarousel } from '@/components/revolving-door-theme-carousel';
 
 interface BettingCategory {
     id: string;
@@ -407,128 +406,146 @@ export default function BetLandingPage() {
 
             <div className="container px-3 sm:px-6 pt-3 sm:pt-7 pb-20 max-w-7xl mx-auto space-y-4 sm:space-y-6">
 
-                {/* 3D 旋轉門主題呈現專區（手機版滿版置中，進站第一眼專注挑主題） */}
-                <div className="relative min-h-[calc(100svh-8.5rem)] md:min-h-0 flex flex-col justify-center pb-6 md:pb-0 sm:mt-2">
-                    <RevolvingDoorThemeCarousel
-                        categories={carouselThemes}
-                        isLoading={isLoadingCategories && categoriesWithCounts.length === 0}
-                        baseHref="/bet"
-                        activeId={activeCarouselThemeId}
-                        autoRotate={false}
-                        hideEnterButton={true}
-                        onActiveChange={(cat) => {
-                            if (cat.id === 'prizes-theme') {
-                                setActiveSection('prizes');
-                                return;
-                            }
-                            setActiveSection('cards');
-                            setSelectedCategory(cat.name);
-                        }}
-                        onSelectCategory={(cat) => {
-                            if (cat.id === 'prizes-theme') {
-                                setActiveSection('prizes');
-                                setTimeout(() => {
-                                    document.getElementById('bet-all-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                                }, 40);
-                                return;
-                            }
-                            setActiveSection('cards');
-                            setSelectedCategory(cat.name);
-                            setTimeout(() => {
-                                document.getElementById('bet-all-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                            }, 40);
-                        }}
-                        headerAction={
-                            <Dialog>
-                                <DialogTrigger asChild>
-                                    <button 
-                                        type="button"
-                                        className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0a0f1c]/90 hover:bg-amber-400/15 text-[#FDE68A] border border-amber-300/40 flex items-center justify-center transition-all shadow-[0_0_12px_rgba(253,230,138,0.18)] active:scale-95 cursor-pointer"
-                                        title="拼卡機制說明"
-                                    >
-                                        <HelpCircle className="w-4 h-4 text-[#FDE68A]" />
-                                    </button>
-                                </DialogTrigger>
-                                <DialogContent className="w-[calc(100vw-24px)] sm:w-full max-w-[560px] max-h-[86dvh] flex flex-col p-0 gap-0 overflow-hidden rounded-2xl bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] border border-amber-300/25 text-white backdrop-blur-2xl shadow-[0_28px_80px_rgba(0,0,0,0.9)]">
-                                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
-                                    <div className="absolute inset-x-8 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
-                                    <span className="absolute top-2 left-2 w-3 h-3 border-t border-l border-amber-300/50 rounded-tl-[3px] pointer-events-none z-20" aria-hidden="true" />
-                                    <span className="absolute top-2 right-2 w-3 h-3 border-t border-r border-amber-300/50 rounded-tr-[3px] pointer-events-none z-20" aria-hidden="true" />
-                                    <span className="absolute bottom-2 left-2 w-3 h-3 border-b border-l border-amber-300/35 rounded-bl-[3px] pointer-events-none z-20" aria-hidden="true" />
-                                    <span className="absolute bottom-2 right-2 w-3 h-3 border-b border-r border-amber-300/35 rounded-br-[3px] pointer-events-none z-20" aria-hidden="true" />
+                {/* 品牌級主題標題區（對齊抽卡頁風格：置中標題 × 特色標籤，? 置於右上角） */}
+                <div className="relative flex flex-col items-center justify-center text-center gap-1.5 sm:gap-2 px-1 pt-5 sm:pt-3">
+                    <h1 className="text-2xl sm:text-4xl font-black font-headline tracking-wide flex items-center justify-center gap-2 leading-tight">
+                        <span className="text-white">幸運</span>
+                        <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
+                            拼卡
+                        </span>
+                    </h1>
+                    <div className="absolute right-0 top-5 sm:top-3">
+                        <Dialog>
+                            <DialogTrigger asChild>
+                                <button 
+                                    type="button"
+                                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0a0f1c]/90 hover:bg-amber-400/15 text-[#FDE68A] border border-amber-300/40 flex items-center justify-center transition-all shadow-[0_0_12px_rgba(253,230,138,0.18)] active:scale-95 cursor-pointer"
+                                    title="拼卡機制說明"
+                                >
+                                    <HelpCircle className="w-4 h-4 text-[#FDE68A]" />
+                                </button>
+                            </DialogTrigger>
+                            <DialogContent className="w-[calc(100vw-24px)] sm:w-full max-w-[560px] max-h-[86dvh] flex flex-col p-0 gap-0 overflow-hidden rounded-2xl bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] border border-amber-300/25 text-white backdrop-blur-2xl shadow-[0_28px_80px_rgba(0,0,0,0.9)]">
+                                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
+                                <div className="absolute inset-x-8 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
+                                <span className="absolute top-2 left-2 w-3 h-3 border-t border-l border-amber-300/50 rounded-tl-[3px] pointer-events-none z-20" aria-hidden="true" />
+                                <span className="absolute top-2 right-2 w-3 h-3 border-t border-r border-amber-300/50 rounded-tr-[3px] pointer-events-none z-20" aria-hidden="true" />
+                                <span className="absolute bottom-2 left-2 w-3 h-3 border-b border-l border-amber-300/35 rounded-bl-[3px] pointer-events-none z-20" aria-hidden="true" />
+                                <span className="absolute bottom-2 right-2 w-3 h-3 border-b border-r border-amber-300/35 rounded-br-[3px] pointer-events-none z-20" aria-hidden="true" />
 
-                                    <DialogHeader className="relative px-5 sm:px-6 pt-5 pb-4 border-b border-amber-300/15 pr-12 text-left overflow-hidden">
-                                        <div className="absolute -top-12 -left-8 w-64 h-28 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
-                                        <div className="relative z-10 flex items-center gap-3">
-                                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/40 flex items-center justify-center shrink-0">
-                                                <Target className="w-5 h-5 text-[#FDE68A]" />
-                                            </div>
-                                            <div>
-                                                <span className="text-[9.5px] font-mono font-bold tracking-[0.22em] text-amber-200/70 uppercase block">
-                                                    FORTUNE WHEEL RULES
+                                <DialogHeader className="relative px-5 sm:px-6 pt-5 pb-4 border-b border-amber-300/15 pr-12 text-left overflow-hidden">
+                                    <div className="absolute -top-12 -left-8 w-64 h-28 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
+                                    <div className="relative z-10 flex items-center gap-3">
+                                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/40 flex items-center justify-center shrink-0">
+                                            <Target className="w-5 h-5 text-[#FDE68A]" />
+                                        </div>
+                                        <div>
+                                            <span className="text-[9.5px] font-mono font-bold tracking-[0.22em] text-amber-200/70 uppercase block">
+                                                FORTUNE WHEEL RULES
+                                            </span>
+                                            <DialogTitle className="text-lg sm:text-xl font-black font-headline tracking-wide flex items-center gap-1.5">
+                                                <span className="text-white">拼卡 ·</span>
+                                                <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
+                                                    玩法機制說明
                                                 </span>
-                                                <DialogTitle className="text-lg sm:text-xl font-black font-headline tracking-wide flex items-center gap-1.5">
-                                                    <span className="text-white">拼卡 ·</span>
-                                                    <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
-                                                        玩法機制說明
-                                                    </span>
-                                                </DialogTitle>
-                                            </div>
+                                            </DialogTitle>
                                         </div>
-                                    </DialogHeader>
-
-                                    <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3 text-sm text-slate-300">
-                                        <p className="text-xs text-amber-100/90 bg-amber-400/[0.08] border border-amber-300/30 p-3 rounded-xl leading-relaxed">
-                                            💡 每格 <strong className="text-[#FDE68A]">1/10 成本</strong>挑戰 10% 命中主卡（最多選 9 格達 90%），未命中必得【隨機球員 普/特 卡】乙張，也可直接購買帶走。
-                                        </p>
-                                        <div className="rounded-xl bg-black/35 border border-white/[0.08] grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:gap-px sm:bg-white/[0.07] overflow-hidden">
-                                            <div className="p-3 bg-[#0a0f1c] space-y-1">
-                                                <div className="flex items-center gap-1.5 text-[#FDE68A] font-bold text-xs">
-                                                    <Percent className="w-3.5 h-3.5 shrink-0" /> 1/10 幸運命中
-                                                </div>
-                                                <p className="text-[11px] text-slate-400">1~10 號隨機搖號，命中即得主卡或獎品。</p>
-                                            </div>
-                                            <div className="p-3 bg-[#0a0f1c] space-y-1">
-                                                <div className="flex items-center gap-1.5 text-[#FDE68A] font-bold text-xs">
-                                                    <Coins className="w-3.5 h-3.5 shrink-0" /> 雙幣自由參與
-                                                </div>
-                                                <p className="text-[11px] text-slate-400">支援鑽石 💎 或紅利 P+ 自由挑戰與直購。</p>
-                                            </div>
-                                            <div className="p-3 bg-[#0a0f1c] space-y-1">
-                                                <div className="flex items-center gap-1.5 text-[#FDE68A] font-bold text-xs">
-                                                    <Award className="w-3.5 h-3.5 shrink-0" /> 全席保底・無空門
-                                                </div>
-                                                <p className="text-[11px] text-slate-400">未中主卡必得隨機球員卡，可出貨或回收。</p>
-                                            </div>
-                                            <div className="p-3 bg-[#0a0f1c] space-y-1">
-                                                <div className="flex items-center gap-1.5 text-emerald-400 font-bold text-xs">
-                                                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> 即時入庫・快速寄出
-                                                </div>
-                                                <p className="text-[11px] text-slate-400">中獎即時存入收藏庫，隨時申請出貨。</p>
-                                            </div>
-                                        </div>
-                                        <p className="text-[11px] text-amber-200/90 bg-white/[0.03] border border-amber-300/25 px-3 py-2 rounded-xl font-bold">
-                                            ※ 實際品項與卡況以實拍圖為準。
-                                        </p>
                                     </div>
-                                </DialogContent>
-                            </Dialog>
-                        }
-                    />
+                                </DialogHeader>
 
-                    {/* 手機版底部輕量導引：點一下可平滑捲動至全部拼卡列表 */}
-                    <div className="md:hidden mt-6 flex justify-center">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                document.getElementById('bet-all-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.1] text-[11px] font-bold text-slate-300 hover:text-[#FDE68A] transition-colors cursor-pointer"
-                        >
-                            <span>往下滑查看全部拼卡</span>
-                            <span className="text-[#FDE68A] animate-bounce">↓</span>
-                        </button>
+                                <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3 text-sm text-slate-300">
+                                    <p className="text-xs text-amber-100/90 bg-amber-400/[0.08] border border-amber-300/30 p-3 rounded-xl leading-relaxed">
+                                        💡 每格 <strong className="text-[#FDE68A]">1/10 成本</strong>挑戰 10% 命中主卡（最多選 9 格達 90%），未命中必得【隨機球員 普/特 卡】乙張，也可直接購買帶走。
+                                    </p>
+                                    <div className="rounded-xl bg-black/35 border border-white/[0.08] grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:gap-px sm:bg-white/[0.07] overflow-hidden">
+                                        <div className="p-3 bg-[#0a0f1c] space-y-1">
+                                            <div className="flex items-center gap-1.5 text-[#FDE68A] font-bold text-xs">
+                                                <Percent className="w-3.5 h-3.5 shrink-0" /> 1/10 幸運命中
+                                            </div>
+                                            <p className="text-[11px] text-slate-400">1~10 號隨機搖號，命中即得主卡或獎品。</p>
+                                        </div>
+                                        <div className="p-3 bg-[#0a0f1c] space-y-1">
+                                            <div className="flex items-center gap-1.5 text-[#FDE68A] font-bold text-xs">
+                                                <Coins className="w-3.5 h-3.5 shrink-0" /> 雙幣自由參與
+                                            </div>
+                                            <p className="text-[11px] text-slate-400">支援鑽石 💎 或紅利 P+ 自由挑戰與直購。</p>
+                                        </div>
+                                        <div className="p-3 bg-[#0a0f1c] space-y-1">
+                                            <div className="flex items-center gap-1.5 text-[#FDE68A] font-bold text-xs">
+                                                <Award className="w-3.5 h-3.5 shrink-0" /> 全席保底・無空門
+                                            </div>
+                                            <p className="text-[11px] text-slate-400">未中主卡必得隨機球員卡，可出貨或回收。</p>
+                                        </div>
+                                        <div className="p-3 bg-[#0a0f1c] space-y-1">
+                                            <div className="flex items-center gap-1.5 text-emerald-400 font-bold text-xs">
+                                                <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> 即時入庫・快速寄出
+                                            </div>
+                                            <p className="text-[11px] text-slate-400">中獎即時存入收藏庫，隨時申請出貨。</p>
+                                        </div>
+                                    </div>
+                                    <p className="text-[11px] text-amber-200/90 bg-white/[0.03] border border-amber-300/25 px-3 py-2 rounded-xl font-bold">
+                                        ※ 實際品項與卡況以實拍圖為準。
+                                    </p>
+                                </div>
+                            </DialogContent>
+                        </Dialog>
                     </div>
+                    <div className="inline-flex items-center justify-center flex-wrap gap-1.5 sm:gap-2" aria-label="幸運拼卡優勢：1/10 挑戰、雙幣參與、全席保底">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[10.5px] sm:text-xs font-bold text-[#FDE68A]">
+                            <Percent className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
+                            1/10 挑戰
+                        </span>
+                        <span className="text-amber-300/50 text-xs font-black" aria-hidden="true">×</span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[10.5px] sm:text-xs font-bold text-[#FDE68A]">
+                            <Coins className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
+                            雙幣參與
+                        </span>
+                        <span className="text-amber-300/50 text-xs font-black" aria-hidden="true">×</span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[10.5px] sm:text-xs font-bold text-[#FDE68A]">
+                            <Award className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
+                            全席保底
+                        </span>
+                    </div>
+                </div>
+
+                {/* 簡潔主題分類切換列（取代旋轉門） */}
+                <div className="flex items-center justify-center flex-wrap gap-2 px-1">
+                    {carouselThemes.map((cat) => {
+                        const isPrizeTheme = cat.id === 'prizes-theme';
+                        const isActive = isPrizeTheme
+                            ? activeSection === 'prizes'
+                            : activeSection === 'cards' && selectedCategory === cat.name;
+                        return (
+                            <button
+                                key={cat.id}
+                                type="button"
+                                onClick={() => {
+                                    if (isPrizeTheme) {
+                                        setActiveSection('prizes');
+                                    } else {
+                                        setActiveSection('cards');
+                                        setSelectedCategory(cat.name);
+                                    }
+                                }}
+                                className={cn(
+                                    "px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-all border cursor-pointer tabular-nums flex items-center gap-1.5",
+                                    isActive
+                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200 shadow-[0_0_16px_rgba(253,230,138,0.28)]"
+                                        : "bg-white/[0.04] text-slate-300 border-white/[0.1] hover:border-amber-300/40 hover:text-white"
+                                )}
+                            >
+                                <span>{cat.name}</span>
+                                {typeof cat.poolCount === 'number' && cat.poolCount > 0 && (
+                                    <span className={cn(
+                                        "text-[10.5px] font-mono font-black px-1.5 py-0.2 rounded-full",
+                                        isActive ? "bg-[#120d02]/15 text-[#120d02]" : "bg-white/[0.07] text-slate-400"
+                                    )}>
+                                        {cat.poolCount}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
                 </div>
 
                 <div id="bet-all-list" className="scroll-mt-16">

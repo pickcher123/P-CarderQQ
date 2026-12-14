@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { SafeImage } from '@/components/safe-image';
 import { HeroStageFloor } from '@/components/hero-stage-floor';
-import { OpeningKobeDmBanner, NewsHeroPopupModal } from '@/components/news/OpeningKobeDmBanner';
+import { NewsHeroPopupModal } from '@/components/news/OpeningKobeDmBanner';
 import { PLACEHOLDER_CARD_IMAGE } from '@/lib/placeholders';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from '@/components/ui/carousel';
 import type { CardPool, CardItem } from '@/types';
@@ -132,13 +132,6 @@ export default function Home() {
   }, [rawFeaturedPools]);
   const { data: categories } = useCollection<{ id: string; name: string; imageUrl?: string; linkUrl?: string; order?: number }>(categoriesQuery);
   const { data: drawCategories } = useCollection<{ id: string; name: string }>(drawCategoriesQuery);
-
-  const partnersQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return query(collection(firestore, 'partners'), orderBy('order', 'asc'));
-  }, [firestore]);
-
-  const { data: partners, isLoading: isLoadingPartners } = useCollection<Partner>(partnersQuery);
 
   const { systemConfig } = useSystemConfig();
 
@@ -269,19 +262,31 @@ export default function Home() {
             </p>
           </div>
           
-          {/* 快捷操作按鈕組 */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 animate-fade-in-up pt-2 sm:pt-4 max-w-xl mx-auto">
-            <Link
-              href="/draw"
-              className="group w-full max-w-[280px] sm:w-auto sm:max-w-none h-14 sm:h-[60px] px-9 sm:px-11 rounded-2xl font-black text-base sm:text-lg tracking-wide bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_10px_32px_rgba(245,158,11,0.35)] hover:brightness-105 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 cursor-pointer"
-            >
-              <Sparkles className="w-5 h-5 fill-[#120d02] stroke-[#120d02] shrink-0" />
-              <span>Get God Pack</span>
-              <ArrowRight className="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
-            </Link>
+          {/* 快捷操作按鈕組：精巧發金光 CTA */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 animate-fade-in-up pt-3 sm:pt-4 max-w-xl mx-auto">
+            <div className="relative inline-flex items-center justify-center">
+              {/* 外層呼吸金光暈 */}
+              <div
+                className="pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-r from-amber-300/60 via-[#FDE68A]/70 to-amber-500/60 blur-lg opacity-75 animate-pulse"
+                aria-hidden="true"
+              />
+              <Link
+                href="/draw"
+                className="group relative overflow-hidden h-11 sm:h-12 px-7 sm:px-8 rounded-full font-black text-sm sm:text-base tracking-wide bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] ring-1 ring-[#FFFBEB]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_0_24px_rgba(251,191,36,0.55),0_6px_18px_rgba(245,158,11,0.4)] hover:brightness-105 hover:scale-[1.03] active:scale-[0.97] transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {/* 表面斜向流光掃過 */}
+                <span
+                  className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-white/55 to-transparent skew-x-[-20deg] animate-[shimmer_2.6s_ease-in-out_infinite]"
+                  aria-hidden="true"
+                />
+                <Sparkles className="relative z-10 w-4 h-4 fill-[#120d02] stroke-[#120d02] shrink-0" />
+                <span className="relative z-10">Get God Pack</span>
+                <ArrowRight className="relative z-10 w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
+              </Link>
+            </div>
           </div>
           {/* 按鈕下方展台投影光暈 */}
-          <div className="w-56 sm:w-80 h-3.5 mx-auto mt-1 bg-amber-400/25 blur-md rounded-full pointer-events-none" />
+          <div className="w-44 sm:w-56 h-3 mx-auto mt-1 bg-amber-400/30 blur-md rounded-full pointer-events-none" />
         </div>
 
         {/* 底部平滑過渡流光帶 */}
@@ -346,26 +351,16 @@ export default function Home() {
       <section className="relative py-10 sm:py-16 bg-[#060912]/80 border-y border-white/[0.06] overflow-hidden">
         <div className="container relative z-10 px-3 sm:px-4 max-w-6xl mx-auto">
             
-            {/* 區塊標題列（暗黑曜石 × 香檳金視覺錨點） */}
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 mb-6 sm:mb-8 border-b border-white/[0.08]">
-                <div className="flex items-start gap-3 min-w-0">
-                    <div className="w-[3px] h-10 sm:h-11 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0 mt-0.5" />
-                    <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                            <h2 className="text-xl sm:text-3xl font-black font-headline tracking-tight text-white leading-none">
-                                最新消息
-                            </h2>
-                        </div>
-                        <p className="text-xs sm:text-sm text-slate-400">
-                            活動公告 · 機台更新 · 限定企劃
-                        </p>
-                    </div>
-                </div>
+            {/* 區塊標題列（置中對齊，呼應上方標題視覺） */}
+            <div className="flex flex-col items-center justify-center text-center gap-3 pb-5 mb-6 sm:mb-8 border-b border-white/[0.08]">
+                <h2 className="text-3xl sm:text-5xl font-black font-headline tracking-tight text-white leading-none">
+                    最新<span className="text-[#FDE68A]">消息</span>
+                </h2>
 
                 <Button
                     variant="ghost"
                     asChild
-                    className="self-start sm:self-auto h-9 px-4 rounded-full bg-white/[0.04] hover:bg-amber-400/[0.12] border border-white/[0.1] hover:border-amber-300/45 font-bold text-[#FDE68A] hover:text-amber-200 text-xs sm:text-sm shrink-0 transition-colors"
+                    className="h-9 px-4 rounded-full bg-white/[0.04] hover:bg-amber-400/[0.12] border border-white/[0.1] hover:border-amber-300/45 font-bold text-[#FDE68A] hover:text-amber-200 text-xs sm:text-sm shrink-0 transition-colors"
                 >
                     <Link href="/news" className="flex items-center gap-1 whitespace-nowrap">
                         <span>查看全部消息</span>
@@ -374,9 +369,6 @@ export default function Home() {
                 </Button>
             </div>
             
-            {/* 精選活動主視覺橫幅（與後台消息管理同步） */}
-            <OpeningKobeDmBanner className="mx-0 mt-0 mb-6" />
-
             {/* 進站精選活動跳窗 */}
             <NewsHeroPopupModal />
 
@@ -386,22 +378,21 @@ export default function Home() {
                 opts={{ align: "start", loop: false }} 
                 className="w-full relative"
             >
-                <CarouselContent className="-ml-3 sm:-ml-4">
+                <CarouselContent className="-ml-3 sm:-ml-4 items-start">
                     {isLoadingNews ? (
-                        Array.from({ length: 3 }).map((_, i) => (
-                            <CarouselItem key={i} className="pl-3 sm:pl-4 basis-[86%] xs:basis-[82%] sm:basis-1/2 lg:basis-1/3">
-                                <div className="h-[320px] w-full rounded-2xl overflow-hidden bg-[#0a0f1c]/90 border border-white/[0.08] flex flex-col p-5 justify-between">
-                                    <Skeleton className="w-full h-36 rounded-xl" />
-                                    <div className="space-y-2 mt-4">
-                                        <Skeleton className="w-3/4 h-4 rounded" />
-                                        <Skeleton className="w-1/2 h-3 rounded" />
-                                    </div>
+                        Array.from({ length: 2 }).map((_, i) => (
+                            <CarouselItem key={i} className="pl-3 sm:pl-4 basis-[86%] xs:basis-[82%] sm:basis-1/2">
+                                <div className="aspect-[16/9] w-full rounded-2xl overflow-hidden bg-[#0a0f1c]/90 border border-white/[0.08]">
+                                    <Skeleton className="w-full h-full" />
                                 </div>
                             </CarouselItem>
                         ))
                     ) : (
                         effectiveNews.map((item) => {
                             const hasCoverImage = item.type === 'image' && Boolean(item.imageUrl);
+                            const formattedDate = typeof item.createdAt?.seconds === 'number' && Number.isFinite(item.createdAt.seconds)
+                              ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd')
+                              : '';
                             const cleanTitle = (item.title || '')
                               .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/gu, '')
                               .trim() || item.title;
@@ -415,71 +406,46 @@ export default function Home() {
                               : '';
 
                             return (
-                                <CarouselItem key={item.id} className="pl-3 sm:pl-4 basis-[86%] xs:basis-[82%] sm:basis-1/2 lg:basis-1/3 flex flex-col">
+                                <CarouselItem key={item.id} className="pl-3 sm:pl-4 basis-[86%] xs:basis-[82%] sm:basis-1/2">
                                     <div 
                                       onClick={() => setSelectedNews(item)}
-                                      className="group block h-full cursor-pointer select-none text-left"
+                                      className="group block cursor-pointer select-none text-left"
                                       role="button"
                                       tabIndex={0}
+                                      aria-label={cleanTitle}
                                     >
                                         <div className={cn(
-                                          "h-full overflow-hidden bg-[#0a0f1c]/95 border border-white/[0.08] hover:border-amber-400/40 transition-colors duration-200 rounded-2xl flex flex-col justify-between",
-                                          !hasCoverImage && "border-t-2 border-t-amber-400/45"
+                                          "overflow-hidden bg-[#0a0f1c]/95 border border-white/[0.08] hover:border-amber-400/50 transition-colors duration-200 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.45)]",
+                                          !hasCoverImage && "border-t-2 border-t-amber-400/45 flex flex-col justify-between"
                                         )}>
                                             
                                             {hasCoverImage ? (
-                                              <>
-                                                {/* 有封面圖：16:9 乾淨圖片區 */}
-                                                <div className="aspect-[16/9] w-full relative overflow-hidden bg-slate-950 shrink-0">
-                                                    <SafeImage 
-                                                        src={item.imageUrl} 
-                                                        alt={cleanTitle} 
-                                                        width={600}
-                                                        height={338}
-                                                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                                    />
-                                                    <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f1c] via-[#0a0f1c]/20 to-transparent pointer-events-none" />
+                                              /* 純圖片公告卡：完全貼合圖片尺寸 + 右上角日期標記，點擊開啟完整文字詳情 */
+                                              <div className="aspect-[16/9] w-full relative overflow-hidden bg-slate-950">
+                                                  <SafeImage 
+                                                      src={item.imageUrl} 
+                                                      alt={cleanTitle} 
+                                                      width={600}
+                                                      height={338}
+                                                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                                  />
 
-                                                    {item.isPinned && (
-                                                        <div className="absolute top-3 left-3 z-10">
-                                                            <span className="bg-amber-400 text-slate-950 font-bold text-[11px] px-2 py-0.5 rounded">
-                                                                置頂
-                                                            </span>
-                                                        </div>
-                                                    )}
-                                                </div>
+                                                  {item.isPinned && (
+                                                      <div className="absolute top-2.5 left-2.5 z-10">
+                                                          <span className="bg-amber-400 text-slate-950 font-bold text-[11px] px-2 py-0.5 rounded shadow">
+                                                              置頂
+                                                          </span>
+                                                      </div>
+                                                  )}
 
-                                                <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
-                                                    <div className="space-y-2">
-                                                        <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
-                                                            <span className="text-amber-300/90">{item.category || '官方公告'}</span>
-                                                            <span aria-hidden="true">·</span>
-                                                            <span className="font-code">{typeof item.createdAt?.seconds === 'number' && Number.isFinite(item.createdAt.seconds) ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd') : '---'}</span>
-                                                        </div>
-
-                                                        <h3 className="font-headline font-bold text-base sm:text-lg text-white group-hover:text-amber-200 transition-colors line-clamp-2 leading-snug text-left">
-                                                            {cleanTitle}
-                                                        </h3>
-
-                                                        {rawSnippet ? (
-                                                            <p className="text-xs sm:text-sm text-slate-400 line-clamp-2 leading-relaxed text-left">
-                                                                {rawSnippet}
-                                                            </p>
-                                                        ) : (
-                                                            <p className="text-xs sm:text-sm text-slate-500 line-clamp-1 leading-relaxed text-left">
-                                                                點擊查看完整公告內容
-                                                            </p>
-                                                        )}
-                                                    </div>
-
-                                                    <div className="pt-3 border-t border-white/[0.06] flex items-center justify-end text-xs">
-                                                        <span className="text-amber-300 group-hover:text-amber-200 font-medium flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
-                                                            <span>閱讀全文</span>
-                                                            <ChevronRight className="w-3.5 h-3.5" />
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                              </>
+                                                  {formattedDate && (
+                                                      <div className="absolute top-2.5 right-2.5 z-10">
+                                                          <span className="bg-[#0a0f1c]/80 backdrop-blur-sm border border-white/15 text-slate-200 font-code text-[11px] tabular-nums px-2 py-0.5 rounded shadow">
+                                                              {formattedDate}
+                                                          </span>
+                                                      </div>
+                                                  )}
+                                              </div>
                                             ) : (
                                               /* 無封面圖：純文字編輯式公告卡，不顯示空佔位圖框 */
                                               <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
@@ -546,76 +512,6 @@ export default function Home() {
                     </div>
                 )}
             </Carousel>
-        </div>
-      </section>
-
-      {/* 合作夥伴 */}
-      <section className="container pb-12 sm:pb-20 px-3 sm:px-4 max-w-7xl mx-auto text-white">
-        <div className="relative p-6 sm:p-10 rounded-3xl bg-[#0a0f1c]/88 border border-slate-800/60 overflow-hidden cv-auto">
-          <div className="text-center mb-8 space-y-1.5">
-            <h2 className="text-xl sm:text-3xl font-bold font-headline tracking-tight text-white">
-              合作夥伴
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-400">攜手知名卡牌品牌與專業藏家團隊</p>
-          </div>
-          
-          <div className="flex flex-wrap justify-center items-center gap-4 sm:gap-6">
-            {isLoadingPartners ? (
-              Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-24 w-56 rounded-2xl bg-slate-900/80 border border-slate-800" />
-              ))
-            ) : partners && partners.length > 0 ? (
-              partners.map((partner) => {
-                const rawUrl = (partner.websiteUrl || '').trim();
-                const safeHref = rawUrl
-                  ? (/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`)
-                  : '';
-                const cardClassName = cn(
-                  "w-48 sm:w-64 h-24 sm:h-28 flex flex-col items-center justify-center p-4 rounded-2xl bg-[#0d1424]/90 border border-slate-800/80 hover:border-amber-300/55 shadow-lg transition-colors duration-200 group relative overflow-hidden",
-                  safeHref && "cursor-pointer hover:-translate-y-0.5 hover:bg-white/[0.05]"
-                );
-                const inner = (
-                  <>
-                    <div className="w-full h-full relative flex items-center justify-center z-10">
-                      <SafeImage
-                        src={partner.logoUrl}
-                        alt={partner.name}
-                        className="object-contain max-h-full max-w-full drop-shadow-md group-hover:scale-105 transition-transform duration-300"
-                        width={200}
-                        height={90}
-                      />
-                    </div>
-                    {safeHref && (
-                      <span className="absolute top-2.5 right-2.5 z-20 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-full bg-amber-300/15 border border-amber-300/40 text-[#FDE68A]">
-                        <ExternalLink className="w-3 h-3" />
-                      </span>
-                    )}
-                  </>
-                );
-
-                return safeHref ? (
-                  <a
-                    key={partner.id}
-                    href={safeHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={`前往 ${partner.name} 官方網站`}
-                    className={cardClassName}
-                  >
-                    {inner}
-                  </a>
-                ) : (
-                  <div key={partner.id} className={cardClassName}>
-                    {inner}
-                  </div>
-                );
-              })
-            ) : (
-              <div className="py-6 text-center text-xs text-slate-500">
-                合作夥伴品牌陸續加入中
-              </div>
-            )}
-          </div>
         </div>
       </section>
 

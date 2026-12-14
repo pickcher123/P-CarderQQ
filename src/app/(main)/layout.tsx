@@ -3,7 +3,6 @@ import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { Header } from "@/components/layout/header";
 import { RouteProgressBar } from "@/components/layout/route-progress-bar";
-import { AnimatedBackground } from "@/components/animated-background";
 import { useSystemConfig } from "@/components/providers/system-config-provider";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
 import { NewsMarquee } from "@/components/news-marquee";
@@ -15,6 +14,7 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 import { ShieldAlert, ArrowRight } from "lucide-react";
 import Link from "next/link";
 
+const AnimatedBackground = dynamic(() => import("@/components/animated-background").then(m => m.AnimatedBackground), { ssr: false });
 const Footer = dynamic(() => import("@/components/layout/footer").then(m => m.Footer), { ssr: false });
 const FloatingLineButton = dynamic(() => import("@/components/floating-line-button").then(m => m.FloatingLineButton), { ssr: false });
 const InstallPWAButton = dynamic(() => import("@/components/install-pwa-button").then(m => m.InstallPWAButton), { ssr: false });
@@ -41,8 +41,8 @@ export default function MainLayout({
 
     updateStyle();
 
-    // 每 30 秒自動檢查一次時間，當跨越 12:00 時無縫切換風格
-    const timer = setInterval(updateStyle, 30000);
+    // 每 5 分鐘自動檢查一次時間，當跨越 12:00 時無縫切換風格（減少手機端背景計時器喚醒）
+    const timer = setInterval(updateStyle, 5 * 60 * 1000);
 
     const handleCustomChange = (e: Event) => {
       const ce = e as CustomEvent<{ mode: ParticleMode }>;

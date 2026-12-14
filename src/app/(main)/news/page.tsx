@@ -298,7 +298,7 @@ function NewsPageContent() {
 
           {/* 3. 內嵌消息卡片展艙 */}
           <div className="relative z-10 p-4 sm:p-7 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-start">
               {isLoadingNews ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <div key={i} className="aspect-video w-full rounded-xl overflow-hidden bg-white/[0.03] border border-white/[0.08]">
@@ -306,87 +306,101 @@ function NewsPageContent() {
                   </div>
                 ))
               ) : (
-                filteredNews.map((item) => (
+                filteredNews.map((item) => {
+                  const hasCoverImage = item.type === 'image' && Boolean(item.imageUrl);
+                  const formattedDate = item.createdAt ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd') : '';
+                  return (
                   <div 
                     key={item.id} 
                     onClick={() => setSelectedNews(item)}
-                    className="group relative block h-full cursor-pointer select-none"
+                    className="group relative block cursor-pointer select-none"
+                    role="button"
+                    tabIndex={0}
+                    aria-label={item.title}
                   >
                     <div className={cn(
-                      "h-full overflow-hidden bg-white/[0.03] hover:bg-white/[0.05] border rounded-xl transition-[border-color,background-color,transform] duration-200 flex flex-col justify-between shadow-[0_8px_24px_rgba(0,0,0,0.45)]",
+                      "overflow-hidden bg-white/[0.03] hover:bg-white/[0.05] border rounded-xl transition-[border-color,background-color,transform] duration-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)]",
                       item.isPinned 
                         ? "border-amber-300/45 hover:border-amber-300/75" 
                         : "border-white/[0.08] hover:border-amber-300/45",
                       "group-hover:-translate-y-1"
                     )}>
-                      {/* 封面區域 */}
-                      <div className="aspect-[16/9] relative overflow-hidden bg-black/60">
-                        {item.type === 'image' && item.imageUrl ? (
+                      {hasCoverImage ? (
+                        /* 純圖片公告卡：完全貼合圖片尺寸 + 右上角日期標記，點擊開啟完整文字詳情 */
+                        <div className="aspect-[16/9] relative overflow-hidden bg-black/60 w-full">
                           <SafeImage 
-                            src={item.imageUrl} 
+                            src={item.imageUrl!} 
                             alt={item.title} 
                             fill 
                             className="object-cover transition-transform duration-500 group-hover:scale-105"
                             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                           />
-                        ) : (
-                          <div className="absolute inset-0 bg-gradient-to-br from-amber-950/30 via-[#0a0f1c] to-black flex flex-col items-center justify-center p-6 text-center">
-                            <Newspaper className="w-10 h-10 text-[#FDE68A]/40 mb-2 group-hover:scale-105 transition-transform" />
-                            <span className="text-xs font-medium text-amber-200/75 tracking-wider">官方公告</span>
-                          </div>
-                        )}
-                        
-                        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f1c] via-[#0a0f1c]/20 to-transparent" />
-
-                        {item.isPinned && (
-                          <div className="absolute top-2.5 left-2.5 z-10">
-                            <span className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-[10.5px] px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1">
-                              <Pin className="w-3 h-3 fill-[#120d02]" />
-                              <span>置頂</span>
-                            </span>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* 內容區塊 */}
-                      <div className="p-4 sm:p-5 flex flex-col justify-between flex-1 space-y-3.5">
-                        <div className="space-y-1.5">
-                          <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
-                            <span className="text-[#FDE68A]">{item.category || '官方公告'}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-code tabular-nums">{item.createdAt ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd') : '---'}</span>
-                          </div>
-
-                          <h3 className="font-headline text-base font-bold text-white group-hover:text-[#FDE68A] transition-colors line-clamp-2 leading-snug">
-                            {item.title}
-                          </h3>
-                          
-                          {item.type === 'text' && item.content && (
-                            <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed font-normal">
-                              {item.content.replace(/<[^>]+>/g, '')}
-                            </p>
+                          {item.isPinned && (
+                            <div className="absolute top-2.5 left-2.5 z-10">
+                              <span className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-[10.5px] px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1">
+                                <Pin className="w-3 h-3 fill-[#120d02]" />
+                                <span>置頂</span>
+                              </span>
+                            </div>
+                          )}
+                          {formattedDate && (
+                            <div className="absolute top-2.5 right-2.5 z-10">
+                              <span className="bg-[#0a0f1c]/80 backdrop-blur-sm border border-white/15 text-slate-200 font-code text-[11px] tabular-nums px-2 py-0.5 rounded shadow">
+                                {formattedDate}
+                              </span>
+                            </div>
                           )}
                         </div>
+                      ) : (
+                        /* 無封面圖時保留純文字公告卡 */
+                        <div className="p-4 sm:p-5 flex flex-col justify-between flex-1 space-y-3.5">
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
+                                <span className="text-[#FDE68A]">{item.category || '官方公告'}</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-code tabular-nums">{item.createdAt ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd') : '---'}</span>
+                              </div>
+                              {item.isPinned && (
+                                <span className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-[10.5px] px-2 py-0.5 rounded-full flex items-center gap-1">
+                                  <Pin className="w-3 h-3 fill-[#120d02]" />
+                                  <span>置頂</span>
+                                </span>
+                              )}
+                            </div>
 
-                        <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs">
-                          <button
-                            type="button"
-                            onClick={(e) => handleShareNews(item, e)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-amber-400/15 border border-white/[0.08] hover:border-amber-300/40 text-slate-300 hover:text-[#FDE68A] font-semibold transition-all cursor-pointer"
-                            title="分享公告（附官網與活動連結）"
-                          >
-                            <Share2 className="w-3 h-3" />
-                            <span>分享</span>
-                          </button>
-                          <span className="text-[#FDE68A] font-semibold flex items-center gap-1 text-xs group-hover:translate-x-0.5 transition-transform">
-                            <span>閱讀全文</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </span>
+                            <h3 className="font-headline text-base font-bold text-white group-hover:text-[#FDE68A] transition-colors line-clamp-2 leading-snug">
+                              {item.title}
+                            </h3>
+                            
+                            {item.content && (
+                              <p className="text-xs text-slate-400 line-clamp-3 leading-relaxed font-normal">
+                                {item.content.replace(/<[^>]+>/g, '')}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs">
+                            <button
+                              type="button"
+                              onClick={(e) => handleShareNews(item, e)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-amber-400/15 border border-white/[0.08] hover:border-amber-300/40 text-slate-300 hover:text-[#FDE68A] font-semibold transition-all cursor-pointer"
+                              title="分享公告（附官網與活動連結）"
+                            >
+                              <Share2 className="w-3 h-3" />
+                              <span>分享</span>
+                            </button>
+                            <span className="text-[#FDE68A] font-semibold flex items-center gap-1 text-xs group-hover:translate-x-0.5 transition-transform">
+                              <span>閱讀全文</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </span>
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
 
               {!isLoadingNews && filteredNews.length === 0 && (

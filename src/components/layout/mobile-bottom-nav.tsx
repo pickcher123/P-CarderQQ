@@ -58,13 +58,17 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
     setPendingHref(null);
   }, [pathname]);
 
-  // 掛載後於閒置時預先載入底部常用分頁，大幅加速手機切換速度
+  // 掛載後於瀏覽器閒置時預先載入常用分頁一次，避免與首屏圖片/資料搶頻寬
   useEffect(() => {
     if (!isMounted) return;
-    const routesToPrefetch = ['/draw', '/wish-pack', '/bet', '/exhibitions', '/collection', '/profile'];
-    const timer = window.setTimeout(() => {
+    const conn = (navigator as any)?.connection;
+    if (conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g') {
+      return;
+    }
+    const routesToPrefetch = ['/draw', '/bet', '/exhibitions', '/collection', '/profile'];
+    const doPrefetch = () => {
       routesToPrefetch.forEach((r) => {
-        if (r !== pathname) {
+        if (r !== window.location.pathname) {
           try {
             router.prefetch(r);
           } catch {
@@ -72,9 +76,17 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
           }
         }
       });
-    }, 400);
+    };
+    const timer = window.setTimeout(() => {
+      if (typeof (window as any).requestIdleCallback === 'function') {
+        (window as any).requestIdleCallback(doPrefetch, { timeout: 2000 });
+      } else {
+        doPrefetch();
+      }
+    }, 2500);
     return () => window.clearTimeout(timer);
-  }, [isMounted, pathname, router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMounted]);
   
   if (!isMounted) {
     return null;
@@ -115,7 +127,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
     { 
       id: 'calendar',
       href: '/exhibitions', 
-      label: '行事曆', 
+      label: '卡展', 
       icon: Calendar, 
       activeColor: "text-white", 
       activeBg: "bg-white/[0.08] border-white/20 text-white",

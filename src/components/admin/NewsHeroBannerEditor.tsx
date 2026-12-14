@@ -366,22 +366,13 @@ export function NewsHeroBannerEditor() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs font-bold text-slate-600">按鈕文字</Label>
+                <Label className="text-xs font-bold text-slate-600">按鈕文字（自動直連上方綁定卡池）</Label>
                 <Input
                   value={config.ctaLabel}
                   onChange={(e) => setConfig((prev) => ({ ...prev, ctaLabel: e.target.value }))}
                   className="h-10 rounded-xl border-slate-200 text-xs font-bold bg-white text-slate-900"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs font-bold text-slate-600">按鈕連結</Label>
-                <Input
-                  value={config.ctaHref}
-                  onChange={(e) => setConfig((prev) => ({ ...prev, ctaHref: e.target.value }))}
-                  placeholder="/draw"
-                  className="h-10 rounded-xl border-slate-200 text-xs font-mono bg-white text-slate-900"
                 />
               </div>
               <div className="space-y-1">

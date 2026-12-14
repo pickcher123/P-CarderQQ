@@ -12,6 +12,13 @@ function toIso(val: any): string | null {
   return null;
 }
 
+function sanitizeCatalogImageUrl(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  if (!s) return '';
+  if (s.startsWith('data:') && s.length > 16384) return '';
+  return s;
+}
+
 export async function GET(req: Request) {
   try {
     const db = getAdminDb();
@@ -34,8 +41,8 @@ export async function GET(req: Request) {
           id: doc.id,
           title: String(d.title || '未命名卡片'),
           sport: (d.sport || 'basketball') as WishCatalogCard['sport'],
-          imageUrl: String(d.imageUrl || ''),
-          backImageUrl: d.backImageUrl ? String(d.backImageUrl) : undefined,
+          imageUrl: sanitizeCatalogImageUrl(d.imageUrl),
+          backImageUrl: sanitizeCatalogImageUrl(d.backImageUrl) || undefined,
           value: Number(d.value || 0),
           stock: Number(d.stock || 0),
           buybackDiamonds: Number(d.buybackDiamonds || 0),

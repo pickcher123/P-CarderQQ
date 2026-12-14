@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useFirestore } from '@/firebase';
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
-import { ArrowRight, Share2, Sparkles, Ticket, UserCheck, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, Share2, Sparkles, Ticket, UserCheck, X } from 'lucide-react';
 import { SafeImage } from '@/components/safe-image';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -28,14 +28,19 @@ interface LiveKobePoolData {
 export function OpeningKobeDmBanner({
   className,
   onNavigate,
+  onSelectPool,
+  compactOnMobile = false,
 }: {
   className?: string;
   onNavigate?: () => void;
+  onSelectPool?: (poolId: string) => void;
+  compactOnMobile?: boolean;
 } = {}) {
   const firestore = useFirestore();
   const { toast } = useToast();
   const [liveData, setLiveData] = useState<LiveKobePoolData | null>(null);
   const [heroConfig, setHeroConfig] = useState<NewsHeroBannerConfig>(DEFAULT_NEWS_HERO_BANNER);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
 
   const handleShareDm = async () => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://pcarder.com';
@@ -153,10 +158,45 @@ export function OpeningKobeDmBanner({
   const badgeText = heroConfig.badgeText || 'GRAND OPENING 開幕慶';
   const cardBadgeText = heroConfig.cardBadgeText || 'A 賞・金包大獎';
   const ctaLabel = heroConfig.ctaLabel || '立即前往開抽';
-  const ctaHref = heroConfig.ctaHref || '/draw';
+  const targetPoolId = heroConfig.poolId || liveData?.poolId || '';
+  const ctaHref = targetPoolId ? `/draw?poolId=${encodeURIComponent(targetPoolId)}` : '/draw';
 
   return (
-    <div className={cn("relative mx-4 sm:mx-7 mt-5 mb-2 rounded-2xl border border-amber-300/40 bg-gradient-to-br from-[#11192e] via-[#0a0f1c] to-[#070b14] shadow-[0_20px_56px_rgba(0,0,0,0.75)] overflow-hidden", className)}>
+    <div className={cn("relative mx-4 sm:mx-7 mt-5 mb-2", className)}>
+      {/* 手機版精簡橫幅條（僅在 compactOnMobile 開啟時顯示，點擊可展開完整活動內容） */}
+      {compactOnMobile && (
+        <div className="sm:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileExpanded((prev) => !prev)}
+            className="w-full px-3.5 py-2.5 rounded-xl border border-amber-300/40 bg-gradient-to-r from-[#131c33] via-[#0a0f1c] to-[#0d1528] shadow-[0_8px_24px_rgba(0,0,0,0.6)] flex items-center justify-between gap-2 text-left cursor-pointer"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-[10px] font-black shrink-0">
+                <Sparkles className="w-3 h-3" />
+                {badgeText.length > 10 ? '開幕慶' : badgeText}
+              </span>
+              <span className="text-xs font-black text-white truncate">
+                {heroConfig.title || `1 抽 ${price} 元・拼 Kobe 親筆簽名`}
+              </span>
+            </div>
+            <ChevronDown
+              className={cn(
+                'w-4 h-4 text-[#FDE68A] shrink-0 transition-transform duration-200',
+                mobileExpanded && 'rotate-180'
+              )}
+            />
+          </button>
+        </div>
+      )}
+
+      {/* 完整活動橫幅（電腦版常駐；手機版於 compactOnMobile 時點開才展開） */}
+      <div
+        className={cn(
+          'relative rounded-2xl border border-amber-300/40 bg-gradient-to-br from-[#11192e] via-[#0a0f1c] to-[#070b14] shadow-[0_20px_56px_rgba(0,0,0,0.75)] overflow-hidden',
+          compactOnMobile && (mobileExpanded ? 'mt-2 block' : 'hidden sm:block')
+        )}
+      >
       {/* 頂部香檳金光線邊條 */}
       <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none" />
       <div className="absolute -top-24 right-1/4 w-72 h-48 bg-amber-400/10 blur-3xl pointer-events-none" />
@@ -225,14 +265,28 @@ export function OpeningKobeDmBanner({
 
           {/* 行動按鈕列 */}
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <Link
-              href={ctaHref}
-              onClick={onNavigate}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs sm:text-sm transition-all shadow-lg shadow-amber-500/20"
-            >
-              {ctaLabel}
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+            {onSelectPool && targetPoolId ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectPool(targetPoolId);
+                  onNavigate?.();
+                }}
+                className="inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs sm:text-sm transition-all shadow-lg shadow-amber-500/20 cursor-pointer"
+              >
+                {ctaLabel}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <Link
+                href={ctaHref}
+                onClick={onNavigate}
+                className="inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs sm:text-sm transition-all shadow-lg shadow-amber-500/20"
+              >
+                {ctaLabel}
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            )}
             <Link
               href="/profile"
               onClick={onNavigate}
@@ -278,6 +332,7 @@ export function OpeningKobeDmBanner({
             {cardName}
           </p>
         </div>
+      </div>
       </div>
     </div>
   );

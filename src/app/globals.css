@@ -576,3 +576,13 @@
 .animate-foil-sweep {
   animation: foil-featured-sweep 3.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
+
+/* 老手機滑動效能優化：限制重度毛玻璃模糊半徑，大幅降低 GPU 離屏重繪延遲 */
+@media (max-width: 767px) {
+  .backdrop-blur-2xl,
+  .backdrop-blur-xl {
+    --tw-backdrop-blur: blur(8px);
+    -webkit-backdrop-filter: blur(8px) !important;
+    backdrop-filter: blur(8px) !important;
+  }
+}

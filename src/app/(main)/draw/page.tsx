@@ -16,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { PoolCard } from '@/components/pool-card';
 import { DrawRevolvingStage } from '@/components/draw/draw-revolving-stage';
+import { OpeningKobeDmBanner } from '@/components/news/OpeningKobeDmBanner';
 import { SportCategoryIcon, resolveSportCategoryKey, type SportCategoryKey } from '@/components/icons';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { HallOfFameMarquee } from '@/components/hall-of-fame-marquee';
@@ -108,6 +109,12 @@ export default function DrawPage() {
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [viewMode, setViewMode] = useState<'stage' | 'grid'>('stage');
   const [focusedPoolId, setFocusedPoolId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const pid = new URLSearchParams(window.location.search).get('poolId');
+    if (pid) setFocusedPoolId(pid);
+  }, []);
   const showcaseRef = useRef<HTMLDivElement | null>(null);
   const focusedCardRef = useRef<HTMLDivElement | null>(null);
 
@@ -340,6 +347,13 @@ export default function DrawPage() {
                         </span>
                     </div>
                 </div>
+
+                {/* 獨立精選活動主視覺橫幅（與下方展櫃分開，電腦版完整展示、手機版精簡收合） */}
+                <OpeningKobeDmBanner
+                    compactOnMobile
+                    className="mx-0 mt-0 mb-0"
+                    onSelectPool={(pid) => setFocusedPoolId(pid)}
+                />
 
                 {/* 下方一體化精品展櫃（透明背景，讓後方星空與流星直接穿透） */}
                 <div ref={showcaseRef} className="relative rounded-2xl border border-amber-300/25 bg-transparent backdrop-blur-[1px] shadow-[0_24px_64px_rgba(0,0,0,0.4)] overflow-hidden">

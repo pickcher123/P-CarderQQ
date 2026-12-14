@@ -15,8 +15,16 @@ interface WelcomeMeteor {
 export function StarrySky() {
   const firestore = useFirestore();
   const [welcomeMeteors, setWelcomeMeteors] = useState<WelcomeMeteor[]>([]);
+  const [isMobileScreen, setIsMobileScreen] = useState(false);
   const latestUserIdRef = useRef<string | null>(null);
   const initializedRef = useRef(false);
+
+  useEffect(() => {
+    const check = () => setIsMobileScreen(window.innerWidth < 768);
+    check();
+    window.addEventListener('resize', check, { passive: true });
+    return () => window.removeEventListener('resize', check);
+  }, []);
 
   const spawnWelcomeMeteor = useCallback(() => {
     const presets = [
@@ -74,9 +82,10 @@ export function StarrySky() {
       if (unsub) unsub();
     };
   }, [firestore, spawnWelcomeMeteor]);
-  // 基礎星點與進階亮星點綴（使用硬體加速並控制數量，維持流暢 60fps）
+  // 基礎星點與進階亮星點綴（手機端精簡為 22 顆星點大幅降低老手機 GPU 合成負載，桌機維持 65 顆）
   const stars = useMemo(() => {
-    return Array.from({ length: 65 }).map((_, i) => {
+    const starCount = isMobileScreen ? 22 : 65;
+    return Array.from({ length: starCount }).map((_, i) => {
       const isBrightAccent = i % 9 === 0;
       const isMedium = i % 3 === 0;
       return {
@@ -96,7 +105,7 @@ export function StarrySky() {
         isBrightAccent,
       };
     });
-  }, []);
+  }, [isMobileScreen]);
 
   // 特別亮眼的恆星（帶有四芒星芒光暈）
   const luminousStars = useMemo(() => {

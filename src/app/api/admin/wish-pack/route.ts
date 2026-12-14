@@ -14,6 +14,14 @@ function toIso(val: any): string | null {
   return null;
 }
 
+/** 過濾超大 base64 data URI，避免單一 API 回應超過 32MB 被截斷導致 JSON 解析失敗 */
+function sanitizeListImageUrl(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  if (!s) return '';
+  if (s.startsWith('data:') && s.length > 4096) return '';
+  return s;
+}
+
 export async function GET(req: Request) {
   try {
     const auth = await verifyAdminRequest(req);
@@ -55,8 +63,8 @@ export async function GET(req: Request) {
               id: doc.id,
               title: String(d.name || d.title || '未命名卡片'),
               category: String(d.category || d.sport || 'basketball'),
-              imageUrl: String(d.imageUrl || ''),
-              backImageUrl: d.backImageUrl ? String(d.backImageUrl) : '',
+              imageUrl: sanitizeListImageUrl(d.imageUrl),
+              backImageUrl: '',
               value: Number.isFinite(rawVal) ? Math.round(rawVal) : 0,
               isSold,
               alreadyImported: existingSourceIds.has(doc.id),
@@ -73,8 +81,8 @@ export async function GET(req: Request) {
           id: doc.id,
           title: String(d.title || ''),
           sport: String(d.sport || 'basketball'),
-          imageUrl: String(d.imageUrl || ''),
-          backImageUrl: d.backImageUrl ? String(d.backImageUrl) : '',
+          imageUrl: sanitizeListImageUrl(d.imageUrl),
+          backImageUrl: sanitizeListImageUrl(d.backImageUrl),
           value: Number(d.value || 0),
           stock: Number(d.stock || 0),
           buybackDiamonds: Number(d.buybackDiamonds || 0),
@@ -93,8 +101,8 @@ export async function GET(req: Request) {
           priceTier: String(d.priceTier || 'mid'),
           rewardTier: String(d.rewardTier || 'D'),
           title: String(d.title || ''),
-          imageUrl: String(d.imageUrl || ''),
-          backImageUrl: d.backImageUrl ? String(d.backImageUrl) : '',
+          imageUrl: sanitizeListImageUrl(d.imageUrl),
+          backImageUrl: sanitizeListImageUrl(d.backImageUrl),
           value: Number(d.value || 0),
           buybackDiamonds: Number(d.buybackDiamonds || 0),
           stock: Number(d.stock ?? -1),
@@ -235,8 +243,8 @@ export async function POST(req: Request) {
             sourceCardId: cid,
             title: String(d.name || d.title || '未命名卡片'),
             sport: mapSport(String(d.category || d.sport || '')),
-            imageUrl: String(d.imageUrl || ''),
-            backImageUrl: String(d.backImageUrl || ''),
+            imageUrl: sanitizeListImageUrl(d.imageUrl),
+            backImageUrl: sanitizeListImageUrl(d.backImageUrl),
             value,
             stock: 1,
             buybackDiamonds: Math.round(value * 0.7),
