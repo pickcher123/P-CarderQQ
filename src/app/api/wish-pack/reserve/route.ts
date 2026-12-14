@@ -25,7 +25,7 @@ export async function POST(req: Request) {
   try {
     const auth = await verifyUserRequest(req);
     if (!auth.ok) return auth.response;
-    const uid = auth.uid;
+    const uid = auth.user.uid;
 
     const db = getAdminDb();
     if (!db) {

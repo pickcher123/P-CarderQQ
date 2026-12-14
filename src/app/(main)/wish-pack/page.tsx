@@ -1023,7 +1023,7 @@ export default function WishPackPage() {
                         type="range"
                         min={legalRange.minPrice}
                         max={legalRange.maxPrice}
-                        step={10}
+                        step={1}
                         value={Math.max(legalRange.minPrice, Math.min(legalRange.maxPrice, singlePrice))}
                         onChange={(e) => setSinglePrice(Number(e.target.value))}
                         className="w-full accent-amber-300"

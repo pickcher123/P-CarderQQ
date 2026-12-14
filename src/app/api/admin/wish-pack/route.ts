@@ -296,7 +296,7 @@ export async function POST(req: Request) {
         .set(
           {
             ...nextRtp,
-            updatedBy: auth.uid || 'admin',
+            updatedBy: auth.user?.uid || 'admin',
             updatedAt: FieldValue.serverTimestamp(),
           },
           { merge: true }
