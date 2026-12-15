@@ -59,6 +59,7 @@ export async function GET(req: Request) {
         const isActivelyReserved = Boolean(resMs && resMs > nowMsForReserve && d.reservedByUid);
         return {
           id: doc.id,
+          sourceCardId: String(d.sourceCardId || ''),
           title: String(d.title || '未命名卡片'),
           sport: (d.sport || 'basketball') as WishCatalogCard['sport'],
           imageUrl: sanitizeCatalogImageUrl(d.imageUrl),
@@ -82,6 +83,7 @@ export async function GET(req: Request) {
         const d = doc.data() || {};
         return {
           id: doc.id,
+          sourceCardId: String(d.sourceCardId || ''),
           priceTier: (['light', 'mid', 'high'].includes(d.priceTier) ? d.priceTier : 'mid') as WishSharedPoolItem['priceTier'],
           rewardTier: (['B', 'C', 'D'].includes(d.rewardTier) ? d.rewardTier : 'D') as WishSharedPoolItem['rewardTier'],
           sport: (d.sport || 'basketball') as WishSharedPoolItem['sport'],

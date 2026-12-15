@@ -38,7 +38,6 @@ import { isSuperAdminEmail, useIsAdmin } from '@/hooks/use-is-admin';
 
 const navLinks = [
   { href: '/draw', label: '抽卡', icon: Package, color: "text-[#FDE68A]", flag: 'isDrawEnabled' },
-  { href: '/wish-pack', label: '許願包', icon: Sparkles, color: "text-[#FDE68A]", flag: 'isWishPackEnabled' },
   { href: '/bet', label: '拼卡', icon: CrossedCardsIcon, color: "text-[#FDE68A]", flag: 'isBettingEnabled' },
   { href: '/exhibitions', label: '卡展', icon: Calendar, color: "text-slate-100", flag: 'isExhibitionsEnabled' },
   { href: '/collection', label: '收藏庫', icon: Library, color: "text-[#FDE68A]" },
@@ -137,7 +136,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                 })
                 .map((link) => {
               const Icon = link.icon;
-              const isActive = pathname.startsWith(link.href);
+              const isActive = pathname.startsWith(link.href) || (link.href === '/draw' && pathname.startsWith('/wish-pack'));
               return (
                 <Link
                   key={link.href}

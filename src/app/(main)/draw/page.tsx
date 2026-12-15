@@ -16,9 +16,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { PoolCard } from '@/components/pool-card';
 import { DrawRevolvingStage } from '@/components/draw/draw-revolving-stage';
+import { DrawHubSelector, DrawModeSwitcher } from '@/components/draw/DrawModeSwitcher';
 import { OpeningKobeDmBanner } from '@/components/news/OpeningKobeDmBanner';
 import { SportCategoryIcon, resolveSportCategoryKey, type SportCategoryKey } from '@/components/icons';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
+import { useFeatureFlags } from '@/hooks/use-feature-flags';
 import { HallOfFameMarquee } from '@/components/hall-of-fame-marquee';
 
 interface DrawCategory {
@@ -78,6 +80,8 @@ export default function DrawPage() {
   const { data: userProfile } = useDoc<any>(useMemoFirebase(() => (user?.uid ? doc(firestore, 'users', user.uid) : null), [user?.uid, firestore]));
 
   const { systemConfig } = useSystemConfig();
+  const { isFeatureEnabled } = useFeatureFlags(systemConfig);
+  const isWishPackEnabled = isFeatureEnabled('isWishPackEnabled');
 
   const categoriesQuery = useMemoFirebase(() => {
     if (!firestore) return null;
@@ -109,12 +113,50 @@ export default function DrawPage() {
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [viewMode, setViewMode] = useState<'stage' | 'grid'>('stage');
   const [focusedPoolId, setFocusedPoolId] = useState<string | null>(null);
+  const [showGodPackArea, setShowGodPackArea] = useState<boolean>(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const pid = new URLSearchParams(window.location.search).get('poolId');
-    if (pid) setFocusedPoolId(pid);
+    const syncFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      const pid = params.get('poolId');
+      const mode = params.get('mode');
+      if (pid) {
+        setFocusedPoolId(pid);
+        setShowGodPackArea(true);
+      } else if (mode === 'god-pack') {
+        setShowGodPackArea(true);
+      } else {
+        setShowGodPackArea(false);
+        setFocusedPoolId(null);
+      }
+    };
+    syncFromUrl();
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
   }, []);
+
+  const enterGodPack = () => {
+    setShowGodPackArea(true);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('mode', 'god-pack');
+      window.history.pushState(null, '', url.toString());
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const backToHub = () => {
+    setShowGodPackArea(false);
+    setFocusedPoolId(null);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('mode');
+      url.searchParams.delete('poolId');
+      window.history.pushState(null, '', url.toString());
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
   const showcaseRef = useRef<HTMLDivElement | null>(null);
   const focusedCardRef = useRef<HTMLDivElement | null>(null);
 
@@ -281,6 +323,16 @@ export default function DrawPage() {
     );
   }
 
+  // 一進入 /draw 且 Wish Pack 開啟、未指定進入 God Pack 時，只顯示 Wish Pack 與 God Pack 兩個大方塊入口
+  if (isWishPackEnabled && !showGodPackArea) {
+    return (
+      <div className="container pt-2 sm:pt-3 md:pt-4 pb-24 sm:pb-12 relative overflow-hidden px-3 sm:px-4 md:px-8 max-w-6xl mx-auto">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[500px] bg-gradient-to-b from-amber-500/10 via-cyan-500/5 to-transparent blur-[120px] pointer-events-none" />
+        <DrawHubSelector onSelectGodPack={enterGodPack} />
+      </div>
+    );
+  }
+
   return (
     <div className="container pt-2 sm:pt-3 md:pt-4 pb-28 sm:pb-12 relative overflow-hidden px-3 sm:px-4 md:px-8 max-w-6xl mx-auto">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[500px] bg-gradient-to-b from-amber-500/10 via-cyan-500/5 to-transparent blur-[120px] pointer-events-none" />
@@ -322,8 +374,20 @@ export default function DrawPage() {
             </div>
         ) : (
             <div className="space-y-6 sm:space-y-8 animate-fade-in-up">
-                {/* 品牌級主題標題區（手機版與電腦版皆置中對齊） */}
-                <div className="flex flex-col items-center justify-center text-center gap-1.5 sm:gap-2 px-1 pt-7 sm:pt-4">
+                {/* 品牌級主題標題區（手機版與電腦版皆置中對齊，左上角返回抽卡大廳） */}
+                <div className="relative flex flex-col items-center justify-center text-center gap-1.5 sm:gap-2 px-1 pt-7 sm:pt-4">
+                    {isWishPackEnabled && (
+                        <div className="self-start sm:self-auto sm:absolute sm:left-0 sm:top-1/2 sm:-translate-y-1/2 mb-1 sm:mb-0">
+                            <button
+                                type="button"
+                                onClick={backToHub}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0a0f1c]/90 px-3.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-amber-300/45 hover:text-[#FDE68A] transition cursor-pointer"
+                            >
+                                <ArrowLeft className="h-3.5 w-3.5" />
+                                抽卡大廳
+                            </button>
+                        </div>
+                    )}
                     <h1 className="text-2xl sm:text-4xl font-black font-headline tracking-wide flex items-center justify-center gap-2 leading-tight">
                         <span className="text-white">GodPack</span>
                         <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">

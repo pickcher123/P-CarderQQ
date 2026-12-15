@@ -4,6 +4,7 @@ export type WishSportCategory = 'basketball' | 'baseball' | 'soccer' | 'pokemon'
 
 export interface WishCatalogCard {
   id: string;
+  sourceCardId?: string;
   title: string;
   sport: WishSportCategory;
   imageUrl: string;
@@ -20,6 +21,7 @@ export interface WishCatalogCard {
 
 export interface WishSharedPoolItem {
   id: string;
+  sourceCardId?: string;
   priceTier: WishPriceTier;
   rewardTier: 'B' | 'C' | 'D';
   sport?: WishSportCategory;

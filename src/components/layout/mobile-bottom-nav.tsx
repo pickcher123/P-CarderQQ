@@ -105,16 +105,6 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
       flag: 'isDrawEnabled'
     },
     { 
-      id: 'wish-pack',
-      href: '/wish-pack', 
-      label: '許願包', 
-      icon: Sparkles, 
-      activeColor: "text-[#FDE68A]", 
-      activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
-      dotColor: "bg-[#FDE68A]",
-      flag: 'isWishPackEnabled'
-    },
-    { 
       id: 'bet',
       href: '/bet', 
       label: '拼卡', 
@@ -192,7 +182,8 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
                   const activePath = pendingHref || pathname;
                   const isActive = !isAction && (
                     (link.href === '/' && activePath === '/') || 
-                    (link.href !== '/' && activePath.startsWith(link.href!))
+                    (link.href !== '/' && activePath.startsWith(link.href!)) ||
+                    (link.href === '/draw' && activePath.startsWith('/wish-pack'))
                   );
                   const Icon = link.icon;
 

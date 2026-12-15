@@ -43,19 +43,32 @@ export async function GET(req: Request) {
       return NextResponse.json({ success: false, error: '資料庫服務尚未就緒' }, { status: 503 });
     }
 
+    const { searchParams } = new URL(req.url);
+    const includeCandidates = searchParams.get('includeCandidates') === '1';
+
     const [catalogSnap, sharedSnap, drawsSnap, energyUsersSnap, sysSnap, rtpSnap, allCardsSnap, poolsSnap, bettingSnap] = await Promise.all([
-      db.collection('wish_catalog').get(),
-      db.collection('wish_shared_pools').get(),
-      db.collection('wish_draws').orderBy('createdAt', 'desc').limit(300).get().catch(() => db.collection('wish_draws').limit(300).get()),
-      db.collection('users').where('wishEnergy', '>', 0).get().catch(() => null),
+      db.collection('wish_catalog')
+        .select('sourceCardId', 'title', 'sport', 'imageUrl', 'value', 'stock', 'buybackDiamonds', 'isActive', 'createdAt', 'updatedAt')
+        .get(),
+      db.collection('wish_shared_pools')
+        .select('sourceCardId', 'priceTier', 'rewardTier', 'sport', 'title', 'imageUrl', 'value', 'buybackDiamonds', 'stock', 'isActive', 'isPoints', 'points', 'createdAt', 'updatedAt')
+        .get(),
+      db.collection('wish_draws').orderBy('createdAt', 'desc').limit(100).get().catch(() => db.collection('wish_draws').limit(100).get()),
+      db.collection('users').where('wishEnergy', '>', 0).select('wishEnergy', 'wishEnergyExpiresAt').get().catch(() => null),
       db.collection('systemConfig').doc('main').get().catch(() => null),
       db.collection('systemConfig').doc('wishPackRtp').get().catch(() => null),
-      db.collection('allCards')
-        .select('name', 'title', 'category', 'sport', 'imageUrl', 'sellPrice', 'price', 'value', 'marketValue', 'isSold', 'status')
-        .get()
-        .catch(() => null),
-      db.collection('cardPools').select('cards', 'kujiTickets', 'lastPrizeCardId', 'lastPrizeClaimed', 'status', 'remainingPacks').get().catch(() => null),
-      db.collection('betting-items').select('allCardIds', 'soldCardIds', 'status').get().catch(() => null),
+      includeCandidates
+        ? db.collection('allCards')
+            .select('name', 'title', 'category', 'sport', 'imageUrl', 'sellPrice', 'price', 'value', 'marketValue', 'isSold', 'status')
+            .get()
+            .catch(() => null)
+        : Promise.resolve(null),
+      includeCandidates
+        ? db.collection('cardPools').select('cards', 'kujiTickets', 'lastPrizeCardId', 'lastPrizeClaimed', 'status', 'remainingPacks').get().catch(() => null)
+        : Promise.resolve(null),
+      includeCandidates
+        ? db.collection('betting-items').select('allCardIds', 'soldCardIds', 'status').get().catch(() => null)
+        : Promise.resolve(null),
     ]);
 
     const rtpConfig = normalizeWishPackRtp(rtpSnap?.exists ? (rtpSnap.data() as any) : null);
@@ -147,6 +160,7 @@ export async function GET(req: Request) {
         const d = doc.data() || {};
         return {
           id: doc.id,
+          sourceCardId: String(d.sourceCardId || ''),
           title: String(d.title || ''),
           sport: String(d.sport || 'basketball'),
           imageUrl: sanitizeListImageUrl(d.imageUrl),
@@ -166,6 +180,7 @@ export async function GET(req: Request) {
         const d = doc.data() || {};
         return {
           id: doc.id,
+          sourceCardId: String(d.sourceCardId || ''),
           priceTier: String(d.priceTier || 'mid'),
           rewardTier: String(d.rewardTier || 'D'),
           sport: String(d.sport || 'basketball'),
@@ -314,17 +329,39 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, isWishPackEnabled: enabled });
     }
 
-    // 2. 從卡片總管 (allCards) 批次調用匯入至許願池 A 賞 或 B/C/D 賞
-    if (body.target === 'import_from_all_cards') {
-      const cardIds: string[] = Array.isArray(body.cardIds)
-        ? Array.from(new Set(body.cardIds.map((x: any) => String(x || '').trim()).filter(Boolean)))
-        : [];
-      if (cardIds.length === 0) {
-        return NextResponse.json({ success: false, error: '請至少選擇 1 張卡片' }, { status: 400 });
-      }
+    // 2.5 一鍵同步「卡片總管全部未分配卡片」至許願池（自動排除售出與他池佔用，自動分運動與 A/B/C/D 賞）
+    if (body.target === 'sync_all_available') {
+      const [catalogSnap, sharedSnap, allCardsSnap, poolsSnap, bettingSnap] = await Promise.all([
+        db.collection('wish_catalog').select('sourceCardId').get(),
+        db.collection('wish_shared_pools').select('sourceCardId').get(),
+        db.collection('allCards')
+          .select('name', 'title', 'category', 'sport', 'imageUrl', 'backImageUrl', 'sellPrice', 'price', 'value', 'marketValue', 'isSold', 'status')
+          .get(),
+        db.collection('cardPools').select('cards', 'kujiTickets', 'lastPrizeCardId', 'lastPrizeClaimed', 'status').get().catch(() => null),
+        db.collection('betting-items').select('allCardIds', 'soldCardIds').get().catch(() => null),
+      ]);
 
-      const dest = body.dest === 'auto' ? 'auto' : body.dest === 'shared' ? 'shared' : 'catalog';
-      const fixedRewardTier = ['B', 'C', 'D'].includes(body.rewardTier) ? body.rewardTier : 'B';
+      const usedIds = new Set<string>();
+      catalogSnap.docs.forEach((doc) => {
+        const sid = String((doc.data() as any)?.sourceCardId || '');
+        if (sid) usedIds.add(sid);
+      });
+      sharedSnap.docs.forEach((doc) => {
+        const sid = String((doc.data() as any)?.sourceCardId || '');
+        if (sid) usedIds.add(sid);
+      });
+      poolsSnap?.docs.forEach((doc) => {
+        const p = doc.data() || {};
+        if (String(p.status || '').toLowerCase() === 'ended') return;
+        if (Array.isArray(p.cards)) p.cards.forEach((c: any) => { if (c?.cardId && (c.quantity === undefined || Number(c.quantity) > 0)) usedIds.add(String(c.cardId)); });
+        if (Array.isArray(p.kujiTickets)) p.kujiTickets.forEach((t: any) => { if (t?.cardId && !t.isDrawn) usedIds.add(String(t.cardId)); });
+        if (p.lastPrizeCardId && !p.lastPrizeClaimed) usedIds.add(String(p.lastPrizeCardId));
+      });
+      bettingSnap?.docs.forEach((doc) => {
+        const b = doc.data() || {};
+        const soldSet = new Set(Array.isArray(b.soldCardIds) ? b.soldCardIds.map(String) : []);
+        if (Array.isArray(b.allCardIds)) b.allCardIds.forEach((cid: any) => { const s = String(cid || ''); if (s && !soldSet.has(s)) usedIds.add(s); });
+      });
 
       const mapSport = (cat: string) => {
         const s = cat.toLowerCase();
@@ -342,17 +379,142 @@ export async function POST(req: Request) {
         return 'D';
       };
 
-      const batch = db.batch();
+      const breakdown = { A: 0, B: 0, C: 0, D: 0 };
+      let importedCount = 0;
+      let batch = db.batch();
+      let opsInBatch = 0;
+
+      for (const doc of allCardsSnap.docs) {
+        if (usedIds.has(doc.id)) continue;
+        const d = doc.data() || {};
+        const isSold = Boolean(d.isSold) || String(d.status || '').toLowerCase() === 'sold';
+        if (isSold) continue;
+
+        const rawNum = Number(String(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0).replace(/[^0-9.]/g, ''));
+        const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 0;
+        if (value <= 0 || value > 150000) continue;
+
+        const sport = mapSport(String(d.category || d.sport || ''));
+        const tier = classifyAutoTier(value);
+
+        if (tier === 'A') {
+          batch.set(
+            db.collection('wish_catalog').doc(),
+            cleanFirestoreData({
+              sourceCardId: doc.id,
+              title: String(d.name || d.title || '未命名卡片'),
+              sport,
+              imageUrl: sanitizeListImageUrl(d.imageUrl),
+              backImageUrl: sanitizeListImageUrl(d.backImageUrl),
+              value,
+              stock: 1,
+              buybackDiamonds: Math.round(value * 0.7),
+              isActive: true,
+              createdAt: FieldValue.serverTimestamp(),
+              updatedAt: FieldValue.serverTimestamp(),
+            })
+          );
+        } else {
+          batch.set(
+            db.collection('wish_shared_pools').doc(),
+            cleanFirestoreData({
+              sourceCardId: doc.id,
+              priceTier: 'mid',
+              rewardTier: tier,
+              sport,
+              title: String(d.name || d.title || '未命名卡片'),
+              imageUrl: sanitizeListImageUrl(d.imageUrl),
+              backImageUrl: sanitizeListImageUrl(d.backImageUrl),
+              value,
+              stock: 1,
+              buybackDiamonds: tier === 'D' ? 10 : Math.round(value * 0.7),
+              isActive: true,
+              isPoints: false,
+              points: 0,
+              createdAt: FieldValue.serverTimestamp(),
+              updatedAt: FieldValue.serverTimestamp(),
+            })
+          );
+        }
+
+        breakdown[tier] += 1;
+        importedCount += 1;
+        opsInBatch += 1;
+
+        if (opsInBatch >= 400) {
+          await batch.commit();
+          batch = db.batch();
+          opsInBatch = 0;
+        }
+      }
+
+      if (opsInBatch > 0) {
+        await batch.commit();
+      }
+
+      return NextResponse.json({ success: true, importedCount, breakdown });
+    }
+
+    // 2. 從卡片總管 (allCards) 批次調用匯入至許願池 A 賞 或 B/C/D 賞（支援任意筆數、自動去重防重複）
+    if (body.target === 'import_from_all_cards') {
+      const cardIds: string[] = Array.isArray(body.cardIds)
+        ? Array.from(new Set(body.cardIds.map((x: any) => String(x || '').trim()).filter(Boolean)))
+        : [];
+      if (cardIds.length === 0) {
+        return NextResponse.json({ success: false, error: '請至少選擇 1 張卡片' }, { status: 400 });
+      }
+
+      const dest = body.dest === 'auto' ? 'auto' : body.dest === 'shared' ? 'shared' : 'catalog';
+      const fixedRewardTier = ['B', 'C', 'D'].includes(body.rewardTier) ? body.rewardTier : 'B';
+      const isAutoSync = Boolean(body.autoSync);
+
+      // 先檢查哪些卡片已存在於許願卡池，避免重複匯入
+      const [existingCatalogSnap, existingSharedSnap] = await Promise.all([
+        db.collection('wish_catalog').select('sourceCardId').get(),
+        db.collection('wish_shared_pools').select('sourceCardId').get(),
+      ]);
+      const existingSourceIds = new Set<string>();
+      existingCatalogSnap.docs.forEach((doc) => {
+        const sid = String((doc.data() as any)?.sourceCardId || '');
+        if (sid) existingSourceIds.add(sid);
+      });
+      existingSharedSnap.docs.forEach((doc) => {
+        const sid = String((doc.data() as any)?.sourceCardId || '');
+        if (sid) existingSourceIds.add(sid);
+      });
+
+      const mapSport = (cat: string) => {
+        const s = cat.toLowerCase();
+        if (s.includes('籃') || s.includes('basket') || s.includes('nba')) return 'basketball';
+        if (s.includes('棒') || s.includes('base') || s.includes('mlb')) return 'baseball';
+        if (s.includes('足') || s.includes('soc') || s.includes('foot')) return 'soccer';
+        if (s.includes('寶') || s.includes('poke') || s.includes('ptcg')) return 'pokemon';
+        return 'other';
+      };
+
+      const classifyAutoTier = (val: number): 'A' | 'B' | 'C' | 'D' => {
+        if (val >= 8000) return 'A';
+        if (val >= 3000) return 'B';
+        if (val >= 600) return 'C';
+        return 'D';
+      };
+
+      let batch = db.batch();
+      let opsInBatch = 0;
       let importedCount = 0;
       const breakdown = { A: 0, B: 0, C: 0, D: 0 };
 
-      for (const cid of cardIds.slice(0, 50)) {
+      for (const cid of cardIds) {
+        if (existingSourceIds.has(cid)) continue;
         const snap = await db.collection('allCards').doc(cid).get();
         if (!snap.exists) continue;
         const d = snap.data() || {};
+        const isSold = Boolean(d.isSold) || String(d.status || '').toLowerCase() === 'sold';
+        if (isSold) continue;
+
         const rawNum = Number(String(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0).replace(/[^0-9.]/g, ''));
-        const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 1000;
-        if (value > 150000) continue;
+        const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 0;
+        if (value <= 0 || value > 150000) continue;
 
         const targetTier: 'A' | 'B' | 'C' | 'D' =
           dest === 'auto'
@@ -402,18 +564,32 @@ export async function POST(req: Request) {
             })
           );
         }
+
+        existingSourceIds.add(cid);
         breakdown[targetTier] += 1;
         importedCount++;
+        opsInBatch++;
+
+        if (opsInBatch >= 400) {
+          await batch.commit();
+          batch = db.batch();
+          opsInBatch = 0;
+        }
       }
 
       if (importedCount === 0) {
+        if (isAutoSync) {
+          return NextResponse.json({ success: true, importedCount: 0, breakdown });
+        }
         return NextResponse.json(
-          { success: false, error: '所選卡片無有效估值（須介於 1 ～ 150,000）' },
+          { success: false, error: '所選卡片已存在許願池或無有效估值（須介於 1 ～ 150,000）' },
           { status: 400 }
         );
       }
 
-      await batch.commit();
+      if (opsInBatch > 0) {
+        await batch.commit();
+      }
       return NextResponse.json({ success: true, importedCount, breakdown });
     }
 

@@ -2,6 +2,7 @@
 
 export * from 'firebase/firestore';
 
+import { getAuth } from 'firebase/auth';
 import {
   addDoc as fbAddDoc,
   setDoc as fbSetDoc,
@@ -42,6 +43,59 @@ const CREATOR_TRACKED_COLLECTIONS = new Set([
   'group_breaks',
   'groupBreaks',
 ]);
+
+// ============================================================================
+// 新卡上傳自動分類至許願卡池（Wish Pack v2）背景批次同步佇列
+// ============================================================================
+const pendingWishPackCardIds = new Set<string>();
+let wishPackSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+function enqueueAutoSyncCardsToWishPack(cardIds: string[]) {
+  if (typeof window === 'undefined') return;
+  if (!window.location.pathname.startsWith('/admin')) return;
+
+  let added = false;
+  for (const id of cardIds) {
+    const clean = String(id || '').trim();
+    if (clean) {
+      pendingWishPackCardIds.add(clean);
+      added = true;
+    }
+  }
+  if (!added) return;
+
+  if (wishPackSyncTimer) clearTimeout(wishPackSyncTimer);
+  wishPackSyncTimer = setTimeout(() => {
+    wishPackSyncTimer = null;
+    const idsToSync = Array.from(pendingWishPackCardIds);
+    pendingWishPackCardIds.clear();
+    if (idsToSync.length === 0) return;
+
+    void (async () => {
+      try {
+        const currentUser = getAuth().currentUser;
+        if (!currentUser) return;
+        const token = await currentUser.getIdToken();
+        if (!token) return;
+        await fetch('/api/admin/wish-pack', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            target: 'import_from_all_cards',
+            dest: 'auto',
+            autoSync: true,
+            cardIds: idsToSync,
+          }),
+        });
+      } catch (err) {
+        console.warn('[WishPack AutoSync] 背景同步新卡失敗:', err);
+      }
+    })();
+  }, 600);
+}
 
 function attachOperatorAttribution<T>(
   collectionName: string,
@@ -240,6 +294,10 @@ export const addDoc: typeof fbAddDoc = async <AppModelType, DbModelType extends 
 
   const docRef = await fbAddDoc(reference, enrichedData);
 
+  if (collectionName === 'allCards' && parts.length === 1 && docRef.id) {
+    enqueueAutoSyncCardsToWishPack([docRef.id]);
+  }
+
   if (!shouldSkipAudit(collectionName)) {
     void (async () => {
       await warmCardMetaForAudit(reference.firestore, collectionName, null, enrichedData as Record<string, any>);
@@ -287,6 +345,10 @@ export async function setDoc<AppModelType, DbModelType extends DocumentData>(
     await fbSetDoc(reference, enrichedData, options);
   } else {
     await fbSetDoc(reference, enrichedData);
+  }
+
+  if (collectionName === 'allCards' && !isUpdate && docId) {
+    enqueueAutoSyncCardsToWishPack([docId]);
   }
 
   if (!skip) {
@@ -757,6 +819,14 @@ export function writeBatch(firestore: Firestore): WriteBatch {
       }
 
       await rawBatch.commit();
+
+      const createdAllCardIds = mutations
+        .filter((m) => m.collectionName === 'allCards' && m.op === 'create' && m.docId)
+        .map((m) => m.docId);
+      if (createdAllCardIds.length > 0) {
+        enqueueAutoSyncCardsToWishPack(createdAllCardIds);
+      }
+
       void flushGroupedMutations(firestore, mutations, beforeMap);
     },
   };
