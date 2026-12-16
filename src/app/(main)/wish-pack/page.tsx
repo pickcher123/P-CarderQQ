@@ -40,6 +40,7 @@ import {
 } from '@/lib/wish-pack-math';
 import { WishPackFoilCard } from '@/components/wish-pack/WishPackFoilCard';
 import { WishDifficultySelector } from '@/components/wish-pack/WishDifficultySelector';
+import { PurchasePointsDialog } from '@/components/purchase-points-dialog';
 import {
   WishPackOpeningModal,
   type WishDrawResponseData,
@@ -197,6 +198,7 @@ export default function WishPackPage() {
   const [showRedeemModal, setShowRedeemModal] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [openingModalOpen, setOpeningModalOpen] = useState(false);
+  const [topUpOpen, setTopUpOpen] = useState(false);
   const [openingInitialCount, setOpeningInitialCount] = useState<1 | 3 | 10>(1);
   const [packPulseKey, setPackPulseKey] = useState(0);
   const packTargetRef = useRef<HTMLDivElement | null>(null);
@@ -1816,6 +1818,19 @@ export default function WishPackPage() {
         userPoints={userPoints}
         userBonusPoints={userBonusPoints}
         onExecuteDraw={executeWishDraw}
+        onGoTopUp={() => {
+          setOpeningModalOpen(false);
+          setTopUpOpen(true);
+        }}
+      />
+
+      {/* 餘額不足直達儲值視窗（保留已選卡片不跳頁遺失，關閉後自動刷新餘額） */}
+      <PurchasePointsDialog
+        open={topUpOpen}
+        onOpenChange={(open) => {
+          setTopUpOpen(open);
+          if (!open) loadCatalog();
+        }}
       />
 
       {/* B / C / D 賞卡片一覽彈窗（點擊機率框才顯示） */}

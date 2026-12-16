@@ -47,6 +47,7 @@ interface WishPackOpeningModalProps {
   userPoints: number | null;
   userBonusPoints?: number | null;
   onExecuteDraw: (count: 1 | 3 | 10) => Promise<WishDrawResponseData | null>;
+  onGoTopUp?: () => void;
 }
 
 type Stage = 'confirm' | 'tear' | 'reveal' | 'summary';
@@ -67,6 +68,7 @@ export function WishPackOpeningModal({
   userPoints,
   userBonusPoints = null,
   onExecuteDraw,
+  onGoTopUp,
 }: WishPackOpeningModalProps) {
   const [stage, setStage] = useState<Stage>('confirm');
   const [drawCount, setDrawCount] = useState<1 | 3 | 10>(initialDrawCount);
@@ -402,21 +404,34 @@ export function WishPackOpeningModal({
                 </span>
               </div>
 
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => handleConfirmDraw(drawCount)}
-                className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 sm:py-3 text-xs sm:text-sm font-black text-[#120d02] shadow-[0_8px_28px_rgba(251,191,36,0.35)] hover:brightness-105 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>SHA-256 加密開獎中...</span>
-                  </>
-                ) : (
-                  <span>確認開抽（{drawCount} 抽・{totalCost.toLocaleString()} 鑽）</span>
-                )}
-              </button>
+              {userPoints !== null && userPoints < totalCost ? (
+                <button
+                  type="button"
+                  onClick={() => onGoTopUp?.()}
+                  className="w-full rounded-xl border border-rose-400/50 bg-gradient-to-r from-rose-500/90 via-rose-500 to-amber-500/90 py-2.5 sm:py-3 text-xs sm:text-sm font-black text-white shadow-[0_8px_24px_rgba(244,63,94,0.3)] hover:brightness-110 flex items-center justify-center gap-2 cursor-pointer transition"
+                >
+                  <Gem className="h-4 w-4 text-white" />
+                  <span>
+                    鑽石餘額不足（還差 {(totalCost - userPoints).toLocaleString()} 鑽）· 前往儲值 →
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => handleConfirmDraw(drawCount)}
+                  className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 sm:py-3 text-xs sm:text-sm font-black text-[#120d02] shadow-[0_8px_28px_rgba(251,191,36,0.35)] hover:brightness-105 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>SHA-256 加密開獎中...</span>
+                    </>
+                  ) : (
+                    <span>確認開抽（{drawCount} 抽・{totalCost.toLocaleString()} 鑽）</span>
+                  )}
+                </button>
+              )}
 
               {/* 法律條款與消保免責聲明（點擊彈出置中視窗） */}
               <div className="text-center text-[10px] text-slate-400 leading-relaxed">
@@ -681,14 +696,22 @@ export function WishPackOpeningModal({
                         key={cnt}
                         type="button"
                         disabled={submitting}
-                        onClick={() => handleConfirmDraw(cnt)}
+                        onClick={() => {
+                          if (insufficient) {
+                            onGoTopUp?.();
+                            return;
+                          }
+                          handleConfirmDraw(cnt);
+                        }}
                         className={`relative rounded-xl py-2 px-2 text-center transition disabled:opacity-50 cursor-pointer ${
-                          isTen
+                          insufficient
+                            ? 'border border-rose-400/40 bg-rose-950/40 text-rose-200 hover:bg-rose-900/50 font-bold'
+                            : isTen
                             ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-md'
                             : 'border border-white/10 bg-white/[0.04] text-white hover:border-amber-300/40 font-bold'
-                        } ${insufficient ? 'opacity-65' : ''}`}
+                        }`}
                       >
-                        {discountLabel && (
+                        {discountLabel && !insufficient && (
                           <span
                             className={`absolute -top-2 right-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-black shadow-sm leading-none ${
                               isTen
@@ -699,9 +722,11 @@ export function WishPackOpeningModal({
                             {discountLabel}
                           </span>
                         )}
-                        <div className="text-xs sm:text-sm">{cnt === 1 ? '1 抽' : `${cnt} 連抽`}</div>
-                        <div className={`mt-0.5 text-[11px] tabular-nums flex items-center justify-center gap-0.5 ${insufficient ? (isTen ? 'text-rose-800' : 'text-rose-400') : isTen ? 'text-[#120d02]' : 'text-amber-200'}`}>
-                          <Gem className={`w-3 h-3 ${isTen ? 'text-sky-700' : 'text-cyan-300'}`} />
+                        <div className="text-xs sm:text-sm">
+                          {insufficient ? '前往儲值' : cnt === 1 ? '1 抽' : `${cnt} 連抽`}
+                        </div>
+                        <div className={`mt-0.5 text-[11px] tabular-nums flex items-center justify-center gap-0.5 ${insufficient ? 'text-rose-300' : isTen ? 'text-[#120d02]' : 'text-amber-200'}`}>
+                          <Gem className={`w-3 h-3 ${insufficient ? 'text-rose-300' : isTen ? 'text-sky-700' : 'text-cyan-300'}`} />
                           <span>{discounted.toLocaleString()}</span>
                         </div>
                       </button>
