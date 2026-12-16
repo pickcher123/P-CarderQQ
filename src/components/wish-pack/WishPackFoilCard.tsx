@@ -246,10 +246,7 @@ export function WishPackFoilCard({
                   </div>
                 </>
               ) : (
-                <div className="flex flex-col items-center justify-center text-center gap-2 px-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-dashed border-amber-300/40 bg-amber-400/5">
-                    <Sparkles className="h-5 w-5 text-amber-300/60" />
-                  </div>
+                <div className="flex flex-col items-center justify-center text-center gap-1.5 px-3">
                   <div className="text-xs font-bold text-slate-300">尚未裝入 A 賞</div>
                   <div className="text-[10px] text-slate-500 leading-relaxed">
                     點擊左側卡片即可裝入您的專屬卡包

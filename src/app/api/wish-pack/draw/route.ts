@@ -5,6 +5,7 @@ import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyUserRequest } from '@/lib/server-auth';
 import { prepareFairRound, commitFairRound } from '@/lib/fair-server';
 import { cleanFirestoreData } from '@/lib/utils';
+import { extractAllCardFields, fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
 import {
   WISH_PACK_CONFIG,
   calculateWishPackByPrice,
@@ -108,19 +109,29 @@ export async function POST(req: Request) {
       db.collection('systemConfig').doc('wishPackRtp').get().catch(() => null),
     ]);
     const rtpConfig = normalizeWishPackRtp(rtpSnap?.exists ? (rtpSnap.data() as any) : null);
+    const sharedSourceIds = sharedSnap.docs
+      .map((doc) => String((doc.data() as any)?.sourceCardId || '').trim())
+      .filter(Boolean);
+    const liveSharedMap = await fetchLiveAllCardsMap(db, sharedSourceIds);
+
     const allSharedItems: WishSharedPoolItem[] = sharedSnap.docs.map((doc) => {
       const d = doc.data() || {};
+      const sid = String(d.sourceCardId || '').trim();
+      const live = sid ? liveSharedMap.get(sid) : undefined;
+      const resolvedValue = live && live.exists ? live.value : Number(d.value || 0);
+      const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Number(d.stock ?? 1)) : Number(d.stock ?? -1);
       return {
         id: doc.id,
+        sourceCardId: sid || undefined,
         priceTier: d.priceTier || 'mid',
         rewardTier: d.rewardTier || 'D',
-        sport: (d.sport || 'basketball') as WishSharedPoolItem['sport'],
-        title: String(d.title || '共用池獎項'),
-        imageUrl: String(d.imageUrl || ''),
-        backImageUrl: d.backImageUrl ? String(d.backImageUrl) : undefined,
-        value: Number(d.value || 0),
-        buybackDiamonds: Number(d.buybackDiamonds || 0),
-        stock: Number(d.stock ?? -1),
+        sport: (live && live.exists ? live.sport : (d.sport || 'basketball')) as WishSharedPoolItem['sport'],
+        title: live && live.exists ? live.title : String(d.title || '共用池獎項'),
+        imageUrl: live && live.exists ? (live.imageUrl || String(d.imageUrl || '')) : String(d.imageUrl || ''),
+        backImageUrl: live && live.exists ? (live.backImageUrl || d.backImageUrl || undefined) : (d.backImageUrl ? String(d.backImageUrl) : undefined),
+        value: resolvedValue,
+        buybackDiamonds: live && live.exists ? Math.round(resolvedValue * 0.7) : Number(d.buybackDiamonds || 0),
+        stock: resolvedStock,
         isActive: Boolean(d.isActive),
         isPoints: Boolean(d.isPoints),
         points: Number(d.points || 0),
@@ -146,18 +157,38 @@ export async function POST(req: Request) {
       }
       const userData = userSnap.data() || {};
 
-      // 2. 驗證 A 賞卡片上架與庫存狀態
+      // 2. 驗證 A 賞卡片上架與庫存狀態（並於交易內即時讀取 allCards 最新價格與售出狀態）
       const selectedCards: WishCatalogCard[] = [];
       const stockMap = new Map<string, number>();
 
-      for (const snap of cardSnaps) {
+      // 先行批次讀取對應的 allCards 文件（仍在 transaction 讀取階段）
+      const sourceIdsToFetch = cardSnaps.map((snap) =>
+        snap.exists ? String((snap.data() as any)?.sourceCardId || '').trim() : ''
+      );
+      const sourceSnaps = await Promise.all(
+        sourceIdsToFetch.map((sid) =>
+          sid ? tx.get(db.collection('allCards').doc(sid)) : Promise.resolve(null)
+        )
+      );
+
+      for (let idx = 0; idx < cardSnaps.length; idx++) {
+        const snap = cardSnaps[idx];
+        const srcSnap = sourceSnaps[idx];
+        const sid = sourceIdsToFetch[idx];
         if (!snap.exists) {
           throw new Error('所選 A 賞卡片已下架或不存在，請重新選擇。');
         }
         const d = snap.data() || {};
-        const stock = Number(d.stock || 0);
+        const live = sid
+          ? extractAllCardFields(srcSnap && srcSnap.exists ? (srcSnap.data() as Record<string, any>) : undefined)
+          : null;
+
+        const liveTitle = live && live.exists ? live.title : String(d.title || '典藏卡片');
+        const liveValue = live && live.exists ? live.value : Number(d.value || 0);
+        const stock = live ? (live.isSold || !live.exists ? 0 : Math.max(1, Number(d.stock || 1))) : Number(d.stock || 0);
+
         if (!d.isActive || stock < 1) {
-          throw new Error(`卡片「${d.title || snap.id}」目前已無庫存，請移除後再試。`);
+          throw new Error(`卡片「${liveTitle}」目前已售出或無庫存，請移除後再試。`);
         }
         const resUntilMs =
           d.reservedUntil && typeof d.reservedUntil.toMillis === 'function'
@@ -167,17 +198,18 @@ export async function POST(req: Request) {
             : null;
         if (resUntilMs && resUntilMs > Date.now() && d.reservedByUid && d.reservedByUid !== uid) {
           const remainMin = Math.max(1, Math.ceil((resUntilMs - Date.now()) / 60000));
-          throw new Error(`卡片「${d.title || snap.id}」正由其他藏家衝刺鎖定中（剩餘約 ${remainMin} 分鐘），請先移除後再抽。`);
+          throw new Error(`卡片「${liveTitle}」正由其他藏家衝刺鎖定中（剩餘約 ${remainMin} 分鐘），請先移除後再抽。`);
         }
         const card: WishCatalogCard = {
           id: snap.id,
-          title: String(d.title || '典藏卡片'),
-          sport: d.sport || 'basketball',
-          imageUrl: String(d.imageUrl || ''),
-          backImageUrl: d.backImageUrl ? String(d.backImageUrl) : undefined,
-          value: Number(d.value || 0),
+          sourceCardId: sid || undefined,
+          title: liveTitle,
+          sport: (live && live.exists ? live.sport : (d.sport || 'basketball')) as WishCatalogCard['sport'],
+          imageUrl: live && live.exists ? (live.imageUrl || String(d.imageUrl || '')) : String(d.imageUrl || ''),
+          backImageUrl: live && live.exists ? (live.backImageUrl || d.backImageUrl || undefined) : (d.backImageUrl ? String(d.backImageUrl) : undefined),
+          value: liveValue,
           stock,
-          buybackDiamonds: Number(d.buybackDiamonds || Math.round(Number(d.value || 0) * 0.7)),
+          buybackDiamonds: live && live.exists ? Math.round(liveValue * 0.7) : Number(d.buybackDiamonds || Math.round(liveValue * 0.7)),
           isActive: true,
         };
         selectedCards.push(card);

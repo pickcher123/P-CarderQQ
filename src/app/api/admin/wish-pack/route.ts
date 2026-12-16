@@ -4,6 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyAdminRequest } from '@/lib/server-auth';
 import { cleanFirestoreData } from '@/lib/utils';
+import { fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
 import { normalizeWishPackRtp } from '@/lib/wish-pack-math';
 
 function verifyRtpPassword(input: unknown): boolean {
@@ -155,19 +156,34 @@ export async function GET(req: Request) {
           .sort((a, b) => b.value - a.value)
       : [];
 
+    const adminSourceIds: string[] = [];
+    catalogSnap.docs.forEach((doc) => {
+      const sid = String((doc.data() as any)?.sourceCardId || '').trim();
+      if (sid) adminSourceIds.push(sid);
+    });
+    sharedSnap.docs.forEach((doc) => {
+      const sid = String((doc.data() as any)?.sourceCardId || '').trim();
+      if (sid) adminSourceIds.push(sid);
+    });
+    const liveAllCardsMap = await fetchLiveAllCardsMap(db, adminSourceIds);
+
     const catalog = catalogSnap.docs
       .map((doc) => {
         const d = doc.data() || {};
+        const sid = String(d.sourceCardId || '').trim();
+        const live = sid ? liveAllCardsMap.get(sid) : undefined;
+        const resolvedValue = live && live.exists ? live.value : Number(d.value || 0);
+        const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Math.max(1, Number(d.stock || 1))) : Number(d.stock || 0);
         return {
           id: doc.id,
-          sourceCardId: String(d.sourceCardId || ''),
-          title: String(d.title || ''),
-          sport: String(d.sport || 'basketball'),
-          imageUrl: sanitizeListImageUrl(d.imageUrl),
-          backImageUrl: sanitizeListImageUrl(d.backImageUrl),
-          value: Number(d.value || 0),
-          stock: Number(d.stock || 0),
-          buybackDiamonds: Number(d.buybackDiamonds || 0),
+          sourceCardId: sid,
+          title: live && live.exists ? live.title : String(d.title || ''),
+          sport: String(live && live.exists ? live.sport : (d.sport || 'basketball')),
+          imageUrl: sanitizeListImageUrl(live && live.exists ? live.imageUrl : d.imageUrl) || (sid ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=front` : ''),
+          backImageUrl: sanitizeListImageUrl(live && live.exists ? live.backImageUrl : d.backImageUrl),
+          value: resolvedValue,
+          stock: resolvedStock,
+          buybackDiamonds: live && live.exists ? Math.round(resolvedValue * 0.7) : Number(d.buybackDiamonds || 0),
           isActive: Boolean(d.isActive),
           createdAt: toIso(d.createdAt),
           updatedAt: toIso(d.updatedAt),
@@ -178,18 +194,22 @@ export async function GET(req: Request) {
     const sharedPools = sharedSnap.docs
       .map((doc) => {
         const d = doc.data() || {};
+        const sid = String(d.sourceCardId || '').trim();
+        const live = sid ? liveAllCardsMap.get(sid) : undefined;
+        const resolvedValue = live && live.exists ? live.value : Number(d.value || 0);
+        const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Number(d.stock ?? 1)) : Number(d.stock ?? -1);
         return {
           id: doc.id,
-          sourceCardId: String(d.sourceCardId || ''),
+          sourceCardId: sid,
           priceTier: String(d.priceTier || 'mid'),
           rewardTier: String(d.rewardTier || 'D'),
-          sport: String(d.sport || 'basketball'),
-          title: String(d.title || ''),
-          imageUrl: sanitizeListImageUrl(d.imageUrl),
-          backImageUrl: sanitizeListImageUrl(d.backImageUrl),
-          value: Number(d.value || 0),
-          buybackDiamonds: Number(d.buybackDiamonds || 0),
-          stock: Number(d.stock ?? -1),
+          sport: String(live && live.exists ? live.sport : (d.sport || 'basketball')),
+          title: live && live.exists ? live.title : String(d.title || ''),
+          imageUrl: sanitizeListImageUrl(live && live.exists ? live.imageUrl : d.imageUrl) || (sid ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=front` : ''),
+          backImageUrl: sanitizeListImageUrl(live && live.exists ? live.backImageUrl : d.backImageUrl),
+          value: resolvedValue,
+          buybackDiamonds: live && live.exists ? Math.round(resolvedValue * 0.7) : Number(d.buybackDiamonds || 0),
+          stock: resolvedStock,
           isActive: Boolean(d.isActive),
           isPoints: Boolean(d.isPoints),
           points: Number(d.points || 0),

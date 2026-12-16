@@ -21,6 +21,12 @@ import {
   Lock,
   ArrowLeft,
   ArrowUpDown,
+  Heart,
+  Bookmark,
+  Share2,
+  Trash2,
+  ZoomIn,
+  RotateCw,
 } from 'lucide-react';
 import {
   DEFAULT_WISH_PACK_RTP,
@@ -54,7 +60,19 @@ const SPORT_FILTERS: { id: WishSportCategory; label: string }[] = [
   { id: 'other', label: '其他' },
 ];
 
-const CATALOG_PAGE_SIZE = 6;
+const CATALOG_PAGE_SIZE = 10;
+const FAVORITES_STORAGE_KEY = 'pcarder_wish_favorites_v1';
+const PRESETS_STORAGE_KEY = 'pcarder_wish_presets_v1';
+
+interface SavedWishPreset {
+  id: string;
+  name: string;
+  cardIds: string[];
+  singlePrice: number;
+  mode: 'price' | 'prob';
+  targetProbPct: number;
+  createdAt: number;
+}
 
 export default function WishPackPage() {
   const auth = useAuth();
@@ -72,6 +90,17 @@ export default function WishPackPage() {
 
   // 篩選、排序與分頁
   const [sportFilter, setSportFilter] = useState<WishSportCategory>('basketball');
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [savedPresets, setSavedPresets] = useState<SavedWishPreset[]>([]);
+  const [showSavePresetInput, setShowSavePresetInput] = useState(false);
+  const [presetNameInput, setPresetNameInput] = useState('');
+  const [showPresetsDrawer, setShowPresetsDrawer] = useState(false);
+  const [sharedUrlApplied, setSharedUrlApplied] = useState(false);
+  const [zoomCard, setZoomCard] = useState<WishCatalogCard | null>(null);
+  const [zoomSide, setZoomSide] = useState<'front' | 'back'>('front');
+  const [redeemConfirmCard, setRedeemConfirmCard] = useState<WishCatalogCard | null>(null);
+  const hasRestoredSavedRef = useRef(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [priceSort, setPriceSort] = useState<'desc' | 'asc'>('desc');
   const [catalogPage, setCatalogPage] = useState(1);
@@ -251,12 +280,23 @@ export default function WishPackPage() {
       setUserPoints(typeof json.userPoints === 'number' ? json.userPoints : null);
       setUserBonusPoints(typeof json.userBonusPoints === 'number' ? json.userBonusPoints : null);
 
-      // 若有上次儲存且仍在庫的卡片，自動恢復
-      if (json.userState?.wishSavedCardIds?.length && selectedIds.length === 0) {
+      // 若網址未帶分享組合、且尚未初始化過，才從會員上次紀錄自動恢復（避免覆蓋分享組合）
+      const hasSharedCardsInUrl =
+        typeof window !== 'undefined' &&
+        Boolean(new URLSearchParams(window.location.search).get('cards'));
+      if (
+        !hasSharedCardsInUrl &&
+        !hasRestoredSavedRef.current &&
+        json.userState?.wishSavedCardIds?.length &&
+        selectedIds.length === 0
+      ) {
         const validIds = json.userState.wishSavedCardIds.filter((id: string) =>
           list.some((c) => c.id === id)
         );
-        if (validIds.length > 0) setSelectedIds(validIds);
+        if (validIds.length > 0) {
+          hasRestoredSavedRef.current = true;
+          setSelectedIds(validIds);
+        }
       }
     } catch (e: any) {
       showToast('error', e?.message || '讀取許願卡庫失敗');
@@ -507,12 +547,17 @@ export default function WishPackPage() {
     }
   };
 
-  const handleRedeem = async (card: WishCatalogCard) => {
+  const handleRedeem = (card: WishCatalogCard) => {
     if (!auth?.currentUser) {
       showToast('error', '請先登入會員。');
       return;
     }
-    if (!confirm(`確定消耗 ${card.value.toLocaleString()} 許願能量兌換「${card.title}」嗎？`)) {
+    setRedeemConfirmCard(card);
+  };
+
+  const executeRedeem = async (card: WishCatalogCard) => {
+    if (!auth?.currentUser) {
+      showToast('error', '請先登入會員。');
       return;
     }
 
@@ -530,6 +575,7 @@ export default function WishPackPage() {
       const json = await res.json();
       if (!json.success) throw new Error(json.error || '兌換失敗');
 
+      setRedeemConfirmCard(null);
       showToast('success', `兌換成功！「${card.title}」已直接存入您的收藏庫。`);
       setUserState((prev) =>
         prev ? { ...prev, wishEnergy: json.wishEnergy } : prev
@@ -545,12 +591,161 @@ export default function WishPackPage() {
   const filteredCatalog = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = catalog.filter((c) => {
-      if (c.sport !== sportFilter) return false;
+      if (showFavoritesOnly) {
+        if (!favoriteIds.includes(c.id)) return false;
+      } else {
+        if (c.sport !== sportFilter) return false;
+      }
       if (q && !c.title.toLowerCase().includes(q)) return false;
       return true;
     });
     return [...list].sort((a, b) => (priceSort === 'desc' ? b.value - a.value : a.value - b.value));
-  }, [catalog, sportFilter, searchQuery, priceSort]);
+  }, [catalog, sportFilter, showFavoritesOnly, favoriteIds, searchQuery, priceSort]);
+
+  // 讀取本機「我的最愛」與「已存組合」
+  useEffect(() => {
+    try {
+      const rawFav = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+      if (rawFav) {
+        const parsed = JSON.parse(rawFav);
+        if (Array.isArray(parsed)) setFavoriteIds(parsed.filter((x) => typeof x === 'string'));
+      }
+      const rawPresets = window.localStorage.getItem(PRESETS_STORAGE_KEY);
+      if (rawPresets) {
+        const parsed = JSON.parse(rawPresets);
+        if (Array.isArray(parsed)) setSavedPresets(parsed);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  // 自動套用分享網址上的組合（?cards=id1,id2&price=1000&name=...）
+  useEffect(() => {
+    if (sharedUrlApplied || catalog.length === 0) return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const cardsParam = params.get('cards');
+      if (!cardsParam) return;
+      const reqIds = cardsParam.split(',').map((s) => s.trim()).filter(Boolean);
+      const validCards = reqIds
+        .map((id) => catalog.find((c) => c.id === id))
+        .filter((c): c is WishCatalogCard => Boolean(c));
+      if (validCards.length > 0) {
+        const firstSport = validCards[0].sport;
+        const sameSportIds = validCards
+          .filter((c) => c.sport === firstSport)
+          .slice(0, WISH_PACK_CONFIG.MAX_CARDS)
+          .map((c) => c.id);
+        setSelectedIds(sameSportIds);
+        setSportFilter(firstSport);
+        setShowFavoritesOnly(false);
+        const priceParam = Number(params.get('price'));
+        if (Number.isFinite(priceParam) && priceParam >= WISH_PACK_CONFIG.MIN_PRICE) {
+          setMode('price');
+          setSinglePrice(Math.round(priceParam));
+        }
+        const sharedName = params.get('name');
+        showToast(
+          'success',
+          sharedName
+            ? `已套用分享組合「${sharedName}」（共 ${sameSportIds.length} 張）`
+            : `已套用分享組合（共 ${sameSportIds.length} 張）`
+        );
+      }
+      setSharedUrlApplied(true);
+    } catch {
+      setSharedUrlApplied(true);
+    }
+  }, [catalog, sharedUrlApplied]);
+
+  const toggleFavorite = (cardId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setFavoriteIds((prev) => {
+      const next = prev.includes(cardId)
+        ? prev.filter((id) => id !== cardId)
+        : [...prev, cardId];
+      try {
+        window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const handleSavePreset = () => {
+    if (selectedIds.length === 0) {
+      showToast('error', '請先挑選至少 1 張 A 賞卡片再儲存組合。');
+      return;
+    }
+    const name = presetNameInput.trim() || `我的許願組合 #${savedPresets.length + 1}`;
+    const newPreset: SavedWishPreset = {
+      id: `${Date.now()}`,
+      name,
+      cardIds: [...selectedIds],
+      singlePrice: calculation?.singlePrice ?? singlePrice,
+      mode,
+      targetProbPct,
+      createdAt: Date.now(),
+    };
+    const next = [newPreset, ...savedPresets].slice(0, 20);
+    setSavedPresets(next);
+    try {
+      window.localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    setPresetNameInput('');
+    setShowSavePresetInput(false);
+    setShowPresetsDrawer(true);
+    showToast('success', `已儲存組合「${name}」！`);
+  };
+
+  const handleApplyPreset = (preset: SavedWishPreset) => {
+    const validCards = preset.cardIds
+      .map((id) => catalog.find((c) => c.id === id))
+      .filter((c): c is WishCatalogCard => Boolean(c));
+    if (validCards.length === 0) {
+      showToast('error', '此組合中的卡片已全數售出或下架。');
+      return;
+    }
+    setSelectedIds(validCards.map((c) => c.id));
+    setSportFilter(validCards[0].sport);
+    setShowFavoritesOnly(false);
+    setMode(preset.mode || 'price');
+    setSinglePrice(preset.singlePrice || 1000);
+    if (preset.targetProbPct) setTargetProbPct(preset.targetProbPct);
+    showToast('success', `已套用組合「${preset.name}」（${validCards.length} 張）`);
+  };
+
+  const handleDeletePreset = (id: string) => {
+    const next = savedPresets.filter((p) => p.id !== id);
+    setSavedPresets(next);
+    try {
+      window.localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleShareCombo = async (cardIdsToShare: string[], priceToShare: number, comboName?: string) => {
+    if (cardIdsToShare.length === 0) {
+      showToast('error', '請先挑選至少 1 張 A 賞卡片再分享。');
+      return;
+    }
+    const url = new URL(`${window.location.origin}/wish-pack`);
+    url.searchParams.set('cards', cardIdsToShare.join(','));
+    url.searchParams.set('price', String(Math.round(priceToShare)));
+    if (comboName) url.searchParams.set('name', comboName);
+    const shareText = url.toString();
+    try {
+      await navigator.clipboard.writeText(shareText);
+      showToast('success', '已複製組合分享連結！朋友打開即可直接套用。');
+    } catch {
+      window.prompt('複製以下連結分享給朋友：', shareText);
+    }
+  };
 
   const catalogTotalPages = Math.max(1, Math.ceil(filteredCatalog.length / CATALOG_PAGE_SIZE));
   const safeCatalogPage = Math.min(catalogPage, catalogTotalPages);
@@ -576,9 +771,9 @@ export default function WishPackPage() {
   }, [catalog, currentEnergy]);
 
   return (
-    <div className="min-h-screen text-slate-100 pb-16 sm:pb-8">
+    <div className="text-slate-100 pb-16 lg:pb-2">
       {/* 許願池品牌級置中標題區（緊湊一屏版） */}
-      <div className="mx-auto max-w-7xl px-4 pt-3 sm:pt-4 pb-1">
+      <div className="mx-auto max-w-7xl px-4 pt-2 sm:pt-2.5 pb-1">
         <div className="relative flex flex-col items-center justify-center text-center gap-1.5">
           {/* 返回抽卡大廳按鈕（左上角對稱定位） */}
           <div className="self-start sm:self-auto sm:absolute sm:left-0 sm:top-1/2 sm:-translate-y-1/2">
@@ -616,18 +811,12 @@ export default function WishPackPage() {
             </span>
           </div>
 
-          {/* 能量兌換與說明按鈕（桌機右上角、手機置中） */}
+          {/* 目前許願能量與說明按鈕（桌機右上角、手機置中） */}
           <div className="mt-1 sm:mt-0 sm:absolute sm:right-0 sm:top-1/2 sm:-translate-y-1/2 flex items-center gap-2">
-            <button
-              onClick={() => setShowRedeemModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-400/10 px-3.5 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/20 tabular-nums cursor-pointer"
-            >
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-400/10 px-3.5 py-1.5 text-xs font-semibold text-amber-200 tabular-nums">
               <Zap className="h-3.5 w-3.5 text-amber-300" />
               <span>能量 {currentEnergy.toLocaleString()}</span>
-              <span className="rounded-full bg-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-[#120d02]">
-                兌換
-              </span>
-            </button>
+            </div>
 
             <button
               onClick={() => setShowRulesModal(true)}
@@ -657,21 +846,40 @@ export default function WishPackPage() {
       )}
 
       {/* 主內容：桌面雙欄一屏緊湊工作台 / 手機兩步 */}
-      <div className="mx-auto max-w-7xl px-4 pt-3">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div className="mx-auto max-w-7xl px-4 pt-2">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-stretch">
           {/* 左欄：A 賞卡庫挑選區 */}
-          <div className={`lg:col-span-7 space-y-2.5 ${mobileStep === 2 ? 'hidden lg:block' : 'block'}`}>
+          <div className={`lg:col-span-7 flex flex-col justify-between gap-2 ${mobileStep === 2 ? 'hidden lg:flex' : 'flex'}`}>
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowFavoritesOnly(true);
+                    setCatalogPage(1);
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                    showFavoritesOnly
+                      ? 'bg-rose-500/25 border border-rose-400/60 text-rose-200 font-bold'
+                      : 'border border-white/[0.08] bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <Heart className={`h-3 w-3 ${showFavoritesOnly ? 'fill-rose-400 text-rose-400' : 'text-rose-400'}`} />
+                  <span>我的最愛</span>
+                  {favoriteIds.length > 0 && (
+                    <span className="tabular-nums text-[10px] opacity-85">({favoriteIds.length})</span>
+                  )}
+                </button>
                 {SPORT_FILTERS.map((f) => (
                   <button
                     key={f.id}
                     onClick={() => {
+                      setShowFavoritesOnly(false);
                       setSportFilter(f.id);
                       setCatalogPage(1);
                     }}
                     className={`rounded-full px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-                      sportFilter === f.id
+                      !showFavoritesOnly && sportFilter === f.id
                         ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-bold'
                         : 'border border-white/[0.08] bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
                     }`}
@@ -721,7 +929,7 @@ export default function WishPackPage() {
               </div>
             ) : (
               <>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
                 {pagedCatalog.map((card) => {
                   const isSelected = selectedIds.includes(card.id);
                   const isReservedByOther = Boolean(card.reservedUntil && !card.reservedByMe);
@@ -750,6 +958,22 @@ export default function WishPackPage() {
                           <Check className="h-3 w-3 stroke-[3]" />
                         </div>
                       )}
+                      <button
+                        type="button"
+                        onClick={(e) => toggleFavorite(card.id, e)}
+                        title={favoriteIds.includes(card.id) ? '移除我的最愛' : '加入我的最愛'}
+                        className={`absolute ${
+                          isSelected ? 'right-8' : 'right-2'
+                        } top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border backdrop-blur-sm transition cursor-pointer ${
+                          favoriteIds.includes(card.id)
+                            ? 'border-rose-400/60 bg-rose-500/25 text-rose-400'
+                            : 'border-white/15 bg-black/50 text-slate-300 hover:text-rose-300 hover:border-rose-400/40'
+                        }`}
+                      >
+                        <Heart
+                          className={`h-2.5 w-2.5 ${favoriteIds.includes(card.id) ? 'fill-rose-400' : ''}`}
+                        />
+                      </button>
                       {card.reservedByMe ? (
                         <div className="absolute left-2 top-2 z-10 rounded-full bg-amber-400 px-1.5 py-0.5 text-[9.5px] font-black text-[#120d02] flex items-center gap-0.5 shadow">
                           <Lock className="h-2.5 w-2.5" />
@@ -761,12 +985,21 @@ export default function WishPackPage() {
                           <span>鎖定中</span>
                         </div>
                       ) : canRedeemNow ? (
-                        <div className="absolute left-2 top-2 z-10 rounded-full bg-emerald-500/90 px-1.5 py-0.5 text-[9.5px] font-bold text-white">
-                          可兌換
-                        </div>
+                        <button
+                          type="button"
+                          disabled={redeemingId === card.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRedeem(card);
+                          }}
+                          title="直接消耗許願能量免費兌換此卡"
+                          className="absolute left-2 top-2 z-10 rounded-full bg-emerald-500 hover:bg-emerald-400 px-2 py-0.5 text-[9.5px] font-bold text-white shadow cursor-pointer transition disabled:opacity-60"
+                        >
+                          {redeemingId === card.id ? '兌換中...' : '可兌換'}
+                        </button>
                       ) : null}
 
-                      <div className="h-32 sm:h-36 xl:h-40 w-full bg-black/40 p-2 flex items-center justify-center overflow-hidden">
+                      <div className="relative aspect-[3/4] w-full bg-gradient-to-b from-white/[0.03] to-transparent p-1 flex items-center justify-center overflow-hidden">
                         {card.imageUrl ? (
                           <img
                             src={card.imageUrl}
@@ -777,18 +1010,30 @@ export default function WishPackPage() {
                         ) : (
                           <Sparkles className="h-7 w-7 text-amber-300/30" />
                         )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setZoomSide('front');
+                            setZoomCard(card);
+                          }}
+                          title="放大檢視卡片資訊"
+                          className="absolute bottom-1.5 right-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-white/15 bg-black/65 text-slate-200 hover:border-amber-300/60 hover:text-[#FDE68A] backdrop-blur-sm transition cursor-pointer"
+                        >
+                          <ZoomIn className="h-2.5 w-2.5" />
+                        </button>
                       </div>
 
-                      <div className="flex flex-1 flex-col justify-between p-2">
-                        <div className="truncate text-[11px] font-medium text-slate-100 leading-tight" title={card.title}>
+                      <div className="flex flex-1 flex-col justify-between p-1.5">
+                        <div className="truncate text-[10.5px] font-medium text-slate-100 leading-tight" title={card.title}>
                           {card.title}
                         </div>
-                        <div className="mt-1 flex items-center justify-between">
-                          <span className="text-xs font-bold text-amber-200 tabular-nums">
+                        <div className="mt-0.5 flex items-center justify-between gap-1">
+                          <span className="text-[11px] font-bold text-amber-200 tabular-nums">
                             NT${card.value.toLocaleString()}
                           </span>
-                          <span className="text-[10px] text-slate-400 tabular-nums">
-                            庫存 {card.stock}
+                          <span className="text-[9.5px] text-slate-400 tabular-nums shrink-0">
+                            ×{card.stock}
                           </span>
                         </div>
                         {canReserveNow && (
@@ -838,75 +1083,11 @@ export default function WishPackPage() {
               )}
               </>
             )}
-
-            {/* 精簡公開機率總覽（緊湊單列一覽，點擊 B/C/D 彈出卡片清單） */}
-            <div className="mt-2.5 rounded-2xl border border-white/[0.08] bg-[#0a0f1c]/90 p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="h-4 w-[3px] rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
-                  <h2 className="text-xs sm:text-sm font-bold text-white">
-                    {`${SPORT_FILTERS.find((f) => f.id === activeSharedSport)?.label || ''} 公開機率一覽`}
-                  </h2>
-                </div>
-                <p className="text-[10px] text-slate-400 hidden sm:block">
-                  點擊 B / C / D 賞可查看完整卡片與單卡機率
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                <div className="rounded-xl border border-amber-300/35 bg-amber-400/[0.08] px-2.5 py-2">
-                  <div className="text-[10px] text-amber-200/80">A 賞（自選）</div>
-                  <div className="mt-0.5 text-sm font-black text-[#FDE68A] tabular-nums">
-                    {calculation ? `${(calculation.probA * 100).toFixed(2)}%` : '依抽價計算'}
-                  </div>
-                  <div className="text-[10px] text-slate-400">已選 {selectedCards.length} 張</div>
-                </div>
-
-                {(['B', 'C', 'D'] as const).map((tierKey) => {
-                  const tierCount = sportFilteredSharedPools.filter((s) => s.rewardTier === tierKey).length;
-                  const probText =
-                    tierKey === 'B'
-                      ? calculation
-                        ? `${(calculation.probB * 100).toFixed(2)}%`
-                        : `最高 ${(WISH_PACK_CONFIG.MAX_PROB_B * 100).toFixed(0)}%`
-                      : tierKey === 'C'
-                      ? calculation
-                        ? `${(calculation.probC * 100).toFixed(2)}%`
-                        : `最高 ${(WISH_PACK_CONFIG.MAX_PROB_C * 100).toFixed(0)}%`
-                      : calculation
-                      ? `${(calculation.probD * 100).toFixed(2)}%`
-                      : '剩餘保底';
-                  const titleText =
-                    tierKey === 'B' ? 'B 賞（高價）' : tierKey === 'C' ? 'C 賞（中價）' : 'D 賞（保底）';
-                  const colorCls =
-                    tierKey === 'B'
-                      ? 'text-amber-200 border-amber-300/25 hover:border-amber-300/60'
-                      : tierKey === 'C'
-                      ? 'text-cyan-300 border-cyan-300/25 hover:border-cyan-300/60'
-                      : 'text-slate-200 border-white/[0.1] hover:border-white/30';
-                  return (
-                    <button
-                      key={tierKey}
-                      type="button"
-                      onClick={() => setTierModalOpen(tierKey)}
-                      className={`group rounded-xl border bg-white/[0.03] hover:bg-white/[0.06] px-2.5 py-2 text-left transition cursor-pointer ${colorCls}`}
-                    >
-                      <div className="text-[10px] text-slate-400">{titleText}</div>
-                      <div className="mt-0.5 text-sm font-black tabular-nums">{probText}</div>
-                      <div className="text-[10px] text-amber-200/80 group-hover:text-[#FDE68A] flex items-center justify-between">
-                        <span className="tabular-nums">{tierCount} 張</span>
-                        <span>查看 →</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </div>
 
           {/* 右欄：專屬許願池試算與開抽面板（縮小卡包＋左右並排清單，一屏完封） */}
-          <div className={`lg:col-span-5 lg:sticky lg:top-16 ${mobileStep === 1 ? 'hidden lg:block' : 'block'}`}>
-            <div className="rounded-2xl border border-white/[0.1] border-t-amber-300/65 bg-[#0a0f1c] p-3.5 sm:p-4 shadow-[0_24px_64px_rgba(0,0,0,0.85)] space-y-3">
+          <div className={`lg:col-span-5 flex flex-col ${mobileStep === 1 ? 'hidden lg:flex' : 'flex'}`}>
+            <div className="h-full flex flex-col justify-between rounded-2xl border border-white/[0.1] border-t-amber-300/65 bg-[#0a0f1c] p-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.85)] gap-2.5">
               {/* 手機版返回選卡按鈕 */}
               <button
                 onClick={() => setMobileStep(1)}
@@ -932,7 +1113,7 @@ export default function WishPackPage() {
                   />
                 </div>
 
-                {/* 右側：進度條 + 已選 A 賞清單 */}
+                {/* 右側：進度條 + 儲存/分享組合 + 已選 A 賞清單 */}
                 <div className="flex-1 min-w-0 w-full flex flex-col gap-2">
                   <div>
                     <div className="flex items-center justify-between text-[11px] gap-1">
@@ -951,6 +1132,119 @@ export default function WishPackPage() {
                         }}
                       />
                     </div>
+
+                    {/* 儲存組合 / 我的組合 / 分享按鈕列 */}
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowSavePresetInput((v) => !v)}
+                        disabled={selectedIds.length === 0}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-300/30 bg-amber-400/10 px-2 py-1 text-[10.5px] font-semibold text-amber-200 hover:bg-amber-400/20 disabled:opacity-40 cursor-pointer"
+                      >
+                        <Bookmark className="h-3 w-3" />
+                        <span>儲存組合</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleShareCombo(
+                            selectedIds,
+                            calculation?.singlePrice ?? singlePrice
+                          )
+                        }
+                        disabled={selectedIds.length === 0}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[10.5px] font-medium text-slate-200 hover:bg-white/[0.08] disabled:opacity-40 cursor-pointer"
+                      >
+                        <Share2 className="h-3 w-3 text-cyan-300" />
+                        <span>分享</span>
+                      </button>
+                      {savedPresets.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowPresetsDrawer((v) => !v)}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-medium transition cursor-pointer ${
+                            showPresetsDrawer
+                              ? 'border-amber-300/50 bg-amber-400/15 text-amber-200'
+                              : 'border-white/10 bg-white/[0.04] text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          <span>已存 ({savedPresets.length})</span>
+                        </button>
+                      )}
+                      {selectedIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedIds([])}
+                          title="一鍵清除已加入的卡片"
+                          className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-400/30 bg-rose-500/10 px-2 py-1 text-[10.5px] font-medium text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          <span>清除</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* 儲存組合名稱輸入框 */}
+                    {showSavePresetInput && (
+                      <div className="mt-1.5 flex items-center gap-1.5">
+                        <input
+                          value={presetNameInput}
+                          onChange={(e) => setPresetNameInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleSavePreset();
+                          }}
+                          placeholder="輸入組合名稱（如：Kobe 衝刺包）"
+                          maxLength={24}
+                          className="flex-1 min-w-0 rounded-lg border border-amber-300/40 bg-black/50 px-2.5 py-1 text-[11px] text-white outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSavePreset}
+                          className="shrink-0 rounded-lg bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2.5 py-1 text-[11px] font-bold text-[#120d02] cursor-pointer"
+                        >
+                          儲存
+                        </button>
+                      </div>
+                    )}
+
+                    {/* 已存組合快選清單 */}
+                    {showPresetsDrawer && savedPresets.length > 0 && (
+                      <div className="mt-1.5 max-h-28 overflow-y-auto space-y-1 rounded-xl border border-white/[0.08] bg-black/40 p-1.5">
+                        {savedPresets.map((p) => (
+                          <div
+                            key={p.id}
+                            className="flex items-center justify-between gap-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] px-2 py-1 text-[11px]"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleApplyPreset(p)}
+                              className="flex-1 min-w-0 text-left truncate text-slate-100 hover:text-amber-200 cursor-pointer"
+                            >
+                              <span className="font-semibold">{p.name}</span>
+                              <span className="ml-1.5 text-[10px] text-slate-400 tabular-nums">
+                                ({p.cardIds.length}張 · {p.singlePrice}鑽)
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleShareCombo(p.cardIds, p.singlePrice, p.name)}
+                              title="分享此組合"
+                              className="p-1 text-slate-400 hover:text-cyan-300 cursor-pointer"
+                            >
+                              <Share2 className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePreset(p.id)}
+                              title="刪除組合"
+                              className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {selectedCards.length === 0 ? (
@@ -958,7 +1252,7 @@ export default function WishPackPage() {
                       點擊左側挑選 1～10 張心儀卡片，立即裝入您的專屬許願卡包
                     </div>
                   ) : (
-                    <div className="max-h-[205px] space-y-1.5 overflow-y-auto pr-0.5">
+                    <div className="max-h-[296px] space-y-1.5 overflow-y-auto pr-0.5">
                       {calculation?.cards.map((item) => (
                         <div
                           key={item.cardId}
@@ -1088,54 +1382,53 @@ export default function WishPackPage() {
                     </div>
                   )}
 
-                  {/* 即時機率與能量摘要 */}
-                  <div className="grid grid-cols-3 gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] py-2 px-2 text-center">
-                    <div>
-                      <div className="text-[10px] text-slate-400">A 賞總機率</div>
-                      <div className="text-xs font-bold text-amber-200 tabular-nums">
+                  {/* A / B / C / D 賞公開機率與查看卡表 */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
+                    <div className="rounded-xl border border-amber-300/35 bg-amber-400/[0.08] px-2 py-1.5">
+                      <div className="text-[10px] text-amber-200/80">A 賞</div>
+                      <div className="text-xs font-black text-[#FDE68A] tabular-nums">
                         {(calculation.probA * 100).toFixed(2)}%
                       </div>
-                    </div>
-                    <div className="border-x border-white/[0.08]">
-                      <div className="text-[10px] text-slate-400">未中累積能量</div>
-                      <div className="text-xs font-bold text-emerald-400 tabular-nums">
-                        +{calculation.energyPerMiss.toLocaleString()}
+                      <div className="text-[9.5px] text-slate-400 tabular-nums">
+                        已選 {selectedCards.length} 張
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] text-slate-400">B+C 賞機率</div>
-                      <div className="text-xs font-bold text-cyan-300 tabular-nums">
-                        {((calculation.probB + calculation.probC) * 100).toFixed(2)}%
-                      </div>
-                    </div>
-                  </div>
 
-                  {/* 開抽按鈕組 */}
-                  <div className="grid grid-cols-3 gap-2">
-                    {([1, 3, 10] as const).map((cnt) => {
-                      const cost = calculation.singlePrice * cnt;
-                      const isTen = cnt === 10;
+                    {(['B', 'C', 'D'] as const).map((tierKey) => {
+                      const tierCount = sportFilteredSharedPools.filter((s) => s.rewardTier === tierKey).length;
+                      const probText =
+                        tierKey === 'B'
+                          ? `${(calculation.probB * 100).toFixed(2)}%`
+                          : tierKey === 'C'
+                          ? `${(calculation.probC * 100).toFixed(2)}%`
+                          : `${(calculation.probD * 100).toFixed(2)}%`;
+                      const colorCls =
+                        tierKey === 'B'
+                          ? 'text-amber-200 border-amber-300/25 hover:border-amber-300/60'
+                          : tierKey === 'C'
+                          ? 'text-cyan-300 border-cyan-300/25 hover:border-cyan-300/60'
+                          : 'text-slate-200 border-white/[0.1] hover:border-white/30';
                       return (
                         <button
-                          key={cnt}
-                          disabled={drawing}
-                          onClick={() => openPackCeremony(cnt)}
-                          className={`rounded-xl py-2 px-2 text-center transition disabled:opacity-50 cursor-pointer ${
-                            isTen
-                              ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-extrabold shadow-lg shadow-amber-500/15'
-                              : 'border border-white/15 bg-white/[0.05] text-white hover:border-amber-300/50 hover:bg-white/[0.08] font-bold'
-                          }`}
+                          key={tierKey}
+                          type="button"
+                          onClick={() => setTierModalOpen(tierKey)}
+                          className={`group rounded-xl border bg-white/[0.03] hover:bg-white/[0.06] px-2 py-1.5 text-left transition cursor-pointer ${colorCls}`}
                         >
-                          <div className="text-xs sm:text-sm">{cnt} 抽</div>
-                          <div className="text-[10px] tabular-nums opacity-90">
-                            {cost.toLocaleString()} 鑽
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <span>{tierKey} 賞</span>
+                            <span className="tabular-nums">{tierCount}張</span>
+                          </div>
+                          <div className="text-xs font-black tabular-nums">{probText}</div>
+                          <div className="text-[9.5px] text-amber-200/80 group-hover:text-[#FDE68A]">
+                            查看卡表 →
                           </div>
                         </button>
                       );
                     })}
                   </div>
 
-                  <div className="flex items-center justify-center gap-1.5 text-[10px] text-slate-400">
+                  <div className="flex items-center justify-center gap-1.5 text-[10px] text-slate-400 pt-0.5">
                     <ShieldCheck className="h-3 w-3 text-emerald-400" />
                     <span>每抽皆為獨立機率・接入 Provably Fair 公開雜湊驗證</span>
                   </div>
@@ -1288,6 +1581,7 @@ export default function WishPackPage() {
         selectedCount={selectedCards.length}
         singlePrice={calculation?.singlePrice ?? singlePrice}
         probAPct={calculation ? calculation.probA * 100 : 0}
+        selectedCardProbs={calculation?.cards || []}
         initialDrawCount={openingInitialCount}
         userPoints={userPoints}
         userBonusPoints={userBonusPoints}
@@ -1537,6 +1831,193 @@ export default function WishPackPage() {
                 className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-6 py-2 text-xs font-black text-[#120d02] cursor-pointer"
               >
                 我知道了，開始組包！
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 能量兌換確認彈窗（取代瀏覽器原生 confirm，強化扣除能量明細） */}
+      {redeemConfirmCard && (() => {
+        const afterEnergy = Math.max(
+          0,
+          Math.round((currentEnergy - redeemConfirmCard.value) * 100) / 100
+        );
+        const isSubmitting = redeemingId === redeemConfirmCard.id;
+        return (
+          <div
+            onClick={() => !isSubmitting && setRedeemConfirmCard(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-md overflow-hidden rounded-2xl border border-amber-300/45 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#060912] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.92)] space-y-4"
+            >
+              <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300/80 to-transparent pointer-events-none" />
+
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                <div className="flex items-center gap-2 text-sm font-bold text-white">
+                  <Zap className="h-4 w-4 text-amber-300" />
+                  <span>確認消耗許願能量兌換</span>
+                </div>
+                {!isSubmitting && (
+                  <button
+                    type="button"
+                    onClick={() => setRedeemConfirmCard(null)}
+                    className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+
+              {/* 目標卡片預覽 */}
+              <div className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+                <div className="h-16 w-12 shrink-0 rounded-lg bg-black/40 p-1 flex items-center justify-center overflow-hidden">
+                  {redeemConfirmCard.imageUrl ? (
+                    <img
+                      src={redeemConfirmCard.imageUrl}
+                      alt={redeemConfirmCard.title}
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <Sparkles className="h-5 w-5 text-amber-300/40" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-bold text-white line-clamp-2 leading-snug">
+                    {redeemConfirmCard.title}
+                  </div>
+                  <div className="mt-1 text-[11px] text-amber-200 font-semibold tabular-nums">
+                    卡片價值 NT${redeemConfirmCard.value.toLocaleString()}
+                  </div>
+                </div>
+              </div>
+
+              {/* 能量扣除算式明細 */}
+              <div className="rounded-xl border border-rose-400/25 bg-black/45 p-4 space-y-2 text-xs tabular-nums">
+                <div className="flex items-center justify-between text-slate-300">
+                  <span>目前持有許願能量</span>
+                  <span className="font-bold text-amber-200">
+                    {currentEnergy.toLocaleString()} ⚡
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-rose-400">
+                  <span>本次兌換扣除能量</span>
+                  <span className="text-sm font-black">
+                    - {redeemConfirmCard.value.toLocaleString()} ⚡
+                  </span>
+                </div>
+                <div className="border-t border-white/[0.1] pt-2 flex items-center justify-between">
+                  <span className="font-semibold text-slate-200">兌換後剩餘能量</span>
+                  <span className="text-base font-black text-white">
+                    {afterEnergy.toLocaleString()} ⚡
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-slate-400 text-center leading-relaxed">
+                確認兌換後將立即扣除許願能量，卡片直接入庫且無法退還能量。
+              </p>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => setRedeemConfirmCard(null)}
+                  className="rounded-xl border border-white/15 bg-white/[0.04] py-2.5 text-xs font-semibold text-slate-200 hover:bg-white/[0.08] disabled:opacity-50 cursor-pointer"
+                >
+                  再想想
+                </button>
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => executeRedeem(redeemConfirmCard)}
+                  className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-black text-[#120d02] shadow-[0_6px_20px_rgba(251,191,36,0.3)] hover:brightness-105 disabled:opacity-50 cursor-pointer"
+                >
+                  {isSubmitting ? '兌換處理中...' : '確認扣除並兌換'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 卡片放大檢視彈窗 */}
+      {zoomCard && (
+        <div
+          onClick={() => setZoomCard(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-amber-300/40 bg-[#0a0f1c] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.9)] space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-white leading-snug">{zoomCard.title}</h3>
+                <div className="mt-1 flex items-center gap-2 text-xs tabular-nums">
+                  <span className="font-bold text-[#FDE68A]">
+                    NT${zoomCard.value.toLocaleString()}
+                  </span>
+                  <span className="text-slate-400">· 庫存 {zoomCard.stock}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setZoomCard(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="relative aspect-[3/4] max-h-[52vh] mx-auto w-full rounded-xl border border-white/[0.08] bg-black/40 p-3 flex items-center justify-center overflow-hidden">
+              {(zoomSide === 'back' && zoomCard.backImageUrl ? zoomCard.backImageUrl : zoomCard.imageUrl) ? (
+                <img
+                  src={zoomSide === 'back' && zoomCard.backImageUrl ? zoomCard.backImageUrl : zoomCard.imageUrl}
+                  alt={zoomCard.title}
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <Sparkles className="h-10 w-10 text-amber-300/30" />
+              )}
+              {zoomCard.backImageUrl && (
+                <button
+                  type="button"
+                  onClick={() => setZoomSide((s) => (s === 'front' ? 'back' : 'front'))}
+                  className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-black/75 px-2.5 py-1 text-[11px] font-semibold text-[#FDE68A] hover:bg-black cursor-pointer"
+                >
+                  <RotateCw className="h-3 w-3" />
+                  <span>{zoomSide === 'front' ? '看背面' : '看正面'}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={(e) => toggleFavorite(zoomCard.id, e)}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition cursor-pointer ${
+                  favoriteIds.includes(zoomCard.id)
+                    ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                    : 'border-white/15 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]'
+                }`}
+              >
+                <Heart
+                  className={`h-3.5 w-3.5 ${favoriteIds.includes(zoomCard.id) ? 'fill-rose-400 text-rose-400' : ''}`}
+                />
+                <span>{favoriteIds.includes(zoomCard.id) ? '已收藏' : '我的最愛'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  toggleCard(zoomCard);
+                  setZoomCard(null);
+                }}
+                className="flex-1 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-extrabold text-[#120d02] hover:brightness-105 cursor-pointer"
+              >
+                {selectedIds.includes(zoomCard.id) ? '移出專屬 A 賞' : '加入專屬 A 賞'}
               </button>
             </div>
           </div>

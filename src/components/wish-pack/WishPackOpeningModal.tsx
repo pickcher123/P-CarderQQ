@@ -18,7 +18,12 @@ import {
   computeCornerPeelPercent,
 } from '@/lib/corner-peel';
 import type { HybridTierCode } from '@/types/draw';
-import type { WishCatalogCard, WishDrawOutcomeItem, WishSportCategory } from '@/types/wish-pack';
+import type {
+  WishCardProbability,
+  WishCatalogCard,
+  WishDrawOutcomeItem,
+  WishSportCategory,
+} from '@/types/wish-pack';
 
 export interface WishDrawResponseData {
   outcomes: WishDrawOutcomeItem[];
@@ -35,6 +40,7 @@ interface WishPackOpeningModalProps {
   selectedCount: number;
   singlePrice: number;
   probAPct: number;
+  selectedCardProbs?: WishCardProbability[];
   initialDrawCount: 1 | 3 | 10;
   userPoints: number | null;
   userBonusPoints?: number | null;
@@ -53,6 +59,7 @@ export function WishPackOpeningModal({
   selectedCount,
   singlePrice,
   probAPct,
+  selectedCardProbs = [],
   initialDrawCount,
   userPoints,
   userBonusPoints = null,
@@ -250,7 +257,11 @@ export function WishPackOpeningModal({
   if (stage === 'confirm') {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3 sm:p-5 backdrop-blur-md">
-        <div className="relative flex max-h-[94vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-amber-300/40 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#060912] shadow-[0_28px_80px_rgba(0,0,0,0.95)]">
+        <div
+          className={`relative flex max-h-[94vh] w-full ${
+            selectedCardProbs.length > 0 ? 'max-w-2xl' : 'max-w-md'
+          } flex-col overflow-hidden rounded-2xl border border-amber-300/40 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#060912] shadow-[0_28px_80px_rgba(0,0,0,0.95)]`}
+        >
           <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none" />
           <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
             <div className="flex items-center gap-2 text-sm font-bold text-white">
@@ -265,14 +276,51 @@ export function WishPackOpeningModal({
           </div>
 
           <div className="overflow-y-auto p-5 flex flex-col items-center gap-4">
-            <WishPackFoilCard
-              sport={sport}
-              topCard={topCard}
-              selectedCount={selectedCount}
-              singlePrice={singlePrice}
-              probAPct={probAPct}
-              clickable={false}
-            />
+            <div className="w-full flex flex-col sm:flex-row items-center sm:items-stretch gap-4">
+              <div className="shrink-0 flex items-center justify-center">
+                <WishPackFoilCard
+                  sport={sport}
+                  topCard={topCard}
+                  selectedCount={selectedCount}
+                  singlePrice={singlePrice}
+                  probAPct={probAPct}
+                  clickable={false}
+                />
+              </div>
+
+              {selectedCardProbs.length > 0 && (
+                <div className="flex-1 min-w-0 w-full flex flex-col rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-white/[0.08] text-xs">
+                    <span className="font-bold text-amber-200">
+                      本包 A 賞卡片與機率（{selectedCardProbs.length} 張）
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-300 tabular-nums">
+                      總計 {probAPct.toFixed(2)}%
+                    </span>
+                  </div>
+                  <div className="flex-1 max-h-[260px] overflow-y-auto space-y-1.5 pr-1">
+                    {selectedCardProbs.map((item) => (
+                      <div
+                        key={item.cardId}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-black/30 px-2.5 py-1.5 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-medium text-slate-100" title={item.title}>
+                            {item.title}
+                          </div>
+                          <div className="text-[10px] text-slate-400 tabular-nums">
+                            NT${item.value.toLocaleString()}
+                          </div>
+                        </div>
+                        <span className="shrink-0 font-bold text-[#FDE68A] tabular-nums">
+                          {(item.probability * 100).toFixed(2)}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
 
             <div className="w-full space-y-3">
               <div className="grid grid-cols-3 gap-2">

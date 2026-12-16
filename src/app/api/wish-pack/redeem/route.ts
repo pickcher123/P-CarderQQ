@@ -4,6 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyUserRequest } from '@/lib/server-auth';
 import { cleanFirestoreData } from '@/lib/utils';
+import { extractAllCardFields } from '@/lib/wish-pack-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,14 +52,36 @@ export async function POST(req: Request) {
       const userData = userSnap.data() || {};
       const cardData = cardSnap.data() || {};
 
-      const stock = Number(cardData.stock || 0);
+      // 即時連動卡片總管 (allCards) 取得最新名稱、價格、圖片與售出狀態
+      const sourceCardId = typeof cardData.sourceCardId === 'string' ? cardData.sourceCardId.trim() : '';
+      let liveTitle = String(cardData.title || '典藏卡片');
+      let liveImageUrl = String(cardData.imageUrl || '');
+      let liveBackImageUrl = String(cardData.backImageUrl || '');
+      let liveSport = String(cardData.sport || '一般');
+      let cardValue = Number(cardData.value || 0);
+      let stock = Number(cardData.stock || 0);
+
+      if (sourceCardId) {
+        const srcSnap = await tx.get(db.collection('allCards').doc(sourceCardId));
+        const live = extractAllCardFields(srcSnap.exists ? (srcSnap.data() as Record<string, any>) : undefined);
+        if (!live.exists || live.isSold) {
+          const err: any = new Error('此卡片剛剛已售出或下架！您的能量未扣除，請改換其他心儀卡片。');
+          err.code = 'STOCK_EMPTY';
+          throw err;
+        }
+        liveTitle = live.title;
+        liveImageUrl = live.imageUrl || liveImageUrl;
+        liveBackImageUrl = live.backImageUrl || liveBackImageUrl;
+        liveSport = live.sport;
+        cardValue = live.value;
+      }
+
       if (!cardData.isActive || stock < 1) {
         const err: any = new Error('此卡片剛剛已被其他玩家搶先兌換完畢！您的能量未扣除，請改換其他心儀卡片。');
         err.code = 'STOCK_EMPTY';
         throw err;
       }
 
-      const cardValue = Number(cardData.value || 0);
       if (!Number.isFinite(cardValue) || cardValue <= 0) {
         throw new Error('卡片估值設定異常，請聯繫客服。');
       }
@@ -99,24 +122,35 @@ export async function POST(req: Request) {
         wishEnergy: nextEnergy,
       });
 
-      // 2. 扣除卡片庫存
+      // 2. 扣除卡片庫存（並同步標記 allCards 售出）
       tx.update(cardRef, {
-        stock: stock - 1,
+        stock: Math.max(0, stock - 1),
+        title: liveTitle,
+        value: cardValue,
         updatedAt: FieldValue.serverTimestamp(),
       });
+      if (sourceCardId && stock - 1 <= 0) {
+        tx.update(db.collection('allCards').doc(sourceCardId), {
+          isSold: true,
+          status: 'sold',
+          soldVia: 'wish-pack-redeem',
+          soldBy: uid,
+          soldAt: FieldValue.serverTimestamp(),
+        });
+      }
 
       // 3. 卡片寫入收藏庫
       tx.set(
         userCardRef,
         cleanFirestoreData({
-          cardId,
-          name: String(cardData.title || '典藏卡片'),
-          imageUrl: String(cardData.imageUrl || ''),
-          backImageUrl: String(cardData.backImageUrl || ''),
+          cardId: sourceCardId || cardId,
+          name: liveTitle,
+          imageUrl: liveImageUrl,
+          backImageUrl: liveBackImageUrl,
           sellPrice: cardValue,
           buybackPoints: Number(cardData.buybackDiamonds || Math.round(cardValue * 0.7)),
           userId: uid,
-          category: String(cardData.sport || '一般'),
+          category: liveSport,
           rarity: 'legendary',
           tierCode: 'A',
           isFoil: true,

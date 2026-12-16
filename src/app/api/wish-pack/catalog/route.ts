@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
 import { normalizeWishPackRtp } from '@/lib/wish-pack-math';
+import { fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
 import type { WishCatalogCard, WishSharedPoolItem, WishUserEnergyState } from '@/types/wish-pack';
 
 export const dynamic = 'force-dynamic';
@@ -13,10 +14,23 @@ function toIso(val: any): string | null {
   return null;
 }
 
-function sanitizeCatalogImageUrl(raw: unknown): string {
+function sanitizeCatalogImageUrl(
+  raw: unknown,
+  col: 'wish_catalog' | 'wish_shared_pools',
+  docId: string,
+  side: 'front' | 'back',
+  sourceCardId?: string
+): string {
   const s = typeof raw === 'string' ? raw.trim() : '';
-  if (!s) return '';
-  if (s.startsWith('data:') && s.length > 16384) return '';
+  if (!s) {
+    if (side === 'front' && sourceCardId) {
+      return `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=front`;
+    }
+    return '';
+  }
+  if (s.startsWith('data:') && s.length > 16384) {
+    return `/api/wish-pack/card-image?col=${col}&id=${encodeURIComponent(docId)}&side=${side}`;
+  }
   return s;
 }
 
@@ -51,22 +65,40 @@ export async function GET(req: Request) {
     ]);
     const rtpConfig = normalizeWishPackRtp(rtpSnap?.exists ? (rtpSnap.data() as any) : null);
 
+    // 批次即時連動卡片總管 (allCards)：改名、改價、改圖、售出狀態皆以 allCards 為唯一真相來源
+    const allSourceIds: string[] = [];
+    catalogSnap.docs.forEach((doc) => {
+      const sid = String((doc.data() as any)?.sourceCardId || '').trim();
+      if (sid) allSourceIds.push(sid);
+    });
+    sharedSnap.docs.forEach((doc) => {
+      const sid = String((doc.data() as any)?.sourceCardId || '').trim();
+      if (sid) allSourceIds.push(sid);
+    });
+    const liveAllCardsMap = await fetchLiveAllCardsMap(db, allSourceIds);
+
     const catalog: WishCatalogCard[] = catalogSnap.docs
       .map((doc) => {
         const d = doc.data() || {};
+        const sourceCardId = String(d.sourceCardId || '').trim();
+        const live = sourceCardId ? liveAllCardsMap.get(sourceCardId) : undefined;
         const resIso = toIso(d.reservedUntil);
         const resMs = resIso ? new Date(resIso).getTime() : null;
         const isActivelyReserved = Boolean(resMs && resMs > nowMsForReserve && d.reservedByUid);
+
+        const resolvedValue = live ? live.value : Number(d.value || 0);
+        const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Math.max(1, Number(d.stock || 1))) : Number(d.stock || 0);
+
         return {
           id: doc.id,
-          sourceCardId: String(d.sourceCardId || ''),
-          title: String(d.title || '未命名卡片'),
-          sport: (d.sport || 'basketball') as WishCatalogCard['sport'],
-          imageUrl: sanitizeCatalogImageUrl(d.imageUrl),
-          backImageUrl: sanitizeCatalogImageUrl(d.backImageUrl) || undefined,
-          value: Number(d.value || 0),
-          stock: Number(d.stock || 0),
-          buybackDiamonds: Number(d.buybackDiamonds || 0),
+          sourceCardId,
+          title: live && live.exists ? live.title : String(d.title || '未命名卡片'),
+          sport: (live && live.exists ? live.sport : (d.sport || 'basketball')) as WishCatalogCard['sport'],
+          imageUrl: sanitizeCatalogImageUrl(live && live.exists ? live.imageUrl : d.imageUrl, 'wish_catalog', doc.id, 'front', sourceCardId),
+          backImageUrl: sanitizeCatalogImageUrl(live && live.exists ? live.backImageUrl : d.backImageUrl, 'wish_catalog', doc.id, 'back', sourceCardId) || undefined,
+          value: resolvedValue,
+          stock: resolvedStock,
+          buybackDiamonds: live && live.exists ? Math.round(resolvedValue * 0.7) : Number(d.buybackDiamonds || 0),
           isActive: Boolean(d.isActive),
           reservedUntil: isActivelyReserved ? resIso : null,
           reservedByMe: Boolean(isActivelyReserved && currentUid && d.reservedByUid === currentUid),
@@ -81,18 +113,23 @@ export async function GET(req: Request) {
     const sharedPools: WishSharedPoolItem[] = sharedSnap.docs
       .map((doc) => {
         const d = doc.data() || {};
+        const sourceCardId = String(d.sourceCardId || '').trim();
+        const live = sourceCardId ? liveAllCardsMap.get(sourceCardId) : undefined;
+        const resolvedValue = live ? live.value : Number(d.value || 0);
+        const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Number(d.stock ?? 1)) : Number(d.stock ?? -1);
+
         return {
           id: doc.id,
-          sourceCardId: String(d.sourceCardId || ''),
+          sourceCardId,
           priceTier: (['light', 'mid', 'high'].includes(d.priceTier) ? d.priceTier : 'mid') as WishSharedPoolItem['priceTier'],
           rewardTier: (['B', 'C', 'D'].includes(d.rewardTier) ? d.rewardTier : 'D') as WishSharedPoolItem['rewardTier'],
-          sport: (d.sport || 'basketball') as WishSharedPoolItem['sport'],
-          title: String(d.title || '未命名獎項'),
-          imageUrl: sanitizeCatalogImageUrl(d.imageUrl),
-          backImageUrl: sanitizeCatalogImageUrl(d.backImageUrl) || undefined,
-          value: Number(d.value || 0),
-          buybackDiamonds: Number(d.buybackDiamonds || 0),
-          stock: Number(d.stock ?? -1),
+          sport: (live && live.exists ? live.sport : (d.sport || 'basketball')) as WishSharedPoolItem['sport'],
+          title: live && live.exists ? live.title : String(d.title || '未命名獎項'),
+          imageUrl: sanitizeCatalogImageUrl(live && live.exists ? live.imageUrl : d.imageUrl, 'wish_shared_pools', doc.id, 'front', sourceCardId),
+          backImageUrl: sanitizeCatalogImageUrl(live && live.exists ? live.backImageUrl : d.backImageUrl, 'wish_shared_pools', doc.id, 'back', sourceCardId) || undefined,
+          value: resolvedValue,
+          buybackDiamonds: live && live.exists ? Math.round(resolvedValue * 0.7) : Number(d.buybackDiamonds || 0),
+          stock: resolvedStock,
           isActive: Boolean(d.isActive),
           isPoints: Boolean(d.isPoints),
           points: Number(d.points || 0),
