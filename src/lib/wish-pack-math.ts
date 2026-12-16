@@ -28,7 +28,7 @@ export const WISH_PACK_CONFIG = {
   LAMBDA_A: 0.15,
   LAMBDA_B: 0.12,
   LAMBDA_C: 0.10,
-  ENERGY_RATE: 0.25,
+  ENERGY_RATE: 0.20,
   PROB_B: 0.03,
   PROB_C: 0.08,
   MAX_PROB_A: 0.25, // 單抽 A 賞總機率安全上限
@@ -143,7 +143,7 @@ export interface WishPackRtpConfig {
   lambdaB: number;    // 預設 0.12 (12%)
   lambdaC: number;    // 預設 0.10 (10%)
   lambdaD: number;    // 預設 0.08 (8%)
-  energyRate: number; // 預設 0.25 (25%)
+  energyRate: number; // 預設 0.20 (20%)
 }
 
 export const DEFAULT_WISH_PACK_RTP: WishPackRtpConfig = {
@@ -151,7 +151,7 @@ export const DEFAULT_WISH_PACK_RTP: WishPackRtpConfig = {
   lambdaB: 0.12,
   lambdaC: 0.10,
   lambdaD: 0.08,
-  energyRate: 0.25,
+  energyRate: 0.20,
 };
 
 export function normalizeWishPackRtp(raw?: Partial<WishPackRtpConfig> | null): WishPackRtpConfig {
@@ -336,6 +336,80 @@ export function calculateWishPackByProb(
   const rawPrice = Math.round((clampedProb * harmonicMean) / Math.max(0.01, rtp.lambdaA));
   const finalPrice = Math.max(minPrice, Math.min(maxPrice, rawPrice));
   return calculateWishPackByPrice(cards, finalPrice, sharedAvg, rtp);
+}
+
+/**
+ * 小資直抽 B / C / D 賞模式（不放 A 賞，單抽 99～10,000 鑽）
+ * 將原本隨機 A 賞預算（lambdaA）依 55% / 45% 灌入 B 賞與 C 賞，大幅提高中獎率且平台毛利仍鎖定 >= 30%
+ */
+export function calculateBudgetBcdPack(
+  rawSinglePrice: number,
+  sharedAvg?: SharedPoolAverages,
+  rawRtp?: Partial<WishPackRtpConfig> | null
+): WishPackCalculation {
+  const rtp = normalizeWishPackRtp(rawRtp);
+  const avgB = Math.max(100, Number(sharedAvg?.avgBValue) || WISH_PACK_CONFIG.DEFAULT_AVG_B);
+  const avgC = Math.max(50, Number(sharedAvg?.avgCValue) || WISH_PACK_CONFIG.DEFAULT_AVG_C);
+
+  const boostedLambdaB = rtp.lambdaB + rtp.lambdaA * 0.55;
+  const boostedLambdaC = rtp.lambdaC + rtp.lambdaA * 0.45;
+
+  // 動態封頂：剛好在 B 賞達 25% 上限（或 C 賞達上限）時的鑽石價格，避免玩家多付卻沒增加機率
+  const maxPriceByB = Math.floor((WISH_PACK_CONFIG.MAX_PROB_B * avgB) / boostedLambdaB);
+  const maxPriceByC = Math.floor((WISH_PACK_CONFIG.MAX_PROB_C * avgC) / boostedLambdaC);
+  const minPrice = WISH_PACK_CONFIG.MIN_PRICE;
+  const maxPrice = Math.max(
+    minPrice,
+    Math.min(WISH_PACK_CONFIG.MAX_PRICE, Math.max(maxPriceByB, maxPriceByC))
+  );
+
+  const singlePrice = Math.max(
+    minPrice,
+    Math.min(maxPrice, Math.round(Number(rawSinglePrice) || minPrice))
+  );
+
+  let probB = Math.min(WISH_PACK_CONFIG.MAX_PROB_B, (boostedLambdaB * singlePrice) / avgB);
+  let probC = Math.min(WISH_PACK_CONFIG.MAX_PROB_C, (boostedLambdaC * singlePrice) / avgC);
+
+  const maxBC = Math.max(0, 1 - WISH_PACK_CONFIG.MIN_PROB_D);
+  if (probB + probC > maxBC && probB + probC > 0) {
+    const scale = maxBC / (probB + probC);
+    probB *= scale;
+    probC *= scale;
+  }
+  const probD = Math.max(0, 1 - probB - probC);
+  const energyPerMiss = Math.round(rtp.energyRate * singlePrice * 100) / 100;
+
+  return {
+    singlePrice,
+    minPrice,
+    maxPrice,
+    totalSelectedValue: 0,
+    harmonicMeanValue: 0,
+    priceTier: getPriceTier(singlePrice),
+    probA: 0,
+    probB,
+    probC,
+    probD,
+    energyPerMiss,
+    cards: [],
+  };
+}
+
+/**
+ * 小資定率模式：由玩家目標 B 賞機率（最高 25%）反推精準鑽石報價
+ */
+export function calculateBudgetBcdByProb(
+  targetProbB: number,
+  sharedAvg?: SharedPoolAverages,
+  rawRtp?: Partial<WishPackRtpConfig> | null
+): WishPackCalculation {
+  const rtp = normalizeWishPackRtp(rawRtp);
+  const avgB = Math.max(100, Number(sharedAvg?.avgBValue) || WISH_PACK_CONFIG.DEFAULT_AVG_B);
+  const boostedLambdaB = rtp.lambdaB + rtp.lambdaA * 0.55;
+  const clampedProbB = Math.max(0.005, Math.min(WISH_PACK_CONFIG.MAX_PROB_B, Number(targetProbB) || 0.05));
+  const rawPrice = Math.round((clampedProbB * avgB) / boostedLambdaB);
+  return calculateBudgetBcdPack(rawPrice, sharedAvg, rawRtp);
 }
 
 /**

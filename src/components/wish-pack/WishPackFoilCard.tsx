@@ -261,11 +261,11 @@ export function WishPackFoilCard({
             <div className="flex items-baseline justify-between gap-1 tabular-nums">
               <div className={`flex items-center gap-1 ${compact ? 'text-xs' : 'text-base'} font-black text-[#FDE68A]`}>
                 <Gem className={`${compact ? 'h-3 w-3' : 'h-4 w-4'} text-cyan-300 shrink-0`} />
-                <span>{selectedCount > 0 ? singlePrice.toLocaleString() : '---'}</span>
+                <span>{singlePrice > 0 ? singlePrice.toLocaleString() : '---'}</span>
                 <span className="text-[9px] font-medium text-slate-400">/抽</span>
               </div>
               <div className={`${compact ? 'text-[9.5px]' : 'text-[11px]'} font-bold text-amber-200/95`}>
-                A {selectedCount > 0 ? `${probAPct.toFixed(2)}%` : '--%'}
+                {selectedCount > 0 ? `A ${probAPct.toFixed(2)}%` : 'B/C/D 直抽'}
               </div>
             </div>
 
@@ -273,11 +273,11 @@ export function WishPackFoilCard({
             <div className="h-1 w-full rounded-full bg-black/55 overflow-hidden">
               <div
                 className={`h-full rounded-full bg-gradient-to-r ${theme.barGradient} transition-all duration-300`}
-                style={{ width: `${selectedCount > 0 ? Math.min(100, Math.max(8, probAPct * 4)) : 0}%` }}
+                style={{ width: `${selectedCount > 0 ? Math.min(100, Math.max(8, probAPct * 4)) : 28}%` }}
               />
             </div>
 
-            {ctaHint && selectedCount > 0 && (
+            {ctaHint && (
               <div className="rounded-lg bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 py-1.5 text-center text-[11px] font-black text-[#120d02] shadow-[0_4px_14px_rgba(251,191,36,0.35)] group-hover:brightness-105">
                 {ctaHint}
               </div>

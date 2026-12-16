@@ -67,6 +67,7 @@ export function WishPackOpeningModal({
 }: WishPackOpeningModalProps) {
   const [stage, setStage] = useState<Stage>('confirm');
   const [drawCount, setDrawCount] = useState<1 | 3 | 10>(initialDrawCount);
+  const [showLegalTerms, setShowLegalTerms] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<WishDrawResponseData | null>(null);
   const [cumulativeOutcomes, setCumulativeOutcomes] = useState<WishDrawOutcomeItem[]>([]);
@@ -256,7 +257,7 @@ export function WishPackOpeningModal({
   // === 階段 1：確認開抽（輕巧確認框） ===
   if (stage === 'confirm') {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3 sm:p-5 backdrop-blur-md">
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-3 sm:p-5 backdrop-blur-md">
         <div
           className={`relative flex max-h-[94vh] w-full ${
             selectedCardProbs.length > 0 ? 'max-w-2xl' : 'max-w-md'
@@ -275,30 +276,43 @@ export function WishPackOpeningModal({
             )}
           </div>
 
-          <div className="overflow-y-auto p-5 flex flex-col items-center gap-4">
-            <div className="w-full flex flex-col sm:flex-row items-center sm:items-stretch gap-4">
+          <div className="overflow-y-auto p-3.5 sm:p-5 flex flex-col items-center gap-3 sm:gap-4">
+            <div className="w-full flex flex-col sm:flex-row items-center sm:items-stretch gap-3 sm:gap-4">
               <div className="shrink-0 flex items-center justify-center">
-                <WishPackFoilCard
-                  sport={sport}
-                  topCard={topCard}
-                  selectedCount={selectedCount}
-                  singlePrice={singlePrice}
-                  probAPct={probAPct}
-                  clickable={false}
-                />
+                <div className="sm:hidden">
+                  <WishPackFoilCard
+                    sport={sport}
+                    topCard={topCard}
+                    selectedCount={selectedCount}
+                    singlePrice={singlePrice}
+                    probAPct={probAPct}
+                    clickable={false}
+                    compact
+                  />
+                </div>
+                <div className="hidden sm:block">
+                  <WishPackFoilCard
+                    sport={sport}
+                    topCard={topCard}
+                    selectedCount={selectedCount}
+                    singlePrice={singlePrice}
+                    probAPct={probAPct}
+                    clickable={false}
+                  />
+                </div>
               </div>
 
               {selectedCardProbs.length > 0 && (
-                <div className="flex-1 min-w-0 w-full flex flex-col rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-white/[0.08] text-xs">
+                <div className="flex-1 min-w-0 w-full flex flex-col rounded-xl border border-white/[0.08] bg-white/[0.03] p-2.5 sm:p-3">
+                  <div className="flex items-center justify-between pb-1.5 sm:pb-2 mb-1.5 sm:mb-2 border-b border-white/[0.08] text-[11px] sm:text-xs">
                     <span className="font-bold text-amber-200">
                       本包 A 賞卡片與機率（{selectedCardProbs.length} 張）
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-300 tabular-nums">
+                    <span className="text-[10.5px] sm:text-[11px] font-semibold text-slate-300 tabular-nums">
                       總計 {probAPct.toFixed(2)}%
                     </span>
                   </div>
-                  <div className="flex-1 max-h-[260px] overflow-y-auto space-y-1.5 pr-1">
+                  <div className="flex-1 max-h-[108px] sm:max-h-[260px] overflow-y-auto space-y-1 sm:space-y-1.5 pr-1">
                     {selectedCardProbs.map((item) => (
                       <div
                         key={item.cardId}
@@ -371,9 +385,60 @@ export function WishPackOpeningModal({
                   <span>確認開抽（{drawCount} 抽・{totalCost.toLocaleString()} 鑽）</span>
                 )}
               </button>
+
+              {/* 法律條款與消保免責聲明（點擊彈出置中視窗） */}
+              <div className="text-center text-[10px] text-slate-400 leading-relaxed">
+                點擊確認開抽即表示您已閱讀並同意{' '}
+                <button
+                  type="button"
+                  onClick={() => setShowLegalTerms(true)}
+                  className="text-amber-200/90 underline underline-offset-2 hover:text-[#FDE68A] cursor-pointer"
+                >
+                  許願卡包服務條款與機率免責聲明
+                </button>
+              </div>
             </div>
           </div>
         </div>
+
+        {/* 獨立置中法律條款彈窗 */}
+        {showLegalTerms && (
+          <div
+            onClick={() => setShowLegalTerms(false)}
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl border border-amber-300/40 bg-[#0a0f1c] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.95)] space-y-3"
+            >
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-2.5">
+                <h3 className="text-sm font-bold text-[#FDE68A]">
+                  許願卡包服務條款與機率免責聲明
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowLegalTerms(false)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="max-h-[55vh] overflow-y-auto space-y-2.5 text-xs text-slate-300 leading-relaxed pr-1">
+                <p>1. <strong className="text-white">獨立機率與公開驗證</strong>：本服務每抽皆為獨立隨機開獎，全程採用 SHA-256 伺服器加密種子與 Provably Fair 公開雜湊驗證，所有機率皆依實際卡片估值即時運算公開。</p>
+                <p>2. <strong className="text-white">無七日鑑賞期聲明</strong>：依《消費者保護法》第 19 條及「通訊交易解除權合理例外情事適用準則」，本商品屬「非以有形媒介提供之數位內容或一經提供即為完成之線上服務」，點擊確認開抽並完成開獎後即視為履約完成，恕不接受撤銷或退還鑽石。</p>
+                <p>3. <strong className="text-white">實體卡片與庫存保護</strong>：因本玩法為多人即時獨立抽卡，若多筆交易同時命中最後一張庫存，系統將以伺服器交易順序為準並自動退還未成交項目之鑽石或紅利，不影響其他已成交獎項。</p>
+                <p>4. <strong className="text-white">P+ 紅利回饋</strong>：未中 A 賞所回饋之 P+ 紅利點數為平台贈與之活動回饋，限於本平台站內折抵或兌換指定卡片，不得要求折換現金。</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLegalTerms(false)}
+                className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-black text-[#120d02] cursor-pointer"
+              >
+                我已閱讀並了解
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -388,7 +453,7 @@ export function WishPackOpeningModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col justify-between items-center h-[100dvh] min-h-[100dvh] w-screen p-2 sm:p-4 overflow-hidden select-none text-white"
+      className="fixed inset-0 z-[100] flex flex-col justify-between items-center h-[100dvh] min-h-[100dvh] w-screen p-2 sm:p-4 overflow-hidden select-none text-white"
       style={{
         backgroundImage: `url("${DRAW_STAGE_BG}")`,
         backgroundSize: 'cover',

@@ -32,12 +32,12 @@ const PILLAR_ITEMS: PillarCardItem[] = [
   },
   {
     num: '02',
-    tag: 'SECOND CHANCE',
-    heroText: '2X 二次中獎',
-    title: '紅利回饋・自選拼卡',
-    subtitle: '抽卡失利賺 P+ 紅利回饋，自選心儀好卡再拼一次大獎',
-    href: '/bet',
-    actionLabel: '前往自選拼卡',
+    tag: 'WISH PACK × GOD PACK',
+    heroText: '創新福袋玩法',
+    title: 'Wish Pack × God Pack',
+    subtitle: '選擇你喜歡的玩法，把行銷費用省下來，回饋給所有玩家',
+    href: '/wish-pack',
+    actionLabel: '前往許願自組卡包',
   },
 ];
 

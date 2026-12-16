@@ -31,6 +31,8 @@ import {
 import {
   DEFAULT_WISH_PACK_RTP,
   WISH_PACK_CONFIG,
+  calculateBudgetBcdByProb,
+  calculateBudgetBcdPack,
   calculateWishPackByPrice,
   calculateWishPackByProb,
   computeDPhysicalCardProb,
@@ -60,7 +62,8 @@ const SPORT_FILTERS: { id: WishSportCategory; label: string }[] = [
   { id: 'other', label: '其他' },
 ];
 
-const CATALOG_PAGE_SIZE = 10;
+const DESKTOP_PAGE_SIZE = 10;
+const MOBILE_PAGE_SIZE = 6;
 const FAVORITES_STORAGE_KEY = 'pcarder_wish_favorites_v1';
 const PRESETS_STORAGE_KEY = 'pcarder_wish_presets_v1';
 
@@ -104,6 +107,16 @@ export default function WishPackPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [priceSort, setPriceSort] = useState<'desc' | 'asc'>('desc');
   const [catalogPage, setCatalogPage] = useState(1);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+  useEffect(() => {
+    const check = () => setIsMobileViewport(window.innerWidth < 1024);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
+
+  const catalogPageSize = isMobileViewport ? MOBILE_PAGE_SIZE : DESKTOP_PAGE_SIZE;
 
   // 自選 A 賞池狀態
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -280,24 +293,7 @@ export default function WishPackPage() {
       setUserPoints(typeof json.userPoints === 'number' ? json.userPoints : null);
       setUserBonusPoints(typeof json.userBonusPoints === 'number' ? json.userBonusPoints : null);
 
-      // 若網址未帶分享組合、且尚未初始化過，才從會員上次紀錄自動恢復（避免覆蓋分享組合）
-      const hasSharedCardsInUrl =
-        typeof window !== 'undefined' &&
-        Boolean(new URLSearchParams(window.location.search).get('cards'));
-      if (
-        !hasSharedCardsInUrl &&
-        !hasRestoredSavedRef.current &&
-        json.userState?.wishSavedCardIds?.length &&
-        selectedIds.length === 0
-      ) {
-        const validIds = json.userState.wishSavedCardIds.filter((id: string) =>
-          list.some((c) => c.id === id)
-        );
-        if (validIds.length > 0) {
-          hasRestoredSavedRef.current = true;
-          setSelectedIds(validIds);
-        }
-      }
+      // 進入許願池預設為空包（0/10），不自動選中上次卡片，僅在點擊分享連結或已存組合時套用
     } catch (e: any) {
       showToast('error', e?.message || '讀取許願卡庫失敗');
     } finally {
@@ -352,8 +348,12 @@ export default function WishPackPage() {
   );
 
   const calculation = useMemo(() => {
-    if (selectedCards.length === 0) return null;
     try {
+      if (selectedCards.length === 0) {
+        return mode === 'price'
+          ? calculateBudgetBcdPack(singlePrice, sharedAvg, rtpConfig)
+          : calculateBudgetBcdByProb(targetProbPct / 100, sharedAvg, rtpConfig);
+      }
       return mode === 'price'
         ? calculateWishPackByPrice(selectedCards, singlePrice, sharedAvg, rtpConfig)
         : calculateWishPackByProb(selectedCards, targetProbPct / 100, sharedAvg, rtpConfig);
@@ -451,7 +451,7 @@ export default function WishPackPage() {
 
   // 開啟五階段開包儀式（確認 → 撕包 → 咪牌 → 總結 → 再來一抽）
   const openPackCeremony = (count: 1 | 3 | 10) => {
-    if (!calculation || selectedCards.length === 0) return;
+    if (!calculation) return;
     if (!auth?.currentUser) {
       showToast('error', '請先登入會員再開始開卡！');
       return;
@@ -474,6 +474,7 @@ export default function WishPackPage() {
         },
         body: JSON.stringify({
           cardIds: selectedIds,
+          budgetSport: activeSharedSport,
           singlePrice: calculation.singlePrice,
           drawCount: count,
         }),
@@ -577,6 +578,9 @@ export default function WishPackPage() {
 
       setRedeemConfirmCard(null);
       showToast('success', `兌換成功！「${card.title}」已直接存入您的收藏庫。`);
+      if (typeof json.bonusPoints === 'number') {
+        setUserBonusPoints(json.bonusPoints);
+      }
       setUserState((prev) =>
         prev ? { ...prev, wishEnergy: json.wishEnergy } : prev
       );
@@ -747,18 +751,19 @@ export default function WishPackPage() {
     }
   };
 
-  const catalogTotalPages = Math.max(1, Math.ceil(filteredCatalog.length / CATALOG_PAGE_SIZE));
+  const catalogTotalPages = Math.max(1, Math.ceil(filteredCatalog.length / catalogPageSize));
   const safeCatalogPage = Math.min(catalogPage, catalogTotalPages);
   const pagedCatalog = useMemo(
     () =>
       filteredCatalog.slice(
-        (safeCatalogPage - 1) * CATALOG_PAGE_SIZE,
-        safeCatalogPage * CATALOG_PAGE_SIZE
+        (safeCatalogPage - 1) * catalogPageSize,
+        safeCatalogPage * catalogPageSize
       ),
-    [filteredCatalog, safeCatalogPage]
+    [filteredCatalog, safeCatalogPage, catalogPageSize]
   );
 
-  const currentEnergy = userState?.wishEnergy ?? 0;
+  // 方案 A：許願能量直接併入 P+ 紅利點數（bonusPoints）
+  const currentEnergy = userBonusPoints ?? 0;
 
   // 能量兌換列表：優先顯示已達標可兌換卡片
   const sortedRedeemCards = useMemo(() => {
@@ -771,61 +776,44 @@ export default function WishPackPage() {
   }, [catalog, currentEnergy]);
 
   return (
-    <div className="text-slate-100 pb-16 lg:pb-2">
+    <div className="text-slate-100 pb-24 lg:pb-2">
       {/* 許願池品牌級置中標題區（緊湊一屏版） */}
-      <div className="mx-auto max-w-7xl px-4 pt-2 sm:pt-2.5 pb-1">
+      <div className="mx-auto max-w-7xl px-3 sm:px-4 pt-2 sm:pt-2.5 pb-1">
         <div className="relative flex flex-col items-center justify-center text-center gap-1.5">
-          {/* 返回抽卡大廳按鈕（左上角對稱定位） */}
-          <div className="self-start sm:self-auto sm:absolute sm:left-0 sm:top-1/2 sm:-translate-y-1/2">
-            <Link
-              href="/draw"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0a0f1c]/90 px-3 py-1 text-xs font-semibold text-slate-200 hover:border-amber-300/45 hover:text-[#FDE68A] transition"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              抽卡大廳
-            </Link>
-          </div>
-
-          <h1 className="text-xl sm:text-3xl font-black font-headline tracking-wide flex items-center justify-center gap-2 leading-tight">
-            <span className="text-white">許願</span>
-            <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
-              自組卡包
-            </span>
-          </h1>
-
-          {/* 特色標籤列 */}
-          <div className="inline-flex items-center justify-center flex-wrap gap-1.5 sm:gap-2" aria-label="許願自組卡包特色：自選 A 賞、動態機率、能量保底">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[10.5px] sm:text-xs font-bold text-[#FDE68A]">
-              <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
-              自選 A 賞
-            </span>
-            <span className="text-amber-300/50 text-xs font-black" aria-hidden="true">×</span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[10.5px] sm:text-xs font-bold text-[#FDE68A]">
-              <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
-              公開機率
-            </span>
-            <span className="text-amber-300/50 text-xs font-black" aria-hidden="true">×</span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[10.5px] sm:text-xs font-bold text-[#FDE68A]">
-              <Zap className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
-              25% 能量保底
-            </span>
-          </div>
-
-          {/* 目前許願能量與說明按鈕（桌機右上角、手機置中） */}
-          <div className="mt-1 sm:mt-0 sm:absolute sm:right-0 sm:top-1/2 sm:-translate-y-1/2 flex items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-400/10 px-3.5 py-1.5 text-xs font-semibold text-amber-200 tabular-nums">
-              <Zap className="h-3.5 w-3.5 text-amber-300" />
-              <span>能量 {currentEnergy.toLocaleString()}</span>
+          {/* 手機版精簡頂列：左返回 / 右能量+說明；桌機維持左右對稱絕對定位 */}
+          <div className="w-full flex items-center justify-between sm:contents">
+            <div className="sm:absolute sm:left-0 sm:top-1/2 sm:-translate-y-1/2">
+              <Link
+                href="/draw"
+                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#0a0f1c]/90 px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold text-slate-200 hover:border-amber-300/45 hover:text-[#FDE68A] transition"
+              >
+                <ArrowLeft className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                抽卡大廳
+              </Link>
             </div>
 
-            <button
-              onClick={() => setShowRulesModal(true)}
-              className="rounded-full border border-amber-300/35 bg-[#0a0f1c]/90 p-2 text-[#FDE68A] hover:bg-amber-400/15 cursor-pointer"
-              title="玩法說明"
-            >
-              <Info className="h-4 w-4" />
-            </button>
+            <div className="sm:absolute sm:right-0 sm:top-1/2 sm:-translate-y-1/2 flex items-center gap-1.5 sm:gap-2">
+              <div className="inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-amber-400/10 px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-semibold text-amber-200 tabular-nums">
+                <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-300" />
+                <span>P+ 紅利 {currentEnergy.toLocaleString()}</span>
+              </div>
+
+              <button
+                onClick={() => setShowRulesModal(true)}
+                className="rounded-full border border-amber-300/35 bg-[#0a0f1c]/90 p-1.5 sm:p-2 text-[#FDE68A] hover:bg-amber-400/15 cursor-pointer"
+                title="玩法說明"
+              >
+                <Info className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              </button>
+            </div>
           </div>
+
+          <h1 className="text-xl sm:text-3xl font-black font-headline tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 leading-tight">
+            <span className="text-white">Wish</span>
+            <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
+              Pack
+            </span>
+          </h1>
         </div>
       </div>
 
@@ -850,15 +838,25 @@ export default function WishPackPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-stretch">
           {/* 左欄：A 賞卡庫挑選區 */}
           <div className={`lg:col-span-7 flex flex-col justify-between gap-2 ${mobileStep === 2 ? 'hidden lg:flex' : 'flex'}`}>
+            {/* STEP 1 步驟提示 */}
+            <div className="flex items-center gap-2 text-xs">
+              <span className="inline-flex items-center rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-[#120d02]">
+                STEP 1
+              </span>
+              <span className="font-semibold text-slate-200 text-[11px] sm:text-xs">
+                挑選 A 賞卡片（最多 10 張，或略過直接小資抽 B/C/D）
+              </span>
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap gap-1.5 pb-0.5 w-full sm:w-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <button
                   type="button"
                   onClick={() => {
                     setShowFavoritesOnly(true);
                     setCatalogPage(1);
                   }}
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                  className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-medium transition cursor-pointer ${
                     showFavoritesOnly
                       ? 'bg-rose-500/25 border border-rose-400/60 text-rose-200 font-bold'
                       : 'border border-white/[0.08] bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
@@ -878,7 +876,7 @@ export default function WishPackPage() {
                       setSportFilter(f.id);
                       setCatalogPage(1);
                     }}
-                    className={`rounded-full px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                    className={`shrink-0 rounded-full px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-medium transition cursor-pointer ${
                       !showFavoritesOnly && sportFilter === f.id
                         ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-bold'
                         : 'border border-white/[0.08] bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
@@ -929,7 +927,7 @@ export default function WishPackPage() {
               </div>
             ) : (
               <>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
+              <div className="grid grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-1.5 sm:gap-2">
                 {pagedCatalog.map((card) => {
                   const isSelected = selectedIds.includes(card.id);
                   const isReservedByOther = Boolean(card.reservedUntil && !card.reservedByMe);
@@ -1091,14 +1089,14 @@ export default function WishPackPage() {
               {/* 手機版返回選卡按鈕 */}
               <button
                 onClick={() => setMobileStep(1)}
-                className="lg:hidden inline-flex items-center gap-1 text-xs text-amber-300 font-medium"
+                className="lg:hidden inline-flex items-center gap-1 text-xs text-amber-300 font-semibold"
               >
-                <ChevronLeft className="h-3.5 w-3.5" /> 返回重新選卡
+                <ChevronLeft className="h-3.5 w-3.5" /> 返回 STEP 1 選卡
               </button>
 
               {/* 上半部：縮小專屬卡包（左）× 已選 A 賞清單（右）並排 */}
               <div className="flex flex-col sm:flex-row items-center sm:items-stretch gap-3">
-                <div ref={packTargetRef} className="w-[168px] shrink-0">
+                <div ref={packTargetRef} className="hidden lg:block w-[168px] shrink-0">
                   <WishPackFoilCard
                     compact
                     sport={lockedSport || sportFilter}
@@ -1107,9 +1105,9 @@ export default function WishPackPage() {
                     singlePrice={calculation?.singlePrice ?? singlePrice}
                     probAPct={calculation ? calculation.probA * 100 : 0}
                     pulseKey={packPulseKey}
-                    clickable={selectedCards.length > 0 && Boolean(calculation)}
+                    clickable={Boolean(calculation)}
                     onClick={() => openPackCeremony(1)}
-                    ctaHint="點擊卡包開卡"
+                    ctaHint="STEP 3 · 點擊開卡"
                   />
                 </div>
 
@@ -1248,8 +1246,13 @@ export default function WishPackPage() {
                   </div>
 
                   {selectedCards.length === 0 ? (
-                    <div className="flex-1 flex items-center justify-center rounded-xl border border-dashed border-white/15 bg-white/[0.02] p-4 text-center text-[11px] text-slate-400 leading-relaxed">
-                      點擊左側挑選 1～10 張心儀卡片，立即裝入您的專屬許願卡包
+                    <div className="flex-1 flex flex-col items-center justify-center rounded-xl border border-dashed border-amber-300/30 bg-amber-400/[0.04] p-4 text-center space-y-1.5">
+                      <div className="text-xs font-bold text-[#FDE68A]">
+                        🪙 小資直抽 B / C / D 賞模式
+                      </div>
+                      <div className="text-[11px] text-slate-300 leading-relaxed">
+                        不選 A 賞也能直接開抽（99 鑽起）！原 A 賞機率預算直接加碼至 B / C 賞，並照拿 20% P+ 紅利；或點左側卡片加入專屬 A 賞。
+                      </div>
                     </div>
                   ) : (
                     <div className="max-h-[296px] space-y-1.5 overflow-y-auto pr-0.5">
@@ -1282,9 +1285,17 @@ export default function WishPackPage() {
                 </div>
               </div>
 
-              {/* 定價 / 定率模式切換 */}
+              {/* STEP 2：定價 / 定率模式切換 */}
               {calculation && (
                 <>
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <span className="inline-flex items-center rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-[#120d02]">
+                      STEP 2
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-200">
+                      調整單抽金額或目標機率
+                    </span>
+                  </div>
                   <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-black/40 p-1 border border-white/[0.08]">
                     <button
                       onClick={() => setMode('price')}
@@ -1323,7 +1334,7 @@ export default function WishPackPage() {
                             onChange={(e) => setSinglePrice(Number(e.target.value) || 0)}
                             onBlur={() =>
                               setSinglePrice((prev) =>
-                                Math.max(legalRange.minPrice, Math.min(legalRange.maxPrice, Math.round(prev || legalRange.minPrice)))
+                                Math.max(calculation.minPrice, Math.min(calculation.maxPrice, Math.round(prev || calculation.minPrice)))
                               )
                             }
                             className="w-20 rounded-lg border border-amber-300/35 bg-black/50 px-2 py-0.5 text-right text-xs font-black text-amber-200 tabular-nums outline-none focus:border-amber-300"
@@ -1333,22 +1344,24 @@ export default function WishPackPage() {
                       </div>
                       <input
                         type="range"
-                        min={legalRange.minPrice}
-                        max={legalRange.maxPrice}
+                        min={calculation.minPrice}
+                        max={calculation.maxPrice}
                         step={1}
-                        value={Math.max(legalRange.minPrice, Math.min(legalRange.maxPrice, singlePrice))}
+                        value={Math.max(calculation.minPrice, Math.min(calculation.maxPrice, singlePrice))}
                         onChange={(e) => setSinglePrice(Number(e.target.value))}
                         className="w-full accent-amber-300"
                       />
                       <div className="flex justify-between text-[10px] text-slate-500 tabular-nums">
-                        <span>最低 {legalRange.minPrice.toLocaleString()}</span>
-                        <span>最高 {legalRange.maxPrice.toLocaleString()}</span>
+                        <span>最低 {calculation.minPrice.toLocaleString()}</span>
+                        <span>最高 {calculation.maxPrice.toLocaleString()}</span>
                       </div>
                     </div>
                   ) : (
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-[11px] text-slate-400">目標 A 賞總機率</span>
+                        <span className="text-[11px] text-slate-400">
+                          {selectedCards.length === 0 ? '目標 B 賞機率（最高 25%）' : '目標 A 賞總機率'}
+                        </span>
                         <div className="flex items-center gap-1 tabular-nums">
                           <input
                             type="number"
@@ -1428,6 +1441,16 @@ export default function WishPackPage() {
                     })}
                   </div>
 
+                  {/* 手機版 STEP 2 底部按鈕：前往 STEP 3 確認開包彈窗 */}
+                  <button
+                    type="button"
+                    disabled={drawing}
+                    onClick={() => openPackCeremony(1)}
+                    className="lg:hidden w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-3 text-xs font-black text-[#120d02] shadow-[0_6px_20px_rgba(251,191,36,0.3)] hover:brightness-105 disabled:opacity-50 cursor-pointer"
+                  >
+                    STEP 3 · 確認卡包與金額 →
+                  </button>
+
                   <div className="flex items-center justify-center gap-1.5 text-[10px] text-slate-400 pt-0.5">
                     <ShieldCheck className="h-3 w-3 text-emerald-400" />
                     <span>每抽皆為獨立機率・接入 Provably Fair 公開雜湊驗證</span>
@@ -1439,31 +1462,49 @@ export default function WishPackPage() {
         </div>
       </div>
 
-      {/* 手機版 Step 1 底部懸浮摘要列 */}
-      {mobileStep === 1 && selectedCards.length > 0 && (
-        <div className="fixed bottom-4 left-4 right-4 z-40 lg:hidden">
+      {/* 手機版 Step 1 底部懸浮摘要列（0 張可進小資直抽 B/C/D；有選卡可進專屬 A 賞設定） */}
+      {mobileStep === 1 && (
+        <div className="fixed bottom-[calc(4.9rem+env(safe-area-inset-bottom))] left-3 right-16 z-40 lg:hidden">
           <button
             onClick={() => setMobileStep(2)}
-            className="flex w-full items-center justify-between rounded-2xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-5 py-3.5 text-[#120d02] shadow-2xl"
+            className={`flex w-full items-center justify-between rounded-2xl px-4 py-2.5 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition ${
+              selectedCards.length > 0
+                ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02]'
+                : 'border border-amber-300/50 bg-[#0f1628]/95 text-[#FDE68A] backdrop-blur-xl'
+            }`}
           >
-            <div className="text-left">
-              <div className="text-xs font-extrabold">
-                已選 {selectedCards.length} / {WISH_PACK_CONFIG.MAX_CARDS} 張 A 賞
-              </div>
-              <div className="text-[11px] font-semibold tabular-nums opacity-80">
-                總值 NT${totalSelectedValue.toLocaleString()}
-              </div>
-            </div>
-            <div className="inline-flex items-center gap-1 text-sm font-black">
-              設定抽卡 <ChevronRight className="h-4 w-4" />
-            </div>
+            {selectedCards.length > 0 ? (
+              <>
+                <div className="text-left">
+                  <div className="text-xs font-extrabold">
+                    已選 {selectedCards.length} / {WISH_PACK_CONFIG.MAX_CARDS} 張 A 賞
+                  </div>
+                  <div className="text-[11px] font-semibold tabular-nums opacity-85">
+                    總值 NT${totalSelectedValue.toLocaleString()}
+                  </div>
+                </div>
+                <div className="inline-flex items-center gap-1 text-xs font-black">
+                  STEP 2 設定抽卡 <ChevronRight className="h-4 w-4" />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-left">
+                  <div className="text-xs font-extrabold">🪙 小資直抽 B / C / D 賞</div>
+                  <div className="text-[10.5px] text-slate-300">略過 STEP 1・99 鑽起直接開抽</div>
+                </div>
+                <div className="inline-flex items-center gap-1 text-xs font-black text-[#FDE68A]">
+                  前往 STEP 2 <ChevronRight className="h-4 w-4" />
+                </div>
+              </>
+            )}
           </button>
         </div>
       )}
 
       {/* 許願能量兌換彈窗 */}
       {showRedeemModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
           <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl border border-amber-300/40 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
             <div className="flex items-center justify-between border-b border-white/[0.08] p-5">
               <div>
@@ -1590,7 +1631,7 @@ export default function WishPackPage() {
 
       {/* 開抽結果彈窗 */}
       {drawResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
           <div className="flex max-h-[88vh] w-full max-w-2xl flex-col rounded-2xl border border-amber-300/50 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.9)]">
             <div className="flex items-center justify-between border-b border-white/[0.08] p-5">
               <div>
@@ -1693,7 +1734,7 @@ export default function WishPackPage() {
         return (
           <div
             onClick={() => setTierModalOpen(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
           >
             <div
               onClick={(e) => e.stopPropagation()}
@@ -1776,7 +1817,7 @@ export default function WishPackPage() {
       {showRulesModal && (
         <div
           onClick={() => setShowRulesModal(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1810,17 +1851,17 @@ export default function WishPackPage() {
 
               <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 space-y-1">
                 <div className="font-black text-amber-200">STEP 3｜點擊專屬卡包 → 撕包 → 全方位咪牌</div>
-                <p>點擊右側金屬卡包或下方 1 / 3 / 10 連抽即可開抽，全程採用 SHA-256 公開公平驗證。撕開鋁箔封口後可上下左右＋四角滑動咪牌，連抽自動累計戰利品總結。</p>
+                <p>點擊右側專屬金屬卡包即可選擇 1 / 3 / 10 連抽開卡，全程採用 SHA-256 公開公平驗證。撕開鋁箔封口後可上下左右＋四角滑動咪牌，連抽自動累計戰利品總結。</p>
               </div>
 
               <div className="rounded-xl border border-amber-300/30 bg-amber-400/[0.07] p-3.5 space-y-1">
-                <div className="font-black text-[#FDE68A]">STEP 4｜未中必得 25% 許願能量（跨池保底兌換）</div>
-                <p>每次未中 A 賞除獲得 B / C / D 賞卡片外，另累積單抽金額 25% 的「許願能量」（90 天內任一抽自動續期）。能量全站跨卡通用，集滿任一 A 賞估值即可點右上角「⚡ 能量兌換」直接免費帶走！</p>
+                <div className="font-black text-[#FDE68A]">STEP 4｜未中必得 20% P+ 紅利回饋（全站通用保底兌換）</div>
+                <p>每次未中 A 賞除獲得 B / C / D 賞卡片外，另回饋單抽金額 20% 的「P+ 紅利點數」。P+ 紅利全站通用，集滿任一張 A 賞估值即可直接點擊卡片左上角綠色「可兌換」按鈕免費帶走！</p>
               </div>
 
               <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/[0.07] p-3.5 space-y-1">
-                <div className="font-black text-emerald-300">STEP 5｜達 75% 能量可「🔒 鎖定保護 10 分鐘」</div>
-                <p>當您的許願能量達目標 A 賞價值的 75% 以上，卡片將解鎖「鎖定保護 10 分鐘」按鈕，期間他人無法抽走，安心衝刺最後保底（每人限鎖 1 張，冷卻 30 分鐘）。</p>
+                <div className="font-black text-emerald-300">STEP 5｜達 75% P+ 紅利可「🔒 鎖定保護 10 分鐘」</div>
+                <p>當您的 P+ 紅利點數達目標 A 賞價值的 75% 以上，卡片將解鎖「鎖定保護 10 分鐘」按鈕，期間他人無法抽走，安心衝刺最後保底（每人限鎖 1 張，冷卻 30 分鐘）。</p>
               </div>
             </div>
 
@@ -1847,7 +1888,7 @@ export default function WishPackPage() {
         return (
           <div
             onClick={() => !isSubmitting && setRedeemConfirmCard(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
           >
             <div
               onClick={(e) => e.stopPropagation()}
@@ -1858,7 +1899,7 @@ export default function WishPackPage() {
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-white">
                   <Zap className="h-4 w-4 text-amber-300" />
-                  <span>確認消耗許願能量兌換</span>
+                  <span>確認消耗 P+ 紅利兌換</span>
                 </div>
                 {!isSubmitting && (
                   <button
@@ -1894,30 +1935,30 @@ export default function WishPackPage() {
                 </div>
               </div>
 
-              {/* 能量扣除算式明細 */}
+              {/* P+ 紅利扣除算式明細 */}
               <div className="rounded-xl border border-rose-400/25 bg-black/45 p-4 space-y-2 text-xs tabular-nums">
                 <div className="flex items-center justify-between text-slate-300">
-                  <span>目前持有許願能量</span>
+                  <span>目前持有 P+ 紅利</span>
                   <span className="font-bold text-amber-200">
-                    {currentEnergy.toLocaleString()} ⚡
+                    {currentEnergy.toLocaleString()} P+
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-rose-400">
-                  <span>本次兌換扣除能量</span>
+                  <span>本次兌換扣除 P+</span>
                   <span className="text-sm font-black">
-                    - {redeemConfirmCard.value.toLocaleString()} ⚡
+                    - {redeemConfirmCard.value.toLocaleString()} P+
                   </span>
                 </div>
                 <div className="border-t border-white/[0.1] pt-2 flex items-center justify-between">
-                  <span className="font-semibold text-slate-200">兌換後剩餘能量</span>
+                  <span className="font-semibold text-slate-200">兌換後剩餘 P+</span>
                   <span className="text-base font-black text-white">
-                    {afterEnergy.toLocaleString()} ⚡
+                    {afterEnergy.toLocaleString()} P+
                   </span>
                 </div>
               </div>
 
               <p className="text-[11px] text-slate-400 text-center leading-relaxed">
-                確認兌換後將立即扣除許願能量，卡片直接入庫且無法退還能量。
+                確認兌換後將立即扣除 P+ 紅利點數，卡片直接入庫且無法退還點數。
               </p>
 
               <div className="grid grid-cols-2 gap-2.5">
@@ -1947,7 +1988,7 @@ export default function WishPackPage() {
       {zoomCard && (
         <div
           onClick={() => setZoomCard(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
         >
           <div
             onClick={(e) => e.stopPropagation()}

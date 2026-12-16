@@ -86,40 +86,20 @@ export async function POST(req: Request) {
         throw new Error('卡片估值設定異常，請聯繫客服。');
       }
 
-      const now = new Date();
-      const rawEnergy = Number(userData.wishEnergy || 0);
-      const expDate: Date | null =
-        userData.wishEnergyExpiresAt && typeof userData.wishEnergyExpiresAt.toDate === 'function'
-          ? userData.wishEnergyExpiresAt.toDate()
-          : null;
-
-      if (rawEnergy > 0 && expDate && expDate.getTime() < now.getTime()) {
-        // 已過期，順便歸零
-        tx.update(userRef, { wishEnergy: 0, wishEnergyExpiresAt: null });
-        tx.set(db.collection('wish_energy_logs').doc(), {
-          uid,
-          type: 'expire',
-          delta: -rawEnergy,
-          balanceAfter: 0,
-          note: '兌換時偵測能量已超過 90 天效期，系統自動歸零',
-          createdAt: FieldValue.serverTimestamp(),
-        });
-        throw new Error('您的許願能量已超過 90 天有效期限並歸零。');
-      }
-
-      if (rawEnergy < cardValue) {
+      const rawBonusPoints = Number(userData.bonusPoints || 0);
+      if (rawBonusPoints < cardValue) {
         throw new Error(
-          `許願能量不足！兌換此卡需要 ${cardValue.toLocaleString()} 能量，您目前擁有 ${rawEnergy.toLocaleString()} 能量。`
+          `P+ 紅利點數不足！兌換此卡需要 ${cardValue.toLocaleString()} P+，您目前擁有 ${rawBonusPoints.toLocaleString()} P+。`
         );
       }
 
-      const nextEnergy = Math.round((rawEnergy - cardValue) * 100) / 100;
+      const nextBonusPoints = Math.round((rawBonusPoints - cardValue) * 100) / 100;
       const serialNumber = `${crypto.randomInt(1000, 10000)}`;
       const userCardRef = db.collection('users').doc(uid).collection('userCards').doc();
 
-      // 1. 扣除能量
+      // 1. 扣除 P+ 紅利點數
       tx.update(userRef, {
-        wishEnergy: nextEnergy,
+        bonusPoints: nextBonusPoints,
       });
 
       // 2. 扣除卡片庫存（並同步標記 allCards 售出）
@@ -163,15 +143,15 @@ export async function POST(req: Request) {
         })
       );
 
-      // 4. 寫入能量異動帳本與交易紀錄
+      // 4. 寫入 P+ 紅利異動帳本與交易紀錄
       tx.set(db.collection('wish_energy_logs').doc(), {
         uid,
         type: 'redeem',
         delta: -cardValue,
-        balanceAfter: nextEnergy,
+        balanceAfter: nextBonusPoints,
         redeemedCardId: cardId,
-        redeemedCardTitle: String(cardData.title || ''),
-        note: `使用許願能量兌換【${cardData.title || cardId}】`,
+        redeemedCardTitle: liveTitle,
+        note: `使用 P+ 紅利點數兌換【${liveTitle}】`,
         createdAt: FieldValue.serverTimestamp(),
       });
 
@@ -181,10 +161,10 @@ export async function POST(req: Request) {
           userId: uid,
           transactionType: 'Reward',
           section: 'wish-pack',
-          currency: 'wish_energy',
+          currency: 'p-point',
           amount: -cardValue,
-          details: `【許願能量保底兌換】消耗 ${cardValue.toLocaleString()} 能量，成功兌換【${cardData.title || cardId}】`,
-          cardName: String(cardData.title || ''),
+          details: `【許願池 P+ 紅利兌換】消耗 ${cardValue.toLocaleString()} P+，成功兌換【${liveTitle}】`,
+          cardName: liveTitle,
           poolId: 'wish-pack',
           poolName: '許願自組卡包',
           serverVerified: true,
@@ -195,10 +175,11 @@ export async function POST(req: Request) {
       return {
         userCardId: userCardRef.id,
         cardId,
-        title: String(cardData.title || ''),
-        imageUrl: String(cardData.imageUrl || ''),
+        title: liveTitle,
+        imageUrl: liveImageUrl,
         value: cardValue,
-        wishEnergy: nextEnergy,
+        wishEnergy: nextBonusPoints,
+        bonusPoints: nextBonusPoints,
         serialNumber,
       };
     });

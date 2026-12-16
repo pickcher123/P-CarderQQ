@@ -57,20 +57,17 @@ export function DrawHubSelector({ onSelectGodPack }: DrawHubSelectorProps) {
               <p className="mt-1 text-xs sm:text-sm font-bold text-amber-200/85">
                 許願自組卡包
               </p>
-              <p className="mt-3 text-sm text-slate-300 leading-relaxed">
-                自選心儀 A 賞大獎、自由調整單抽金額與機率，每抽累積 25% 許願能量，滿額直接保底帶走。
-              </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/25 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-amber-100">
-                <Sparkles className="h-3 w-3 text-amber-300" /> 自選 A 賞
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-amber-400/[0.08] px-3 py-1.5 text-xs font-bold text-amber-100">
+                <Sparkles className="h-3.5 w-3.5 text-amber-300" /> 自選 A 賞
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/25 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-amber-100">
-                <ShieldCheck className="h-3 w-3 text-amber-300" /> 公開機率
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-amber-400/[0.08] px-3 py-1.5 text-xs font-bold text-amber-100">
+                <ShieldCheck className="h-3.5 w-3.5 text-amber-300" /> 公開機率
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/25 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-amber-100">
-                <Zap className="h-3 w-3 text-amber-300" /> 能量保底
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-amber-400/[0.08] px-3 py-1.5 text-xs font-bold text-amber-100">
+                <Zap className="h-3.5 w-3.5 text-amber-300" /> 紅利保底
               </span>
             </div>
           </div>
@@ -112,20 +109,17 @@ export function DrawHubSelector({ onSelectGodPack }: DrawHubSelectorProps) {
               <p className="mt-1 text-xs sm:text-sm font-bold text-slate-400 group-hover:text-amber-200/80 transition-colors">
                 主題一番賞卡池
               </p>
-              <p className="mt-3 text-sm text-slate-300 leading-relaxed">
-                限定主題盲盒卡池、公開透明剩餘抽數與最後賞，不定期推出限量活動與紅利回饋專區。
-              </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200">
-                <Eye className="h-3 w-3 text-amber-300" /> 公開機率
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-bold text-slate-100">
+                <Eye className="h-3.5 w-3.5 text-amber-300" /> 公開機率
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200">
-                <Package className="h-3 w-3 text-amber-300" /> 限量盲盒
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-bold text-slate-100">
+                <Package className="h-3.5 w-3.5 text-amber-300" /> 限量盲盒
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200">
-                <Gift className="h-3 w-3 text-amber-300" /> 紅利回饋
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-bold text-slate-100">
+                <Gift className="h-3.5 w-3.5 text-amber-300" /> 紅利回饋
               </span>
             </div>
           </div>

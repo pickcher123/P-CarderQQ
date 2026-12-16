@@ -8,6 +8,7 @@ import { cleanFirestoreData } from '@/lib/utils';
 import { extractAllCardFields, fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
 import {
   WISH_PACK_CONFIG,
+  calculateBudgetBcdPack,
   calculateWishPackByPrice,
   computeDPhysicalCardProb,
   computeSharedPoolAverages,
@@ -81,6 +82,10 @@ export async function POST(req: Request) {
     const rawCardIds: string[] = Array.isArray(body.cardIds)
       ? Array.from(new Set(body.cardIds.map((x: any) => String(x || '').trim()).filter(Boolean)))
       : [];
+    const isBudgetBcdMode = rawCardIds.length === 0;
+    const budgetSport = ['basketball', 'baseball', 'soccer', 'pokemon', 'other'].includes(body.budgetSport)
+      ? body.budgetSport
+      : 'basketball';
     const drawCount = Number(body.drawCount ?? 1);
     const requestedPrice = Math.round(Number(body.singlePrice ?? 0));
 
@@ -90,14 +95,11 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    if (
-      rawCardIds.length < WISH_PACK_CONFIG.MIN_CARDS ||
-      rawCardIds.length > WISH_PACK_CONFIG.MAX_CARDS
-    ) {
+    if (rawCardIds.length > WISH_PACK_CONFIG.MAX_CARDS) {
       return NextResponse.json(
         {
           success: false,
-          error: `A 賞池須挑選 ${WISH_PACK_CONFIG.MIN_CARDS}～${WISH_PACK_CONFIG.MAX_CARDS} 張卡片。`,
+          error: `A 賞池最多只能挑選 ${WISH_PACK_CONFIG.MAX_CARDS} 張卡片。`,
         },
         { status: 400 }
       );
@@ -216,14 +218,16 @@ export async function POST(req: Request) {
         stockMap.set(card.id, stock);
       }
 
-      const validCheck = validateSelectedCards(selectedCards);
-      if (!validCheck.ok) {
-        throw new Error(validCheck.error || 'A 賞池設定不合法');
+      if (!isBudgetBcdMode) {
+        const validCheck = validateSelectedCards(selectedCards);
+        if (!validCheck.ok) {
+          throw new Error(validCheck.error || 'A 賞池設定不合法');
+        }
       }
 
       // 2.5 強制檢查 A 賞同運動分類，禁止混搭
-      const lockedSport = selectedCards[0].sport;
-      if (selectedCards.some((c) => c.sport !== lockedSport)) {
+      const lockedSport = isBudgetBcdMode ? budgetSport : selectedCards[0].sport;
+      if (!isBudgetBcdMode && selectedCards.some((c) => c.sport !== lockedSport)) {
         throw new Error('專屬 A 賞池僅能挑選同一種運動分類，不可混搭！');
       }
 
@@ -232,7 +236,9 @@ export async function POST(req: Request) {
         (item) => (item.stock === -1 || item.stock > 0) && (item.sport || 'basketball') === lockedSport
       );
       const sharedAvg = computeSharedPoolAverages(activeShared);
-      const calc = calculateWishPackByPrice(selectedCards, requestedPrice, sharedAvg, rtpConfig);
+      const calc = isBudgetBcdMode
+        ? calculateBudgetBcdPack(requestedPrice, sharedAvg, rtpConfig)
+        : calculateWishPackByPrice(selectedCards, requestedPrice, sharedAvg, rtpConfig);
       if (requestedPrice < calc.minPrice || requestedPrice > calc.maxPrice) {
         throw new Error(
           `此組合的合法單抽金額為 NT$${calc.minPrice.toLocaleString()} ～ NT$${calc.maxPrice.toLocaleString()}。`
@@ -426,9 +432,8 @@ export async function POST(req: Request) {
         });
       });
 
-      // 9. 更新會員鑽石餘額、許願能量與 90 天滾動展延到期日
-      const nextEnergy = Math.round((currentEnergy + totalEnergyGained) * 100) / 100;
-      const nextExpiryDate = getNextEnergyExpiryDate(now);
+      // 9. 更新會員鑽石餘額與 P+ 紅利點數（方案 A：25% 許願回饋直接入帳 bonusPoints）
+      const nextBonusPoints = Math.round((Number(userData.bonusPoints || 0) + totalEnergyGained) * 100) / 100;
       const nextPoints = currentPoints - totalCost;
 
       tx.update(
@@ -436,32 +441,21 @@ export async function POST(req: Request) {
         cleanFirestoreData({
           points: nextPoints,
           totalSpent: Number(userData.totalSpent || 0) + totalCost,
-          wishEnergy: nextEnergy,
-          wishEnergyExpiresAt: Timestamp.fromDate(nextExpiryDate),
-          wishEnergyExpiryNotifiedAt: null,
+          bonusPoints: nextBonusPoints,
+          totalBonusEarned: Number(userData.totalBonusEarned || 0) + totalEnergyGained,
           wishSavedCardIds: rawCardIds,
         })
       );
 
-      // 10. 寫入能量異動帳本（如有過期先記一筆 expire，再記 earn）
-      if (expiredEnergyAmount > 0) {
-        tx.set(db.collection('wish_energy_logs').doc(), {
-          uid,
-          type: 'expire',
-          delta: -expiredEnergyAmount,
-          balanceAfter: 0,
-          note: '超過 90 天未抽卡，系統自動歸零過期能量',
-          createdAt: FieldValue.serverTimestamp(),
-        });
-      }
+      // 10. 寫入 P+ 紅利異動帳本
       if (totalEnergyGained > 0) {
         tx.set(db.collection('wish_energy_logs').doc(), {
           uid,
           type: 'earn',
           delta: totalEnergyGained,
-          balanceAfter: nextEnergy,
+          balanceAfter: nextBonusPoints,
           refDrawId: drawRef.id,
-          note: `許願卡包 ${drawCount} 抽（單抽 ${calc.singlePrice} 鑽）累積能量`,
+          note: `許願卡包 ${drawCount} 抽（單抽 ${calc.singlePrice} 鑽）回饋 P+ 紅利`,
           createdAt: FieldValue.serverTimestamp(),
         });
       }
@@ -522,8 +516,9 @@ export async function POST(req: Request) {
         totalCost,
         totalEnergyGained,
         nextPoints,
-        wishEnergy: nextEnergy,
-        wishEnergyExpiresAt: nextExpiryDate.toISOString(),
+        wishEnergy: nextBonusPoints,
+        bonusPoints: nextBonusPoints,
+        wishEnergyExpiresAt: null,
         provablyFair: pfRound,
       };
     });
