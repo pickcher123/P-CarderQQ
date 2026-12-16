@@ -623,14 +623,16 @@ export async function POST(req: Request) {
             if (updatedPointPrizes && updatedPointPrizes.length > 0) {
                 poolUpdates.pointPrizes = updatedPointPrizes;
             }
+            let maskedPublicTickets: any[] | undefined = undefined;
             if (updatedTickets && updatedTickets.length > 0) {
-                // 完整籤表僅存於私有子集合（firestore.rules 禁止前端讀取）；公開文件僅保留已開出號碼之獎項，未開出號碼完全隱藏 cardId/pointPrizeId
+                // 完整籤表僅存於私有子集合（firestore.rules 禁止前端讀取）；公開文件與 API 回傳皆僅保留已開出號碼之獎項，未開出號碼完全隱藏 cardId/pointPrizeId
                 transaction.set(kujiSecretRef, cleanFirestoreData({ tickets: updatedTickets }), { merge: true });
-                poolUpdates.kujiTickets = updatedTickets.map((t: any) =>
+                maskedPublicTickets = updatedTickets.map((t: any) =>
                     t?.isDrawn || t?.isSold
                         ? t
                         : { number: t.number, isDrawn: false }
                 );
+                poolUpdates.kujiTickets = maskedPublicTickets;
             }
             if (claimLastPrize) {
                 poolUpdates.lastPrizeClaimed = true;
@@ -733,7 +735,7 @@ export async function POST(req: Request) {
                 claimLastPrize,
                 updatedCards,
                 updatedPointPrizes,
-                updatedTickets,
+                updatedTickets: maskedPublicTickets,
                 nextRemainingPacks,
                 totalEarlyBirdPPoints,
                 earlyBirdEligiblePacks,

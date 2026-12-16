@@ -136,6 +136,7 @@ const SPORT_CATEGORIES = ["全部", "籃球", "棒球", "足球", "女孩卡", "
 
 const AREA_NAMES: Record<string, string> = {
     'draw': '抽卡區域',
+    'wish-pack': '許願卡包區域',
     'betting': '拼卡區域',
     'lucky-bag': '福袋區域',
     'group-break': '團拆區域',
@@ -538,6 +539,38 @@ export default function CardAreaManagementPage() {
       .catch(() => {});
   }, [firestore, allCards, drawnInPoolsIds]);
 
+  const [wishPackSourceIds, setWishPackSourceIds] = useState<Set<string> | null>(null);
+
+  useEffect(() => {
+    if (area !== 'wish-pack') return;
+    const u = auth?.currentUser;
+    if (!u) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await u.getIdToken();
+        const res = await fetch('/api/admin/wish-pack', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const json = await res.json();
+        if (cancelled || !json?.success) return;
+        const ids = new Set<string>();
+        (Array.isArray(json.catalog) ? json.catalog : []).forEach((c: any) => {
+          if (c?.sourceCardId) ids.add(String(c.sourceCardId));
+        });
+        (Array.isArray(json.sharedPools) ? json.sharedPools : []).forEach((s: any) => {
+          if (s?.sourceCardId) ids.add(String(s.sourceCardId));
+        });
+        setWishPackSourceIds(ids);
+      } catch {
+        if (!cancelled) setWishPackSourceIds(new Set());
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [area, auth]);
+
   const areaRawCards = useMemo(() => {
     if (!allCards) return [];
     let cards = allCards.map(c => {
@@ -590,9 +623,15 @@ export default function CardAreaManagementPage() {
         cards = cards.filter(c => ids.has(c.id!));
     } else if (area === 'group-break') {
         cards = cards.filter(c => c.source === 'group-break');
+    } else if (area === 'wish-pack') {
+        if (wishPackSourceIds) {
+            cards = cards.filter(c => c.id && wishPackSourceIds.has(c.id));
+        } else {
+            cards = [];
+        }
     }
     return cards;
-  }, [allCards, area, cardPools, bettingItems, luckBags, drawnInPoolsIds]);
+  }, [allCards, area, cardPools, bettingItems, luckBags, drawnInPoolsIds, wishPackSourceIds]);
 
   // 區域庫存售出與未售出總價值統計
   const areaStatusCounts = useMemo(() => {
@@ -748,16 +787,29 @@ export default function CardAreaManagementPage() {
           batch.update(doc(firestore, 'allCards', cid), { isSold: false, status: 'available', bettingSpinCount: 0 });
         });
         await batch.commit();
+        // 同步將派發至拼卡的卡片從許願池下架，嚴防一卡多賣
+        if (auth?.currentUser) {
+          const token = await auth.currentUser.getIdToken();
+          await fetch('/api/admin/wish-pack', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ target: 'delist_assigned_cards', cardIds: selectedCardIds }),
+          }).catch(() => {});
+        }
         invalidateAdminCardsCache();
-        toast({ title: '派發至拼卡成功', description: `已將 ${selectedCardIds.length} 張卡片加入拼卡分類「${dispatchTargetId}」。` });
+        toast({ title: '派發至拼卡成功', description: `已將 ${selectedCardIds.length} 張卡片加入拼卡分類「${dispatchTargetId}」，並同步從許願池下架。` });
       } else {
         const poolRef = doc(firestore, 'cardPools', dispatchTargetId);
         const poolSnap = await getDoc(poolRef);
         if (!poolSnap.exists()) throw new Error('找不到目標卡池');
         const poolData = poolSnap.data() as any;
+        if (poolData.enablePickNumber || (Array.isArray(poolData.kujiTickets) && poolData.kujiTickets.length > 0)) {
+          throw new Error('此卡池為「一番賞挑號池」，無法直接批次追加卡片（以免破壞既有籤表與最後賞），請改至『抽卡管理』編輯重建籤表。');
+        }
         const existingCards: any[] = Array.isArray(poolData.cards) ? [...poolData.cards] : [];
         const existingIds = new Set(existingCards.map((c: any) => c.cardId));
         let addedCount = 0;
+        const addedCardIds: string[] = [];
         selectedCardsList.forEach((card) => {
           if (!card.id || existingIds.has(card.id)) return;
           existingCards.push({
@@ -768,6 +820,7 @@ export default function CardAreaManagementPage() {
             quantity: 1,
             rarity: 'common',
           });
+          addedCardIds.push(card.id);
           addedCount++;
         });
         const nextRemaining = Number(poolData.remainingPacks || 0) + addedCount;
@@ -777,8 +830,17 @@ export default function CardAreaManagementPage() {
           remainingPacks: nextRemaining,
           totalPacks: nextTotal,
         });
+        // 同步將派發至卡池的卡片從許願池下架，嚴防一卡多賣
+        if (addedCardIds.length > 0 && auth?.currentUser) {
+          const token = await auth.currentUser.getIdToken();
+          await fetch('/api/admin/wish-pack', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ target: 'delist_assigned_cards', cardIds: addedCardIds }),
+          }).catch(() => {});
+        }
         invalidateAdminCardsCache();
-        toast({ title: '派發至卡池成功', description: `已將 ${addedCount} 張新卡片加入卡池「${poolData.name || dispatchTargetId}」。` });
+        toast({ title: '派發至卡池成功', description: `已將 ${addedCount} 張新卡片加入卡池「${poolData.name || dispatchTargetId}」，並同步從許願池下架。` });
       }
       setIsDispatchModalOpen(false);
       setSelectedCardIds([]);
@@ -1372,6 +1434,15 @@ export default function CardAreaManagementPage() {
             try { await deleteObject(ref(storage, card.backImageUrl)); } catch (err) { console.error(err); }
         }
         await deleteDoc(doc(firestore, 'allCards', card.id));
+        // 同步清理該卡片在許願池（wish_catalog / wish_shared_pools）的殘留項目
+        if (auth?.currentUser) {
+          const token = await auth.currentUser.getIdToken();
+          fetch('/api/admin/wish-pack', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ target: 'delist_assigned_cards', cardIds: [card.id] }),
+          }).catch(() => {});
+        }
         removeAdminCardsFromCache([card.id]);
         setSelectedCardIds(prev => prev.filter(id => id !== card.id));
         toast({ title: "已自 Firebase 後台刪除卡片" });

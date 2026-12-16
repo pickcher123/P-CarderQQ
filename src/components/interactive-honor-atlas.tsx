@@ -33,6 +33,7 @@ import { RefinedPoints } from '@/components/ui/refined-points';
 import { cn } from '@/lib/utils';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import type { LevelBenefit } from '@/types/system';
+import { getDailyFreeLockQuota, WISH_LOCK_COST_DIAMONDS } from '@/lib/wish-pack-math';
 import {
   RankNoviceEmblem,
   RankAdeptEmblem,
@@ -50,6 +51,7 @@ export interface TierDetailInfo {
   threshold: number;
   rate: number;
   freeShipping?: boolean;
+  freeLockQuota?: number;
   icon: React.ElementType;
   themeColor: string;
   glowColor: string;
@@ -83,9 +85,9 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     badgeText: '初始階級',
     motto: '每一位傳奇大師，都始於最初拆開的第一包卡。',
     perks: [
-      { icon: Zap, title: '全站卡池開放體驗', desc: '可直接參與常態拼卡、轉盤與一番賞挑戰' },
-      { icon: Gift, title: '每日簽到紅利獎勵', desc: '天天登入簽到免費領取 P+ 紅利點數' },
-      { icon: Shield, title: '雲端收藏庫保存', desc: '實體卡片資產安全防護與即時查閱' },
+      { icon: Zap, title: '全站卡池開放體驗', desc: '可自由暢玩 Wish Pack 許願卡包（初／中／高級場）與 God Pack 精選池' },
+      { icon: Gift, title: '每日幸運轉盤與簽到', desc: '天天免費轉盤與簽到領取 P+ 紅利點數，累積兌換全站卡片' },
+      { icon: Shield, title: '雲端收藏庫與快速買回', desc: '實體卡片安全入庫保存，隨時申請出貨或 8～9 折即時站內買回' },
     ]
   },
   {
@@ -104,9 +106,9 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     badgeText: '1% 紅利回饋',
     motto: '星芒初露，實力與敏銳眼光的最佳證明。',
     perks: [
-      { icon: Percent, title: '1% 紅利點數回饋', desc: '全站消費每 100 鑽石額外累積 1 點 P+ 紅利' },
-      { icon: Star, title: '進階名片身分標記', desc: '個人首頁與開獎公告顯示進階白銀徽記' },
-      { icon: Zap, title: '官方社群專屬福利', desc: '定期參與社群限定抽卡券與活動碼發送' },
+      { icon: Percent, title: '1% 紅利點數回饋', desc: '全站消費每 100 鑽石額外累積 1 點 P+ 紅利，可全站兌換卡片' },
+      { icon: Star, title: '進階收藏家專屬徽記', desc: '個人檔案與開獎紀錄顯示進階白銀榮耀身分標記' },
+      { icon: Zap, title: '官方社群限定活動', desc: '定期參與社群專屬抽卡券、限時折扣與活動碼發送' },
     ]
   },
   {
@@ -125,9 +127,9 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     badgeText: '1.5% 紅利回饋',
     motto: '歷經百戰淬鍊，掌握實體卡市脈動的資深行家。',
     perks: [
-      { icon: Percent, title: '1.5% 紅利點數回饋', desc: '紅利累積速度提升 1.5 倍，點數兌換更快速' },
-      { icon: Gift, title: '實體出貨優先封箱', desc: '抽中稀有卡片享有專屬防折角與優先包裝通道' },
-      { icon: Award, title: '專屬資深卡友勳章', desc: '解鎖排行榜金色先驅銘牌與社群身分組' },
+      { icon: Percent, title: '1.5% 紅利點數回饋', desc: '全站消費紅利加速累積，兌換心儀 A／B 賞卡片更快速' },
+      { icon: Lock, title: '許願卡包免費鎖卡 1 次／日', desc: '每日享 1 次免費鎖定心儀卡片 10 分鐘，期間他人無法抽走' },
+      { icon: Gift, title: '實體出貨優先加固封箱', desc: '抽中稀有卡片享有防折角加固包裝與優先出貨通道' },
     ]
   },
   {
@@ -143,12 +145,12 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     borderColor: 'border-yellow-400/70',
     auraGradient: 'from-yellow-400/40 via-amber-600/25 to-transparent',
     cardBgGradient: 'from-[#332207] via-slate-900 to-[#161005]',
-    badgeText: '2% 雙倍回饋',
+    badgeText: '2% 紅利回饋',
     motto: '卡牌如神兵利器，於瞬息萬變中洞悉全場勝機。',
     perks: [
-      { icon: Percent, title: '2% 雙倍點數回饋', desc: '每消費 100 鑽直接賺回 2 點紅利' },
-      { icon: Gem, title: '大師高階拼卡權限', desc: '可自由進入限定「大師門檻」之高價值卡池' },
-      { icon: Sparkle, title: '動態寶石全息銘牌', desc: '個人檔案專屬閃耀金鑽微光與全站播報特權' },
+      { icon: Percent, title: '2% 紅利點數回饋', desc: '每消費 100 鑽直接賺回 2 點 P+ 紅利，加速兌換高價卡片' },
+      { icon: Lock, title: '許願卡包免費鎖卡 2 次／日', desc: '每日享 2 次免費鎖定心儀卡片 10 分鐘（省下 200 鑽／日）' },
+      { icon: Sparkle, title: '大師專屬徽章與優先出貨', desc: '解鎖金鑽大師榮耀徽記，享實體出貨加固保護與優先處理' },
     ]
   },
   {
@@ -167,9 +169,9 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     badgeText: '4% 飆速回饋',
     motto: '登上殿堂王座，每一個名字都是展場傳頌的傳奇。',
     perks: [
-      { icon: Percent, title: '4% 飆速紅利返點', desc: '超高回饋率，大幅加速紅利兌換商城獎勵' },
-      { icon: Trophy, title: '全服大獎跑馬燈播報', desc: '中獎時享有專屬熾紅霸主全頻跑馬燈榮譽特效' },
-      { icon: Shield, title: '一對一專屬 VIP 客服', desc: '享有專屬客服專線，優先處理訂單與收件疑問' },
+      { icon: Percent, title: '4% 飆速紅利返點', desc: '高倍率消費回饋，大幅加速 P+ 紅利兌換稀有大獎' },
+      { icon: Lock, title: '許願卡包免費鎖卡 3 次／日', desc: '每日享 3 次免費鎖定目標大獎 10 分鐘，衝刺不被人攔胡' },
+      { icon: Shield, title: '一對一專屬 VIP 客服', desc: '享有專屬客服優先通道，快速處理出貨、收件與客製需求' },
     ]
   },
   {
@@ -188,9 +190,9 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     badgeText: '5% 傳奇特權',
     motto: '星河倒映其身，手中卡藏皆是當世僅見的絕世珍品。',
     perks: [
-      { icon: Percent, title: '5% 傳奇極速回饋', desc: '尊享全通路 5% 紅利反饋，累積點數毫無上限' },
-      { icon: Sparkles, title: '限定一番賞優先預約', desc: '官方重大線上一番賞專案享有優先鎖定通道' },
-      { icon: Gift, title: '實體卡片黑貓免運保價', desc: '出貨享全額保價寄送與專人加固硬殼保護盒' },
+      { icon: Percent, title: '5% 傳奇極速回饋', desc: '尊享高階消費紅利返點，P+ 點數累積兌換毫無上限' },
+      { icon: Lock, title: '許願卡包免費鎖卡 4 次／日', desc: '每日享 4 次免費鎖定保護 10 分鐘，從容鎖定頂級高價卡' },
+      { icon: Gift, title: '實體卡片加固硬殼保價', desc: '出貨享專人防折角加固硬殼保護與高規格物流防護' },
     ]
   },
   {
@@ -209,9 +211,9 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     badgeText: '10% 終極神級回饋',
     motto: '眾神之巔，手握乾坤。卡界的規律與傳奇，由你譜寫。',
     perks: [
-      { icon: Crown, title: '10% 頂級天花板返還', desc: '全站史上最高 10% 回饋，消費即返大額紅利' },
-      { icon: Zap, title: '專屬神級客製化展示專區', desc: '享有官方活動冠名與首頁個人神殿級展示欄位' },
-      { icon: Gift, title: '年度卡神尊榮聚會邀請', desc: '享有官方核心年會貴賓席與專屬限量雷雕黑金卡' },
+      { icon: Crown, title: '10% 頂級天花板返還', desc: '全站最高階消費回饋，每次開抽皆返還最高比例 P+ 紅利' },
+      { icon: Lock, title: '許願卡包免費鎖卡 5 次／日', desc: '每日享 5 次免費鎖定保護 10 分鐘（全站最高每日保護額度）' },
+      { icon: Gift, title: '專屬管家與年度尊榮禮遇', desc: '享一對一專人服務、限定活動優先通知與年度限量紀念禮' },
     ]
   }
 ];
@@ -250,6 +252,7 @@ export function InteractiveHonorAtlas({
           : base.rate;
       const freeShipping =
         typeof override?.freeShipping === 'boolean' ? override.freeShipping : false;
+      const freeLockQuota = getDailyFreeLockQuota(base.level);
 
       const badgeText = rate > 0 ? `${rate}% 紅利回饋` : '初始階級';
 
@@ -259,7 +262,7 @@ export function InteractiveHonorAtlas({
             ? {
                 ...perk,
                 title: `${rate}% 紅利點數回饋`,
-                desc: `每消費 100 鑽直接賺回 ${rate} 點 P+ 紅利`,
+                desc: `每消費 100 鑽直接賺回 ${rate} 點 P+ 紅利，可全站兌換卡片`,
               }
             : {
                 ...perk,
@@ -269,7 +272,7 @@ export function InteractiveHonorAtlas({
         }
         if (base.level === '傳奇收藏家' && idx === 2) {
           return freeShipping
-            ? { ...perk, title: '實體卡片免運保護寄送', desc: '出貨享專屬免運優惠與專人加固硬殼保護盒' }
+            ? { ...perk, title: '實體卡片免運加固保護', desc: '出貨享專屬免運優惠與專人加固硬殼保護盒' }
             : { ...perk, title: '實體卡片加固硬殼包裝', desc: '出貨享專人防折角與加固硬殼保護盒包裝' };
         }
         return perk;
@@ -280,7 +283,7 @@ export function InteractiveHonorAtlas({
         updatedPerks[0] = {
           icon: Percent,
           title: `${rate}% 紅利點數回饋`,
-          desc: `每消費 100 鑽直接賺回 ${rate} 點 P+ 紅利`,
+          desc: `每消費 100 鑽直接賺回 ${rate} 點 P+ 紅利，可全站兌換卡片`,
         };
       }
 
@@ -289,6 +292,7 @@ export function InteractiveHonorAtlas({
         threshold,
         rate,
         freeShipping,
+        freeLockQuota,
         badgeText,
         perks: updatedPerks,
       };
@@ -724,6 +728,12 @@ export function InteractiveHonorAtlas({
                             享免運優惠
                           </Badge>
                         )}
+                        {(activeTier.freeLockQuota ?? 0) > 0 && (
+                          <Badge className="bg-amber-400/15 text-[#FDE68A] border-amber-300/40 text-[10px] font-bold px-2 py-0.5 inline-flex items-center gap-1 tabular-nums">
+                            <Lock className="w-3 h-3" />
+                            每日 {activeTier.freeLockQuota} 次免費鎖卡
+                          </Badge>
+                        )}
                         {effectiveSpent >= activeTier.threshold ? (
                           <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[10px] font-bold">
                             ✅ 已達成
@@ -765,6 +775,15 @@ export function InteractiveHonorAtlas({
                       <span className="text-slate-400">實體出貨運費：</span>
                       <span className={cn("font-bold", activeTier.freeShipping ? "text-emerald-400" : "text-slate-400")}>
                         {activeTier.freeShipping ? '免運費' : '一般運費'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs font-mono">
+                      <span className="text-slate-400">許願免費鎖卡：</span>
+                      <span className={cn("font-bold tabular-nums", (activeTier.freeLockQuota ?? 0) > 0 ? "text-[#FDE68A]" : "text-slate-400")}>
+                        {(activeTier.freeLockQuota ?? 0) > 0
+                          ? `每日 ${activeTier.freeLockQuota} 次（10 分鐘）`
+                          : `${WISH_LOCK_COST_DIAMONDS} 鑽／次`}
                       </span>
                     </div>
 
@@ -904,11 +923,20 @@ export function InteractiveHonorAtlas({
                     </div>
                     <div className="flex items-center justify-between text-slate-300">
                       <span className="flex items-center gap-1">
+                        <Lock className="w-3.5 h-3.5 text-amber-300" />
+                        免費鎖卡
+                      </span>
+                      <span className={cn("font-mono font-bold tabular-nums", (tier.freeLockQuota ?? 0) > 0 ? "text-[#FDE68A]" : "text-slate-500")}>
+                        {(tier.freeLockQuota ?? 0) > 0 ? `每日 ${tier.freeLockQuota} 次` : `${WISH_LOCK_COST_DIAMONDS} 鑽/次`}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-slate-300">
+                      <span className="flex items-center gap-1">
                         <Gift className="w-3.5 h-3.5 text-amber-400" />
                         核心特權
                       </span>
                       <span className="text-slate-400 truncate max-w-[130px]">
-                        {tier.perks[1]?.title || tier.perks[0]?.title}
+                        {tier.perks[2]?.title || tier.perks[1]?.title}
                       </span>
                     </div>
                   </div>

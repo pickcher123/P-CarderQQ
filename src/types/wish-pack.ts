@@ -1,6 +1,7 @@
 export type WishPriceTier = 'light' | 'mid' | 'high';
 export type WishRewardTier = 'A' | 'B' | 'C' | 'D';
 export type WishSportCategory = 'basketball' | 'baseball' | 'soccer' | 'pokemon' | 'other';
+export type WishDifficulty = 'beginner' | 'intermediate' | 'advanced';
 
 export interface WishCatalogCard {
   id: string;
@@ -34,6 +35,8 @@ export interface WishSharedPoolItem {
   isActive: boolean;
   isPoints?: boolean;
   points?: number;
+  reservedUntil?: string | null;
+  reservedByMe?: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
 }

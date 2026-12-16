@@ -3,6 +3,7 @@ import { getAdminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { verifyUserRequest } from '@/lib/server-auth';
 import { getBonusMultiplier } from '@/lib/bonus-event';
+import { computeStandardBuybackDiamonds } from '@/lib/wish-pack-math';
 
 export const dynamic = 'force-dynamic';
 
@@ -102,18 +103,22 @@ export async function POST(req: Request) {
         throw new Error('所選卡片不存在或已完成轉點，請重新整理收藏庫。');
       }
 
-      // 2. 預讀對應的 allCards 主檔以取得真實卡價（嚴禁信任前端金額）
+      // 2. 預讀對應的 allCards 主檔以取得真實卡價（優先讀取 sourceCardId，兼容許願卡包與一番賞）
       const masterCardIds = Array.from(
         new Set(
           targetUserCardSnaps
-            .map((s) => s.data()?.cardId)
+            .map((s) => {
+              const d = s.data();
+              return (typeof d?.sourceCardId === 'string' && d.sourceCardId.trim()) ? d.sourceCardId.trim() : d?.cardId;
+            })
             .filter(
               (cid): cid is string =>
                 typeof cid === 'string' &&
                 cid.trim().length > 0 &&
                 cid !== 'random-player-card' &&
                 !cid.startsWith('random-player-') &&
-                !cid.startsWith('random_')
+                !cid.startsWith('random_') &&
+                !cid.startsWith('wish-')
             )
         )
       );
@@ -131,6 +136,8 @@ export async function POST(req: Request) {
       let totalPPoints = 0;
       const soldNames: string[] = [];
       const soldUserCardIds: string[] = [];
+      const wishRelistRefs: { col: 'wish_catalog' | 'wish_shared_pools'; docId: string }[] = [];
+      const releasedAllCardIds: string[] = [];
       // 合併對同一份 betting-items 文件的更新，避免每張卡重複寫入突破 Transaction 上限
       const bettingItemUpdates = new Map<
         string,
@@ -161,7 +168,13 @@ export async function POST(req: Request) {
           continue; // 已回收卡片不可重複轉點
         }
 
-        const master = uc.cardId ? masterCardMap.get(uc.cardId) : null;
+        const resolvedMasterId =
+          typeof uc.sourceCardId === 'string' && uc.sourceCardId.trim()
+            ? uc.sourceCardId.trim()
+            : typeof uc.cardId === 'string'
+              ? uc.cardId.trim()
+              : '';
+        const master = resolvedMasterId ? masterCardMap.get(resolvedMasterId) : null;
         const isRandom = isRandomPlayerCardData(uc, master);
 
         let cardDiamonds = 0;
@@ -186,10 +199,17 @@ export async function POST(req: Request) {
               : Number.isFinite(ucPrice) && ucPrice >= 0
                 ? ucPrice
                 : 10;
-          const isGodPack = Boolean(uc.isHybridBlindSpMode || uc.tierCode);
+          const isWishPack = uc.source === 'wish-pack' || uc.source === 'wish-pack-redeem';
+          const isGodPack = !isWishPack && Boolean(uc.isHybridBlindSpMode || uc.tierCode);
           const isBetting = typeof uc.source === 'string' && BETTING_SOURCES.has(uc.source);
 
-          if (isGodPack) {
+          if (isWishPack) {
+            // 許願卡包抽卡當下已依會員等級發放消費 P+ 回饋，回收僅給標準 8/9 折鑽石，不重複發放 P+ 紅利
+            const isTierCD = uc.tierCode === 'C' || uc.tierCode === 'D';
+            const rate = isTierCD ? 0.9 : 0.8;
+            cardDiamonds = Math.max(0, Math.round(basePrice * rate));
+            cardPPoints = 0;
+          } else if (isGodPack) {
             const isTierCD = uc.tierCode === 'C' || uc.tierCode === 'D';
             const rate = isTierCD ? 0.9 : 0.8;
             cardDiamonds = Math.max(0, Math.round(basePrice * rate));
@@ -215,13 +235,30 @@ export async function POST(req: Request) {
         // 刪除該張 userCard
         tx.delete(ucSnap.ref);
 
+        // 若此卡為許願池抽出的實體卡（非隨機普/特卡、非 fallback），排入許願池自動重新上架清單
+        if (
+          !isRandom &&
+          uc.source === 'wish-pack' &&
+          typeof uc.cardId === 'string' &&
+          uc.cardId.trim() &&
+          !uc.cardId.startsWith('wish-')
+        ) {
+          const targetCol: 'wish_catalog' | 'wish_shared_pools' =
+            uc.tierCode === 'A' ? 'wish_catalog' : 'wish_shared_pools';
+          wishRelistRefs.push({ col: targetCol, docId: uc.cardId.trim() });
+        }
+
         // 更新 allCards 狀態：買回後自動釋放為可自由調用，並保留買回記錄與履歷
-        if (uc.cardId && master) {
-          const masterCardRef = db.collection('allCards').doc(uc.cardId);
+        if (resolvedMasterId && master) {
+          const masterCardRef = db.collection('allCards').doc(resolvedMasterId);
           const sellerName = String(userData?.username || userData?.displayName || '會員');
           const isBettingCard =
             (typeof uc.source === 'string' && BETTING_SOURCES.has(uc.source)) ||
-            bettingItemDocs.some((d) => Array.isArray(d.data()?.allCardIds) && d.data().allCardIds.includes(uc.cardId));
+            bettingItemDocs.some((d) => Array.isArray(d.data()?.allCardIds) && d.data().allCardIds.includes(resolvedMasterId));
+
+          if (!(isBettingCard && autoRelistBetting) && uc.source !== 'wish-pack') {
+            releasedAllCardIds.push(resolvedMasterId);
+          }
 
           if (isBettingCard && autoRelistBetting) {
             tx.update(masterCardRef, {
@@ -351,10 +388,166 @@ export async function POST(req: Request) {
         pPoints: finalPPoints,
         count: soldUserCardIds.length,
         soldUserCardIds,
+        wishRelistRefs,
+        releasedAllCardIds,
       };
     });
 
-    return NextResponse.json({ success: true, ...result });
+    // 賣回後自動重新上架回許願卡池（A / B / C / D 賞）：僅限未被其他進行中卡池調用的實體卡
+    if (result.wishRelistRefs.length > 0 || result.releasedAllCardIds.length > 0) {
+      try {
+        const [poolsSnap, activeBettingSnap] = await Promise.all([
+          db.collection('cardPools').select('cards', 'kujiTickets', 'lastPrizeCardId', 'lastPrizeClaimed', 'status').get().catch(() => null),
+          db.collection('betting-items').select('allCardIds', 'soldCardIds').get().catch(() => null),
+        ]);
+        const occupiedInOtherPools = new Set<string>();
+        poolsSnap?.docs.forEach((doc) => {
+          const p = doc.data() || {};
+          if (String(p.status || '').toLowerCase() === 'ended') return;
+          if (Array.isArray(p.cards)) p.cards.forEach((c: any) => { if (c?.cardId && (c.quantity === undefined || Number(c.quantity) > 0)) occupiedInOtherPools.add(String(c.cardId)); });
+          if (Array.isArray(p.kujiTickets)) p.kujiTickets.forEach((t: any) => { if (t?.cardId && !t.isDrawn) occupiedInOtherPools.add(String(t.cardId)); });
+          if (p.lastPrizeCardId && !p.lastPrizeClaimed) occupiedInOtherPools.add(String(p.lastPrizeCardId));
+        });
+        activeBettingSnap?.docs.forEach((doc) => {
+          const b = doc.data() || {};
+          const soldSet = new Set(Array.isArray(b.soldCardIds) ? b.soldCardIds.map(String) : []);
+          if (Array.isArray(b.allCardIds)) b.allCardIds.forEach((cid: any) => { const s = String(cid || ''); if (s && !soldSet.has(s)) occupiedInOtherPools.add(s); });
+        });
+
+        const relistBatch = db.batch();
+        let relistOps = 0;
+
+        // 1) 許願池抽出的卡賣回 -> 直接恢復該許願池卡片庫存與上架狀態，並同步釋放 allCards
+        for (const item of result.wishRelistRefs) {
+          const ref = db.collection(item.col).doc(item.docId);
+          const snap = await ref.get();
+          if (!snap.exists) continue;
+          const d = snap.data() || {};
+          const sid = typeof d.sourceCardId === 'string' ? d.sourceCardId.trim() : '';
+          if (sid && occupiedInOtherPools.has(sid)) continue;
+
+          const curStock = Number(d.stock ?? 0);
+          relistBatch.update(ref, {
+            stock: curStock === -1 ? -1 : Math.max(1, curStock + 1),
+            isActive: true,
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          relistOps++;
+
+          if (sid) {
+            relistBatch.update(db.collection('allCards').doc(sid), {
+              isSold: false,
+              isRecycled: false,
+              status: 'available',
+              soldVia: FieldValue.delete(),
+              buybackCount: FieldValue.increment(1),
+              lastBuybackAt: FieldValue.serverTimestamp(),
+              lastBuybackBy: uid,
+              lastBuybackSource: 'wish-pack-relist',
+            });
+            relistOps++;
+          }
+        }
+
+        // 2) 非許願池（如一番賞）抽出的卡賣回並釋放回 allCards -> 若未被他池佔用，自動重新上架／歸類進許願池 A/B/C/D 賞
+        const uniqueReleased = Array.from(new Set(result.releasedAllCardIds)).filter((cid) => !occupiedInOtherPools.has(cid));
+        if (uniqueReleased.length > 0) {
+          const mapSport = (cat: string) => {
+            const s = cat.toLowerCase();
+            if (s.includes('籃') || s.includes('basket') || s.includes('nba')) return 'basketball';
+            if (s.includes('棒') || s.includes('base') || s.includes('mlb')) return 'baseball';
+            if (s.includes('足') || s.includes('soc') || s.includes('foot')) return 'soccer';
+            if (s.includes('寶') || s.includes('poke') || s.includes('ptcg')) return 'pokemon';
+            return 'other';
+          };
+          const sanitizeImg = (val: unknown) => {
+            const s = typeof val === 'string' ? val.trim() : '';
+            if (!s) return '';
+            if (s.startsWith('data:') && s.length > 4096) return '';
+            return s;
+          };
+
+          for (const cid of uniqueReleased) {
+            const [catQ, shQ] = await Promise.all([
+              db.collection('wish_catalog').where('sourceCardId', '==', cid).limit(1).get(),
+              db.collection('wish_shared_pools').where('sourceCardId', '==', cid).limit(1).get(),
+            ]);
+            if (!catQ.empty) {
+              relistBatch.update(catQ.docs[0].ref, {
+                stock: 1,
+                isActive: true,
+                updatedAt: FieldValue.serverTimestamp(),
+              });
+              relistOps++;
+            } else if (!shQ.empty) {
+              relistBatch.update(shQ.docs[0].ref, {
+                stock: 1,
+                isActive: true,
+                updatedAt: FieldValue.serverTimestamp(),
+              });
+              relistOps++;
+            } else {
+              const cardSnap = await db.collection('allCards').doc(cid).get();
+              if (!cardSnap.exists) continue;
+              const d = cardSnap.data() || {};
+              const rawNum = Number(String(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0).replace(/[^0-9.]/g, ''));
+              const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 0;
+              if (value <= 0 || value > 150000) continue;
+              const sport = mapSport(String(d.category || d.sport || ''));
+              const tier: 'A' | 'B' | 'C' | 'D' = value >= 8000 ? 'A' : value >= 3000 ? 'B' : value >= 600 ? 'C' : 'D';
+              if (tier === 'A') {
+                relistBatch.set(db.collection('wish_catalog').doc(), {
+                  sourceCardId: cid,
+                  title: String(d.name || d.title || '未命名卡片'),
+                  sport,
+                  imageUrl: sanitizeImg(d.imageUrl),
+                  backImageUrl: sanitizeImg(d.backImageUrl),
+                  value,
+                  stock: 1,
+                  buybackDiamonds: computeStandardBuybackDiamonds(value, 'A'),
+                  isActive: true,
+                  createdAt: FieldValue.serverTimestamp(),
+                  updatedAt: FieldValue.serverTimestamp(),
+                });
+              } else {
+                relistBatch.set(db.collection('wish_shared_pools').doc(), {
+                  sourceCardId: cid,
+                  priceTier: 'mid',
+                  rewardTier: tier,
+                  sport,
+                  title: String(d.name || d.title || '未命名卡片'),
+                  imageUrl: sanitizeImg(d.imageUrl),
+                  backImageUrl: sanitizeImg(d.backImageUrl),
+                  value,
+                  stock: 1,
+                  buybackDiamonds: computeStandardBuybackDiamonds(value, tier),
+                  isActive: true,
+                  isPoints: false,
+                  points: 0,
+                  createdAt: FieldValue.serverTimestamp(),
+                  updatedAt: FieldValue.serverTimestamp(),
+                });
+              }
+              relistOps++;
+            }
+          }
+        }
+
+        if (relistOps > 0) {
+          await relistBatch.commit();
+        }
+      } catch (relistErr) {
+        console.warn('[API /api/collection/recycle] 許願池自動重上架發生非致命錯誤:', relistErr);
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      diamonds: result.diamonds,
+      pPoints: result.pPoints,
+      count: result.count,
+      soldUserCardIds: result.soldUserCardIds,
+    });
   } catch (error: any) {
     console.error('[API /api/collection/recycle] Error:', error);
     return NextResponse.json(

@@ -31,8 +31,6 @@ import {
 import {
   DEFAULT_WISH_PACK_RTP,
   WISH_PACK_CONFIG,
-  calculateBudgetBcdByProb,
-  calculateBudgetBcdPack,
   calculateWishPackByPrice,
   calculateWishPackByProb,
   computeDPhysicalCardProb,
@@ -41,13 +39,14 @@ import {
   type WishPackRtpConfig,
 } from '@/lib/wish-pack-math';
 import { WishPackFoilCard } from '@/components/wish-pack/WishPackFoilCard';
+import { WishDifficultySelector } from '@/components/wish-pack/WishDifficultySelector';
 import {
   WishPackOpeningModal,
   type WishDrawResponseData,
 } from '@/components/wish-pack/WishPackOpeningModal';
 import type {
   WishCatalogCard,
-  WishDrawOutcomeItem,
+  WishDifficulty,
   WishPriceTier,
   WishSharedPoolItem,
   WishSportCategory,
@@ -70,6 +69,7 @@ const PRESETS_STORAGE_KEY = 'pcarder_wish_presets_v1';
 interface SavedWishPreset {
   id: string;
   name: string;
+  difficulty?: WishDifficulty;
   cardIds: string[];
   singlePrice: number;
   mode: 'price' | 'prob';
@@ -90,6 +90,66 @@ export default function WishPackPage() {
   const [userState, setUserState] = useState<WishUserEnergyState | null>(null);
   const [userPoints, setUserPoints] = useState<number | null>(null);
   const [userBonusPoints, setUserBonusPoints] = useState<number | null>(null);
+  const [userLockQuota, setUserLockQuota] = useState<{
+    userLevel: string;
+    dailyFreeQuota: number;
+    freeRemainingToday: number;
+  } | null>(null);
+
+  // 難度選擇（null = 顯示初級/中級/高級三難度選擇大廳）
+  const [difficulty, setDifficulty] = useState<WishDifficulty | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncDifficulty = () => {
+      const d = new URLSearchParams(window.location.search).get('difficulty');
+      if (d === 'beginner' || d === 'intermediate' || d === 'advanced') {
+        setDifficulty(d);
+      } else {
+        setDifficulty(null);
+      }
+    };
+    syncDifficulty();
+    window.addEventListener('popstate', syncDifficulty);
+    return () => window.removeEventListener('popstate', syncDifficulty);
+  }, []);
+
+  const selectDifficulty = (next: WishDifficulty) => {
+    const defaultPrice = next === 'beginner' ? 199 : next === 'advanced' ? 5000 : 1000;
+    const defaultProb = next === 'advanced' ? 15 : next === 'beginner' ? 5 : 1.5;
+    setDifficulty(next);
+    setSelectedIds([]);
+    setMobileStep(1);
+    setCatalogPage(1);
+    setMode('price');
+    setSinglePrice(defaultPrice);
+    setSinglePriceInput(String(defaultPrice));
+    setTargetProbPct(defaultProb);
+    setTargetProbInput(String(defaultProb));
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('difficulty', next);
+      window.history.pushState(null, '', url.toString());
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const backToDifficultyHub = () => {
+    setDifficulty(null);
+    setSelectedIds([]);
+    setMobileStep(1);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('difficulty');
+      window.history.pushState(null, '', url.toString());
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const activeDifficulty: WishDifficulty = difficulty || 'intermediate';
+  const isBeginner = activeDifficulty === 'beginner';
+  const isAdvanced = activeDifficulty === 'advanced';
+  const maxTargetProbPct = isAdvanced ? 70 : isBeginner ? 30 : 25;
 
   // 篩選、排序與分頁
   const [sportFilter, setSportFilter] = useState<WishSportCategory>('basketball');
@@ -102,6 +162,7 @@ export default function WishPackPage() {
   const [sharedUrlApplied, setSharedUrlApplied] = useState(false);
   const [zoomCard, setZoomCard] = useState<WishCatalogCard | null>(null);
   const [zoomSide, setZoomSide] = useState<'front' | 'back'>('front');
+  const [zoomBackError, setZoomBackError] = useState(false);
   const [redeemConfirmCard, setRedeemConfirmCard] = useState<WishCatalogCard | null>(null);
   const hasRestoredSavedRef = useRef(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -122,7 +183,9 @@ export default function WishPackPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [mode, setMode] = useState<'price' | 'prob'>('price');
   const [singlePrice, setSinglePrice] = useState<number>(1000);
+  const [singlePriceInput, setSinglePriceInput] = useState<string>('1000');
   const [targetProbPct, setTargetProbPct] = useState<number>(1.5);
+  const [targetProbInput, setTargetProbInput] = useState<string>('1.5');
 
   // 手機版步驟切換
   const [mobileStep, setMobileStep] = useState<1 | 2>(1);
@@ -148,12 +211,6 @@ export default function WishPackPage() {
     toX: number;
     toY: number;
     active: boolean;
-  } | null>(null);
-  const [drawResult, setDrawResult] = useState<{
-    outcomes: WishDrawOutcomeItem[];
-    totalCost: number;
-    totalEnergyGained: number;
-    wishEnergy: number;
   } | null>(null);
   const [toastMsg, setToastMsg] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
@@ -240,58 +297,13 @@ export default function WishPackPage() {
       const list: WishCatalogCard[] = json.catalog || [];
       const shList: WishSharedPoolItem[] = Array.isArray(json.sharedPools) ? json.sharedPools : [];
 
-      // 若卡片來自卡片總管 (sourceCardId) 且 API 省略了大型圖片，直接由前端 Firestore 補讀原卡圖片（與抽卡/拼卡相同）
-      if (firestore) {
-        const missingIds = Array.from(
-          new Set(
-            [...list, ...shList]
-              .filter((item) => !item.imageUrl && item.sourceCardId)
-              .map((item) => item.sourceCardId as string)
-          )
-        );
-        if (missingIds.length > 0) {
-          const imgMap = new Map<string, { imageUrl: string; backImageUrl?: string }>();
-          await Promise.all(
-            missingIds.slice(0, 80).map(async (cid) => {
-              try {
-                const snap = await getDoc(doc(firestore, 'allCards', cid));
-                if (snap.exists()) {
-                  const d = snap.data() as any;
-                  if (d?.imageUrl) {
-                    imgMap.set(cid, {
-                      imageUrl: String(d.imageUrl),
-                      backImageUrl: d.backImageUrl ? String(d.backImageUrl) : undefined,
-                    });
-                  }
-                }
-              } catch {
-                // ignore
-              }
-            })
-          );
-          list.forEach((c) => {
-            if (!c.imageUrl && c.sourceCardId && imgMap.has(c.sourceCardId)) {
-              const found = imgMap.get(c.sourceCardId)!;
-              c.imageUrl = found.imageUrl;
-              if (!c.backImageUrl && found.backImageUrl) c.backImageUrl = found.backImageUrl;
-            }
-          });
-          shList.forEach((s) => {
-            if (!s.imageUrl && s.sourceCardId && imgMap.has(s.sourceCardId)) {
-              const found = imgMap.get(s.sourceCardId)!;
-              s.imageUrl = found.imageUrl;
-              if (!s.backImageUrl && found.backImageUrl) s.backImageUrl = found.backImageUrl;
-            }
-          });
-        }
-      }
-
       setCatalog(list);
       setSharedPools(shList);
       if (json.rtpConfig) setRtpConfig(json.rtpConfig);
       setUserState(json.userState || null);
       setUserPoints(typeof json.userPoints === 'number' ? json.userPoints : null);
       setUserBonusPoints(typeof json.userBonusPoints === 'number' ? json.userBonusPoints : null);
+      setUserLockQuota(json.userLockQuota || null);
 
       // 進入許願池預設為空包（0/10），不自動選中上次卡片，僅在點擊分享連結或已存組合時套用
     } catch (e: any) {
@@ -299,16 +311,42 @@ export default function WishPackPage() {
     } finally {
       setLoading(false);
     }
-  }, [auth, selectedIds.length]);
+  }, [auth, firestore]);
 
   useEffect(() => {
     loadCatalog();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid]);
 
+  // 依難度決定左側候選目標池：初級場選 B 賞；中/高級場選 A 賞
+  const targetPoolCatalog = useMemo<WishCatalogCard[]>(() => {
+    if (isBeginner) {
+      return sharedPools
+        .filter((s) => s.rewardTier === 'B' && s.isActive && (s.stock === -1 || s.stock > 0))
+        .map((s) => ({
+          id: s.id,
+          sourceCardId: s.sourceCardId,
+          title: s.title,
+          sport: (s.sport || 'basketball') as WishSportCategory,
+          imageUrl: s.imageUrl,
+          backImageUrl: s.backImageUrl,
+          value: s.value,
+          stock: s.stock === -1 ? 99 : s.stock,
+          buybackDiamonds: s.buybackDiamonds,
+          isActive: s.isActive,
+          reservedUntil: s.reservedUntil ?? null,
+          reservedByMe: Boolean(s.reservedByMe),
+        }));
+    }
+    return catalog;
+  }, [isBeginner, sharedPools, catalog]);
+
   const selectedCards = useMemo(
-    () => selectedIds.map((id) => catalog.find((c) => c.id === id)).filter(Boolean) as WishCatalogCard[],
-    [selectedIds, catalog]
+    () =>
+      selectedIds
+        .map((id) => targetPoolCatalog.find((c) => c.id === id))
+        .filter(Boolean) as WishCatalogCard[],
+    [selectedIds, targetPoolCatalog]
   );
 
   const totalSelectedValue = useMemo(
@@ -317,14 +355,24 @@ export default function WishPackPage() {
   );
 
   const legalRange = useMemo(() => {
-    if (selectedCards.length === 0) return { minPrice: 99, maxPrice: 30000, harmonicMean: 0 };
-    return getLegalPriceRange(selectedCards);
-  }, [selectedCards]);
+    if (selectedCards.length === 0) {
+      return {
+        minPrice: 99,
+        maxPrice: isBeginner ? 10000 : 30000,
+        harmonicMean: 0,
+      };
+    }
+    return getLegalPriceRange(selectedCards, activeDifficulty, rtpConfig);
+  }, [selectedCards, activeDifficulty, rtpConfig, isBeginner]);
 
   // 切換選卡時自動修正單抽價至合法區間
   useEffect(() => {
     if (selectedCards.length === 0) return;
-    setSinglePrice((prev) => Math.max(legalRange.minPrice, Math.min(legalRange.maxPrice, prev)));
+    setSinglePrice((prev) => {
+      const clamped = Math.max(legalRange.minPrice, Math.min(legalRange.maxPrice, prev));
+      setSinglePriceInput(String(clamped));
+      return clamped;
+    });
   }, [legalRange.minPrice, legalRange.maxPrice, selectedCards.length]);
 
   const topSelectedCard = useMemo(() => {
@@ -349,24 +397,27 @@ export default function WishPackPage() {
 
   const calculation = useMemo(() => {
     try {
-      if (selectedCards.length === 0) {
-        return mode === 'price'
-          ? calculateBudgetBcdPack(singlePrice, sharedAvg, rtpConfig)
-          : calculateBudgetBcdByProb(targetProbPct / 100, sharedAvg, rtpConfig);
-      }
+      if (selectedCards.length === 0) return null;
       return mode === 'price'
-        ? calculateWishPackByPrice(selectedCards, singlePrice, sharedAvg, rtpConfig)
-        : calculateWishPackByProb(selectedCards, targetProbPct / 100, sharedAvg, rtpConfig);
+        ? calculateWishPackByPrice(selectedCards, singlePrice, sharedAvg, rtpConfig, activeDifficulty)
+        : calculateWishPackByProb(selectedCards, targetProbPct / 100, sharedAvg, rtpConfig, activeDifficulty);
     } catch {
       return null;
     }
-  }, [selectedCards, mode, singlePrice, targetProbPct, sharedAvg, rtpConfig]);
+  }, [selectedCards, mode, singlePrice, targetProbPct, sharedAvg, rtpConfig, activeDifficulty]);
 
   const handleReserveCard = async (card: WishCatalogCard, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!auth?.currentUser) {
       showToast('error', '請先登入會員再鎖定卡片。');
       return;
+    }
+    const freeLeft = userLockQuota?.freeRemainingToday ?? 0;
+    if (freeLeft <= 0) {
+      const ok = window.confirm(
+        `您目前無今日免費鎖卡額度，確定要花費 100 鑽石將「${card.title}」鎖定保護 10 分鐘嗎？（期間他人無法抽走）`
+      );
+      if (!ok) return;
     }
     setReservingId(card.id);
     try {
@@ -377,11 +428,27 @@ export default function WishPackPage() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ cardId: card.id }),
+        body: JSON.stringify({
+          cardId: card.id,
+          ...(isBeginner ? { source: 'shared' } : {}),
+        }),
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error || '鎖定失敗');
-      showToast('success', `已為您鎖定「${card.title}」10 分鐘保護！期間他人無法抽走。`);
+      if (typeof json.nextPoints === 'number') setUserPoints(json.nextPoints);
+      if (typeof json.freeRemainingToday === 'number' && typeof json.dailyFreeQuota === 'number') {
+        setUserLockQuota((prev) => ({
+          userLevel: prev?.userLevel || '會員',
+          dailyFreeQuota: json.dailyFreeQuota,
+          freeRemainingToday: json.freeRemainingToday,
+        }));
+      }
+      showToast(
+        'success',
+        json.usedFreeQuota
+          ? `已使用會員免費額度鎖定「${card.title}」10 分鐘！（今日免費剩 ${json.freeRemainingToday} 次）`
+          : `已消耗 100 鑽鎖定「${card.title}」10 分鐘保護！期間他人無法抽走。`
+      );
       await loadCatalog();
     } catch (err: any) {
       showToast('error', err?.message || '鎖定卡片失敗');
@@ -399,21 +466,24 @@ export default function WishPackPage() {
       showToast('error', '此卡片正由其他藏家衝刺鎖定中，請稍候再試。');
       return;
     }
-    if (lockedSport && card.sport !== lockedSport) {
-      const sportName = SPORT_FILTERS.find((f) => f.id === lockedSport)?.label || lockedSport;
-      showToast('error', `目前專屬池已鎖定「${sportName}」，A 賞不可混搭其他運動分類。`);
-      return;
-    }
-    if (selectedIds.length >= WISH_PACK_CONFIG.MAX_CARDS) {
-      showToast('error', `A 賞池最多只能挑選 ${WISH_PACK_CONFIG.MAX_CARDS} 張卡片。`);
-      return;
-    }
-    if (totalSelectedValue + card.value > WISH_PACK_CONFIG.MAX_TOTAL_VALUE) {
-      showToast(
-        'error',
-        `加入此卡會超過總值上限 NT$${WISH_PACK_CONFIG.MAX_TOTAL_VALUE.toLocaleString()}。`
-      );
-      return;
+    // 初級場：僅選 1 張 B 賞，點擊另一張直接替換
+    if (!isBeginner) {
+      if (lockedSport && card.sport !== lockedSport) {
+        const sportName = SPORT_FILTERS.find((f) => f.id === lockedSport)?.label || lockedSport;
+        showToast('error', `目前專屬池已鎖定「${sportName}」，A 賞不可混搭其他運動分類。`);
+        return;
+      }
+      if (selectedIds.length >= WISH_PACK_CONFIG.MAX_CARDS) {
+        showToast('error', `A 賞池最多只能挑選 ${WISH_PACK_CONFIG.MAX_CARDS} 張卡片。`);
+        return;
+      }
+      if (totalSelectedValue + card.value > WISH_PACK_CONFIG.MAX_TOTAL_VALUE) {
+        showToast(
+          'error',
+          `加入此卡會超過總值上限 NT$${WISH_PACK_CONFIG.MAX_TOTAL_VALUE.toLocaleString()}。`
+        );
+        return;
+      }
     }
 
     // 觸發「卡片縮小飛進專屬卡包」拋物線動畫
@@ -446,12 +516,19 @@ export default function WishPackPage() {
       }
     }
 
-    setSelectedIds((prev) => [...prev, card.id]);
+    if (isBeginner) {
+      setSelectedIds([card.id]);
+    } else {
+      setSelectedIds((prev) => [...prev, card.id]);
+    }
   };
 
   // 開啟五階段開包儀式（確認 → 撕包 → 咪牌 → 總結 → 再來一抽）
   const openPackCeremony = (count: 1 | 3 | 10) => {
-    if (!calculation) return;
+    if (!calculation) {
+      showToast('error', isBeginner ? '請先從左側挑選 1 張 B 賞卡片！' : '請先挑選至少 1 張 A 賞卡片！');
+      return;
+    }
     if (!auth?.currentUser) {
       showToast('error', '請先登入會員再開始開卡！');
       return;
@@ -473,6 +550,7 @@ export default function WishPackPage() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
+          difficulty: activeDifficulty,
           cardIds: selectedIds,
           budgetSport: activeSharedSport,
           singlePrice: calculation.singlePrice,
@@ -481,7 +559,11 @@ export default function WishPackPage() {
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error || '開抽失敗');
-      if (typeof json.pointsAfter === 'number') setUserPoints(json.pointsAfter);
+      if (typeof json.nextPoints === 'number') setUserPoints(json.nextPoints);
+      if (typeof json.bonusPoints === 'number') setUserBonusPoints(json.bonusPoints);
+      if (json.stoppedEarlyReason === 'ALL_TARGET_WON') {
+        showToast('success', `恭喜！目標大獎已全數抱走，已提前結算（僅扣除實際 ${json.actualDrawCount || json.outcomes?.length || 1} 抽金額）！`);
+      }
       await loadCatalog();
       return {
         outcomes: json.outcomes || [],
@@ -492,57 +574,6 @@ export default function WishPackPage() {
     } catch (e: any) {
       showToast('error', e?.message || '開抽失敗，請稍後再試');
       return null;
-    } finally {
-      setDrawing(false);
-    }
-  };
-
-  const handleDraw = async (drawCount: 1 | 3 | 10) => {
-    if (!auth?.currentUser) {
-      showToast('error', '請先登入會員後再進行許願抽卡。');
-      return;
-    }
-    if (!calculation || selectedIds.length === 0) {
-      showToast('error', '請先挑選至少 1 張 A 賞卡片。');
-      return;
-    }
-
-    setDrawing(true);
-    try {
-      const token = await auth.currentUser.getIdToken();
-      const res = await fetch('/api/wish-pack/draw', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          cardIds: selectedIds,
-          singlePrice: calculation.singlePrice,
-          drawCount,
-        }),
-      });
-      const json = await res.json();
-      if (!json.success) throw new Error(json.error || '抽卡失敗');
-
-      setDrawResult({
-        outcomes: json.outcomes || [],
-        totalCost: json.totalCost,
-        totalEnergyGained: json.totalEnergyGained,
-        wishEnergy: json.wishEnergy,
-      });
-      setUserPoints(json.nextPoints);
-      setUserState((prev) => ({
-        wishEnergy: json.wishEnergy,
-        wishEnergyExpiresAt: json.wishEnergyExpiresAt,
-        isExpired: false,
-        daysRemaining: WISH_PACK_CONFIG.ENERGY_EXPIRE_DAYS,
-        wishSavedCardIds: selectedIds,
-      }));
-      // 背景刷新庫存
-      loadCatalog();
-    } catch (e: any) {
-      showToast('error', e?.message || '抽卡發生錯誤，請稍後再試。');
     } finally {
       setDrawing(false);
     }
@@ -571,7 +602,10 @@ export default function WishPackPage() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ cardId: card.id }),
+        body: JSON.stringify({
+          cardId: card.id,
+          ...(isBeginner ? { source: 'shared' } : {}),
+        }),
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error || '兌換失敗');
@@ -594,7 +628,7 @@ export default function WishPackPage() {
 
   const filteredCatalog = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = catalog.filter((c) => {
+    const list = targetPoolCatalog.filter((c) => {
       if (showFavoritesOnly) {
         if (!favoriteIds.includes(c.id)) return false;
       } else {
@@ -604,7 +638,7 @@ export default function WishPackPage() {
       return true;
     });
     return [...list].sort((a, b) => (priceSort === 'desc' ? b.value - a.value : a.value - b.value));
-  }, [catalog, sportFilter, showFavoritesOnly, favoriteIds, searchQuery, priceSort]);
+  }, [targetPoolCatalog, sportFilter, showFavoritesOnly, favoriteIds, searchQuery, priceSort]);
 
   // 讀取本機「我的最愛」與「已存組合」
   useEffect(() => {
@@ -624,30 +658,69 @@ export default function WishPackPage() {
     }
   }, []);
 
-  // 自動套用分享網址上的組合（?cards=id1,id2&price=1000&name=...）
+  // 自動套用分享網址上的組合（?difficulty=...&cards=id1,id2&price=1000&name=...）
   useEffect(() => {
-    if (sharedUrlApplied || catalog.length === 0) return;
+    if (sharedUrlApplied || (catalog.length === 0 && sharedPools.length === 0)) return;
     try {
       const params = new URLSearchParams(window.location.search);
       const cardsParam = params.get('cards');
       if (!cardsParam) return;
       const reqIds = cardsParam.split(',').map((s) => s.trim()).filter(Boolean);
-      const validCards = reqIds
-        .map((id) => catalog.find((c) => c.id === id))
+      const diffParam = params.get('difficulty');
+      const beginnerPool: WishCatalogCard[] = sharedPools
+        .filter((s) => s.rewardTier === 'B' && s.isActive && (s.stock === -1 || s.stock > 0))
+        .map((s) => ({
+          id: s.id,
+          sourceCardId: s.sourceCardId,
+          title: s.title,
+          sport: (s.sport || 'basketball') as WishSportCategory,
+          imageUrl: s.imageUrl,
+          backImageUrl: s.backImageUrl,
+          value: s.value,
+          stock: s.stock === -1 ? 99 : s.stock,
+          buybackDiamonds: s.buybackDiamonds,
+          isActive: s.isActive,
+          reservedUntil: s.reservedUntil ?? null,
+          reservedByMe: Boolean(s.reservedByMe),
+        }));
+
+      let resolvedDiff: WishDifficulty =
+        diffParam === 'beginner' || diffParam === 'intermediate' || diffParam === 'advanced'
+          ? diffParam
+          : 'intermediate';
+      let lookupPool = resolvedDiff === 'beginner' ? beginnerPool : catalog;
+      let validCards = reqIds
+        .map((id) => lookupPool.find((c) => c.id === id))
         .filter((c): c is WishCatalogCard => Boolean(c));
+
+      // 若未指定難度且在 A 賞池找不到，自動嘗試從初級 B 賞池尋找
+      if (validCards.length === 0 && !diffParam) {
+        const bMatches = reqIds
+          .map((id) => beginnerPool.find((c) => c.id === id))
+          .filter((c): c is WishCatalogCard => Boolean(c));
+        if (bMatches.length > 0) {
+          resolvedDiff = 'beginner';
+          validCards = bMatches.slice(0, 1);
+        }
+      }
+
       if (validCards.length > 0) {
         const firstSport = validCards[0].sport;
+        const maxCount = resolvedDiff === 'beginner' ? 1 : WISH_PACK_CONFIG.MAX_CARDS;
         const sameSportIds = validCards
           .filter((c) => c.sport === firstSport)
-          .slice(0, WISH_PACK_CONFIG.MAX_CARDS)
+          .slice(0, maxCount)
           .map((c) => c.id);
+        setDifficulty(resolvedDiff);
         setSelectedIds(sameSportIds);
         setSportFilter(firstSport);
         setShowFavoritesOnly(false);
         const priceParam = Number(params.get('price'));
         if (Number.isFinite(priceParam) && priceParam >= WISH_PACK_CONFIG.MIN_PRICE) {
+          const rounded = Math.round(priceParam);
           setMode('price');
-          setSinglePrice(Math.round(priceParam));
+          setSinglePrice(rounded);
+          setSinglePriceInput(String(rounded));
         }
         const sharedName = params.get('name');
         showToast(
@@ -661,7 +734,7 @@ export default function WishPackPage() {
     } catch {
       setSharedUrlApplied(true);
     }
-  }, [catalog, sharedUrlApplied]);
+  }, [catalog, sharedPools, sharedUrlApplied]);
 
   const toggleFavorite = (cardId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -680,13 +753,14 @@ export default function WishPackPage() {
 
   const handleSavePreset = () => {
     if (selectedIds.length === 0) {
-      showToast('error', '請先挑選至少 1 張 A 賞卡片再儲存組合。');
+      showToast('error', `請先挑選至少 1 張 ${isBeginner ? 'B 賞' : 'A 賞'}卡片再儲存組合。`);
       return;
     }
     const name = presetNameInput.trim() || `我的許願組合 #${savedPresets.length + 1}`;
     const newPreset: SavedWishPreset = {
       id: `${Date.now()}`,
       name,
+      difficulty: activeDifficulty,
       cardIds: [...selectedIds],
       singlePrice: calculation?.singlePrice ?? singlePrice,
       mode,
@@ -707,19 +781,47 @@ export default function WishPackPage() {
   };
 
   const handleApplyPreset = (preset: SavedWishPreset) => {
+    const presetDiff: WishDifficulty = preset.difficulty || 'intermediate';
+    const lookupPool: WishCatalogCard[] =
+      presetDiff === 'beginner'
+        ? sharedPools
+            .filter((s) => s.rewardTier === 'B' && s.isActive && (s.stock === -1 || s.stock > 0))
+            .map((s) => ({
+              id: s.id,
+              sourceCardId: s.sourceCardId,
+              title: s.title,
+              sport: (s.sport || 'basketball') as WishSportCategory,
+              imageUrl: s.imageUrl,
+              backImageUrl: s.backImageUrl,
+              value: s.value,
+              stock: s.stock === -1 ? 99 : s.stock,
+              buybackDiamonds: s.buybackDiamonds,
+              isActive: s.isActive,
+              reservedUntil: s.reservedUntil ?? null,
+              reservedByMe: Boolean(s.reservedByMe),
+            }))
+        : catalog;
     const validCards = preset.cardIds
-      .map((id) => catalog.find((c) => c.id === id))
+      .map((id) => lookupPool.find((c) => c.id === id))
       .filter((c): c is WishCatalogCard => Boolean(c));
     if (validCards.length === 0) {
       showToast('error', '此組合中的卡片已全數售出或下架。');
       return;
     }
+    if (presetDiff !== activeDifficulty) {
+      setDifficulty(presetDiff);
+    }
     setSelectedIds(validCards.map((c) => c.id));
     setSportFilter(validCards[0].sport);
     setShowFavoritesOnly(false);
     setMode(preset.mode || 'price');
-    setSinglePrice(preset.singlePrice || 1000);
-    if (preset.targetProbPct) setTargetProbPct(preset.targetProbPct);
+    const nextPrice = preset.singlePrice || 1000;
+    setSinglePrice(nextPrice);
+    setSinglePriceInput(String(nextPrice));
+    if (preset.targetProbPct) {
+      setTargetProbPct(preset.targetProbPct);
+      setTargetProbInput(String(preset.targetProbPct));
+    }
     showToast('success', `已套用組合「${preset.name}」（${validCards.length} 張）`);
   };
 
@@ -733,12 +835,18 @@ export default function WishPackPage() {
     }
   };
 
-  const handleShareCombo = async (cardIdsToShare: string[], priceToShare: number, comboName?: string) => {
+  const handleShareCombo = async (
+    cardIdsToShare: string[],
+    priceToShare: number,
+    comboName?: string,
+    comboDifficulty?: WishDifficulty
+  ) => {
     if (cardIdsToShare.length === 0) {
-      showToast('error', '請先挑選至少 1 張 A 賞卡片再分享。');
+      showToast('error', `請先挑選至少 1 張 ${isBeginner ? 'B 賞' : 'A 賞'}卡片再分享。`);
       return;
     }
     const url = new URL(`${window.location.origin}/wish-pack`);
+    url.searchParams.set('difficulty', comboDifficulty || activeDifficulty);
     url.searchParams.set('cards', cardIdsToShare.join(','));
     url.searchParams.set('price', String(Math.round(priceToShare)));
     if (comboName) url.searchParams.set('name', comboName);
@@ -762,42 +870,55 @@ export default function WishPackPage() {
     [filteredCatalog, safeCatalogPage, catalogPageSize]
   );
 
+  const activeFavoriteCount = useMemo(
+    () => targetPoolCatalog.filter((c) => favoriteIds.includes(c.id)).length,
+    [targetPoolCatalog, favoriteIds]
+  );
+
   // 方案 A：許願能量直接併入 P+ 紅利點數（bonusPoints）
   const currentEnergy = userBonusPoints ?? 0;
 
-  // 能量兌換列表：優先顯示已達標可兌換卡片
+  // 能量兌換列表：依目前難度顯示對應目標池（初級 B 賞 / 中高級 A 賞），優先顯示已達標可兌換卡片
   const sortedRedeemCards = useMemo(() => {
-    return [...catalog].sort((a, b) => {
+    return [...targetPoolCatalog].sort((a, b) => {
       const aCan = currentEnergy >= a.value ? 1 : 0;
       const bCan = currentEnergy >= b.value ? 1 : 0;
       if (aCan !== bCan) return bCan - aCan;
       return b.value - a.value;
     });
-  }, [catalog, currentEnergy]);
+  }, [targetPoolCatalog, currentEnergy]);
+
+  // 未選擇難度時，先顯示「初級 / 中級 / 高級」三難度選擇大廳
+  if (!difficulty) {
+    return <WishDifficultySelector onSelect={selectDifficulty} />;
+  }
+
+  const difficultyBadge =
+    difficulty === 'beginner'
+      ? { label: '初級・小資場', cls: 'border-cyan-300/45 bg-cyan-400/15 text-cyan-200' }
+      : difficulty === 'advanced'
+      ? { label: '高級・決戰場（最高70%）', cls: 'border-rose-400/50 bg-gradient-to-r from-amber-400/20 to-rose-500/25 text-rose-200' }
+      : { label: '中級・經典場', cls: 'border-amber-300/45 bg-amber-400/15 text-[#FDE68A]' };
 
   return (
     <div className="text-slate-100 pb-24 lg:pb-2">
       {/* 許願池品牌級置中標題區（緊湊一屏版） */}
       <div className="mx-auto max-w-7xl px-3 sm:px-4 pt-2 sm:pt-2.5 pb-1">
         <div className="relative flex flex-col items-center justify-center text-center gap-1.5">
-          {/* 手機版精簡頂列：左返回 / 右能量+說明；桌機維持左右對稱絕對定位 */}
+          {/* 手機版精簡頂列：左切換難度 / 右能量+說明；桌機維持左右對稱絕對定位 */}
           <div className="w-full flex items-center justify-between sm:contents">
             <div className="sm:absolute sm:left-0 sm:top-1/2 sm:-translate-y-1/2">
-              <Link
-                href="/draw"
-                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#0a0f1c]/90 px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold text-slate-200 hover:border-amber-300/45 hover:text-[#FDE68A] transition"
+              <button
+                type="button"
+                onClick={backToDifficultyHub}
+                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#0a0f1c]/90 px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold text-slate-200 hover:border-amber-300/45 hover:text-[#FDE68A] transition cursor-pointer"
               >
                 <ArrowLeft className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-                抽卡大廳
-              </Link>
+                切換難度
+              </button>
             </div>
 
             <div className="sm:absolute sm:right-0 sm:top-1/2 sm:-translate-y-1/2 flex items-center gap-1.5 sm:gap-2">
-              <div className="inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-amber-400/10 px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-semibold text-amber-200 tabular-nums">
-                <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-300" />
-                <span>P+ 紅利 {currentEnergy.toLocaleString()}</span>
-              </div>
-
               <button
                 onClick={() => setShowRulesModal(true)}
                 className="rounded-full border border-amber-300/35 bg-[#0a0f1c]/90 p-1.5 sm:p-2 text-[#FDE68A] hover:bg-amber-400/15 cursor-pointer"
@@ -808,12 +929,17 @@ export default function WishPackPage() {
             </div>
           </div>
 
-          <h1 className="text-xl sm:text-3xl font-black font-headline tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 leading-tight">
-            <span className="text-white">Wish</span>
-            <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
-              Pack
+          <div className="flex items-center justify-center gap-2 flex-wrap">
+            <h1 className="text-xl sm:text-3xl font-black font-headline tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 leading-tight">
+              <span className="text-white">Wish</span>
+              <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
+                Pack
+              </span>
+            </h1>
+            <span className={`rounded-full border px-2.5 py-0.5 text-[10.5px] sm:text-xs font-bold ${difficultyBadge.cls}`}>
+              {difficultyBadge.label}
             </span>
-          </h1>
+          </div>
         </div>
       </div>
 
@@ -844,7 +970,11 @@ export default function WishPackPage() {
                 STEP 1
               </span>
               <span className="font-semibold text-slate-200 text-[11px] sm:text-xs">
-                挑選 A 賞卡片（最多 10 張，或略過直接小資抽 B/C/D）
+                {isBeginner
+                  ? '挑選 1 張心儀 B 賞大獎（搭配 C / D 賞・享 P+ 紅利回饋）'
+                  : isAdvanced
+                  ? '挑選 A 賞決戰大獎（1～10 張・僅 A / D 賞・機率最高 70%）'
+                  : '挑選 A 賞卡片（1～10 張，總值上限 NT$150,000）'}
               </span>
             </div>
 
@@ -864,8 +994,8 @@ export default function WishPackPage() {
                 >
                   <Heart className={`h-3 w-3 ${showFavoritesOnly ? 'fill-rose-400 text-rose-400' : 'text-rose-400'}`} />
                   <span>我的最愛</span>
-                  {favoriteIds.length > 0 && (
-                    <span className="tabular-nums text-[10px] opacity-85">({favoriteIds.length})</span>
+                  {activeFavoriteCount > 0 && (
+                    <span className="tabular-nums text-[10px] opacity-85">({activeFavoriteCount})</span>
                   )}
                 </button>
                 {SPORT_FILTERS.map((f) => (
@@ -910,7 +1040,7 @@ export default function WishPackPage() {
                       setCatalogPage(1);
                     }}
                     placeholder="搜尋球員或卡片..."
-                    className="w-full rounded-xl border border-white/[0.08] bg-white/[0.03] pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-300/50"
+                    className="w-full rounded-xl border border-white/[0.08] bg-white/[0.03] pl-8 pr-3 py-1.5 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-300/50"
                   />
                 </div>
               </div>
@@ -919,11 +1049,11 @@ export default function WishPackPage() {
             {loading ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.02] py-20 text-slate-400">
                 <Loader2 className="h-6 w-6 animate-spin text-amber-300 mb-2" />
-                <span className="text-xs">讀取許願 A 賞卡庫中...</span>
+                <span className="text-xs">讀取許願 {isBeginner ? 'B 賞' : 'A 賞'}卡庫中...</span>
               </div>
             ) : filteredCatalog.length === 0 ? (
               <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] py-16 text-center text-sm text-slate-400">
-                目前沒有符合條件的可選 A 賞卡片，請稍後再來或調整篩選條件。
+                目前沒有符合條件的可選 {isBeginner ? 'B 賞' : 'A 賞'}卡片，請稍後再來或調整篩選條件。
               </div>
             ) : (
               <>
@@ -933,7 +1063,8 @@ export default function WishPackPage() {
                   const isReservedByOther = Boolean(card.reservedUntil && !card.reservedByMe);
                   const isLockedOut = isReservedByOther || Boolean(lockedSport && card.sport !== lockedSport);
                   const canRedeemNow = currentEnergy >= card.value;
-                  const canReserveNow = !card.reservedUntil && currentEnergy >= Math.ceil(card.value * 0.75);
+                  const canReserveNow = !card.reservedUntil;
+                  const hasFreeLockQuota = (userLockQuota?.freeRemainingToday ?? 0) > 0;
                   const remainMin = card.reservedUntil
                     ? Math.max(1, Math.ceil((new Date(card.reservedUntil).getTime() - Date.now()) / 60000))
                     : 0;
@@ -1013,6 +1144,7 @@ export default function WishPackPage() {
                           onClick={(e) => {
                             e.stopPropagation();
                             setZoomSide('front');
+                            setZoomBackError(false);
                             setZoomCard(card);
                           }}
                           title="放大檢視卡片資訊"
@@ -1042,7 +1174,13 @@ export default function WishPackPage() {
                             className="mt-1 w-full rounded-md border border-amber-300/45 bg-amber-400/15 py-0.5 text-[10px] font-bold text-[#FDE68A] hover:bg-amber-400/25 flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
                           >
                             <Lock className="h-2.5 w-2.5" />
-                            <span>{reservingId === card.id ? '鎖定中...' : '鎖定保護 10 分'}</span>
+                            <span>
+                              {reservingId === card.id
+                                ? '鎖定中...'
+                                : hasFreeLockQuota
+                                ? `免費鎖定 (${userLockQuota?.freeRemainingToday})`
+                                : '100鑽 鎖定10分'}
+                            </span>
                           </button>
                         )}
                       </div>
@@ -1099,11 +1237,12 @@ export default function WishPackPage() {
                 <div ref={packTargetRef} className="hidden lg:block w-[168px] shrink-0">
                   <WishPackFoilCard
                     compact
+                    tierLabel={isBeginner ? 'B 賞' : 'A 賞'}
                     sport={lockedSport || sportFilter}
                     topCard={topSelectedCard}
                     selectedCount={selectedCards.length}
                     singlePrice={calculation?.singlePrice ?? singlePrice}
-                    probAPct={calculation ? calculation.probA * 100 : 0}
+                    probAPct={calculation ? (isBeginner ? calculation.probB : calculation.probA) * 100 : 0}
                     pulseKey={packPulseKey}
                     clickable={Boolean(calculation)}
                     onClick={() => openPackCeremony(1)}
@@ -1111,12 +1250,14 @@ export default function WishPackPage() {
                   />
                 </div>
 
-                {/* 右側：進度條 + 儲存/分享組合 + 已選 A 賞清單 */}
+                {/* 右側：進度條 + 儲存/分享組合 + 已選目標清單 */}
                 <div className="flex-1 min-w-0 w-full flex flex-col gap-2">
                   <div>
                     <div className="flex items-center justify-between text-[11px] gap-1">
                       <span className="font-semibold text-white whitespace-nowrap">
-                        專屬 A 賞（{selectedCards.length}/{WISH_PACK_CONFIG.MAX_CARDS}）
+                        {isBeginner
+                          ? `專屬 B 賞（${selectedCards.length}/1）`
+                          : `專屬 A 賞（${selectedCards.length}/${WISH_PACK_CONFIG.MAX_CARDS}）`}
                       </span>
                       <span className="text-amber-200 font-semibold tabular-nums truncate">
                         NT${totalSelectedValue.toLocaleString()}
@@ -1193,7 +1334,7 @@ export default function WishPackPage() {
                           }}
                           placeholder="輸入組合名稱（如：Kobe 衝刺包）"
                           maxLength={24}
-                          className="flex-1 min-w-0 rounded-lg border border-amber-300/40 bg-black/50 px-2.5 py-1 text-[11px] text-white outline-none"
+                          className="flex-1 min-w-0 rounded-lg border border-amber-300/40 bg-black/50 px-2.5 py-1 text-base sm:text-[11px] text-white outline-none"
                         />
                         <button
                           type="button"
@@ -1225,7 +1366,7 @@ export default function WishPackPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleShareCombo(p.cardIds, p.singlePrice, p.name)}
+                              onClick={() => handleShareCombo(p.cardIds, p.singlePrice, p.name, p.difficulty)}
                               title="分享此組合"
                               className="p-1 text-slate-400 hover:text-cyan-300 cursor-pointer"
                             >
@@ -1245,16 +1386,7 @@ export default function WishPackPage() {
                     )}
                   </div>
 
-                  {selectedCards.length === 0 ? (
-                    <div className="flex-1 flex flex-col items-center justify-center rounded-xl border border-dashed border-amber-300/30 bg-amber-400/[0.04] p-4 text-center space-y-1.5">
-                      <div className="text-xs font-bold text-[#FDE68A]">
-                        🪙 小資直抽 B / C / D 賞模式
-                      </div>
-                      <div className="text-[11px] text-slate-300 leading-relaxed">
-                        不選 A 賞也能直接開抽（99 鑽起）！原 A 賞機率預算直接加碼至 B / C 賞，並照拿 20% P+ 紅利；或點左側卡片加入專屬 A 賞。
-                      </div>
-                    </div>
-                  ) : (
+                  {selectedCards.length === 0 ? null : (
                     <div className="max-h-[296px] space-y-1.5 overflow-y-auto pr-0.5">
                       {calculation?.cards.map((item) => (
                         <div
@@ -1264,7 +1396,7 @@ export default function WishPackPage() {
                           <div className="min-w-0 flex-1">
                             <div className="truncate font-medium text-slate-100">{item.title}</div>
                             <div className="text-[10px] text-slate-400 tabular-nums">
-                              NT${item.value.toLocaleString()}・保底 {item.redeemDraws}抽
+                              NT${item.value.toLocaleString()}
                             </div>
                           </div>
                           <div className="text-right shrink-0">
@@ -1315,7 +1447,7 @@ export default function WishPackPage() {
                           : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      定率模式（自訂 A 賞率）
+                      {isBeginner ? '定率模式（自訂 B 賞率）' : '定率模式（自訂 A 賞率）'}
                     </button>
                   </div>
 
@@ -1328,16 +1460,31 @@ export default function WishPackPage() {
                           <Gem className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
                           <input
                             type="number"
+                            inputMode="numeric"
                             min={legalRange.minPrice}
                             max={legalRange.maxPrice}
-                            value={singlePrice}
-                            onChange={(e) => setSinglePrice(Number(e.target.value) || 0)}
-                            onBlur={() =>
-                              setSinglePrice((prev) =>
-                                Math.max(calculation.minPrice, Math.min(calculation.maxPrice, Math.round(prev || calculation.minPrice)))
-                              )
-                            }
-                            className="w-20 rounded-lg border border-amber-300/35 bg-black/50 px-2 py-0.5 text-right text-xs font-black text-amber-200 tabular-nums outline-none focus:border-amber-300"
+                            value={singlePriceInput}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              setSinglePriceInput(raw);
+                              const num = Number(raw);
+                              if (raw !== '' && Number.isFinite(num) && num > 0) {
+                                setSinglePrice(num);
+                              }
+                            }}
+                            onBlur={() => {
+                              const parsed = Number(singlePriceInput);
+                              const clamped = Math.max(
+                                calculation.minPrice,
+                                Math.min(
+                                  calculation.maxPrice,
+                                  Math.round(Number.isFinite(parsed) && parsed > 0 ? parsed : calculation.minPrice)
+                                )
+                              );
+                              setSinglePrice(clamped);
+                              setSinglePriceInput(String(clamped));
+                            }}
+                            className="w-24 sm:w-20 rounded-lg border border-amber-300/35 bg-black/50 px-2 py-0.5 text-right text-base sm:text-xs font-black text-amber-200 tabular-nums outline-none focus:border-amber-300"
                           />
                           <span className="text-[11px] font-bold text-slate-300">/ 抽</span>
                         </div>
@@ -1348,7 +1495,11 @@ export default function WishPackPage() {
                         max={calculation.maxPrice}
                         step={1}
                         value={Math.max(calculation.minPrice, Math.min(calculation.maxPrice, singlePrice))}
-                        onChange={(e) => setSinglePrice(Number(e.target.value))}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setSinglePrice(v);
+                          setSinglePriceInput(String(v));
+                        }}
                         className="w-full accent-amber-300"
                       />
                       <div className="flex justify-between text-[10px] text-slate-500 tabular-nums">
@@ -1360,20 +1511,40 @@ export default function WishPackPage() {
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="text-[11px] text-slate-400">
-                          {selectedCards.length === 0 ? '目標 B 賞機率（最高 25%）' : '目標 A 賞總機率'}
+                          {isBeginner
+                            ? `目標 B 賞機率（最高 ${maxTargetProbPct}%）`
+                            : isAdvanced
+                            ? `目標 A 賞總機率（最高 ${maxTargetProbPct}%）`
+                            : selectedCards.length === 0
+                            ? '目標 B 賞機率（最高 25%）'
+                            : '目標 A 賞總機率'}
                         </span>
                         <div className="flex items-center gap-1 tabular-nums">
                           <input
                             type="number"
+                            inputMode="decimal"
                             min={0.5}
-                            max={25}
+                            max={maxTargetProbPct}
                             step={0.1}
-                            value={targetProbPct}
-                            onChange={(e) => setTargetProbPct(Number(e.target.value) || 0)}
-                            onBlur={() =>
-                              setTargetProbPct((prev) => Math.max(0.5, Math.min(25, Number(prev) || 0.5)))
-                            }
-                            className="w-16 rounded-lg border border-amber-300/35 bg-black/50 px-2 py-0.5 text-right text-xs font-black text-amber-200 tabular-nums outline-none focus:border-amber-300"
+                            value={targetProbInput}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              setTargetProbInput(raw);
+                              const num = Number(raw);
+                              if (raw !== '' && Number.isFinite(num) && num > 0) {
+                                setTargetProbPct(num);
+                              }
+                            }}
+                            onBlur={() => {
+                              const parsed = Number(targetProbInput);
+                              const clamped = Math.max(
+                                0.5,
+                                Math.min(maxTargetProbPct, Number.isFinite(parsed) && parsed > 0 ? parsed : 0.5)
+                              );
+                              setTargetProbPct(clamped);
+                              setTargetProbInput(String(clamped));
+                            }}
+                            className="w-20 sm:w-16 rounded-lg border border-amber-300/35 bg-black/50 px-2 py-0.5 text-right text-base sm:text-xs font-black text-amber-200 tabular-nums outline-none focus:border-amber-300"
                           />
                           <span className="text-[11px] font-bold text-amber-200">%</span>
                         </div>
@@ -1381,33 +1552,66 @@ export default function WishPackPage() {
                       <input
                         type="range"
                         min={0.5}
-                        max={25}
+                        max={maxTargetProbPct}
                         step={0.1}
-                        value={targetProbPct}
-                        onChange={(e) => setTargetProbPct(Number(e.target.value))}
+                        value={Math.min(maxTargetProbPct, targetProbPct)}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setTargetProbPct(v);
+                          setTargetProbInput(String(v));
+                        }}
                         className="w-full accent-amber-300"
                       />
                       <div className="flex justify-between text-[10px] text-slate-500 tabular-nums">
                         <span>0.5%</span>
                         <span>試算單抽：{calculation.singlePrice.toLocaleString()} 鑽</span>
-                        <span>25%</span>
+                        <span>{maxTargetProbPct}%</span>
                       </div>
                     </div>
                   )}
 
-                  {/* A / B / C / D 賞公開機率與查看卡表 */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
-                    <div className="rounded-xl border border-amber-300/35 bg-amber-400/[0.08] px-2 py-1.5">
-                      <div className="text-[10px] text-amber-200/80">A 賞</div>
-                      <div className="text-xs font-black text-[#FDE68A] tabular-nums">
-                        {(calculation.probA * 100).toFixed(2)}%
+                  {/* 依難度顯示公開機率與查看卡表 */}
+                  <div
+                    className={`grid gap-1.5 text-xs ${
+                      isAdvanced
+                        ? 'grid-cols-2'
+                        : isBeginner
+                        ? 'grid-cols-3'
+                        : 'grid-cols-2 sm:grid-cols-4'
+                    }`}
+                  >
+                    {!isBeginner && (
+                      <div className="rounded-xl border border-amber-300/35 bg-amber-400/[0.08] px-2 py-1.5">
+                        <div className="text-[10px] text-amber-200/80">
+                          {isAdvanced ? 'A 賞（直球對決）' : 'A 賞'}
+                        </div>
+                        <div className="text-xs font-black text-[#FDE68A] tabular-nums">
+                          {(calculation.probA * 100).toFixed(2)}%
+                        </div>
+                        <div className="text-[9.5px] text-slate-400 tabular-nums">
+                          已選 {selectedCards.length} 張
+                        </div>
                       </div>
-                      <div className="text-[9.5px] text-slate-400 tabular-nums">
-                        已選 {selectedCards.length} 張
-                      </div>
-                    </div>
+                    )}
 
-                    {(['B', 'C', 'D'] as const).map((tierKey) => {
+                    {isBeginner && (
+                      <div className="rounded-xl border border-amber-300/35 bg-amber-400/[0.08] px-2 py-1.5">
+                        <div className="text-[10px] text-amber-200/80">B 賞（自選）</div>
+                        <div className="text-xs font-black text-[#FDE68A] tabular-nums">
+                          {(calculation.probB * 100).toFixed(2)}%
+                        </div>
+                        <div className="text-[9.5px] text-slate-400 tabular-nums">
+                          已選 {selectedCards.length} 張
+                        </div>
+                      </div>
+                    )}
+
+                    {(isAdvanced
+                      ? (['D'] as const)
+                      : isBeginner
+                      ? (['C', 'D'] as const)
+                      : (['B', 'C', 'D'] as const)
+                    ).map((tierKey) => {
                       const tierCount = sportFilteredSharedPools.filter((s) => s.rewardTier === tierKey).length;
                       const probText =
                         tierKey === 'B'
@@ -1462,42 +1666,26 @@ export default function WishPackPage() {
         </div>
       </div>
 
-      {/* 手機版 Step 1 底部懸浮摘要列（0 張可進小資直抽 B/C/D；有選卡可進專屬 A 賞設定） */}
-      {mobileStep === 1 && (
+      {/* 手機版 Step 1 底部懸浮摘要列（必須至少挑選 1 張目標卡才能前往 STEP 2） */}
+      {mobileStep === 1 && selectedCards.length > 0 && (
         <div className="fixed bottom-[calc(4.9rem+env(safe-area-inset-bottom))] left-3 right-16 z-40 lg:hidden">
           <button
             onClick={() => setMobileStep(2)}
-            className={`flex w-full items-center justify-between rounded-2xl px-4 py-2.5 shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition ${
-              selectedCards.length > 0
-                ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02]'
-                : 'border border-amber-300/50 bg-[#0f1628]/95 text-[#FDE68A] backdrop-blur-xl'
-            }`}
+            className="flex w-full items-center justify-between rounded-2xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-4 py-2.5 text-[#120d02] shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition cursor-pointer"
           >
-            {selectedCards.length > 0 ? (
-              <>
-                <div className="text-left">
-                  <div className="text-xs font-extrabold">
-                    已選 {selectedCards.length} / {WISH_PACK_CONFIG.MAX_CARDS} 張 A 賞
-                  </div>
-                  <div className="text-[11px] font-semibold tabular-nums opacity-85">
-                    總值 NT${totalSelectedValue.toLocaleString()}
-                  </div>
-                </div>
-                <div className="inline-flex items-center gap-1 text-xs font-black">
-                  STEP 2 設定抽卡 <ChevronRight className="h-4 w-4" />
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="text-left">
-                  <div className="text-xs font-extrabold">🪙 小資直抽 B / C / D 賞</div>
-                  <div className="text-[10.5px] text-slate-300">略過 STEP 1・99 鑽起直接開抽</div>
-                </div>
-                <div className="inline-flex items-center gap-1 text-xs font-black text-[#FDE68A]">
-                  前往 STEP 2 <ChevronRight className="h-4 w-4" />
-                </div>
-              </>
-            )}
+            <div className="text-left">
+              <div className="text-xs font-extrabold">
+                {isBeginner
+                  ? `已選 ${selectedCards.length} / 1 張 B 賞`
+                  : `已選 ${selectedCards.length} / ${WISH_PACK_CONFIG.MAX_CARDS} 張 A 賞`}
+              </div>
+              <div className="text-[11px] font-semibold tabular-nums opacity-85">
+                總值 NT${totalSelectedValue.toLocaleString()}
+              </div>
+            </div>
+            <div className="inline-flex items-center gap-1 text-xs font-black">
+              STEP 2 設定抽卡 <ChevronRight className="h-4 w-4" />
+            </div>
           </button>
         </div>
       )}
@@ -1621,95 +1809,14 @@ export default function WishPackPage() {
         topCard={topSelectedCard}
         selectedCount={selectedCards.length}
         singlePrice={calculation?.singlePrice ?? singlePrice}
-        probAPct={calculation ? calculation.probA * 100 : 0}
+        probAPct={calculation ? (isBeginner ? calculation.probB : calculation.probA) * 100 : 0}
+        tierLabel={isBeginner ? 'B 賞' : 'A 賞'}
         selectedCardProbs={calculation?.cards || []}
         initialDrawCount={openingInitialCount}
         userPoints={userPoints}
         userBonusPoints={userBonusPoints}
         onExecuteDraw={executeWishDraw}
       />
-
-      {/* 開抽結果彈窗 */}
-      {drawResult && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[88vh] w-full max-w-2xl flex-col rounded-2xl border border-amber-300/50 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.9)]">
-            <div className="flex items-center justify-between border-b border-white/[0.08] p-5">
-              <div>
-                <h2 className="text-lg font-bold text-amber-200 flex items-center gap-2">
-                  <Sparkles className="h-5 w-5" />
-                  許願開卡結果（共 {drawResult.outcomes.length} 抽）
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-400 tabular-nums">
-                  本次累積許願能量：
-                  <span className="text-emerald-400 font-bold ml-1">
-                    +{drawResult.totalEnergyGained.toLocaleString()}
-                  </span>
-                  （目前總能量 {drawResult.wishEnergy.toLocaleString()}）
-                </p>
-              </div>
-              <button
-                onClick={() => setDrawResult(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {drawResult.outcomes.map((o) => (
-                <div
-                  key={`${o.drawIndex}-${o.userCardId}`}
-                  className={`rounded-xl border p-3 flex flex-col justify-between ${
-                    o.tier === 'A'
-                      ? 'border-amber-300 bg-amber-400/15'
-                      : o.tier === 'B'
-                        ? 'border-cyan-300/40 bg-cyan-400/10'
-                        : 'border-white/10 bg-white/[0.03]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
-                        o.tier === 'A'
-                          ? 'bg-amber-300 text-[#120d02]'
-                          : o.tier === 'B'
-                            ? 'bg-cyan-300 text-[#0a0f1c]'
-                            : 'bg-white/15 text-slate-200'
-                      }`}
-                    >
-                      {o.tier} 賞
-                    </span>
-                    {o.energyGained > 0 && (
-                      <span className="text-[10px] text-emerald-400 tabular-nums">
-                        +{o.energyGained} ⚡
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs font-semibold text-white line-clamp-2">{o.title}</div>
-                  <div className="mt-2 text-[11px] text-slate-400 tabular-nums">
-                    已存入收藏庫 #{o.serialNumber}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="border-t border-white/[0.08] p-4 flex justify-end gap-2">
-              <Link
-                href="/collection"
-                className="rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2 text-xs font-semibold text-white hover:bg-white/10"
-              >
-                前往收藏庫查看
-              </Link>
-              <button
-                onClick={() => setDrawResult(null)}
-                className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-5 py-2 text-xs font-bold text-[#120d02]"
-              >
-                繼續抽卡
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* B / C / D 賞卡片一覽彈窗（點擊機率框才顯示） */}
       {tierModalOpen && (() => {
@@ -1720,7 +1827,7 @@ export default function WishPackPage() {
               calculation.singlePrice,
               calculation.probD,
               sharedAvg.avgDValue,
-              rtpConfig.lambdaD
+              isAdvanced ? WISH_PACK_CONFIG.ADVANCED_LAMBDA_D : rtpConfig.lambdaD
             )
           : 0;
         const tierProbTotal = calculation
@@ -1839,29 +1946,46 @@ export default function WishPackPage() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-3 text-xs text-slate-300 leading-relaxed">
-              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 space-y-1">
-                <div className="font-black text-amber-200">STEP 1｜挑選 1～10 張同運動 A 賞裝入卡包</div>
-                <p>從左側點選心儀 A 賞卡片（上限 10 張、總值 NT$150,000），卡片會直接裝進右側專屬鋁箔卡包。同一包限選單一運動分類，B / C / D 賞也會自動對應同一運動！</p>
+              <div className="rounded-xl border border-amber-300/30 bg-amber-400/[0.06] p-3.5 space-y-1.5">
+                <div className="font-black text-[#FDE68A]">STEP 1｜選擇您的許願難度（三大戰場）</div>
+                <ul className="space-y-1 text-[11.5px] text-slate-200 list-disc pl-4">
+                  <li>
+                    <span className="font-bold text-cyan-200">初級・小資場</span>：無 A 賞，自選 <span className="font-bold text-white">1 張心儀 B 賞</span> ＋ C / D 賞，門檻低、最高機率達 <span className="font-bold text-amber-200">30%</span>。
+                  </li>
+                  <li>
+                    <span className="font-bold text-[#FDE68A]">中級・經典場</span>：自選 <span className="font-bold text-white">1～10 張同運動 A 賞</span>（總值上限 NT$150,000）＋ B / C / D 全賞，最高機率 <span className="font-bold text-amber-200">25%</span>。
+                  </li>
+                  <li>
+                    <span className="font-bold text-rose-300">高級・決戰場</span>：僅 <span className="font-bold text-white">A 賞（1～10 張）＋ D 賞</span> 直球對決（忽略 B / C 賞），<span className="font-bold text-rose-200">單抽金額無上限、A 賞機率最高直衝 70%</span>！
+                  </li>
+                </ul>
+                <p className="text-[11px] text-slate-400 pt-0.5">
+                  ※ 同一卡包限選單一運動分類，副獎池也會自動對應同一運動，絕不混搭。
+                </p>
               </div>
 
               <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 space-y-1">
                 <div className="font-black text-amber-200">STEP 2｜自由調整「單抽金額」或「目標機率」</div>
-                <p>單抽價介於 NT$99 ～ NT$30,000，支援拉桿或直接打字輸入。單抽金額越高，A / B / C 賞命中率全部即時同步提升，所有卡片機率 100% 公開透明。</p>
+                <p>支援滑桿拖動或直接輸入數字，單抽金額越高、大獎命中率同步提升。所有賞別與單卡機率皆 100% 公開透明，點擊 B / C / D 賞即可檢視完整卡表。</p>
               </div>
 
               <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 space-y-1">
-                <div className="font-black text-amber-200">STEP 3｜點擊專屬卡包 → 撕包 → 全方位咪牌</div>
-                <p>點擊右側專屬金屬卡包即可選擇 1 / 3 / 10 連抽開卡，全程採用 SHA-256 公開公平驗證。撕開鋁箔封口後可上下左右＋四角滑動咪牌，連抽自動累計戰利品總結。</p>
+                <div className="font-black text-amber-200">STEP 3｜點擊開卡・連抽專屬折扣＋全方位咪牌</div>
+                <p>
+                  支援 <span className="font-bold text-white">1 抽</span>、<span className="font-bold text-[#FDE68A]">3 連抽（97 折）</span>、<span className="font-bold text-[#FDE68A]">10 連抽（95 折）</span>，全程採用 SHA-256 公開公平驗證。撕開專屬金屬卡包後可全方向滑動咪牌，連抽自動累計戰利品總結。
+                </p>
               </div>
 
-              <div className="rounded-xl border border-amber-300/30 bg-amber-400/[0.07] p-3.5 space-y-1">
-                <div className="font-black text-[#FDE68A]">STEP 4｜未中必得 20% P+ 紅利回饋（全站通用保底兌換）</div>
-                <p>每次未中 A 賞除獲得 B / C / D 賞卡片外，另回饋單抽金額 20% 的「P+ 紅利點數」。P+ 紅利全站通用，集滿任一張 A 賞估值即可直接點擊卡片左上角綠色「可兌換」按鈕免費帶走！</p>
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 space-y-1">
+                <div className="font-black text-amber-200">STEP 4｜會員等級 P+ 紅利回饋與卡片兌換</div>
+                <p>每次鑽石消費皆會累積升級會員等級，並依等級獲得對應比例的「P+ 紅利點數回饋」（可於頂部資產概覽查看目前等級回饋 % 數）。P+ 紅利全站通用，達標即可直接點擊卡片左上角綠色「可兌換」按鈕免費帶走！</p>
               </div>
 
               <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/[0.07] p-3.5 space-y-1">
-                <div className="font-black text-emerald-300">STEP 5｜達 75% P+ 紅利可「🔒 鎖定保護 10 分鐘」</div>
-                <p>當您的 P+ 紅利點數達目標 A 賞價值的 75% 以上，卡片將解鎖「鎖定保護 10 分鐘」按鈕，期間他人無法抽走，安心衝刺最後保底（每人限鎖 1 張，冷卻 30 分鐘）。</p>
+                <div className="font-black text-emerald-300">STEP 5｜會員專屬「🔒 卡片鎖定保護 10 分鐘」＆即時回收</div>
+                <p>
+                  鎖定期間他人無法抽走該張卡片（每人同時限鎖 1 張，冷卻 30 分鐘）。每日免費保護次數依會員等級贈送：<span className="font-bold text-white">資深 1 次・卡牌大師 2 次・殿堂 3 次・傳奇 4 次・P+卡神 5 次</span>；新手／進階或免費額度用完時，可花費 <span className="font-bold text-amber-200">100 鑽石</span> 啟動 10 分鐘保護！抽中卡片皆入收藏庫，可隨時申請出貨或站內快速轉點回收。
+                </p>
               </div>
             </div>
 
@@ -2013,25 +2137,52 @@ export default function WishPackPage() {
               </button>
             </div>
 
-            <div className="relative aspect-[3/4] max-h-[52vh] mx-auto w-full rounded-xl border border-white/[0.08] bg-black/40 p-3 flex items-center justify-center overflow-hidden">
-              {(zoomSide === 'back' && zoomCard.backImageUrl ? zoomCard.backImageUrl : zoomCard.imageUrl) ? (
+            <div
+              onClick={() => {
+                if (!zoomCard.backImageUrl) return;
+                setZoomSide((s) => (s === 'front' ? 'back' : 'front'));
+              }}
+              className={`relative aspect-[3/4] max-h-[52vh] mx-auto w-full rounded-xl border border-white/[0.08] bg-black/40 p-3 flex items-center justify-center overflow-hidden ${
+                zoomCard.backImageUrl ? 'cursor-pointer group' : ''
+              }`}
+              title={zoomCard.backImageUrl ? '點擊翻面檢視' : undefined}
+            >
+              {zoomSide === 'back' && zoomBackError ? (
+                <div className="flex flex-col items-center justify-center gap-2 text-center px-4">
+                  <Sparkles className="h-8 w-8 text-amber-300/40" />
+                  <div className="text-xs font-semibold text-slate-300">此卡尚未上傳背面圖片</div>
+                  <div className="text-[11px] text-slate-500">點擊畫面或按鈕翻回正面</div>
+                </div>
+              ) : (zoomSide === 'back' && zoomCard.backImageUrl ? zoomCard.backImageUrl : zoomCard.imageUrl) ? (
                 <img
+                  key={`${zoomCard.id}-${zoomSide}`}
                   src={zoomSide === 'back' && zoomCard.backImageUrl ? zoomCard.backImageUrl : zoomCard.imageUrl}
                   alt={zoomCard.title}
-                  className="h-full w-full object-contain"
+                  onError={() => {
+                    if (zoomSide === 'back') setZoomBackError(true);
+                  }}
+                  className="h-full w-full object-contain transition-transform duration-300"
                 />
               ) : (
                 <Sparkles className="h-10 w-10 text-amber-300/30" />
               )}
               {zoomCard.backImageUrl && (
-                <button
-                  type="button"
-                  onClick={() => setZoomSide((s) => (s === 'front' ? 'back' : 'front'))}
-                  className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-black/75 px-2.5 py-1 text-[11px] font-semibold text-[#FDE68A] hover:bg-black cursor-pointer"
-                >
-                  <RotateCw className="h-3 w-3" />
-                  <span>{zoomSide === 'front' ? '看背面' : '看正面'}</span>
-                </button>
+                <>
+                  <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full border border-white/15 bg-black/70 px-2.5 py-0.5 text-[10px] font-bold text-slate-200 backdrop-blur-sm">
+                    {zoomSide === 'front' ? '正面' : '背面'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setZoomSide((s) => (s === 'front' ? 'back' : 'front'));
+                    }}
+                    className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full border border-amber-300/50 bg-black/80 px-3 py-1.5 text-[11px] font-bold text-[#FDE68A] hover:bg-amber-400/20 shadow-lg backdrop-blur-sm cursor-pointer transition"
+                  >
+                    <RotateCw className="h-3.5 w-3.5" />
+                    <span>{zoomSide === 'front' ? '翻至背面' : '翻回正面'}</span>
+                  </button>
+                </>
               )}
             </div>
 
@@ -2058,7 +2209,9 @@ export default function WishPackPage() {
                 }}
                 className="flex-1 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-extrabold text-[#120d02] hover:brightness-105 cursor-pointer"
               >
-                {selectedIds.includes(zoomCard.id) ? '移出專屬 A 賞' : '加入專屬 A 賞'}
+                {selectedIds.includes(zoomCard.id)
+                  ? `移出專屬 ${isBeginner ? 'B 賞' : 'A 賞'}`
+                  : `加入專屬 ${isBeginner ? 'B 賞' : 'A 賞'}`}
               </button>
             </div>
           </div>

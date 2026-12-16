@@ -25,7 +25,7 @@ import {
   Unlock,
   ShieldCheck,
 } from 'lucide-react';
-import { DEFAULT_WISH_PACK_RTP, type WishPackRtpConfig } from '@/lib/wish-pack-math';
+import { computeStandardBuybackDiamonds, DEFAULT_WISH_PACK_RTP, type WishPackRtpConfig } from '@/lib/wish-pack-math';
 import type {
   WishCatalogCard,
   WishPriceTier,
@@ -252,7 +252,7 @@ export default function AdminWishPackPage() {
     setFormBackImageUrl(card?.backImageUrl || '');
     setFormValue(String(card?.value ?? 15000));
     setFormStock(String(card?.stock ?? 1));
-    setFormBuyback(String(card?.buybackDiamonds ?? Math.round((card?.value ?? 15000) * 0.7)));
+    setFormBuyback(String(card?.buybackDiamonds ?? computeStandardBuybackDiamonds(card?.value ?? 15000, 'A')));
     setFormIsActive(card ? card.isActive : true);
   };
 
@@ -267,7 +267,7 @@ export default function AdminWishPackPage() {
     setFormSport((item?.sport || 'basketball') as WishSportCategory);
     setFormValue(String(item?.value ?? 4000));
     setFormStock(String(item?.stock ?? -1));
-    setFormBuyback(String(item?.buybackDiamonds ?? 10));
+    setFormBuyback(String(item?.buybackDiamonds ?? computeStandardBuybackDiamonds(item?.value ?? 4000, item?.rewardTier || 'B')));
     setFormIsActive(item ? item.isActive : true);
   };
 
@@ -514,7 +514,7 @@ export default function AdminWishPackPage() {
               許願自組卡包管理（Wish Pack v2）
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              A 賞總值上限 NT$150,000・25% 許願能量（4x 保底・90 天滾動展延）・<span className="text-emerald-300 font-semibold">新卡上傳自動依運動與金額分類進池</span>
+              A 賞總值上限 NT$150,000・初／中／高級三難度戰場・<span className="text-emerald-300 font-semibold">新卡上傳自動依運動與金額分類進池</span>
             </p>
           </div>
         </div>
@@ -1165,12 +1165,12 @@ export default function AdminWishPackPage() {
                 {stats.realizedMarginPct.toFixed(2)}%
               </div>
             </div>
-            <div className="rounded-2xl border border-amber-300/30 bg-amber-400/[0.06] p-5">
-              <div className="text-xs text-amber-200/80">全站未兌換許願能量（遞延負債）</div>
-              <div className="mt-2 text-2xl font-bold text-amber-200 tabular-nums">
+            <div className="rounded-2xl border border-amber-300/45 bg-[#0a0f1c] p-5 shadow-[inset_0_0_24px_rgba(251,191,36,0.08)]">
+              <div className="text-xs text-amber-200/90 font-semibold">全站未兌換許願能量（遞延負債）</div>
+              <div className="mt-2 text-2xl font-bold text-[#FDE68A] tabular-nums">
                 NT${stats.activeEnergyLiability.toLocaleString()}
               </div>
-              <div className="mt-1 text-xs text-slate-400">
+              <div className="mt-1 text-xs text-slate-300">
                 持有會員數：{stats.activeEnergyHolders} 人
               </div>
             </div>
@@ -1619,7 +1619,7 @@ export default function AdminWishPackPage() {
                       if (!editId && modalMode === 'catalog') {
                         const num = Number(val);
                         if (Number.isFinite(num) && num > 0) {
-                          setFormBuyback(String(Math.round(num * 0.7)));
+                          setFormBuyback(String(computeStandardBuybackDiamonds(num, modalMode === 'catalog' ? 'A' : formRewardTier)));
                         }
                       }
                     }}

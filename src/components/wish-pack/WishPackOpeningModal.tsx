@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { ArrowLeft, Gem, Loader2, Sparkles, X, Zap } from 'lucide-react';
 import { WishPackFoilCard } from './WishPackFoilCard';
+import { getWishDrawDiscountLabel, getWishDrawTotalCost } from '@/lib/wish-pack-math';
 import { CloveSummoningAnimation } from '@/components/draw/CloveSummoningAnimation';
 import { RevealComponent } from '@/components/draw/RevealComponent';
 import { DrawResults } from '@/components/draw/DrawResults';
@@ -40,6 +41,7 @@ interface WishPackOpeningModalProps {
   selectedCount: number;
   singlePrice: number;
   probAPct: number;
+  tierLabel?: string;
   selectedCardProbs?: WishCardProbability[];
   initialDrawCount: 1 | 3 | 10;
   userPoints: number | null;
@@ -59,6 +61,7 @@ export function WishPackOpeningModal({
   selectedCount,
   singlePrice,
   probAPct,
+  tierLabel = 'A 賞',
   selectedCardProbs = [],
   initialDrawCount,
   userPoints,
@@ -137,9 +140,22 @@ export function WishPackOpeningModal({
     [cumulativeOutcomes]
   );
 
+  // 開啟全螢幕開卡視窗時鎖定背景頁面捲動，避免能往下滑動（必須位於 early return 之前）
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [open]);
+
   if (!open) return null;
 
-  const totalCost = singlePrice * drawCount;
+  const totalCost = getWishDrawTotalCost(singlePrice, drawCount);
   const currentPrize = currentBatchPrizes[currentIdx] || null;
 
   const triggerCelebration = () => {
@@ -257,72 +273,78 @@ export function WishPackOpeningModal({
   // === 階段 1：確認開抽（輕巧確認框） ===
   if (stage === 'confirm') {
     return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-3 sm:p-5 backdrop-blur-md">
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-3 sm:p-4 backdrop-blur-md">
         <div
           className={`relative flex max-h-[94vh] w-full ${
-            selectedCardProbs.length > 0 ? 'max-w-2xl' : 'max-w-md'
+            selectedCardProbs.length > 0 ? 'max-w-xl' : 'max-w-sm'
           } flex-col overflow-hidden rounded-2xl border border-amber-300/40 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#060912] shadow-[0_28px_80px_rgba(0,0,0,0.95)]`}
         >
           <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none" />
-          <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
-            <div className="flex items-center gap-2 text-sm font-bold text-white">
+          <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-2.5">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-white">
               <Sparkles className="h-4 w-4 text-amber-300" />
               <span>確認開抽專屬許願卡包</span>
             </div>
             {!submitting && (
               <button onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4 sm:h-5 sm:w-5" />
               </button>
             )}
           </div>
 
-          <div className="overflow-y-auto p-3.5 sm:p-5 flex flex-col items-center gap-3 sm:gap-4">
-            <div className="w-full flex flex-col sm:flex-row items-center sm:items-stretch gap-3 sm:gap-4">
+          <div className="overflow-y-auto p-3 sm:p-4 flex flex-col items-center gap-2.5 sm:gap-3">
+            <div className={`w-full flex flex-row items-center sm:items-stretch gap-2.5 sm:gap-3.5 ${selectedCardProbs.length === 0 ? 'justify-center' : ''}`}>
               <div className="shrink-0 flex items-center justify-center">
-                <div className="sm:hidden">
+                {/* 手機版精準縮放容器（scale 0.58 實際寬 98px × 高 165px，完全收進 104×178 容器不溢出） */}
+                <div className="sm:hidden relative w-[104px] h-[178px] flex items-center justify-center overflow-hidden">
+                  <div className="w-[168px] scale-[0.58] origin-center shrink-0">
+                    <WishPackFoilCard
+                      sport={sport}
+                      topCard={topCard}
+                      selectedCount={selectedCount}
+                      singlePrice={singlePrice}
+                      probAPct={probAPct}
+                      tierLabel={tierLabel}
+                      clickable={false}
+                      compact
+                    />
+                  </div>
+                </div>
+                <div className="hidden sm:block w-[152px] shrink-0">
                   <WishPackFoilCard
                     sport={sport}
                     topCard={topCard}
                     selectedCount={selectedCount}
                     singlePrice={singlePrice}
                     probAPct={probAPct}
+                    tierLabel={tierLabel}
                     clickable={false}
                     compact
-                  />
-                </div>
-                <div className="hidden sm:block">
-                  <WishPackFoilCard
-                    sport={sport}
-                    topCard={topCard}
-                    selectedCount={selectedCount}
-                    singlePrice={singlePrice}
-                    probAPct={probAPct}
-                    clickable={false}
                   />
                 </div>
               </div>
 
               {selectedCardProbs.length > 0 && (
-                <div className="flex-1 min-w-0 w-full flex flex-col rounded-xl border border-white/[0.08] bg-white/[0.03] p-2.5 sm:p-3">
-                  <div className="flex items-center justify-between pb-1.5 sm:pb-2 mb-1.5 sm:mb-2 border-b border-white/[0.08] text-[11px] sm:text-xs">
-                    <span className="font-bold text-amber-200">
-                      本包 A 賞卡片與機率（{selectedCardProbs.length} 張）
+                <div className="flex-1 min-w-0 w-full flex flex-col rounded-xl border border-white/[0.08] bg-white/[0.03] p-2 sm:p-2.5">
+                  <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-white/[0.08] text-[10.5px] sm:text-xs gap-1">
+                    <span className="font-bold text-amber-200 truncate">
+                      本包目標大獎（{selectedCardProbs.length}張）
                     </span>
-                    <span className="text-[10.5px] sm:text-[11px] font-semibold text-slate-300 tabular-nums">
-                      總計 {probAPct.toFixed(2)}%
+                    <span className="text-[10px] sm:text-[11px] font-semibold text-slate-300 tabular-nums shrink-0">
+                      {probAPct.toFixed(2)}%
                     </span>
                   </div>
-                  <div className="flex-1 max-h-[108px] sm:max-h-[260px] overflow-y-auto space-y-1 sm:space-y-1.5 pr-1">
+                  <div className="flex-1 max-h-[120px] sm:max-h-[205px] overflow-y-auto space-y-1 pr-0.5">
                     {selectedCardProbs.map((item) => (
                       <div
                         key={item.cardId}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-black/30 px-2.5 py-1.5 text-xs"
+                        className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-black/30 px-2 py-1 text-[11px]"
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="truncate font-medium text-slate-100" title={item.title}>
+                          <div className="truncate font-medium text-slate-100 leading-tight" title={item.title}>
                             {item.title}
                           </div>
-                          <div className="text-[10px] text-slate-400 tabular-nums">
+                          <div className="text-[10px] text-slate-400 tabular-nums leading-tight mt-0.5">
                             NT${item.value.toLocaleString()}
                           </div>
                         </div>
@@ -336,35 +358,45 @@ export function WishPackOpeningModal({
               )}
             </div>
 
-            <div className="w-full space-y-3">
+            <div className="w-full space-y-2.5">
               <div className="grid grid-cols-3 gap-2">
-                {([1, 3, 10] as const).map((cnt) => (
-                  <button
-                    key={cnt}
-                    type="button"
-                    onClick={() => setDrawCount(cnt)}
-                    className={`rounded-xl border py-2.5 text-center transition cursor-pointer ${
-                      drawCount === cnt
-                        ? 'border-amber-300 bg-amber-400/20 text-[#FDE68A]'
-                        : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
-                    }`}
-                  >
-                    <div className="text-sm font-black">{cnt} 抽</div>
-                    <div className="text-[11px] tabular-nums opacity-80">
-                      {(singlePrice * cnt).toLocaleString()} 鑽
-                    </div>
-                  </button>
-                ))}
+                {([1, 3, 10] as const).map((cnt) => {
+                  const discounted = getWishDrawTotalCost(singlePrice, cnt);
+                  const discountLabel = getWishDrawDiscountLabel(cnt);
+                  const insufficient = userPoints !== null && userPoints < discounted;
+                  return (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => setDrawCount(cnt)}
+                      className={`relative rounded-xl border py-2 text-center transition cursor-pointer ${
+                        drawCount === cnt
+                          ? 'border-amber-300 bg-amber-400/20 text-[#FDE68A]'
+                          : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
+                      } ${insufficient ? 'opacity-75' : ''}`}
+                    >
+                      {discountLabel && (
+                        <span className="absolute -top-2 right-1.5 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-1.5 py-0.5 text-[9px] font-black text-[#120d02] shadow-sm leading-none">
+                          {discountLabel}
+                        </span>
+                      )}
+                      <div className="text-xs sm:text-sm font-black">{cnt} 抽</div>
+                      <div className={`text-[11px] tabular-nums ${insufficient ? 'text-rose-400 font-bold' : 'opacity-90'}`}>
+                        {discounted.toLocaleString()} 鑽
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-black/40 px-4 py-2.5 text-xs tabular-nums">
+              <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-black/40 px-3.5 py-2 text-xs tabular-nums">
                 <span className="text-slate-400">本次消耗鑽石</span>
-                <span className="flex items-center gap-1 text-base font-black text-[#FDE68A]">
-                  <Gem className="h-4 w-4 text-cyan-300" />
+                <span className="flex items-center gap-1 text-sm sm:text-base font-black text-[#FDE68A]">
+                  <Gem className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-cyan-300" />
                   {totalCost.toLocaleString()} 鑽
                   {userPoints !== null && (
-                    <span className="ml-1 text-[11px] font-normal text-slate-400">
-                      （餘額 {userPoints.toLocaleString()}）
+                    <span className={`ml-1 text-[11px] font-normal ${userPoints < totalCost ? 'text-rose-400 font-semibold' : 'text-slate-400'}`}>
+                      （{userPoints < totalCost ? `餘額不足・剩 ${userPoints.toLocaleString()}` : `餘額 ${userPoints.toLocaleString()}`}）
                     </span>
                   )}
                 </span>
@@ -374,7 +406,7 @@ export function WishPackOpeningModal({
                 type="button"
                 disabled={submitting}
                 onClick={() => handleConfirmDraw(drawCount)}
-                className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-3.5 text-sm font-black text-[#120d02] shadow-[0_8px_28px_rgba(251,191,36,0.35)] hover:brightness-105 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 sm:py-3 text-xs sm:text-sm font-black text-[#120d02] shadow-[0_8px_28px_rgba(251,191,36,0.35)] hover:brightness-105 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
               >
                 {submitting ? (
                   <>
@@ -427,7 +459,7 @@ export function WishPackOpeningModal({
                 <p>1. <strong className="text-white">獨立機率與公開驗證</strong>：本服務每抽皆為獨立隨機開獎，全程採用 SHA-256 伺服器加密種子與 Provably Fair 公開雜湊驗證，所有機率皆依實際卡片估值即時運算公開。</p>
                 <p>2. <strong className="text-white">無七日鑑賞期聲明</strong>：依《消費者保護法》第 19 條及「通訊交易解除權合理例外情事適用準則」，本商品屬「非以有形媒介提供之數位內容或一經提供即為完成之線上服務」，點擊確認開抽並完成開獎後即視為履約完成，恕不接受撤銷或退還鑽石。</p>
                 <p>3. <strong className="text-white">實體卡片與庫存保護</strong>：因本玩法為多人即時獨立抽卡，若多筆交易同時命中最後一張庫存，系統將以伺服器交易順序為準並自動退還未成交項目之鑽石或紅利，不影響其他已成交獎項。</p>
-                <p>4. <strong className="text-white">P+ 紅利回饋</strong>：未中 A 賞所回饋之 P+ 紅利點數為平台贈與之活動回饋，限於本平台站內折抵或兌換指定卡片，不得要求折換現金。</p>
+                <p>4. <strong className="text-white">P+ 紅利回饋</strong>：依會員等級鑽石消費所回饋之 P+ 紅利點數為平台贈與之會員禮遇，限於本平台站內兌換卡片或獎品，不得要求折換現金。</p>
               </div>
               <button
                 type="button"
@@ -453,7 +485,7 @@ export function WishPackOpeningModal({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex flex-col justify-between items-center h-[100dvh] min-h-[100dvh] w-screen p-2 sm:p-4 overflow-hidden select-none text-white"
+      className="fixed inset-0 z-[100] flex flex-col justify-between items-center h-[100dvh] max-h-[100dvh] w-screen p-2 sm:p-4 overflow-hidden overscroll-none touch-none select-none text-white"
       style={{
         backgroundImage: `url("${DRAW_STAGE_BG}")`,
         backgroundSize: 'cover',
@@ -507,8 +539,8 @@ export function WishPackOpeningModal({
         </div>
       )}
 
-      {/* 中央主舞台 */}
-      <div className="relative z-20 flex-1 w-full flex flex-col items-center justify-center overflow-y-auto py-2">
+      {/* 中央主舞台（固定一屏不可往下滑） */}
+      <div className="relative z-20 flex-1 min-h-0 w-full flex flex-col items-center justify-center overflow-hidden py-1">
         {/* === 階段 2：全螢幕 CloveSummoningAnimation 撕包 === */}
         {stage === 'tear' && result && (
           <CloveSummoningAnimation
@@ -516,13 +548,14 @@ export function WishPackOpeningModal({
             drawCount={result.outcomes.length}
             poolName="許願自組卡包"
             hybridTier={hybridTier}
+            packTitleOverride="WISH PACK"
             onAnimationComplete={() => setStage('reveal')}
           />
         )}
 
         {/* === 階段 3：全螢幕 RevealComponent 咪牌翻卡（100% 同款） === */}
         {stage === 'reveal' && currentPrize && (
-          <div className="flex flex-col items-center justify-center gap-4 w-full max-w-md px-3">
+          <div className="flex flex-col items-center justify-center gap-2.5 sm:gap-3 w-full max-w-md px-3">
             {/* 上方資訊（翻開後顯示 第 X / N 項 + 卡名 + 賞別膠囊） */}
             {isRevealed && (
               <div className="text-center space-y-1 animate-fade-in-up">
@@ -540,38 +573,41 @@ export function WishPackOpeningModal({
               </div>
             )}
 
-            {/* 官方同款 RevealComponent + A/B/C/D 賞雙層能量衝擊波閃光（固定寬度防止縮小成橢圓） */}
-            <div className="relative w-[170px] md:w-[220px] flex items-center justify-center">
+            {/* 官方同款 RevealComponent + A/B/C/D 賞雙層能量衝擊波閃光（依視窗高度自動限幅防止撞到底部操作列） */}
+            <div className="relative w-[min(205px,58vw,34dvh)] sm:w-[min(225px,35dvh)] md:w-[min(245px,35dvh)] flex items-center justify-center">
               {isRevealed && (
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
                   <motion.div
                     initial={{ scale: 0.8, opacity: 0.9 }}
                     animate={{ scale: [0.8, 2.2], opacity: [0.9, 0] }}
-                    transition={{ duration: 1.1, ease: 'easeOut', repeat: Infinity, repeatDelay: 0.4 }}
+                    transition={{
+                      duration: 1.1,
+                      ease: 'easeOut',
+                      repeat: currentPrize.tier === 'A' || currentPrize.tier === 'B' ? 2 : 1,
+                      repeatDelay: 0.35,
+                    }}
                     className={`absolute w-full h-full rounded-[2.2rem] border-2 transform-gpu will-change-transform ${
                       currentPrize.tier === 'B'
-                        ? 'border-slate-200 shadow-[0_0_30px_rgba(226,232,240,0.75)]'
+                        ? 'border-slate-200 shadow-[0_0_24px_rgba(226,232,240,0.7)]'
                         : currentPrize.tier === 'C'
-                        ? 'border-amber-600 shadow-[0_0_28px_rgba(217,119,6,0.7)]'
+                        ? 'border-amber-600 shadow-[0_0_22px_rgba(217,119,6,0.65)]'
                         : currentPrize.tier === 'D'
-                        ? 'border-white shadow-[0_0_26px_rgba(255,255,255,0.65)]'
-                        : 'border-amber-300 shadow-[0_0_34px_rgba(251,191,36,0.75)]'
+                        ? 'border-white shadow-[0_0_20px_rgba(255,255,255,0.55)]'
+                        : 'border-amber-300 shadow-[0_0_28px_rgba(251,191,36,0.75)]'
                     }`}
                   />
-                  <motion.div
-                    initial={{ scale: 0.8, opacity: 0.7 }}
-                    animate={{ scale: [0.8, 2.7], opacity: [0.7, 0] }}
-                    transition={{ duration: 1.3, ease: 'easeOut', delay: 0.2, repeat: Infinity, repeatDelay: 0.4 }}
-                    className={`absolute w-full h-full rounded-[2.8rem] border transform-gpu will-change-transform ${
-                      currentPrize.tier === 'B'
-                        ? 'border-slate-300 shadow-[0_0_35px_rgba(203,213,225,0.55)]'
-                        : currentPrize.tier === 'C'
-                        ? 'border-amber-500 shadow-[0_0_30px_rgba(217,119,6,0.5)]'
-                        : currentPrize.tier === 'D'
-                        ? 'border-slate-100 shadow-[0_0_28px_rgba(255,255,255,0.45)]'
-                        : 'border-yellow-200 shadow-[0_0_40px_rgba(245,158,11,0.55)]'
-                    }`}
-                  />
+                  {(currentPrize.tier === 'A' || currentPrize.tier === 'B') && (
+                    <motion.div
+                      initial={{ scale: 0.8, opacity: 0.7 }}
+                      animate={{ scale: [0.8, 2.6], opacity: [0.7, 0] }}
+                      transition={{ duration: 1.25, ease: 'easeOut', delay: 0.2, repeat: 2, repeatDelay: 0.35 }}
+                      className={`absolute w-full h-full rounded-[2.8rem] border transform-gpu will-change-transform ${
+                        currentPrize.tier === 'B'
+                          ? 'border-slate-300 shadow-[0_0_28px_rgba(203,213,225,0.5)]'
+                          : 'border-yellow-200 shadow-[0_0_32px_rgba(245,158,11,0.55)]'
+                      }`}
+                    />
+                  )}
                 </div>
               )}
               <div className="relative z-10 w-full">
@@ -604,9 +640,9 @@ export function WishPackOpeningModal({
               </div>
               <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/35 bg-amber-400/10 px-4 py-1 text-xs font-bold text-[#FDE68A] tabular-nums">
                 <Zap className="w-3.5 h-3.5 text-amber-300" />
-                <span>本次累計許願能量 +{cumulativeEnergyGained.toLocaleString()}</span>
+                <span>本次累計 P+ 紅利回饋 +{cumulativeEnergyGained.toLocaleString()}</span>
                 <span className="text-slate-400">｜</span>
-                <span>總能量 {result.wishEnergy.toLocaleString()}</span>
+                <span>目前 P+ 紅利 {result.wishEnergy.toLocaleString()}</span>
               </div>
             </div>
 
@@ -633,26 +669,40 @@ export function WishPackOpeningModal({
               </button>
             ) : (
               <>
-                {/* 第一排：1抽 / 3連抽 / 10連抽 */}
+                {/* 第一排：1抽 / 3連抽(97折) / 10連抽(95折) */}
                 <div className="grid grid-cols-3 gap-2">
                   {([1, 3, 10] as const).map((cnt) => {
                     const isTen = cnt === 10;
+                    const discounted = getWishDrawTotalCost(singlePrice, cnt);
+                    const discountLabel = getWishDrawDiscountLabel(cnt);
+                    const insufficient = userPoints !== null && userPoints < discounted;
                     return (
                       <button
                         key={cnt}
                         type="button"
                         disabled={submitting}
                         onClick={() => handleConfirmDraw(cnt)}
-                        className={`rounded-xl py-2 px-2 text-center transition disabled:opacity-50 cursor-pointer ${
+                        className={`relative rounded-xl py-2 px-2 text-center transition disabled:opacity-50 cursor-pointer ${
                           isTen
                             ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-md'
                             : 'border border-white/10 bg-white/[0.04] text-white hover:border-amber-300/40 font-bold'
-                        }`}
+                        } ${insufficient ? 'opacity-65' : ''}`}
                       >
+                        {discountLabel && (
+                          <span
+                            className={`absolute -top-2 right-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-black shadow-sm leading-none ${
+                              isTen
+                                ? 'bg-[#120d02] text-[#FDE68A] border border-amber-300/50'
+                                : 'bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02]'
+                            }`}
+                          >
+                            {discountLabel}
+                          </span>
+                        )}
                         <div className="text-xs sm:text-sm">{cnt === 1 ? '1 抽' : `${cnt} 連抽`}</div>
-                        <div className={`mt-0.5 text-[11px] tabular-nums flex items-center justify-center gap-0.5 ${isTen ? 'text-[#120d02]' : 'text-amber-200'}`}>
+                        <div className={`mt-0.5 text-[11px] tabular-nums flex items-center justify-center gap-0.5 ${insufficient ? (isTen ? 'text-rose-800' : 'text-rose-400') : isTen ? 'text-[#120d02]' : 'text-amber-200'}`}>
                           <Gem className={`w-3 h-3 ${isTen ? 'text-sky-700' : 'text-cyan-300'}`} />
-                          <span>{(singlePrice * cnt).toLocaleString()}</span>
+                          <span>{discounted.toLocaleString()}</span>
                         </div>
                       </button>
                     );

@@ -298,7 +298,7 @@ export function InteractiveAchievementWall({
                   {username} 的榮譽殿堂
                 </h3>
                 <p className="text-xs text-slate-400">
-                  達成各項收藏與對戰里程碑，領取專屬 <span className="text-[#FDE68A] font-semibold">P+ 紅利點數</span> 與成就積分
+                  達成各項許願開包與收藏里程碑，領取專屬 <span className="text-[#FDE68A] font-semibold">P+ 紅利點數</span> 與成就積分
                 </p>
               </div>
             </div>

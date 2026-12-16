@@ -5,7 +5,7 @@ import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyAdminRequest } from '@/lib/server-auth';
 import { cleanFirestoreData } from '@/lib/utils';
 import { fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
-import { normalizeWishPackRtp } from '@/lib/wish-pack-math';
+import { computeStandardBuybackDiamonds, normalizeWishPackRtp } from '@/lib/wish-pack-math';
 
 function verifyRtpPassword(input: unknown): boolean {
   const raw = typeof input === 'string' ? input.trim() : '';
@@ -55,7 +55,7 @@ export async function GET(req: Request) {
         .select('sourceCardId', 'priceTier', 'rewardTier', 'sport', 'title', 'imageUrl', 'value', 'buybackDiamonds', 'stock', 'isActive', 'isPoints', 'points', 'createdAt', 'updatedAt')
         .get(),
       db.collection('wish_draws').orderBy('createdAt', 'desc').limit(100).get().catch(() => db.collection('wish_draws').limit(100).get()),
-      db.collection('users').where('wishEnergy', '>', 0).select('wishEnergy', 'wishEnergyExpiresAt').get().catch(() => null),
+      db.collection('users').where('bonusPoints', '>', 0).select('bonusPoints').get().catch(() => null),
       db.collection('systemConfig').doc('main').get().catch(() => null),
       db.collection('systemConfig').doc('wishPackRtp').get().catch(() => null),
       includeCandidates
@@ -173,7 +173,8 @@ export async function GET(req: Request) {
         const sid = String(d.sourceCardId || '').trim();
         const live = sid ? liveAllCardsMap.get(sid) : undefined;
         const resolvedValue = live && live.exists ? live.value : Number(d.value || 0);
-        const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Math.max(1, Number(d.stock || 1))) : Number(d.stock || 0);
+        const rawDocStock = d.stock === undefined || d.stock === null ? 1 : Number(d.stock);
+        const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Math.max(0, rawDocStock)) : Math.max(0, rawDocStock);
         return {
           id: doc.id,
           sourceCardId: sid,
@@ -183,7 +184,7 @@ export async function GET(req: Request) {
           backImageUrl: sanitizeListImageUrl(live && live.exists ? live.backImageUrl : d.backImageUrl),
           value: resolvedValue,
           stock: resolvedStock,
-          buybackDiamonds: live && live.exists ? Math.round(resolvedValue * 0.7) : Number(d.buybackDiamonds || 0),
+          buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(resolvedValue, 'A') : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(resolvedValue, 'A')),
           isActive: Boolean(d.isActive),
           createdAt: toIso(d.createdAt),
           updatedAt: toIso(d.updatedAt),
@@ -208,7 +209,7 @@ export async function GET(req: Request) {
           imageUrl: sanitizeListImageUrl(live && live.exists ? live.imageUrl : d.imageUrl) || (sid ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=front` : ''),
           backImageUrl: sanitizeListImageUrl(live && live.exists ? live.backImageUrl : d.backImageUrl),
           value: resolvedValue,
-          buybackDiamonds: live && live.exists ? Math.round(resolvedValue * 0.7) : Number(d.buybackDiamonds || 0),
+          buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(resolvedValue, d.rewardTier) : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(resolvedValue, d.rewardTier)),
           stock: resolvedStock,
           isActive: Boolean(d.isActive),
           isPoints: Boolean(d.isPoints),
@@ -247,17 +248,14 @@ export async function GET(req: Request) {
       totalIssuedValue += results.reduce((acc: number, r: any) => acc + Number(r?.value || 0), 0);
     });
 
-    const nowMs = Date.now();
     let activeEnergyLiability = 0;
     let activeEnergyHolders = 0;
     if (energyUsersSnap) {
       energyUsersSnap.docs.forEach((doc) => {
         const u = doc.data() || {};
-        const energy = Number(u.wishEnergy || 0);
-        const expIso = toIso(u.wishEnergyExpiresAt);
-        const expMs = expIso ? new Date(expIso).getTime() : null;
-        if (energy > 0 && (expMs === null || expMs >= nowMs)) {
-          activeEnergyLiability += energy;
+        const bp = Number(u.bonusPoints || 0);
+        if (bp > 0) {
+          activeEnergyLiability += bp;
           activeEnergyHolders += 1;
         }
       });
@@ -349,6 +347,89 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, isWishPackEnabled: enabled });
     }
 
+    // 1.5 當卡片被調用到其他池子（cardPools / betting-items）時，自動從許願池下架（避免重複開出）
+    if (body.target === 'delist_assigned_cards') {
+      const cardIds: string[] = Array.isArray(body.cardIds)
+        ? Array.from(new Set(body.cardIds.map((x: any) => String(x || '').trim()).filter(Boolean)))
+        : [];
+      if (cardIds.length === 0) {
+        return NextResponse.json({ success: true, delistedCount: 0 });
+      }
+      const idSet = new Set(cardIds);
+      const [catSnap, shSnap] = await Promise.all([
+        db.collection('wish_catalog').select('sourceCardId', 'isActive', 'stock').get(),
+        db.collection('wish_shared_pools').select('sourceCardId', 'isActive', 'stock').get(),
+      ]);
+      let batch = db.batch();
+      let ops = 0;
+      let delistedCount = 0;
+
+      for (const snap of [...catSnap.docs, ...shSnap.docs]) {
+        const d = snap.data() || {};
+        const sid = String(d.sourceCardId || '').trim();
+        if (!sid || !idSet.has(sid)) continue;
+        if (!d.isActive && Number(d.stock || 0) === 0) continue;
+        batch.update(snap.ref, {
+          isActive: false,
+          stock: 0,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        ops++;
+        delistedCount++;
+        if (ops >= 400) {
+          await batch.commit();
+          batch = db.batch();
+          ops = 0;
+        }
+      }
+      if (ops > 0) await batch.commit();
+      return NextResponse.json({ success: true, delistedCount });
+    }
+
+    // 1.6 清除許願卡包與每日轉盤測試數據（供後台「清除全站測試數據」透過 Admin SDK 安全呼叫）
+    if (body.target === 'clear_test_data') {
+      const clearCollection = async (colName: string) => {
+        const snap = await db.collection(colName).select().get();
+        let count = 0;
+        for (let i = 0; i < snap.docs.length; i += 400) {
+          const b = db.batch();
+          snap.docs.slice(i, i + 400).forEach((d) => b.delete(d.ref));
+          await b.commit();
+          count += Math.min(400, snap.docs.length - i);
+        }
+        return count;
+      };
+
+      const [drawsDeleted, logsDeleted, wheelDeleted] = await Promise.all([
+        clearCollection('wish_draws'),
+        clearCollection('wish_energy_logs'),
+        clearCollection('dailyWheelWinners'),
+      ]);
+
+      // 同時解除許願池中所有測試殘留的鎖卡保護狀態
+      const [catSnap, shSnap] = await Promise.all([
+        db.collection('wish_catalog').select('reservedUntil').get(),
+        db.collection('wish_shared_pools').select('reservedUntil').get(),
+      ]);
+      const lockedDocs = [...catSnap.docs, ...shSnap.docs].filter((d) => Boolean((d.data() as any)?.reservedUntil));
+      for (let i = 0; i < lockedDocs.length; i += 400) {
+        const b = db.batch();
+        lockedDocs.slice(i, i + 400).forEach((d) => {
+          b.update(d.ref, {
+            reservedByUid: FieldValue.delete(),
+            reservedUntil: FieldValue.delete(),
+          });
+        });
+        await b.commit();
+      }
+
+      return NextResponse.json({
+        success: true,
+        deletedCount: drawsDeleted + logsDeleted + wheelDeleted,
+        unlockedCards: lockedDocs.length,
+      });
+    }
+
     // 2.5 一鍵同步「卡片總管全部未分配卡片」至許願池（自動排除售出與他池佔用，自動分運動與 A/B/C/D 賞）
     if (body.target === 'sync_all_available') {
       const [catalogSnap, sharedSnap, allCardsSnap, poolsSnap, bettingSnap] = await Promise.all([
@@ -428,7 +509,7 @@ export async function POST(req: Request) {
               backImageUrl: sanitizeListImageUrl(d.backImageUrl),
               value,
               stock: 1,
-              buybackDiamonds: Math.round(value * 0.7),
+              buybackDiamonds: computeStandardBuybackDiamonds(value, 'A'),
               isActive: true,
               createdAt: FieldValue.serverTimestamp(),
               updatedAt: FieldValue.serverTimestamp(),
@@ -447,7 +528,7 @@ export async function POST(req: Request) {
               backImageUrl: sanitizeListImageUrl(d.backImageUrl),
               value,
               stock: 1,
-              buybackDiamonds: tier === 'D' ? 10 : Math.round(value * 0.7),
+              buybackDiamonds: computeStandardBuybackDiamonds(value, tier),
               isActive: true,
               isPoints: false,
               points: 0,
@@ -488,10 +569,12 @@ export async function POST(req: Request) {
       const fixedRewardTier = ['B', 'C', 'D'].includes(body.rewardTier) ? body.rewardTier : 'B';
       const isAutoSync = Boolean(body.autoSync);
 
-      // 先檢查哪些卡片已存在於許願卡池，避免重複匯入
-      const [existingCatalogSnap, existingSharedSnap] = await Promise.all([
+      // 先檢查哪些卡片已存在於許願卡池，或已被一般卡池／拼卡佔用，避免重複匯入與一卡多賣
+      const [existingCatalogSnap, existingSharedSnap, poolsSnap, bettingSnap] = await Promise.all([
         db.collection('wish_catalog').select('sourceCardId').get(),
         db.collection('wish_shared_pools').select('sourceCardId').get(),
+        db.collection('cardPools').select('cards', 'kujiTickets', 'lastPrizeCardId', 'lastPrizeClaimed', 'status', 'remainingPacks').get().catch(() => null),
+        db.collection('betting-items').select('allCardIds', 'soldCardIds', 'status').get().catch(() => null),
       ]);
       const existingSourceIds = new Set<string>();
       existingCatalogSnap.docs.forEach((doc) => {
@@ -502,6 +585,37 @@ export async function POST(req: Request) {
         const sid = String((doc.data() as any)?.sourceCardId || '');
         if (sid) existingSourceIds.add(sid);
       });
+      if (poolsSnap) {
+        poolsSnap.docs.forEach((doc) => {
+          const p = doc.data() as any;
+          const isEnded = p?.status === 'ended' || p?.status === 'archived' || Number(p?.remainingPacks ?? 1) <= 0;
+          if (isEnded) return;
+          if (Array.isArray(p?.cards)) {
+            p.cards.forEach((c: any) => {
+              if (c?.cardId && Number(c?.quantity ?? 1) > 0) existingSourceIds.add(String(c.cardId));
+            });
+          }
+          if (Array.isArray(p?.kujiTickets)) {
+            p.kujiTickets.forEach((t: any) => {
+              if (t?.cardId && !t?.isDrawn && !t?.isSold) existingSourceIds.add(String(t.cardId));
+            });
+          }
+          if (p?.lastPrizeCardId && !p?.lastPrizeClaimed) existingSourceIds.add(String(p.lastPrizeCardId));
+        });
+      }
+      if (bettingSnap) {
+        bettingSnap.docs.forEach((doc) => {
+          const b = doc.data() as any;
+          if (b?.status === 'ended' || b?.status === 'archived') return;
+          const soldSet = new Set<string>(Array.isArray(b?.soldCardIds) ? b.soldCardIds.map(String) : []);
+          if (Array.isArray(b?.allCardIds)) {
+            b.allCardIds.forEach((cid: any) => {
+              const idStr = String(cid || '');
+              if (idStr && !soldSet.has(idStr)) existingSourceIds.add(idStr);
+            });
+          }
+        });
+      }
 
       const mapSport = (cat: string) => {
         const s = cat.toLowerCase();
@@ -519,15 +633,25 @@ export async function POST(req: Request) {
         return 'D';
       };
 
+      // 批次讀取 allCards（取代迴圈內 N+1 逐筆查詢）
+      const candidateIds = cardIds.filter((cid) => !existingSourceIds.has(cid));
+      const fetchedSnaps: FirebaseFirestore.DocumentSnapshot[] = [];
+      for (let i = 0; i < candidateIds.length; i += 200) {
+        const chunkRefs = candidateIds.slice(i, i + 200).map((cid) => db.collection('allCards').doc(cid));
+        if (chunkRefs.length > 0) {
+          const chunkSnaps = await db.getAll(...chunkRefs);
+          fetchedSnaps.push(...chunkSnaps);
+        }
+      }
+
       let batch = db.batch();
       let opsInBatch = 0;
       let importedCount = 0;
       const breakdown = { A: 0, B: 0, C: 0, D: 0 };
 
-      for (const cid of cardIds) {
-        if (existingSourceIds.has(cid)) continue;
-        const snap = await db.collection('allCards').doc(cid).get();
+      for (const snap of fetchedSnaps) {
         if (!snap.exists) continue;
+        const cid = snap.id;
         const d = snap.data() || {};
         const isSold = Boolean(d.isSold) || String(d.status || '').toLowerCase() === 'sold';
         if (isSold) continue;
@@ -557,7 +681,7 @@ export async function POST(req: Request) {
               backImageUrl: sanitizeListImageUrl(d.backImageUrl),
               value,
               stock: 1,
-              buybackDiamonds: targetTier === 'D' ? 10 : Math.round(value * 0.7),
+              buybackDiamonds: computeStandardBuybackDiamonds(value, targetTier),
               isActive: true,
               isPoints: false,
               points: 0,
@@ -577,7 +701,7 @@ export async function POST(req: Request) {
               backImageUrl: sanitizeListImageUrl(d.backImageUrl),
               value,
               stock: 1,
-              buybackDiamonds: Math.round(value * 0.7),
+              buybackDiamonds: computeStandardBuybackDiamonds(value, 'A'),
               isActive: true,
               createdAt: FieldValue.serverTimestamp(),
               updatedAt: FieldValue.serverTimestamp(),
@@ -632,7 +756,7 @@ export async function POST(req: Request) {
         backImageUrl: String(body.backImageUrl || '').trim(),
         value,
         stock,
-        buybackDiamonds: Math.max(0, Math.round(Number(body.buybackDiamonds ?? Math.round(value * 0.7)))),
+        buybackDiamonds: Math.max(0, Math.round(Number(body.buybackDiamonds ?? computeStandardBuybackDiamonds(value, 'A')))),
         isActive: body.isActive !== false,
         updatedAt: FieldValue.serverTimestamp(),
       });
@@ -663,7 +787,7 @@ export async function POST(req: Request) {
         imageUrl: String(body.imageUrl || '').trim(),
         backImageUrl: String(body.backImageUrl || '').trim(),
         value,
-        buybackDiamonds: Math.max(0, Math.round(Number(body.buybackDiamonds ?? (rewardTier === 'D' ? 10 : Math.round(value * 0.7))))),
+        buybackDiamonds: Math.max(0, Math.round(Number(body.buybackDiamonds ?? computeStandardBuybackDiamonds(value, rewardTier)))),
         stock,
         isActive: body.isActive !== false,
         isPoints: Boolean(body.isPoints),

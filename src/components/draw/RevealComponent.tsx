@@ -60,7 +60,7 @@ export function RevealComponent({
                 duration: 0.45,
                 bounce: 0.16,
             }}
-            className="flex flex-col items-center w-full max-w-[170px] md:max-w-[220px] relative transform-gpu will-change-transform"
+            className="flex flex-col items-center w-full max-w-[min(205px,58vw,34dvh)] sm:max-w-[min(225px,35dvh)] md:max-w-[min(245px,35dvh)] relative transform-gpu will-change-transform"
         >
             {/* 傳奇震撼身後向外擴散黃金衝擊波（純 transform + opacity 合成，移除昂貴 70px 動態陰影重繪） */}
             {isLegendaryRevealed && !shouldReduceMotion && (
@@ -138,34 +138,39 @@ export function RevealComponent({
                     
                     <div 
                         className={cn(
-                            "absolute inset-0 z-30 bg-slate-900 rounded-xl border-4 border-primary/50 flex flex-col items-center justify-center pointer-events-none select-none shadow-[inset_0_0_20px_rgba(6,182,212,0.3)]",
+                            "absolute inset-0 z-30 bg-[#0a0f1c] rounded-[1.1rem] sm:rounded-[1.3rem] border-2 sm:border-[3px] border-amber-300/45 flex flex-col items-center justify-center pointer-events-none select-none shadow-[inset_0_0_24px_rgba(251,191,36,0.16)]",
                             isSqueezing || isChanging
                                 ? "transition-none"
                                 : "transition-[clip-path,opacity] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                            revealPercent >= 100 ? "opacity-0" : "opacity-100"
+                            revealPercent >= 100 ? "opacity-0 invisible" : "opacity-100"
                         )} 
                         style={{ clipPath: peelGeo.coverClipPath }} 
                     >
                         {revealPercent === 0 && (
                             <>
-                                <div className="absolute top-1.5 left-1.5 w-5 h-5 border-t-2 border-l-2 border-amber-300/80 rounded-tl-md" />
-                                <div className="absolute top-1.5 right-1.5 w-5 h-5 border-t-2 border-r-2 border-amber-300/80 rounded-tr-md" />
-                                <div className="absolute bottom-1.5 left-1.5 w-5 h-5 border-b-2 border-l-2 border-amber-300/80 rounded-bl-md" />
-                                <div className="absolute bottom-1.5 right-1.5 w-5 h-5 border-b-2 border-r-2 border-amber-300/80 rounded-br-md" />
+                                <div className="absolute top-1.5 left-1.5 w-6 h-6 border-t-2 border-l-2 border-amber-300/80 rounded-tl-lg flex items-start justify-start p-0.5">
+                                    <div className="w-2.5 h-2.5 bg-gradient-to-br from-amber-300/60 to-transparent rounded-tl-sm" />
+                                </div>
+                                <div className="absolute top-1.5 right-1.5 w-6 h-6 border-t-2 border-r-2 border-amber-300/80 rounded-tr-lg flex items-start justify-end p-0.5">
+                                    <div className="w-2.5 h-2.5 bg-gradient-to-bl from-amber-300/60 to-transparent rounded-tr-sm" />
+                                </div>
+                                <div className="absolute bottom-1.5 left-1.5 w-6 h-6 border-b-2 border-l-2 border-amber-300/80 rounded-bl-lg flex items-end justify-start p-0.5">
+                                    <div className="w-2.5 h-2.5 bg-gradient-to-tr from-amber-300/60 to-transparent rounded-bl-sm" />
+                                </div>
+                                <div className="absolute bottom-1.5 right-1.5 w-6 h-6 border-b-2 border-r-2 border-amber-300/80 rounded-br-lg flex items-end justify-end p-0.5">
+                                    <div className="w-2.5 h-2.5 bg-gradient-to-tl from-amber-300/60 to-transparent rounded-br-sm" />
+                                </div>
                             </>
                         )}
                         <div className="relative">
-                            <div
-                                className="absolute -inset-4 rounded-full pointer-events-none"
-                                style={{ background: 'radial-gradient(circle, rgba(251,191,36,0.28) 0%, transparent 70%)' }}
-                            />
-                            <Disc3 className="w-12 h-12 text-primary animate-spin-slow mb-3 relative z-10" />
+                            <div className="absolute inset-0 bg-amber-400/20 blur-xl" />
+                            <Disc3 className="w-10 h-10 sm:w-12 sm:h-12 text-[#FDE68A] animate-spin-slow mb-2 sm:mb-3 relative z-10" />
                         </div>
-                        <span className="font-headline text-sm font-black text-primary tracking-[0.3em] italic drop-shadow-md">P+ CARDER</span>
-                        <p className="text-[9px] text-amber-200/90 mt-3 font-black tracking-wider text-center px-2">
+                        <span className="font-headline text-xs sm:text-sm font-black text-[#FDE68A] tracking-[0.25em] italic drop-shadow-md">P+ CARDER</span>
+                        <p className="text-[10px] text-slate-300 mt-2 sm:mt-3 font-bold tracking-wider text-center px-3">
                             {isSqueezing && revealPercent > 0
-                                ? `正從${PEEL_CORNER_LABELS[peelCorner]}角掀開...`
-                                : '任選四角滑動或輕觸掀開'}
+                                ? `正從${PEEL_CORNER_LABELS[peelCorner]}掀開...`
+                                : '全方向滑動掀開，或輕觸翻牌'}
                         </p>
                     </div>
 

@@ -23,6 +23,7 @@ export interface CloveSummoningAnimationProps {
   selectedNumbers?: number[];
   hybridTier?: HybridTierCode;
   packBreakdown?: PackBreakdownItem[];
+  packTitleOverride?: string;
 }
 
 type Stage = 'idle' | 'tearing' | 'burst';
@@ -34,6 +35,7 @@ export function CloveSummoningAnimation({
   onAnimationComplete,
   selectedNumbers,
   hybridTier,
+  packTitleOverride,
 }: CloveSummoningAnimationProps) {
   const shouldReduceMotion = useReducedMotion();
   const [stage, setStage] = useState<Stage>('idle');
@@ -853,14 +855,16 @@ export function CloveSummoningAnimation({
                 />
               )}
 
-              {/* 頂部資訊列（僅顯示簡潔英文卡包名稱） */}
+              {/* 頂部資訊列（僅顯示簡潔英文卡包名稱；許願池模式固定顯示 WISH PACK） */}
               <div className={cn('relative z-10 flex items-center justify-center w-full px-1 pb-2.5 border-b', tierConfig.isLight ? 'border-black/15' : 'border-white/[0.12]')}>
                 <span className={cn('text-xs sm:text-sm font-black tracking-[0.2em] uppercase', tierConfig.titleText)}>
-                  {(() => {
-                    const parenMatch = tierConfig.title.match(/\(([^)]+)\)/);
-                    if (parenMatch?.[1]) return parenMatch[1].trim();
-                    return tierConfig.title;
-                  })()}
+                  {packTitleOverride
+                    ? packTitleOverride
+                    : (() => {
+                        const parenMatch = tierConfig.title.match(/\(([^)]+)\)/);
+                        if (parenMatch?.[1]) return parenMatch[1].trim();
+                        return tierConfig.title;
+                      })()}
                 </span>
               </div>
 

@@ -17,6 +17,7 @@ interface WishPackFoilCardProps {
   clickable?: boolean;
   ctaHint?: string;
   compact?: boolean;
+  tierLabel?: string;
 }
 
 /** 與 /draw 旋轉門完全同款的 SVG 鋁箔鋸齒封邊 */
@@ -128,8 +129,10 @@ export function WishPackFoilCard({
   clickable = true,
   ctaHint,
   compact = false,
+  tierLabel = 'A 賞',
 }: WishPackFoilCardProps) {
   const theme = SPORT_FOIL_THEMES[sport || 'basketball'] || SPORT_FOIL_THEMES.other;
+  const shortTier = tierLabel.replace(/\s*賞$/, '') || 'A';
 
   return (
     <div className={`relative flex flex-col items-center ${compact ? 'py-0.5' : 'py-2'}`}>
@@ -247,7 +250,7 @@ export function WishPackFoilCard({
                 </>
               ) : (
                 <div className="flex flex-col items-center justify-center text-center gap-1.5 px-3">
-                  <div className="text-xs font-bold text-slate-300">尚未裝入 A 賞</div>
+                  <div className="text-xs font-bold text-slate-300">尚未裝入 {tierLabel}</div>
                   <div className="text-[10px] text-slate-500 leading-relaxed">
                     點擊左側卡片即可裝入您的專屬卡包
                   </div>
@@ -256,7 +259,7 @@ export function WishPackFoilCard({
             </div>
           </div>
 
-          {/* 卡包底部：動態單抽價 + A 賞機率 + 進度光條 */}
+          {/* 卡包底部：動態單抽價 + 目標賞機率 + 進度光條 */}
           <div className={`relative z-10 ${compact ? 'px-2 pt-1.5 pb-2 space-y-1.5' : 'px-3 pt-2.5 pb-2.5 space-y-2'}`}>
             <div className="flex items-baseline justify-between gap-1 tabular-nums">
               <div className={`flex items-center gap-1 ${compact ? 'text-xs' : 'text-base'} font-black text-[#FDE68A]`}>
@@ -265,7 +268,7 @@ export function WishPackFoilCard({
                 <span className="text-[9px] font-medium text-slate-400">/抽</span>
               </div>
               <div className={`${compact ? 'text-[9.5px]' : 'text-[11px]'} font-bold text-amber-200/95`}>
-                {selectedCount > 0 ? `A ${probAPct.toFixed(2)}%` : 'B/C/D 直抽'}
+                {selectedCount > 0 ? `${shortTier} ${probAPct.toFixed(2)}%` : `待選 ${tierLabel}`}
               </div>
             </div>
 

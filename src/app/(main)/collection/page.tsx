@@ -1448,10 +1448,31 @@ export default function CollectionPage() {
                             {card.name}
                           </h4>
                           
-                          <div className="flex items-center justify-center sm:justify-between pt-0.5 text-[10px] sm:text-[11px]">
-                            <span className="hidden sm:inline text-slate-400 text-[9.5px] truncate max-w-[65px]">
-                              {card.category || '一般'}
-                            </span>
+                          <div className="flex items-center justify-between pt-0.5 text-[10px] sm:text-[11px]">
+                            {(() => {
+                              const tc = String(card.tierCode || '').trim().toUpperCase();
+                              const tierLabel =
+                                tc === 'SP'
+                                  ? 'SP賞'
+                                  : tc === 'LAST' || tc === 'LAST_PRIZE'
+                                  ? '最後賞'
+                                  : ['A', 'B', 'C', 'D'].includes(tc)
+                                  ? `${tc}賞`
+                                  : tc || (card.category || '一般');
+                              const tierCls =
+                                tc === 'SP' || tc === 'A' || tc === 'LAST' || tc === 'LAST_PRIZE'
+                                  ? 'text-[#FDE68A] font-bold'
+                                  : tc === 'B'
+                                  ? 'text-cyan-300 font-semibold'
+                                  : tc === 'C'
+                                  ? 'text-amber-300/90 font-semibold'
+                                  : 'text-slate-400';
+                              return (
+                                <span className={`text-[9.5px] sm:text-[10px] truncate max-w-[65px] ${tierCls}`}>
+                                  {tierLabel}
+                                </span>
+                              );
+                            })()}
                             <div className="flex items-center gap-0.5 sm:gap-1 font-code font-black text-cyan-400 tabular-nums">
                               <Gem className="w-2.5 h-2.5 text-cyan-400 shrink-0" />
                               <span>{calculateCardBuyback(card).diamonds.toLocaleString()}</span>

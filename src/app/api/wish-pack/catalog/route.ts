@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
-import { normalizeWishPackRtp } from '@/lib/wish-pack-math';
+import { getTaiwanDateString } from '@/lib/daily-wheel';
+import { computeStandardBuybackDiamonds, getDailyFreeLockQuota, normalizeWishPackRtp } from '@/lib/wish-pack-math';
 import { fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
 import type { WishCatalogCard, WishSharedPoolItem, WishUserEnergyState } from '@/types/wish-pack';
 
@@ -23,12 +24,15 @@ function sanitizeCatalogImageUrl(
 ): string {
   const s = typeof raw === 'string' ? raw.trim() : '';
   if (!s) {
-    if (side === 'front' && sourceCardId) {
-      return `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=front`;
+    if (sourceCardId) {
+      return `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=${side}`;
     }
     return '';
   }
   if (s.startsWith('data:') && s.length > 16384) {
+    if (sourceCardId) {
+      return `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=${side}`;
+    }
     return `/api/wish-pack/card-image?col=${col}&id=${encodeURIComponent(docId)}&side=${side}`;
   }
   return s;
@@ -87,7 +91,8 @@ export async function GET(req: Request) {
         const isActivelyReserved = Boolean(resMs && resMs > nowMsForReserve && d.reservedByUid);
 
         const resolvedValue = live ? live.value : Number(d.value || 0);
-        const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Math.max(1, Number(d.stock || 1))) : Number(d.stock || 0);
+        const rawDocStock = d.stock === undefined || d.stock === null ? 1 : Number(d.stock);
+        const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Math.max(0, rawDocStock)) : Math.max(0, rawDocStock);
 
         return {
           id: doc.id,
@@ -98,7 +103,7 @@ export async function GET(req: Request) {
           backImageUrl: sanitizeCatalogImageUrl(live && live.exists ? live.backImageUrl : d.backImageUrl, 'wish_catalog', doc.id, 'back', sourceCardId) || undefined,
           value: resolvedValue,
           stock: resolvedStock,
-          buybackDiamonds: live && live.exists ? Math.round(resolvedValue * 0.7) : Number(d.buybackDiamonds || 0),
+          buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(resolvedValue, 'A') : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(resolvedValue, 'A')),
           isActive: Boolean(d.isActive),
           reservedUntil: isActivelyReserved ? resIso : null,
           reservedByMe: Boolean(isActivelyReserved && currentUid && d.reservedByUid === currentUid),
@@ -117,6 +122,8 @@ export async function GET(req: Request) {
         const live = sourceCardId ? liveAllCardsMap.get(sourceCardId) : undefined;
         const resolvedValue = live ? live.value : Number(d.value || 0);
         const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Number(d.stock ?? 1)) : Number(d.stock ?? -1);
+        const resIso = toIso(d.reservedUntil);
+        const isActivelyReserved = Boolean(resIso && new Date(resIso).getTime() > Date.now());
 
         return {
           id: doc.id,
@@ -128,11 +135,13 @@ export async function GET(req: Request) {
           imageUrl: sanitizeCatalogImageUrl(live && live.exists ? live.imageUrl : d.imageUrl, 'wish_shared_pools', doc.id, 'front', sourceCardId),
           backImageUrl: sanitizeCatalogImageUrl(live && live.exists ? live.backImageUrl : d.backImageUrl, 'wish_shared_pools', doc.id, 'back', sourceCardId) || undefined,
           value: resolvedValue,
-          buybackDiamonds: live && live.exists ? Math.round(resolvedValue * 0.7) : Number(d.buybackDiamonds || 0),
+          buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(resolvedValue, d.rewardTier) : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(resolvedValue, d.rewardTier)),
           stock: resolvedStock,
           isActive: Boolean(d.isActive),
           isPoints: Boolean(d.isPoints),
           points: Number(d.points || 0),
+          reservedUntil: isActivelyReserved ? resIso : null,
+          reservedByMe: Boolean(isActivelyReserved && currentUid && d.reservedByUid === currentUid),
           createdAt: toIso(d.createdAt),
           updatedAt: toIso(d.updatedAt),
         };
@@ -143,10 +152,15 @@ export async function GET(req: Request) {
         return td !== 0 ? td : b.value - a.value;
       });
 
-    // 若請求附帶登入 Token，順便回傳會員的許願能量與已存選擇
+    // 若請求附帶登入 Token，順便回傳會員的餘額、等級與每日鎖卡免費額度
     let userState: WishUserEnergyState | null = null;
     let userPoints: number | null = null;
     let userBonusPoints: number | null = null;
+    let userLockQuota: {
+      userLevel: string;
+      dailyFreeQuota: number;
+      freeRemainingToday: number;
+    } | null = null;
 
     if (currentUid) {
       try {
@@ -164,8 +178,18 @@ export async function GET(req: Request) {
               ? Math.max(0, Math.ceil((expMs - nowMs) / (24 * 60 * 60 * 1000)))
               : null;
 
+          const userLevel = String(u.userLevel || '新手收藏家');
+          const dailyFreeQuota = getDailyFreeLockQuota(userLevel);
+          const todayStr = getTaiwanDateString();
+          const usedToday = u.wishLockFreeDate === todayStr ? Number(u.wishLockFreeUsedToday || 0) : 0;
+
           userPoints = Number(u.points || 0);
           userBonusPoints = Number(u.bonusPoints || 0);
+          userLockQuota = {
+            userLevel,
+            dailyFreeQuota,
+            freeRemainingToday: Math.max(0, dailyFreeQuota - usedToday),
+          };
           userState = {
             wishEnergy: effectiveEnergy,
             wishEnergyExpiresAt: effectiveEnergy > 0 ? expIso : null,
@@ -189,6 +213,7 @@ export async function GET(req: Request) {
       userState,
       userPoints,
       userBonusPoints,
+      userLockQuota,
     });
   } catch (err: any) {
     console.error('[GET /api/wish-pack/catalog] error:', err);

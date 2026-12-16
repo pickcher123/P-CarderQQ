@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Trophy, Clock, Zap, Star, Diamond, Layers, X, Package, Sparkles, Eye, ChevronLeft, ChevronRight, Gift, Ticket, Target, Lock, Unlock, Flame, AlertCircle, ShieldAlert, Heart, HelpCircle, ShieldCheck, TrendingUp, RefreshCw, Truck, ArrowRight, Loader2 } from 'lucide-react';
 import { PPlusIcon, DiamondIcon, SportCategoryIcon, type SportCategoryKey } from '@/components/icons';
 import { SafeImage } from '@/components/safe-image';
+import { getTaiwanDateString } from '@/lib/daily-wheel';
 import { format } from 'date-fns';
 import { CardItem } from '@/components/card-item';
 import { RandomPlayerCard } from '@/components/random-player-card';
@@ -257,7 +258,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     // 免費券同步已上移至頁面層級統一執行，避免每張 PoolCard 重複觸發
 
     const isAuthReady = !isUserLoading;
-    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    const todayStr = getTaiwanDateString();
     const needsPoolStatsListener = Boolean(
         (pool.dailyLimit && pool.dailyLimit > 0) ||
         (pool.isEventPool && pool.eventMaxDrawsPerUser && pool.eventMaxDrawsPerUser > 0)
@@ -401,7 +402,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
             }
         }
         if (!isAuthReady || isLoadingStats) return { status: 'loading', disabled: true, message: '驗證中...' };
-        const currentUserLevel = String((userProfile as any)?.level || userProfile?.userLevel || '新手收藏家').trim();
+        const currentUserLevel = String(userProfile?.userLevel || (userProfile as any)?.level || '新手收藏家').trim();
         const userLevelInfo = userLevels.find(l => l.level === currentUserLevel) || userLevels[0];
         const minLevelInfo = userLevels.find(l => l.level === pool.minLevel);
         if ((pool as any).isVipOnly) {

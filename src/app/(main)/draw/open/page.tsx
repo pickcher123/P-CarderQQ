@@ -46,6 +46,7 @@ import { DrawButtons } from '@/components/draw-buttons';
 import { Badge } from '@/components/ui/badge';
 import { userLevels } from '@/components/member-level-crown';
 import { useToast } from '@/hooks/use-toast';
+import { getTaiwanDateString } from '@/lib/daily-wheel';
 import { format } from 'date-fns';
 import { getEffectiveTicketCount, syncLocalPromoClaimsToFirestore, getLocalAvailableTicketsCount } from '@/lib/promo-draw-service';
 import { usePoolCardsMap } from '@/lib/pool-cards-cache';
@@ -440,7 +441,7 @@ export default function OpenPackPage() {
     const [isMounted, setIsMounted] = useState(false);
     useEffect(() => { setIsMounted(true); }, []);
 
-    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    const todayStr = getTaiwanDateString();
     const poolStatsRef = useMemoFirebase(() => 
         (firestore && user?.uid && poolId) ? doc(firestore, 'users', user.uid, 'poolStats', poolId) : null, 
         [firestore, user?.uid, poolId]
@@ -1122,7 +1123,7 @@ export default function OpenPackPage() {
                 }));
                 
                 // 7. 更新統計
-                const todayStr = format(new Date(), 'yyyy-MM-dd');
+                const todayStr = getTaiwanDateString();
                 const poolStatsData = poolStatsSnap.exists() ? poolStatsSnap.data() : { count: 0, totalCount: 0, lastDrawDate: '' };
                 const newCount = (poolStatsData.lastDrawDate === todayStr ? (poolStatsData.count || 0) : 0) + packsConsumed;
                 const newTotalCount = (poolStatsData.totalCount || poolStatsData.count || 0) + packsConsumed;
@@ -1398,7 +1399,7 @@ export default function OpenPackPage() {
 
     if (step === 'waiting-to-start' && cardPool) {
         const levelNames = userLevels.map(l => l.level);
-        const currentUserLevel = String((userProfile as any)?.level || userProfile?.userLevel || '新手收藏家').trim();
+        const currentUserLevel = String(userProfile?.userLevel || (userProfile as any)?.level || '新手收藏家').trim();
         const userLevelIdx = userProfile ? levelNames.indexOf(currentUserLevel) : -1;
         const minLevelIdx = cardPool.minLevel ? levelNames.indexOf(cardPool.minLevel) : 0;
         const isLevelMet = (cardPool as any).isVipOnly
@@ -1815,43 +1816,46 @@ export default function OpenPackPage() {
                         }}
                         className="flex flex-col items-center w-[min(62vw,200px,28dvh)] sm:w-[min(200px,27dvh)] relative transform-gpu will-change-transform"
                     >
-                        {/* 依卡包顏色發散的能量衝擊波（金包發金光、黑包發紫金光、銀包發銀光、銅包發銅光、白包發白光） */}
+                        {/* 依卡包顏色發散的能量衝擊波（改為有限次數播放以降低手機 GPU 負載） */}
                         {(isLegendaryRevealed || (revealPercent === 100 && Boolean(currentPrize?.tierCode))) && (
                             <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[-1]">
                                 <motion.div
                                     initial={{ scale: 0.8, opacity: 0.9 }}
                                     animate={{ scale: [0.8, 2.2], opacity: [0.9, 0] }}
-                                    transition={{ duration: 1.1, ease: "easeOut", repeat: Infinity, repeatDelay: 0.4 }}
+                                    transition={{
+                                        duration: 1.1,
+                                        ease: "easeOut",
+                                        repeat: (isLegendaryRevealed || currentPrize?.tierCode === 'SP' || currentPrize?.tierCode === 'A' || currentPrize?.tierCode === 'B') ? 2 : 1,
+                                        repeatDelay: 0.35,
+                                    }}
                                     className={cn(
                                         "absolute w-full h-full rounded-[2.2rem] border-2 transform-gpu will-change-transform",
                                         currentPrize?.tierCode === 'SP'
-                                            ? "border-purple-400 shadow-[0_0_35px_rgba(168,85,247,0.7)]"
+                                            ? "border-purple-400 shadow-[0_0_28px_rgba(168,85,247,0.7)]"
                                             : currentPrize?.tierCode === 'B'
-                                            ? "border-slate-200 shadow-[0_0_30px_rgba(226,232,240,0.7)]"
+                                            ? "border-slate-200 shadow-[0_0_24px_rgba(226,232,240,0.7)]"
                                             : currentPrize?.tierCode === 'C'
-                                            ? "border-amber-600 shadow-[0_0_28px_rgba(217,119,6,0.65)]"
+                                            ? "border-amber-600 shadow-[0_0_22px_rgba(217,119,6,0.65)]"
                                             : currentPrize?.tierCode === 'D'
-                                            ? "border-white shadow-[0_0_24px_rgba(255,255,255,0.6)]"
-                                            : "border-amber-300 shadow-[0_0_30px_rgba(251,191,36,0.6)]"
+                                            ? "border-white shadow-[0_0_20px_rgba(255,255,255,0.55)]"
+                                            : "border-amber-300 shadow-[0_0_26px_rgba(251,191,36,0.6)]"
                                     )}
                                 />
-                                <motion.div
-                                    initial={{ scale: 0.8, opacity: 0.7 }}
-                                    animate={{ scale: [0.8, 2.7], opacity: [0.7, 0] }}
-                                    transition={{ duration: 1.3, ease: "easeOut", delay: 0.2, repeat: Infinity, repeatDelay: 0.4 }}
-                                    className={cn(
-                                        "absolute w-full h-full rounded-[2.8rem] border transform-gpu will-change-transform",
-                                        currentPrize?.tierCode === 'SP'
-                                            ? "border-amber-300 shadow-[0_0_40px_rgba(253,230,138,0.55)]"
-                                            : currentPrize?.tierCode === 'B'
-                                            ? "border-slate-300 shadow-[0_0_35px_rgba(203,213,225,0.5)]"
-                                            : currentPrize?.tierCode === 'C'
-                                            ? "border-amber-500 shadow-[0_0_30px_rgba(217,119,6,0.45)]"
-                                            : currentPrize?.tierCode === 'D'
-                                            ? "border-slate-100 shadow-[0_0_28px_rgba(255,255,255,0.4)]"
-                                            : "border-yellow-200 shadow-[0_0_40px_rgba(245,158,11,0.5)]"
-                                    )}
-                                />
+                                {(isLegendaryRevealed || currentPrize?.tierCode === 'SP' || currentPrize?.tierCode === 'A' || currentPrize?.tierCode === 'B') && (
+                                    <motion.div
+                                        initial={{ scale: 0.8, opacity: 0.7 }}
+                                        animate={{ scale: [0.8, 2.6], opacity: [0.7, 0] }}
+                                        transition={{ duration: 1.25, ease: "easeOut", delay: 0.2, repeat: 2, repeatDelay: 0.35 }}
+                                        className={cn(
+                                            "absolute w-full h-full rounded-[2.8rem] border transform-gpu will-change-transform",
+                                            currentPrize?.tierCode === 'SP'
+                                                ? "border-amber-300 shadow-[0_0_32px_rgba(253,230,138,0.55)]"
+                                                : currentPrize?.tierCode === 'B'
+                                                ? "border-slate-300 shadow-[0_0_28px_rgba(203,213,225,0.5)]"
+                                                : "border-yellow-200 shadow-[0_0_32px_rgba(245,158,11,0.5)]"
+                                        )}
+                                    />
+                                )}
                             </div>
                         )}
 
@@ -2161,7 +2165,7 @@ export default function OpenPackPage() {
                                             performDraw={(count, forceTicket, forceEventTicket) => performDraw(count, forceTicket, forceEventTicket, undefined)}
                                             performTrialDraw={(count) => performTrialDraw(count, undefined)}
                                             isTrialMode={isTrialMode}
-                                            freeDrawTickets={userProfile?.freeDrawTickets || 0}
+                                            freeDrawTickets={getEffectiveTicketCount(userProfile)}
                                             eventPoolTickets={poolId && userProfile?.eventPoolTickets ? (userProfile.eventPoolTickets[poolId] || 0) : 0}
                                             onOpenPickNumber={
                                                 (cardPool?.enablePickNumber || (cardPool?.kujiTickets && cardPool.kujiTickets.length > 0))

@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { Sparkles, Package, ArrowRight, Eye, ShieldCheck, Zap, Gift, ArrowLeft } from 'lucide-react';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
@@ -11,14 +12,35 @@ interface DrawHubSelectorProps {
 }
 
 /**
- * 抽卡專區入口大廳：只顯示 Wish Pack 與 God Pack 兩個大氣方塊（電腦版雙欄、手機版上下滿版）
+ * 抽卡專區入口大廳：只顯示 Wish Pack 與 God Pack 兩個大氣方塊（電腦版雙欄、手機版左右滑動）
  */
 export function DrawHubSelector({ onSelectGodPack }: DrawHubSelectorProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [activeSlide, setActiveSlide] = useState(0);
+
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 0) return;
+    setActiveSlide(el.scrollLeft > maxScroll / 2 ? 1 : 0);
+  };
+
+  const scrollToSlide = (idx: number) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const target = el.children[idx] as HTMLElement | undefined;
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+    setActiveSlide(idx);
+  };
+
   return (
-    <div className="min-h-[calc(100vh-140px)] flex flex-col items-center justify-center py-8 sm:py-12 px-2 sm:px-4">
+    <div className="min-h-0 md:min-h-[calc(100vh-150px)] flex flex-col items-center justify-start md:justify-center pt-3 pb-6 sm:py-12 px-0 sm:px-4">
       {/* 置中簡潔大標題 */}
-      <div className="text-center mb-7 sm:mb-10 space-y-2">
-        <p className="text-[11px] sm:text-xs font-bold tracking-[0.26em] uppercase text-amber-300/80">
+      <div className="text-center mb-4 sm:mb-10 space-y-1 px-4">
+        <p className="text-[10.5px] sm:text-xs font-bold tracking-[0.26em] uppercase text-amber-300/80">
           P+ CARDER DRAW ARENA
         </p>
         <h1 className="text-2xl sm:text-4xl font-black font-headline tracking-wide text-white">
@@ -27,14 +49,21 @@ export function DrawHubSelector({ onSelectGodPack }: DrawHubSelectorProps) {
             抽卡模式
           </span>
         </h1>
+        <p className="md:hidden text-[11px] text-slate-400">
+          左右滑動切換模式
+        </p>
       </div>
 
-      {/* 兩個主體大方塊 */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 w-full max-w-4xl">
+      {/* 兩個主體大方塊：手機版橫向左右滑動（snap-x），電腦版雙欄並排 */}
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="flex md:grid md:grid-cols-2 gap-3.5 sm:gap-6 w-full max-w-4xl overflow-x-auto md:overflow-visible snap-x snap-mandatory px-[11vw] md:px-0 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {/* 1. Wish Pack */}
         <Link
           href="/wish-pack"
-          className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-amber-300/45 bg-[#0a0f1c]/90 backdrop-blur-2xl p-6 sm:p-8 text-left shadow-[0_24px_64px_rgba(0,0,0,0.8)] transition-all duration-300 hover:border-amber-300/80 hover:-translate-y-1 hover:shadow-[0_28px_72px_rgba(251,191,36,0.16)] min-h-[250px] sm:min-h-[320px]"
+          className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-amber-300/45 bg-[#0a0f1c]/90 backdrop-blur-2xl p-4 sm:p-8 text-left shadow-[0_24px_64px_rgba(0,0,0,0.8)] transition-all duration-300 hover:border-amber-300/80 hover:-translate-y-1 hover:shadow-[0_28px_72px_rgba(251,191,36,0.16)] min-h-[210px] sm:min-h-[320px] w-[78vw] max-w-[300px] md:w-auto md:max-w-none shrink-0 snap-center"
         >
           {/* 頂部香檳金光線邊條 + 克制微光 */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A] to-transparent" />
@@ -72,11 +101,11 @@ export function DrawHubSelector({ onSelectGodPack }: DrawHubSelectorProps) {
             </div>
           </div>
 
-          <div className="relative z-10 mt-6 pt-4 border-t border-white/[0.08] flex items-center justify-between">
+          <div className="relative z-10 mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-white/[0.08] flex items-center justify-between">
             <span className="text-xs sm:text-sm font-black text-[#FDE68A] group-hover:text-amber-200 transition-colors">
               進入 Wish Pack
             </span>
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-md transition-transform duration-200 group-hover:translate-x-1">
+            <span className="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-md transition-transform duration-200 group-hover:translate-x-1">
               <ArrowRight className="h-4 w-4 stroke-[2.5]" />
             </span>
           </div>
@@ -86,7 +115,7 @@ export function DrawHubSelector({ onSelectGodPack }: DrawHubSelectorProps) {
         <button
           type="button"
           onClick={onSelectGodPack}
-          className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.14] bg-[#0a0f1c]/90 backdrop-blur-2xl p-6 sm:p-8 text-left shadow-[0_24px_64px_rgba(0,0,0,0.8)] transition-all duration-300 hover:border-amber-300/60 hover:-translate-y-1 hover:shadow-[0_28px_72px_rgba(0,0,0,0.9)] cursor-pointer min-h-[250px] sm:min-h-[320px]"
+          className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.14] bg-[#0a0f1c]/90 backdrop-blur-2xl p-4 sm:p-8 text-left shadow-[0_24px_64px_rgba(0,0,0,0.8)] transition-all duration-300 hover:border-amber-300/60 hover:-translate-y-1 hover:shadow-[0_28px_72px_rgba(0,0,0,0.9)] cursor-pointer min-h-[210px] sm:min-h-[320px] w-[78vw] max-w-[300px] md:w-auto md:max-w-none shrink-0 snap-center"
         >
           {/* 頂部光線邊條 */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-white/35 group-hover:via-[#FDE68A]/90 to-transparent transition-colors" />
@@ -124,15 +153,33 @@ export function DrawHubSelector({ onSelectGodPack }: DrawHubSelectorProps) {
             </div>
           </div>
 
-          <div className="relative z-10 mt-6 pt-4 border-t border-white/[0.08] flex items-center justify-between">
+          <div className="relative z-10 mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-white/[0.08] flex items-center justify-between">
             <span className="text-xs sm:text-sm font-black text-slate-200 group-hover:text-[#FDE68A] transition-colors">
               進入 God Pack
             </span>
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white transition-all duration-200 group-hover:translate-x-1 group-hover:border-amber-300/60 group-hover:bg-gradient-to-r group-hover:from-[#FDE68A] group-hover:via-amber-300 group-hover:to-amber-400 group-hover:text-[#120d02]">
+            <span className="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white transition-all duration-200 group-hover:translate-x-1 group-hover:border-amber-300/60 group-hover:bg-gradient-to-r group-hover:from-[#FDE68A] group-hover:via-amber-300 group-hover:to-amber-400 group-hover:text-[#120d02]">
               <ArrowRight className="h-4 w-4 stroke-[2.5]" />
             </span>
           </div>
         </button>
+      </div>
+
+      {/* 手機版滑動指示圓點 */}
+      <div className="flex md:hidden items-center justify-center gap-2 mt-4">
+        {['Wish Pack', 'God Pack'].map((label, idx) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => scrollToSlide(idx)}
+            aria-label={`切換至 ${label}`}
+            className={cn(
+              'h-2 rounded-full transition-all duration-300 cursor-pointer',
+              activeSlide === idx
+                ? 'w-7 bg-gradient-to-r from-[#FDE68A] to-amber-400'
+                : 'w-2 bg-white/25 hover:bg-white/40'
+            )}
+          />
+        ))}
       </div>
     </div>
   );

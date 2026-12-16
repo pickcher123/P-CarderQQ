@@ -1,15 +1,15 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useFirestore } from '@/firebase';
+import { useAuth, useFirestore, useUser } from '@/firebase';
 import { useAdminCardsDataset } from '@/lib/admin-cards-cache';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { Package, Swords, Ticket, Users2, ChevronRight, Layers, CreditCard, Plus, UploadCloud, Wallet, Lock, Unlock, KeyRound, RefreshCw } from 'lucide-react';
+import { Package, Swords, Ticket, Users2, ChevronRight, Layers, CreditCard, Plus, UploadCloud, Wallet, Lock, Unlock, KeyRound, RefreshCw, Sparkles } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -82,9 +82,48 @@ const SESSION_UNLOCK_KEY = 'pcarder_private_vault_unlocked_v1';
 export default function CardsAdminAreaListPage() {
     const router = useRouter();
     const firestore = useFirestore();
+    const auth = useAuth();
+    const { user } = useUser();
     const [isPrivatePinDialogOpen, setIsPrivatePinDialogOpen] = useState(false);
     const [privatePinInput, setPrivatePinInput] = useState('');
     const [privatePinError, setPrivatePinError] = useState('');
+    const [wishPackSummary, setWishPackSummary] = useState<{ count: number; value: number; loading: boolean }>({
+        count: 0,
+        value: 0,
+        loading: true,
+    });
+
+    useEffect(() => {
+        const u = user || auth?.currentUser;
+        if (!u) return;
+        let cancelled = false;
+        (async () => {
+            try {
+                const token = await u.getIdToken();
+                const res = await fetch('/api/admin/wish-pack', {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                const json = await res.json();
+                if (cancelled || !json?.success) return;
+                const activeCatalog = (Array.isArray(json.catalog) ? json.catalog : []).filter(
+                    (c: any) => c.isActive && Number(c.stock || 0) > 0
+                );
+                const activeShared = (Array.isArray(json.sharedPools) ? json.sharedPools : []).filter(
+                    (s: any) => s.isActive && (Number(s.stock ?? 0) === -1 || Number(s.stock || 0) > 0) && !s.isPoints
+                );
+                const totalCount = activeCatalog.length + activeShared.length;
+                const totalValue =
+                    activeCatalog.reduce((sum: number, c: any) => sum + (Number(c.value) || 0), 0) +
+                    activeShared.reduce((sum: number, s: any) => sum + (Number(s.value) || 0), 0);
+                setWishPackSummary({ count: totalCount, value: totalValue, loading: false });
+            } catch {
+                if (!cancelled) setWishPackSummary((prev) => ({ ...prev, loading: false }));
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [user?.uid, auth]);
 
     const handleOpenPrivateVault = () => {
         try {
@@ -372,7 +411,59 @@ export default function CardsAdminAreaListPage() {
                         </Card>
                     ))}
 
-                    {/* 第 6 格：私密卡庫（個人收藏・密碼 2242 保護・完全隔離不可調動） */}
+                    {/* 許願卡包區域資產（Wish Pack：與卡片總管共用編輯介面並即時同步） */}
+                    <Card
+                        onClick={() => router.push('/admin/cards/area/wish-pack')}
+                        className="border-amber-300/60 hover:border-amber-400 bg-white hover:shadow-md transition-all cursor-pointer group rounded-2xl overflow-hidden"
+                    >
+                        <CardContent className="p-6 flex items-center justify-between gap-4">
+                            <div className="flex items-start gap-4">
+                                <div className="p-3.5 rounded-2xl shrink-0 transition-transform group-hover:scale-105 bg-amber-50 text-amber-600 border border-amber-200">
+                                    <Sparkles className="h-6 w-6" />
+                                </div>
+                                <div className="space-y-1">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <h3 className="text-base font-black text-slate-900 group-hover:text-amber-600 transition-colors">
+                                            許願卡包資產（Wish Pack）
+                                        </h3>
+                                        <Badge className="text-[10px] font-black border-none bg-amber-100 text-amber-800">
+                                            主打玩法
+                                        </Badge>
+                                    </div>
+                                    <p className="text-xs text-slate-500 font-medium line-clamp-2">
+                                        新卡上傳自動依運動與價格分類至 A / B / C / D 賞，管理許願池卡庫與 RTP 設定。
+                                    </p>
+                                    <div className="pt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-slate-700">
+                                        <span>
+                                            在庫未售出：
+                                            {wishPackSummary.loading ? (
+                                                <Skeleton className="h-4 w-10 inline-block ml-1" />
+                                            ) : (
+                                                <span className="font-code font-black text-emerald-700 tabular-nums">
+                                                    {wishPackSummary.count.toLocaleString()} 張
+                                                </span>
+                                            )}
+                                        </span>
+                                        <span>
+                                            未售總值：
+                                            {wishPackSummary.loading ? (
+                                                <Skeleton className="h-4 w-14 inline-block ml-1" />
+                                            ) : (
+                                                <span className="font-code font-black text-amber-700 tabular-nums">
+                                                    NT$ {wishPackSummary.value.toLocaleString()}
+                                                </span>
+                                            )}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="h-9 w-9 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 group-hover:bg-amber-100 shrink-0 transition-colors">
+                                <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* 私密卡庫（個人收藏・密碼 2242 保護・完全隔離不可調動） */}
                     <Card
                         onClick={handleOpenPrivateVault}
                         className="border-amber-300/60 hover:border-amber-400 bg-gradient-to-br from-[#0a0f1c] via-[#0e1528] to-[#0a0f1c] text-white hover:shadow-lg transition-all cursor-pointer group rounded-2xl overflow-hidden"

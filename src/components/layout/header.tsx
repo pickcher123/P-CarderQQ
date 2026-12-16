@@ -34,6 +34,7 @@ import { RefinedPoints } from '@/components/ui/refined-points';
 import { SafeImage } from '@/components/safe-image';
 import { BonusDoubleTicker } from '@/components/events/bonus-double-banner';
 import { getTaiwanDateString } from '@/lib/daily-wheel';
+import { resolveMemberCashbackRate } from '@/lib/member-cashback';
 import { isSuperAdminEmail, useIsAdmin } from '@/hooks/use-is-admin';
 
 const navLinks = [
@@ -291,7 +292,9 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                             </div>
                             <div>
                               <span className="text-xs font-bold text-[#FDE68A] block">紅利 P+ 點</span>
-                              <span className="text-[10px] text-slate-400 font-medium">拼卡挑戰 · 實體獎品兌換</span>
+                              <span className="text-[10px] text-amber-200/85 font-semibold tabular-nums">
+                                目前等級消費回饋 {resolveMemberCashbackRate(userProfile?.userLevel, systemConfig)}%
+                              </span>
                             </div>
                           </div>
                           <RefinedPoints 

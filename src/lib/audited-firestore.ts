@@ -50,6 +50,86 @@ const CREATOR_TRACKED_COLLECTIONS = new Set([
 const pendingWishPackCardIds = new Set<string>();
 let wishPackSyncTimer: ReturnType<typeof setTimeout> | null = null;
 
+const pendingDelistWishPackCardIds = new Set<string>();
+let wishPackDelistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function extractAssignedPoolCardIds(collectionName: string, data: any): string[] {
+  if (!data || typeof data !== 'object') return [];
+  const ids: string[] = [];
+  const push = (v: unknown) => {
+    if (typeof v === 'string' && v.trim() && v.length <= 128 && !v.includes('/')) {
+      ids.push(v.trim());
+    }
+  };
+  if (collectionName === 'cardPools') {
+    if (String(data.status || '').toLowerCase() === 'ended') return [];
+    if (Array.isArray(data.cards)) {
+      data.cards.forEach((c: any) => {
+        if (c?.cardId && (c.quantity === undefined || Number(c.quantity) > 0)) push(c.cardId);
+      });
+    }
+    if (Array.isArray(data.kujiTickets)) {
+      data.kujiTickets.forEach((t: any) => {
+        if (t?.cardId && !t.isDrawn) push(t.cardId);
+      });
+    }
+    if (data.lastPrizeCardId && !data.lastPrizeClaimed) push(data.lastPrizeCardId);
+  } else if (collectionName === 'betting-items') {
+    const soldSet = new Set(Array.isArray(data.soldCardIds) ? data.soldCardIds.map(String) : []);
+    if (Array.isArray(data.allCardIds)) {
+      data.allCardIds.forEach((cid: any) => {
+        const s = String(cid || '').trim();
+        if (s && !soldSet.has(s)) push(s);
+      });
+    }
+  }
+  return Array.from(new Set(ids));
+}
+
+function enqueueAutoDelistFromWishPack(cardIds: string[]) {
+  if (typeof window === 'undefined') return;
+  if (!window.location.pathname.startsWith('/admin')) return;
+  let added = false;
+  for (const id of cardIds) {
+    const clean = String(id || '').trim();
+    if (clean) {
+      pendingDelistWishPackCardIds.add(clean);
+      added = true;
+    }
+  }
+  if (!added) return;
+
+  if (wishPackDelistTimer) clearTimeout(wishPackDelistTimer);
+  wishPackDelistTimer = setTimeout(() => {
+    wishPackDelistTimer = null;
+    const idsToDelist = Array.from(pendingDelistWishPackCardIds);
+    pendingDelistWishPackCardIds.clear();
+    if (idsToDelist.length === 0) return;
+
+    void (async () => {
+      try {
+        const currentUser = getAuth().currentUser;
+        if (!currentUser) return;
+        const token = await currentUser.getIdToken();
+        if (!token) return;
+        await fetch('/api/admin/wish-pack', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            target: 'delist_assigned_cards',
+            cardIds: idsToDelist,
+          }),
+        });
+      } catch (err) {
+        console.warn('[WishPack AutoDelist] 背景下架已調用卡片失敗:', err);
+      }
+    })();
+  }, 600);
+}
+
 function enqueueAutoSyncCardsToWishPack(cardIds: string[]) {
   if (typeof window === 'undefined') return;
   if (!window.location.pathname.startsWith('/admin')) return;
@@ -297,6 +377,10 @@ export const addDoc: typeof fbAddDoc = async <AppModelType, DbModelType extends 
   if (collectionName === 'allCards' && parts.length === 1 && docRef.id) {
     enqueueAutoSyncCardsToWishPack([docRef.id]);
   }
+  if ((collectionName === 'cardPools' || collectionName === 'betting-items') && parts.length === 1) {
+    const assignedIds = extractAssignedPoolCardIds(collectionName, enrichedData);
+    if (assignedIds.length > 0) enqueueAutoDelistFromWishPack(assignedIds);
+  }
 
   if (!shouldSkipAudit(collectionName)) {
     void (async () => {
@@ -349,6 +433,10 @@ export async function setDoc<AppModelType, DbModelType extends DocumentData>(
 
   if (collectionName === 'allCards' && !isUpdate && docId) {
     enqueueAutoSyncCardsToWishPack([docId]);
+  }
+  if (collectionName === 'cardPools' || collectionName === 'betting-items') {
+    const assignedIds = extractAssignedPoolCardIds(collectionName, enrichedData);
+    if (assignedIds.length > 0) enqueueAutoDelistFromWishPack(assignedIds);
   }
 
   if (!skip) {
@@ -409,6 +497,11 @@ export async function updateDoc<AppModelType, DbModelType extends DocumentData>(
       : fieldOrData || {};
     patchObj = enrichedFieldOrData as Record<string, any>;
     await fbUpdateDoc(reference, enrichedFieldOrData as UpdateData<DbModelType>);
+  }
+
+  if (collectionName === 'cardPools' || collectionName === 'betting-items') {
+    const assignedIds = extractAssignedPoolCardIds(collectionName, patchObj);
+    if (assignedIds.length > 0) enqueueAutoDelistFromWishPack(assignedIds);
   }
 
   if (!skip) {
@@ -825,6 +918,13 @@ export function writeBatch(firestore: Firestore): WriteBatch {
         .map((m) => m.docId);
       if (createdAllCardIds.length > 0) {
         enqueueAutoSyncCardsToWishPack(createdAllCardIds);
+      }
+
+      const assignedInBatch = mutations
+        .filter((m) => (m.collectionName === 'cardPools' || m.collectionName === 'betting-items') && m.op !== 'delete')
+        .flatMap((m) => extractAssignedPoolCardIds(m.collectionName, m.data));
+      if (assignedInBatch.length > 0) {
+        enqueueAutoDelistFromWishPack(assignedInBatch);
       }
 
       void flushGroupedMutations(firestore, mutations, beforeMap);

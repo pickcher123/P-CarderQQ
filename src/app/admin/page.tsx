@@ -173,6 +173,28 @@ function BetaWipeDialog() {
         }
       }
 
+      // 透過後端 Admin SDK 清除許願卡包抽卡紀錄、紅利帳本、每日轉盤中獎輪播與測試鎖卡狀態
+      try {
+        setWipeProgress('正在清除：許願卡包與每日轉盤測試紀錄...');
+        const token = await user?.getIdToken();
+        if (token) {
+          const res = await fetch('/api/admin/wish-pack', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ target: 'clear_test_data' }),
+          });
+          const json = await res.json().catch(() => null);
+          if (json?.success && typeof json.deletedCount === 'number') {
+            deletedDocCount += json.deletedCount;
+          }
+        }
+      } catch (e) {
+        console.warn('WishPack test data cleanup warning:', e);
+      }
+
       // announcements 僅清除「中獎榮譽榜跑馬燈」(含 timestamp 且無 title)，完整保留站內公告
       setWipeProgress('正在清除：中獎榮譽榜跑馬燈...');
       const annSnap = await getDocs(collection(firestore, 'announcements'));
@@ -191,7 +213,7 @@ function BetaWipeDialog() {
         const userDoc = usersSnap.docs[idx];
         setWipeProgress(`正在重置會員資產與子集合 (${idx + 1}/${totalUsers})...`);
 
-        const subCollections = ['userCards', 'wonPrizes', 'missionProgress', 'poolStats', 'newsPreferences'];
+        const subCollections = ['userCards', 'wonPrizes', 'missionProgress', 'poolStats', 'newsPreferences', 'transactions'];
         const subRefs: any[] = [];
         for (const sub of subCollections) {
           const subSnap = await getDocs(collection(firestore, 'users', userDoc.id, sub));
@@ -219,6 +241,17 @@ function BetaWipeDialog() {
           claimedPromoCodes: [],
           lastCheckInDate: null,
           checkInStreak: 0,
+          lastDailyWheelDate: null,
+          lastDailyWheelPrize: null,
+          dailyWheelSpins: 0,
+          wishEnergy: 0,
+          wishEnergyExpiresAt: null,
+          wishSavedCardIds: [],
+          wishReservedCardId: null,
+          wishReservedUntil: null,
+          wishReserveCooldowns: {},
+          wishLockFreeDate: null,
+          wishLockFreeUsedToday: 0,
           userLevel: '新手收藏家',
           hasChangedUsername: false,
         });

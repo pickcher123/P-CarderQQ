@@ -83,22 +83,35 @@ export default function DrawPage() {
   const { isFeatureEnabled } = useFeatureFlags(systemConfig);
   const isWishPackEnabled = isFeatureEnabled('isWishPackEnabled');
 
+  const [sortOption, setSortOption] = useState<'default' | 'latest' | 'oldest' | 'remaining-asc' | 'price-high' | 'price-low'>('default');
+  const [selectedCategoryTab, setSelectedCategoryTab] = useState<string>('all');
+  const [searchKeyword, setSearchKeyword] = useState<string>('');
+  const [viewMode, setViewMode] = useState<'stage' | 'grid'>('stage');
+  const [focusedPoolId, setFocusedPoolId] = useState<string | null>(null);
+  const [showGodPackArea, setShowGodPackArea] = useState<boolean>(false);
+
+  // 位於雙模式入口 Hub（尚未點進 God Pack）時，暫停訂閱 God Pack 的 Firestore 查詢，減少首屏流量與讀取費用
+  const shouldLoadGodPack = !isWishPackEnabled || showGodPackArea;
+
   const categoriesQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
+    if (!firestore || !shouldLoadGodPack) return null;
     return query(collection(firestore, 'drawCategories'), orderBy('order', 'asc'));
-  }, [firestore]);
+  }, [firestore, shouldLoadGodPack]);
 
   const { data: categories, isLoading: isLoadingCategories } = useCollection<DrawCategory>(categoriesQuery);
   const { data: liveCardPools, isLoading: isLoadingPools } = useCollection<CardPool>(
-    useMemoFirebase(() => firestore ? query(collection(firestore, 'cardPools'), where('isActive', '==', true)) : null, [firestore])
+    useMemoFirebase(
+      () => (firestore && shouldLoadGodPack ? query(collection(firestore, 'cardPools'), where('isActive', '==', true)) : null),
+      [firestore, shouldLoadGodPack]
+    )
   );
 
   // 頁面層級統一同步一次免費券，避免每張 PoolCard 各自重複呼叫
   useEffect(() => {
-    if (firestore && user?.uid) {
+    if (firestore && user?.uid && shouldLoadGodPack) {
       syncLocalPromoClaimsToFirestore(firestore, user.uid).catch(() => {});
     }
-  }, [firestore, user?.uid]);
+  }, [firestore, user?.uid, shouldLoadGodPack]);
 
   const cardPools = useMemo(() => {
     if (liveCardPools && liveCardPools.length > 0) {
@@ -107,13 +120,6 @@ export default function DrawPage() {
     }
     return liveCardPools ?? (cachedCardPools.length > 0 ? cachedCardPools : null);
   }, [liveCardPools]);
-
-  const [sortOption, setSortOption] = useState<'default' | 'latest' | 'oldest' | 'remaining-asc' | 'price-high' | 'price-low'>('default');
-  const [selectedCategoryTab, setSelectedCategoryTab] = useState<string>('all');
-  const [searchKeyword, setSearchKeyword] = useState<string>('');
-  const [viewMode, setViewMode] = useState<'stage' | 'grid'>('stage');
-  const [focusedPoolId, setFocusedPoolId] = useState<string | null>(null);
-  const [showGodPackArea, setShowGodPackArea] = useState<boolean>(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -218,8 +224,8 @@ export default function DrawPage() {
       return counts;
   }, [categories, cardPools, allPools]);
 
-  // 只按需載入目前開放卡池中實際用到的卡片（跨頁共享快取），取代原本整座 allCards 下載
-  const allCardsMap = usePoolCardsMap(firestore, allPools);
+  // 只按需載入目前開放卡池中實際用到的卡片（跨頁共享快取），且僅在進入 God Pack 後才觸發
+  const allCardsMap = usePoolCardsMap(firestore, shouldLoadGodPack ? allPools : []);
   const { favoriteIds, toggleFavorite } = useFavoritePools(userProfile?.favoritePoolIds);
 
   // 已追蹤卡池與「尾盤提醒」（剩餘 <= 20% 或 <= 15 抽）

@@ -4,6 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyUserRequest } from '@/lib/server-auth';
 import { cleanFirestoreData } from '@/lib/utils';
+import { computeStandardBuybackDiamonds } from '@/lib/wish-pack-math';
 import { extractAllCardFields } from '@/lib/wish-pack-sync';
 
 export const dynamic = 'force-dynamic';
@@ -24,6 +25,7 @@ export async function POST(req: Request) {
 
     const body = await req.json();
     const cardId = typeof body.cardId === 'string' ? body.cardId.trim() : '';
+    const isSharedB = body.source === 'shared';
     if (!cardId) {
       return NextResponse.json(
         { success: false, error: '請指定要兌換的卡片。' },
@@ -33,7 +35,7 @@ export async function POST(req: Request) {
 
     const txResult = await db.runTransaction(async (tx) => {
       const userRef = db.collection('users').doc(uid);
-      const cardRef = db.collection('wish_catalog').doc(cardId);
+      const cardRef = db.collection(isSharedB ? 'wish_shared_pools' : 'wish_catalog').doc(cardId);
 
       const [userSnap, cardSnap] = await Promise.all([
         tx.get(userRef),
@@ -51,6 +53,9 @@ export async function POST(req: Request) {
 
       const userData = userSnap.data() || {};
       const cardData = cardSnap.data() || {};
+      if (isSharedB && cardData.rewardTier !== 'B') {
+        throw new Error('僅支援使用許願能量兌換 A 賞或 B 賞卡片。');
+      }
 
       // 即時連動卡片總管 (allCards) 取得最新名稱、價格、圖片與售出狀態
       const sourceCardId = typeof cardData.sourceCardId === 'string' ? cardData.sourceCardId.trim() : '';
@@ -77,9 +82,21 @@ export async function POST(req: Request) {
       }
 
       if (!cardData.isActive || stock < 1) {
-        const err: any = new Error('此卡片剛剛已被其他玩家搶先兌換完畢！您的能量未扣除，請改換其他心儀卡片。');
+        const err: any = new Error('此卡片剛剛已被其他玩家搶先兌換完畢！您的紅利未扣除，請改換其他心儀卡片。');
         err.code = 'STOCK_EMPTY';
         throw err;
+      }
+
+      // 檢查是否正由其他玩家鎖定保護中
+      const resUntilMs =
+        cardData.reservedUntil && typeof cardData.reservedUntil.toMillis === 'function'
+          ? cardData.reservedUntil.toMillis()
+          : cardData.reservedUntil && typeof cardData.reservedUntil.toDate === 'function'
+          ? cardData.reservedUntil.toDate().getTime()
+          : null;
+      if (resUntilMs && resUntilMs > Date.now() && cardData.reservedByUid && cardData.reservedByUid !== uid) {
+        const remainMin = Math.max(1, Math.ceil((resUntilMs - Date.now()) / 60000));
+        throw new Error(`此卡片正由其他藏家鎖定保護中（剩餘約 ${remainMin} 分鐘），目前無法兌換。`);
       }
 
       if (!Number.isFinite(cardValue) || cardValue <= 0) {
@@ -97,14 +114,18 @@ export async function POST(req: Request) {
       const serialNumber = `${crypto.randomInt(1000, 10000)}`;
       const userCardRef = db.collection('users').doc(uid).collection('userCards').doc();
 
-      // 1. 扣除 P+ 紅利點數
+      // 1. 扣除 P+ 紅利點數（若正好兌換自己鎖定中的卡，立即釋放使用者鎖定狀態）
+      const shouldReleaseUserLock = String(userData.wishReservedCardId || '') === cardId;
       tx.update(userRef, {
         bonusPoints: nextBonusPoints,
+        ...(shouldReleaseUserLock ? { wishReservedCardId: null, wishReservedUntil: null } : {}),
       });
 
-      // 2. 扣除卡片庫存（並同步標記 allCards 售出）
+      // 2. 扣除卡片庫存（並同步標記 allCards 售出與清除鎖定）
+      const nextStockAfterRedeem = Math.max(0, stock - 1);
       tx.update(cardRef, {
-        stock: Math.max(0, stock - 1),
+        stock: nextStockAfterRedeem,
+        ...(nextStockAfterRedeem <= 0 ? { reservedByUid: null, reservedUntil: null } : {}),
         title: liveTitle,
         value: cardValue,
         updatedAt: FieldValue.serverTimestamp(),
@@ -119,25 +140,26 @@ export async function POST(req: Request) {
         });
       }
 
-      // 3. 卡片寫入收藏庫
+      // 3. 卡片寫入收藏庫（保留 sourceCardId 以便日後回收正確查主檔價與寫履歷）
       tx.set(
         userCardRef,
         cleanFirestoreData({
           cardId: sourceCardId || cardId,
+          sourceCardId: sourceCardId || undefined,
           name: liveTitle,
           imageUrl: liveImageUrl,
           backImageUrl: liveBackImageUrl,
           sellPrice: cardValue,
-          buybackPoints: Number(cardData.buybackDiamonds || Math.round(cardValue * 0.7)),
+          buybackPoints: Number(cardData.buybackDiamonds || computeStandardBuybackDiamonds(cardValue, isSharedB ? 'B' : 'A')),
           userId: uid,
           category: liveSport,
-          rarity: 'legendary',
-          tierCode: 'A',
+          rarity: isSharedB ? 'rare' : 'legendary',
+          tierCode: isSharedB ? 'B' : 'A',
           isFoil: true,
           isPoints: false,
           source: 'wish-pack-redeem',
           poolId: 'wish-pack',
-          poolName: '許願能量保底兌換',
+          poolName: 'P+ 紅利直換典藏',
           serialNumber,
           createdAt: FieldValue.serverTimestamp(),
         })

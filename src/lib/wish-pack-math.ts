@@ -1,5 +1,6 @@
 import type {
   WishCardProbability,
+  WishDifficulty,
   WishPackCalculation,
   WishPriceTier,
 } from '@/types/wish-pack';
@@ -25,14 +26,20 @@ export const WISH_PACK_CONFIG = {
   MIN_PRICE: 99,
   MAX_PRICE: 30_000,
   MAX_EQUIVALENT_DRAWS: 300,
-  LAMBDA_A: 0.15,
+  LAMBDA_A: 0.35,
   LAMBDA_B: 0.12,
   LAMBDA_C: 0.10,
-  ENERGY_RATE: 0.20,
+  ENERGY_RATE: 0,
   PROB_B: 0.03,
   PROB_C: 0.08,
-  MAX_PROB_A: 0.25, // 單抽 A 賞總機率安全上限
+  MAX_PROB_A: 0.25, // 中級單抽 A 賞總機率安全上限
+  MAX_PROB_BEGINNER_B: 0.30, // 初級單抽自選 B 賞機率安全上限
+  MAX_PROB_ADVANCED_A: 0.70, // 高級單抽 A 賞總機率上限（方案 A：高倍直球無能量）
+  ADVANCED_LAMBDA_A: 0.75, // 高級場 A 賞返獎預算 75%（無 B/C 賞、無許願能量，D 賞 3%，平台穩賺 22%）
+  ADVANCED_LAMBDA_D: 0.03,
   MAX_PROB_B: 0.25, // 單抽 B 賞機率安全上限
+  DISCOUNT_3_DRAWS: 0.97, // 3 抽 97 折
+  DISCOUNT_10_DRAWS: 0.95, // 10 抽 95 折
   MAX_PROB_C: 0.35, // 單抽 C 賞機率安全上限
   MIN_PROB_D: 0.15, // 單抽 D 賞最低保留機率
   DEFAULT_AVG_B: 5000,
@@ -57,18 +64,23 @@ export function getPriceTier(singlePrice: number): WishPriceTier {
   return 'high';
 }
 
-export function validateSelectedCards(cards: WishMathCardInput[]): {
+export function validateSelectedCards(
+  cards: WishMathCardInput[],
+  difficulty: WishDifficulty = 'intermediate'
+): {
   ok: boolean;
   error?: string;
   totalValue: number;
 } {
+  const maxAllowed = difficulty === 'beginner' ? 1 : WISH_PACK_CONFIG.MAX_CARDS;
+  const label = difficulty === 'beginner' ? 'B 賞' : 'A 賞';
   if (!Array.isArray(cards) || cards.length < WISH_PACK_CONFIG.MIN_CARDS) {
-    return { ok: false, error: '請至少挑選 1 張 A 賞卡片。', totalValue: 0 };
+    return { ok: false, error: `請至少挑選 1 張 ${label}卡片。`, totalValue: 0 };
   }
-  if (cards.length > WISH_PACK_CONFIG.MAX_CARDS) {
+  if (cards.length > maxAllowed) {
     return {
       ok: false,
-      error: `A 賞池最多只能挑選 ${WISH_PACK_CONFIG.MAX_CARDS} 張卡片。`,
+      error: `${label}池最多只能挑選 ${maxAllowed} 張卡片。`,
       totalValue: 0,
     };
   }
@@ -109,21 +121,46 @@ export function computeHarmonicMean(cards: WishMathCardInput[]): number {
 }
 
 /**
- * 取得此 A 賞組合的合法單抽金額區間 [minPrice, maxPrice]
- * - 下限：不低於 99 元，且不低於 ceil(E / (300 * λ))（對應 300 抽等效門檻）
- * - 上限：不高於 10,000 元，且不高於 floor(MAX_PROB_A * E / λ)（避免 pA 超過 25%）
+ * 取得此目標組合在指定難度下的合法單抽金額區間 [minPrice, maxPrice]
+ * - beginner（初級）：單選 1 張 B 賞，預算 = lambdaA + lambdaB (27%)，最高機率 30%，上限 10,000 鑽
+ * - intermediate（中級）：1~10 張 A 賞，預算 = lambdaA (15%)，最高機率 25%，上限 30,000 鑽
+ * - advanced（高級・方案 A）：1~10 張 A 賞，預算 = 75%，最高機率 70%，單抽金額無硬性上限（隨卡片價值自動對應 70%）
  */
-export function getLegalPriceRange(cards: WishMathCardInput[]): {
+export function getLegalPriceRange(
+  cards: WishMathCardInput[],
+  difficulty: WishDifficulty = 'intermediate',
+  rawRtp?: Partial<WishPackRtpConfig> | null
+): {
   minPrice: number;
   maxPrice: number;
   harmonicMean: number;
 } {
+  const rtp = normalizeWishPackRtp(rawRtp);
   const harmonicMean = computeHarmonicMean(cards);
+
+  if (difficulty === 'advanced') {
+    const lambdaA = WISH_PACK_CONFIG.ADVANCED_LAMBDA_A;
+    const minByDraws = Math.ceil(harmonicMean / (WISH_PACK_CONFIG.MAX_EQUIVALENT_DRAWS * lambdaA));
+    const maxByProb = Math.floor((WISH_PACK_CONFIG.MAX_PROB_ADVANCED_A * harmonicMean) / lambdaA);
+    const minPrice = Math.max(WISH_PACK_CONFIG.MIN_PRICE, minByDraws);
+    const maxPrice = Math.max(minPrice, maxByProb);
+    return { minPrice, maxPrice, harmonicMean };
+  }
+
+  if (difficulty === 'beginner') {
+    const lambdaB = Math.max(0.05, rtp.lambdaA + rtp.lambdaB);
+    const minByDraws = Math.ceil(harmonicMean / (WISH_PACK_CONFIG.MAX_EQUIVALENT_DRAWS * lambdaB));
+    const maxByProb = Math.floor((WISH_PACK_CONFIG.MAX_PROB_BEGINNER_B * harmonicMean) / lambdaB);
+    const minPrice = Math.min(10_000, Math.max(WISH_PACK_CONFIG.MIN_PRICE, minByDraws));
+    const maxPrice = Math.max(minPrice, Math.min(10_000, maxByProb));
+    return { minPrice, maxPrice, harmonicMean };
+  }
+
   const minByDraws = Math.ceil(
-    harmonicMean / (WISH_PACK_CONFIG.MAX_EQUIVALENT_DRAWS * WISH_PACK_CONFIG.LAMBDA_A)
+    harmonicMean / (WISH_PACK_CONFIG.MAX_EQUIVALENT_DRAWS * Math.max(0.01, rtp.lambdaA))
   );
   const maxByProb = Math.floor(
-    (WISH_PACK_CONFIG.MAX_PROB_A * harmonicMean) / WISH_PACK_CONFIG.LAMBDA_A
+    (WISH_PACK_CONFIG.MAX_PROB_A * harmonicMean) / Math.max(0.01, rtp.lambdaA)
   );
 
   const minPrice = Math.min(
@@ -147,11 +184,11 @@ export interface WishPackRtpConfig {
 }
 
 export const DEFAULT_WISH_PACK_RTP: WishPackRtpConfig = {
-  lambdaA: 0.15,
+  lambdaA: 0.35,
   lambdaB: 0.12,
   lambdaC: 0.10,
   lambdaD: 0.08,
-  energyRate: 0.20,
+  energyRate: 0,
 };
 
 export function normalizeWishPackRtp(raw?: Partial<WishPackRtpConfig> | null): WishPackRtpConfig {
@@ -237,21 +274,22 @@ export function pickWeightedByInverseValue<T extends { value: number }>(items: T
 }
 
 /**
- * 定價模式：由單抽金額 P 計算各卡機率與許願能量（B / C 賞機率隨 P 線性提升，毛利鎖定 >= 30%）
+ * 定價模式：由單抽金額 P 與難度計算各卡機率與許願能量
  */
 export function calculateWishPackByPrice(
   cards: WishMathCardInput[],
   rawSinglePrice: number,
   sharedAvg?: SharedPoolAverages,
-  rawRtp?: Partial<WishPackRtpConfig> | null
+  rawRtp?: Partial<WishPackRtpConfig> | null,
+  difficulty: WishDifficulty = 'intermediate'
 ): WishPackCalculation {
-  const validation = validateSelectedCards(cards);
+  const validation = validateSelectedCards(cards, difficulty);
   if (!validation.ok) {
-    throw new Error(validation.error || 'A 賞池設定無效');
+    throw new Error(validation.error || '目標池設定無效');
   }
 
   const rtp = normalizeWishPackRtp(rawRtp);
-  const { minPrice, maxPrice, harmonicMean } = getLegalPriceRange(cards);
+  const { minPrice, maxPrice, harmonicMean } = getLegalPriceRange(cards, difficulty, rtp);
   const singlePrice = Math.max(
     minPrice,
     Math.min(maxPrice, Math.round(Number(rawSinglePrice) || minPrice))
@@ -260,36 +298,64 @@ export function calculateWishPackByPrice(
   const avgB = Math.max(100, Number(sharedAvg?.avgBValue) || WISH_PACK_CONFIG.DEFAULT_AVG_B);
   const avgC = Math.max(50, Number(sharedAvg?.avgCValue) || WISH_PACK_CONFIG.DEFAULT_AVG_C);
 
-  const probA = Math.min(
-    WISH_PACK_CONFIG.MAX_PROB_A,
-    (rtp.lambdaA * singlePrice) / harmonicMean
-  );
-  let probB = Math.min(
-    WISH_PACK_CONFIG.MAX_PROB_B,
-    (rtp.lambdaB * singlePrice) / avgB
-  );
-  let probC = Math.min(
-    WISH_PACK_CONFIG.MAX_PROB_C,
-    (rtp.lambdaC * singlePrice) / avgC
-  );
+  let probA = 0;
+  let probB = 0;
+  let probC = 0;
+  let probD = 0;
+  let energyPerMiss = 0;
+  let targetProbTotal = 0;
 
-  // 確保 A + B + C 不超過 (1 - MIN_PROB_D)，避免 D 賞被歸零
-  const maxBC = Math.max(0, 1 - WISH_PACK_CONFIG.MIN_PROB_D - probA);
-  if (probB + probC > maxBC && probB + probC > 0) {
-    const scale = maxBC / (probB + probC);
-    probB *= scale;
-    probC *= scale;
+  if (difficulty === 'beginner') {
+    const lambdaB = Math.max(0.05, rtp.lambdaA + rtp.lambdaB);
+    probA = 0;
+    probB = Math.min(WISH_PACK_CONFIG.MAX_PROB_BEGINNER_B, (lambdaB * singlePrice) / harmonicMean);
+    probC = Math.min(WISH_PACK_CONFIG.MAX_PROB_C, (rtp.lambdaC * singlePrice) / avgC);
+    const maxC = Math.max(0, 1 - WISH_PACK_CONFIG.MIN_PROB_D - probB);
+    if (probC > maxC) probC = maxC;
+    probD = Math.max(0, 1 - probB - probC);
+    energyPerMiss = Math.round(rtp.energyRate * singlePrice * 100) / 100;
+    targetProbTotal = probB;
+  } else if (difficulty === 'advanced') {
+    probA = Math.min(
+      WISH_PACK_CONFIG.MAX_PROB_ADVANCED_A,
+      (WISH_PACK_CONFIG.ADVANCED_LAMBDA_A * singlePrice) / harmonicMean
+    );
+    probB = 0;
+    probC = 0;
+    probD = Math.max(0, 1 - probA);
+    energyPerMiss = 0; // 改由全站會員等級消費回饋統一發放 P+ 紅利
+    targetProbTotal = probA;
+  } else {
+    probA = Math.min(
+      WISH_PACK_CONFIG.MAX_PROB_A,
+      (rtp.lambdaA * singlePrice) / harmonicMean
+    );
+    probB = Math.min(
+      WISH_PACK_CONFIG.MAX_PROB_B,
+      (rtp.lambdaB * singlePrice) / avgB
+    );
+    probC = Math.min(
+      WISH_PACK_CONFIG.MAX_PROB_C,
+      (rtp.lambdaC * singlePrice) / avgC
+    );
+
+    // 確保 A + B + C 不超過 (1 - MIN_PROB_D)，避免 D 賞被歸零
+    const maxBC = Math.max(0, 1 - WISH_PACK_CONFIG.MIN_PROB_D - probA);
+    if (probB + probC > maxBC && probB + probC > 0) {
+      const scale = maxBC / (probB + probC);
+      probB *= scale;
+      probC *= scale;
+    }
+    probD = Math.max(0, 1 - probA - probB - probC);
+    energyPerMiss = Math.round(rtp.energyRate * singlePrice * 100) / 100;
+    targetProbTotal = probA;
   }
-  const probD = Math.max(0, 1 - probA - probB - probC);
-
-  // 每抽未中 A 賞獲得的能量（四捨五入至小數點後 2 位，避免浮點誤差）
-  const energyPerMiss = Math.round(rtp.energyRate * singlePrice * 100) / 100;
 
   const sumInv = cards.reduce((acc, c) => acc + 1 / Number(c.value), 0);
   const cardProbs: WishCardProbability[] = cards.map((c) => {
     const v = Number(c.value);
     const weight = (1 / v) / sumInv;
-    const probability = probA * weight;
+    const probability = targetProbTotal * weight;
     const redeemDraws = energyPerMiss > 0 ? Math.ceil(v / energyPerMiss) : 0;
     return {
       cardId: c.id,
@@ -318,24 +384,38 @@ export function calculateWishPackByPrice(
 }
 
 /**
- * 定率模式：由玩家目標 A 賞總機率 targetProbA（0 ~ 0.25）反推單抽金額 P
+ * 定率模式：由玩家目標機率（初級最高 30% / 中級最高 25% / 高級最高 70%）反推單抽金額 P
  */
 export function calculateWishPackByProb(
   cards: WishMathCardInput[],
-  targetProbA: number,
+  targetProb: number,
   sharedAvg?: SharedPoolAverages,
-  rawRtp?: Partial<WishPackRtpConfig> | null
+  rawRtp?: Partial<WishPackRtpConfig> | null,
+  difficulty: WishDifficulty = 'intermediate'
 ): WishPackCalculation {
-  const validation = validateSelectedCards(cards);
+  const validation = validateSelectedCards(cards, difficulty);
   if (!validation.ok) {
-    throw new Error(validation.error || 'A 賞池設定無效');
+    throw new Error(validation.error || '目標池設定無效');
   }
   const rtp = normalizeWishPackRtp(rawRtp);
-  const { minPrice, maxPrice, harmonicMean } = getLegalPriceRange(cards);
-  const clampedProb = Math.max(0.001, Math.min(WISH_PACK_CONFIG.MAX_PROB_A, Number(targetProbA) || 0.01));
-  const rawPrice = Math.round((clampedProb * harmonicMean) / Math.max(0.01, rtp.lambdaA));
+  const { minPrice, maxPrice, harmonicMean } = getLegalPriceRange(cards, difficulty, rtp);
+  const maxProb =
+    difficulty === 'advanced'
+      ? WISH_PACK_CONFIG.MAX_PROB_ADVANCED_A
+      : difficulty === 'beginner'
+      ? WISH_PACK_CONFIG.MAX_PROB_BEGINNER_B
+      : WISH_PACK_CONFIG.MAX_PROB_A;
+  const lambdaTarget =
+    difficulty === 'advanced'
+      ? WISH_PACK_CONFIG.ADVANCED_LAMBDA_A
+      : difficulty === 'beginner'
+      ? Math.max(0.05, rtp.lambdaA + rtp.lambdaB)
+      : Math.max(0.01, rtp.lambdaA);
+
+  const clampedProb = Math.max(0.001, Math.min(maxProb, Number(targetProb) || 0.01));
+  const rawPrice = Math.round((clampedProb * harmonicMean) / lambdaTarget);
   const finalPrice = Math.max(minPrice, Math.min(maxPrice, rawPrice));
-  return calculateWishPackByPrice(cards, finalPrice, sharedAvg, rtp);
+  return calculateWishPackByPrice(cards, finalPrice, sharedAvg, rtp, difficulty);
 }
 
 /**
@@ -431,4 +511,62 @@ export function pickWeightedACard<T extends WishMathCardInput>(cards: T[], u: nu
  */
 export function getNextEnergyExpiryDate(now: Date = new Date()): Date {
   return new Date(now.getTime() + WISH_PACK_CONFIG.ENERGY_EXPIRE_DAYS * 24 * 60 * 60 * 1000);
+}
+
+/**
+ * 計算連抽總消耗鑽石（1 抽原價、3 抽 97 折、10 抽 95 折）
+ */
+export function getWishDrawTotalCost(singlePrice: number, drawCount: number): number {
+  const safePrice = Math.max(0, Math.round(Number(singlePrice) || 0));
+  const safeCount = Math.max(1, Math.round(Number(drawCount) || 1));
+  if (safeCount === 3) {
+    return Math.round(safePrice * 3 * WISH_PACK_CONFIG.DISCOUNT_3_DRAWS);
+  }
+  if (safeCount === 10) {
+    return Math.round(safePrice * 10 * WISH_PACK_CONFIG.DISCOUNT_10_DRAWS);
+  }
+  return safePrice * safeCount;
+}
+
+export function getWishDrawDiscountLabel(drawCount: number): string | null {
+  if (drawCount === 3) return '97折';
+  if (drawCount === 10) return '95折';
+  return null;
+}
+
+/**
+ * 卡片 10 分鐘鎖定保護費率與各會員階級每日免費次數
+ * - 新手收藏家 / 進階收藏家：0 次免費（可花 100 鑽保護 10 分鐘）
+ * - 資深收藏家：1 次、卡牌大師：2 次、殿堂級玩家：3 次、傳奇收藏家：4 次、P+卡神：5 次
+ */
+export const WISH_LOCK_COST_DIAMONDS = 100;
+
+export const WISH_DAILY_FREE_LOCK_QUOTA: Record<string, number> = {
+  '新手收藏家': 0,
+  '進階收藏家': 0,
+  '資深收藏家': 1,
+  '卡牌大師': 2,
+  '殿堂級玩家': 3,
+  '傳奇收藏家': 4,
+  'P+卡神': 5,
+};
+
+export function getDailyFreeLockQuota(userLevel?: string | null): number {
+  const key = String(userLevel || '新手收藏家').trim();
+  return WISH_DAILY_FREE_LOCK_QUOTA[key] ?? 0;
+}
+
+/**
+ * 全站統一標準站內買回鑽石公式（與 /api/collection/recycle 一致）：
+ * - A 賞 / B 賞：估值 8 折（0.8）
+ * - C 賞 / D 賞（實體卡）：估值 9 折（0.9）
+ */
+export function computeStandardBuybackDiamonds(
+  value: number,
+  tier?: 'A' | 'B' | 'C' | 'D' | string
+): number {
+  const safeVal = Number(value);
+  if (!Number.isFinite(safeVal) || safeVal <= 0) return 0;
+  const rate = tier === 'C' || tier === 'D' ? 0.9 : 0.8;
+  return Math.round(safeVal * rate);
 }

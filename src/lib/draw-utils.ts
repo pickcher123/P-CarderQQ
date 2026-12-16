@@ -242,15 +242,24 @@ export function drawKujiTickets(
     ticket.isDrawn = true;
 
     if (ticket.cardId) {
+      const cardDetails = cardsMap instanceof Map
+        ? cardsMap.get(ticket.cardId)
+        : (cardsMap ? (cardsMap as Record<string, CardMapItem>)[ticket.cardId] : undefined);
+
+      // 防止籤表內已被他處售出或下架的實體卡重複開出（一卡多賣防呆）
+      const isAlreadySold = Boolean(
+        ((cardDetails as any)?.isSold || (cardDetails as any)?.status === 'sold') &&
+        !(cardDetails as any)?.isRecycled
+      );
+      if (isAlreadySold) {
+        throw new Error(`籤號 #${ticket.number} 對應之卡片已售出或下架，請稍候或聯繫客服刷新卡池。`);
+      }
+
       // 扣減卡片數量
       const cardEntry = updatedCards.find(c => c.cardId === ticket.cardId);
       if (cardEntry && cardEntry.quantity > 0) {
         cardEntry.quantity -= 1;
       }
-
-      const cardDetails = cardsMap instanceof Map
-        ? cardsMap.get(ticket.cardId)
-        : (cardsMap ? (cardsMap as Record<string, CardMapItem>)[ticket.cardId] : undefined);
 
       const rarity = getCardRarity(ticket.cardId);
       const resolvedName = cardDetails?.name || '精選頂級球員卡';

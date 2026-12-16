@@ -5,6 +5,7 @@ import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyUserRequest } from '@/lib/server-auth';
 import { prepareFairRound, commitFairRound } from '@/lib/fair-server';
 import { cleanFirestoreData } from '@/lib/utils';
+import { calculateMemberCashbackPPoints } from '@/lib/member-cashback';
 import { extractAllCardFields, fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
 import {
   WISH_PACK_CONFIG,
@@ -12,7 +13,9 @@ import {
   calculateWishPackByPrice,
   computeDPhysicalCardProb,
   computeSharedPoolAverages,
+  computeStandardBuybackDiamonds,
   getNextEnergyExpiryDate,
+  getWishDrawTotalCost,
   normalizeWishPackRtp,
   pickWeightedACard,
   pickWeightedByInverseValue,
@@ -20,6 +23,7 @@ import {
 } from '@/lib/wish-pack-math';
 import type {
   WishCatalogCard,
+  WishDifficulty,
   WishDrawOutcomeItem,
   WishSharedPoolItem,
 } from '@/types/wish-pack';
@@ -38,7 +42,7 @@ function pickFallbackPrize(
       title: `許願 B 賞・精選鑑定／特卡（約 NT$${val.toLocaleString()}）`,
       imageUrl: '',
       value: val,
-      buybackDiamonds: Math.round(val * 0.7),
+      buybackDiamonds: computeStandardBuybackDiamonds(val, 'B'),
       stock: -1,
     };
   }
@@ -48,7 +52,7 @@ function pickFallbackPrize(
       title: `許願 C 賞・精選特卡（約 NT$${val.toLocaleString()}）`,
       imageUrl: '',
       value: val,
-      buybackDiamonds: Math.round(val * 0.7),
+      buybackDiamonds: computeStandardBuybackDiamonds(val, 'C'),
       stock: -1,
     };
   }
@@ -79,10 +83,14 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
+    const difficulty: WishDifficulty =
+      body.difficulty === 'beginner' || body.difficulty === 'advanced'
+        ? body.difficulty
+        : 'intermediate';
     const rawCardIds: string[] = Array.isArray(body.cardIds)
       ? Array.from(new Set(body.cardIds.map((x: any) => String(x || '').trim()).filter(Boolean)))
       : [];
-    const isBudgetBcdMode = rawCardIds.length === 0;
+    const isBudgetBcdMode = false;
     const budgetSport = ['basketball', 'baseball', 'soccer', 'pokemon', 'other'].includes(body.budgetSport)
       ? body.budgetSport
       : 'basketball';
@@ -95,33 +103,56 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    if (rawCardIds.length > WISH_PACK_CONFIG.MAX_CARDS) {
+    const maxAllowedCards = difficulty === 'beginner' ? 1 : WISH_PACK_CONFIG.MAX_CARDS;
+    if (difficulty === 'beginner' && rawCardIds.length !== 1) {
+      return NextResponse.json(
+        { success: false, error: '初級場請選擇 1 張您喜歡的 B 賞卡片。' },
+        { status: 400 }
+      );
+    }
+    if (difficulty !== 'beginner' && rawCardIds.length < 1) {
+      return NextResponse.json(
+        { success: false, error: '請至少選擇 1 張 A 賞卡片。' },
+        { status: 400 }
+      );
+    }
+    if (rawCardIds.length > maxAllowedCards) {
       return NextResponse.json(
         {
           success: false,
-          error: `A 賞池最多只能挑選 ${WISH_PACK_CONFIG.MAX_CARDS} 張卡片。`,
+          error: `${difficulty === 'beginner' ? '初級場 B 賞' : 'A 賞池'}最多只能挑選 ${maxAllowedCards} 張卡片。`,
         },
         { status: 400 }
       );
     }
 
-    // 預先讀取共用池清單與 RTP 設定（避免 transaction 讀取過重）
-    const [sharedSnap, rtpSnap] = await Promise.all([
+    // 預先讀取共用池清單、RTP 設定與全站會員等級回饋設定（避免 transaction 讀取過重）
+    const [sharedSnap, rtpSnap, sysMainSnap] = await Promise.all([
       db.collection('wish_shared_pools').where('isActive', '==', true).get(),
       db.collection('systemConfig').doc('wishPackRtp').get().catch(() => null),
+      db.collection('systemConfig').doc('main').get().catch(() => null),
     ]);
+    const sysMainData = sysMainSnap?.exists ? (sysMainSnap.data() as any) : null;
     const rtpConfig = normalizeWishPackRtp(rtpSnap?.exists ? (rtpSnap.data() as any) : null);
     const sharedSourceIds = sharedSnap.docs
       .map((doc) => String((doc.data() as any)?.sourceCardId || '').trim())
       .filter(Boolean);
     const liveSharedMap = await fetchLiveAllCardsMap(db, sharedSourceIds);
 
-    const allSharedItems: WishSharedPoolItem[] = sharedSnap.docs.map((doc) => {
+    const nowForReserve = Date.now();
+    const allSharedItems: (WishSharedPoolItem & { reservedByUid?: string })[] = sharedSnap.docs.map((doc) => {
       const d = doc.data() || {};
       const sid = String(d.sourceCardId || '').trim();
       const live = sid ? liveSharedMap.get(sid) : undefined;
       const resolvedValue = live && live.exists ? live.value : Number(d.value || 0);
       const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Number(d.stock ?? 1)) : Number(d.stock ?? -1);
+      const resMs =
+        d.reservedUntil && typeof d.reservedUntil.toMillis === 'function'
+          ? d.reservedUntil.toMillis()
+          : d.reservedUntil && typeof d.reservedUntil.toDate === 'function'
+          ? d.reservedUntil.toDate().getTime()
+          : null;
+      const isLockedByOther = Boolean(resMs && resMs > nowForReserve && d.reservedByUid && d.reservedByUid !== uid);
       return {
         id: doc.id,
         sourceCardId: sid || undefined,
@@ -132,17 +163,21 @@ export async function POST(req: Request) {
         imageUrl: live && live.exists ? (live.imageUrl || String(d.imageUrl || '')) : String(d.imageUrl || ''),
         backImageUrl: live && live.exists ? (live.backImageUrl || d.backImageUrl || undefined) : (d.backImageUrl ? String(d.backImageUrl) : undefined),
         value: resolvedValue,
-        buybackDiamonds: live && live.exists ? Math.round(resolvedValue * 0.7) : Number(d.buybackDiamonds || 0),
-        stock: resolvedStock,
+        buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(resolvedValue, d.rewardTier) : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(resolvedValue, d.rewardTier)),
+        stock: isLockedByOther ? 0 : resolvedStock,
         isActive: Boolean(d.isActive),
         isPoints: Boolean(d.isPoints),
         points: Number(d.points || 0),
       };
     });
 
+    const targetCollectionName = difficulty === 'beginner' ? 'wish_shared_pools' : 'wish_catalog';
+    const difficultyLabel =
+      difficulty === 'beginner' ? '初級小資場' : difficulty === 'advanced' ? '高級決戰場' : '中級經典場';
+
     const txResult = await db.runTransaction(async (tx) => {
       const userRef = db.collection('users').doc(uid);
-      const cardRefs = rawCardIds.map((id) => db.collection('wish_catalog').doc(id));
+      const cardRefs = rawCardIds.map((id) => db.collection(targetCollectionName).doc(id));
 
       // 1. 讀取會員、A 賞卡片與公平種子（所有讀取必須在寫入前完成）
       const [userSnap, fairRound, ...cardSnaps] = await Promise.all([
@@ -178,16 +213,20 @@ export async function POST(req: Request) {
         const srcSnap = sourceSnaps[idx];
         const sid = sourceIdsToFetch[idx];
         if (!snap.exists) {
-          throw new Error('所選 A 賞卡片已下架或不存在，請重新選擇。');
+          throw new Error(`所選${difficulty === 'beginner' ? ' B 賞' : ' A 賞'}卡片已下架或不存在，請重新選擇。`);
         }
         const d = snap.data() || {};
+        if (difficulty === 'beginner' && d.rewardTier !== 'B') {
+          throw new Error('初級場僅能選擇 B 賞卡片作為目標大獎。');
+        }
         const live = sid
           ? extractAllCardFields(srcSnap && srcSnap.exists ? (srcSnap.data() as Record<string, any>) : undefined)
           : null;
 
         const liveTitle = live && live.exists ? live.title : String(d.title || '典藏卡片');
         const liveValue = live && live.exists ? live.value : Number(d.value || 0);
-        const stock = live ? (live.isSold || !live.exists ? 0 : Math.max(1, Number(d.stock || 1))) : Number(d.stock || 0);
+        const rawDocStock = d.stock === undefined || d.stock === null ? 1 : Number(d.stock);
+        const stock = live ? (live.isSold || !live.exists ? 0 : Math.max(0, rawDocStock)) : Math.max(0, rawDocStock);
 
         if (!d.isActive || stock < 1) {
           throw new Error(`卡片「${liveTitle}」目前已售出或無庫存，請移除後再試。`);
@@ -211,7 +250,7 @@ export async function POST(req: Request) {
           backImageUrl: live && live.exists ? (live.backImageUrl || d.backImageUrl || undefined) : (d.backImageUrl ? String(d.backImageUrl) : undefined),
           value: liveValue,
           stock,
-          buybackDiamonds: live && live.exists ? Math.round(liveValue * 0.7) : Number(d.buybackDiamonds || Math.round(liveValue * 0.7)),
+          buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(liveValue, difficulty === 'beginner' ? 'B' : 'A') : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(liveValue, difficulty === 'beginner' ? 'B' : 'A')),
           isActive: true,
         };
         selectedCards.push(card);
@@ -219,16 +258,16 @@ export async function POST(req: Request) {
       }
 
       if (!isBudgetBcdMode) {
-        const validCheck = validateSelectedCards(selectedCards);
+        const validCheck = validateSelectedCards(selectedCards, difficulty);
         if (!validCheck.ok) {
-          throw new Error(validCheck.error || 'A 賞池設定不合法');
+          throw new Error(validCheck.error || '目標池設定不合法');
         }
       }
 
-      // 2.5 強制檢查 A 賞同運動分類，禁止混搭
+      // 2.5 強制檢查目標卡同運動分類，禁止混搭
       const lockedSport = isBudgetBcdMode ? budgetSport : selectedCards[0].sport;
       if (!isBudgetBcdMode && selectedCards.some((c) => c.sport !== lockedSport)) {
-        throw new Error('專屬 A 賞池僅能挑選同一種運動分類，不可混搭！');
+        throw new Error('專屬目標池僅能挑選同一種運動分類，不可混搭！');
       }
 
       // 3. 依所選運動過濾 B/C/D 共用池 & 伺服器端重算合法單抽價與動態機率（絕不信任前端數值）
@@ -238,14 +277,14 @@ export async function POST(req: Request) {
       const sharedAvg = computeSharedPoolAverages(activeShared);
       const calc = isBudgetBcdMode
         ? calculateBudgetBcdPack(requestedPrice, sharedAvg, rtpConfig)
-        : calculateWishPackByPrice(selectedCards, requestedPrice, sharedAvg, rtpConfig);
+        : calculateWishPackByPrice(selectedCards, requestedPrice, sharedAvg, rtpConfig, difficulty);
       if (requestedPrice < calc.minPrice || requestedPrice > calc.maxPrice) {
         throw new Error(
           `此組合的合法單抽金額為 NT$${calc.minPrice.toLocaleString()} ～ NT$${calc.maxPrice.toLocaleString()}。`
         );
       }
 
-      const totalCost = calc.singlePrice * drawCount;
+      const totalCost = getWishDrawTotalCost(calc.singlePrice, drawCount);
       const currentPoints = Number(userData.points || 0);
       if (currentPoints < totalCost) {
         throw new Error(
@@ -253,71 +292,74 @@ export async function POST(req: Request) {
         );
       }
 
-      // 4. 處理既有許願能量是否已逾期
-      const now = new Date();
-      const rawEnergy = Number(userData.wishEnergy || 0);
-      const prevExpDate: Date | null =
-        userData.wishEnergyExpiresAt && typeof userData.wishEnergyExpiresAt.toDate === 'function'
-          ? userData.wishEnergyExpiresAt.toDate()
-          : null;
-
-      let currentEnergy = Math.max(0, rawEnergy);
-      let expiredEnergyAmount = 0;
-      if (currentEnergy > 0 && prevExpDate && prevExpDate.getTime() < now.getTime()) {
-        expiredEnergyAmount = currentEnergy;
-        currentEnergy = 0;
-      }
-
-      // 5. 統一 B/C/D 共用池（不再依輕量/進階/頂級分檔，依賞別直接抽取）
+      // 4. 統一 B/C/D 共用池（不再依輕量/進階/頂級分檔，依賞別直接抽取）
       const bPool = activeShared.filter((i) => i.rewardTier === 'B');
       const cPool = activeShared.filter((i) => i.rewardTier === 'C');
       const dPool = activeShared.filter((i) => i.rewardTier === 'D');
 
-      // 6. 執行 drawCount 次獨立抽卡
+      // 5. 先完成所有抽選演算（暫存待寫入卡片），再進行交易內共用池即時庫存驗證，嚴格遵守 Firestore 先讀後寫規則
       const outcomes: WishDrawOutcomeItem[] = [];
+      const pendingUserCards: { ref: FirebaseFirestore.DocumentReference; data: Record<string, any> }[] = [];
+      const pendingImageHydrations: { outcomeIdx: number; userCardId: string; sourceCardId: string }[] = [];
       let totalEnergyGained = 0;
       const drawRef = db.collection('wish_draws').doc();
+      const sharedStockMap = new Map<string, number>();
+      const sharedItemById = new Map<string, WishSharedPoolItem>();
+      activeShared.forEach((item) => {
+        sharedStockMap.set(item.id, item.stock);
+        sharedItemById.set(item.id, item);
+      });
       const sharedStockDecrements = new Map<string, number>();
+      let stoppedEarlyReason: 'ALL_TARGET_WON' | null = null;
 
       for (let i = 0; i < drawCount; i++) {
+        // 可抽的目標卡（初級為自選 B 賞；中/高級為自選 A 賞，排除同批連抽已被抽乾庫存的卡）
+        const availableTargetCards = selectedCards.filter((c) => (stockMap.get(c.id) || 0) > 0);
+        if (!isBudgetBcdMode && availableTargetCards.length === 0) {
+          // 目標大獎已全部抱走：提前中斷剩餘抽數，未執行抽數絕不扣鑽（防止高級場剩餘抽數全變 D 賞被扣全額）
+          stoppedEarlyReason = 'ALL_TARGET_WON';
+          break;
+        }
+
         const uTier = fairRound.rng.float(1);
         const serialNumber = `${crypto.randomInt(1000, 10000)}`;
         const userCardRef = db.collection('users').doc(uid).collection('userCards').doc();
 
-        // 可抽的 A 賞（排除同批連抽中已被抽乾庫存的卡）
-        const availableACards = selectedCards.filter((c) => (stockMap.get(c.id) || 0) > 0);
+        const targetProb = difficulty === 'beginner' ? calc.probB : calc.probA;
+        const targetTierCode: 'A' | 'B' = difficulty === 'beginner' ? 'B' : 'A';
 
-        if (uTier < calc.probA && availableACards.length > 0) {
+        if (uTier < targetProb && availableTargetCards.length > 0) {
           const uCard = fairRound.rng.float(1);
-          const wonCard = pickWeightedACard(availableACards, uCard);
+          const wonCard = pickWeightedACard(availableTargetCards, uCard);
           stockMap.set(wonCard.id, (stockMap.get(wonCard.id) || 1) - 1);
 
-          tx.set(
-            userCardRef,
-            cleanFirestoreData({
+          pendingUserCards.push({
+            ref: userCardRef,
+            data: cleanFirestoreData({
               cardId: wonCard.id,
+              sourceCardId: wonCard.sourceCardId || undefined,
               name: wonCard.title,
               imageUrl: wonCard.imageUrl,
               backImageUrl: wonCard.backImageUrl || '',
               sellPrice: wonCard.value,
-              buybackPoints: wonCard.buybackDiamonds || Math.round(wonCard.value * 0.7),
+              buybackPoints: wonCard.buybackDiamonds || computeStandardBuybackDiamonds(wonCard.value, targetTierCode),
               userId: uid,
               category: wonCard.sport || '一般',
-              rarity: 'legendary',
-              tierCode: 'A',
+              rarity: targetTierCode === 'A' ? 'legendary' : 'rare',
+              tierCode: targetTierCode,
               isFoil: true,
               isPoints: false,
               source: 'wish-pack',
               poolId: 'wish-pack',
-              poolName: '許願自組卡包',
+              poolName: `許願自組卡包・${difficultyLabel}`,
               serialNumber,
               createdAt: FieldValue.serverTimestamp(),
-            })
-          );
+            }),
+          });
 
           outcomes.push({
             drawIndex: i + 1,
-            tier: 'A',
+            tier: targetTierCode,
             cardId: wonCard.id,
             userCardId: userCardRef.id,
             title: wonCard.title,
@@ -328,28 +370,46 @@ export async function POST(req: Request) {
             serialNumber,
           });
         } else {
-          // 未中 A 賞 -> 判定 B / C / D 並累積許願能量
-          const tier: 'B' | 'C' | 'D' =
-            uTier < calc.probA + calc.probB
-              ? 'B'
-              : uTier < calc.probA + calc.probB + calc.probC
-                ? 'C'
-                : 'D';
+          // 未中目標大獎 -> 依難度判定副獎：
+          // - 初級：C 或 D
+          // - 中級：B / C / D
+          // - 高級：僅 D（忽略 B 與 C，且無許願能量）
+          let tier: 'B' | 'C' | 'D';
+          if (difficulty === 'advanced') {
+            tier = 'D';
+          } else if (difficulty === 'beginner') {
+            tier = uTier < calc.probB + calc.probC ? 'C' : 'D';
+          } else {
+            tier =
+              uTier < calc.probA + calc.probB
+                ? 'B'
+                : uTier < calc.probA + calc.probB + calc.probC
+                  ? 'C'
+                  : 'D';
+          }
 
-          const pool = tier === 'B' ? bPool : tier === 'C' ? cPool : dPool;
+          // 即時過濾同批連抽尚未被抽乾的共用池卡片（無限庫存 -1 或剩餘 > 0）
+          const rawPool = tier === 'B' ? bPool : tier === 'C' ? cPool : dPool;
+          const pool = rawPool.filter((item) => {
+            const rem = sharedStockMap.get(item.id) ?? item.stock;
+            return rem === -1 || rem > 0;
+          });
           let picked: WishSharedPoolItem | null = null;
           if (tier === 'D') {
             // D 賞動態權重：單抽價越低，隨機球員普/特卡機率越高；抽中實體小卡時再依價值反比抽取（599 最低）
+            const dLambda = difficulty === 'advanced' ? WISH_PACK_CONFIG.ADVANCED_LAMBDA_D : rtpConfig.lambdaD;
             const dPhysicalProb = computeDPhysicalCardProb(
               calc.singlePrice,
               calc.probD,
               sharedAvg.avgDValue,
-              rtpConfig.lambdaD
+              dLambda
             );
             const uD = fairRound.rng.float();
             if (pool.length > 0 && uD < dPhysicalProb) {
               picked = pickWeightedByInverseValue(pool, fairRound.rng.float());
-              if (picked.stock > 0) {
+              const curRem = sharedStockMap.get(picked.id) ?? picked.stock;
+              if (curRem > 0) {
+                sharedStockMap.set(picked.id, curRem - 1);
                 sharedStockDecrements.set(
                   picked.id,
                   (sharedStockDecrements.get(picked.id) || 0) + 1
@@ -359,7 +419,9 @@ export async function POST(req: Request) {
           } else if (pool.length > 0) {
             // B / C 賞全面採用價值反比權重抽取（單卡越貴機率越低，期望值精準鎖死調和均價）
             picked = pickWeightedByInverseValue(pool, fairRound.rng.float());
-            if (picked.stock > 0) {
+            const curRem = sharedStockMap.get(picked.id) ?? picked.stock;
+            if (curRem > 0) {
+              sharedStockMap.set(picked.id, curRem - 1);
               sharedStockDecrements.set(
                 picked.id,
                 (sharedStockDecrements.get(picked.id) || 0) + 1
@@ -368,17 +430,18 @@ export async function POST(req: Request) {
           }
 
           const prize = picked || pickFallbackPrize(tier, calc.singlePrice);
-          const isDPoints = tier === 'D' && (prize.isPoints || !prize.imageUrl);
+          const isDPoints = tier === 'D' && (!picked || Boolean(prize.isPoints));
 
-          tx.set(
-            userCardRef,
-            cleanFirestoreData({
+          pendingUserCards.push({
+            ref: userCardRef,
+            data: cleanFirestoreData({
               cardId: picked ? picked.id : `wish-${tier.toLowerCase()}-fallback`,
+              sourceCardId: picked?.sourceCardId || undefined,
               name: prize.title,
               imageUrl: prize.imageUrl || '',
               backImageUrl: prize.backImageUrl || '',
               sellPrice: prize.value,
-              buybackPoints: prize.buybackDiamonds ?? (tier === 'D' ? 10 : Math.round(prize.value * 0.7)),
+              buybackPoints: isDPoints ? (prize.points || 10) : (prize.buybackDiamonds ?? computeStandardBuybackDiamonds(prize.value, tier)),
               userId: uid,
               category: '抽賞',
               rarity: tier === 'B' ? 'rare' : tier === 'C' ? 'uncommon' : 'common',
@@ -388,14 +451,15 @@ export async function POST(req: Request) {
               points: isDPoints ? (prize.points || 10) : 0,
               source: 'wish-pack',
               poolId: 'wish-pack',
-              poolName: '許願自組卡包',
+              poolName: `許願自組卡包・${difficultyLabel}`,
               serialNumber,
               createdAt: FieldValue.serverTimestamp(),
-            })
-          );
+            }),
+          });
 
           totalEnergyGained = Math.round((totalEnergyGained + calc.energyPerMiss) * 100) / 100;
 
+          const outIdx = outcomes.length;
           outcomes.push({
             drawIndex: i + 1,
             tier,
@@ -410,52 +474,178 @@ export async function POST(req: Request) {
             points: isDPoints ? (prize.points || 10) : 0,
             serialNumber,
           });
+          if (!isDPoints && picked?.sourceCardId && !prize.imageUrl) {
+            pendingImageHydrations.push({
+              outcomeIdx: outIdx,
+              userCardId: userCardRef.id,
+              sourceCardId: picked.sourceCardId,
+            });
+          }
         }
       }
 
-      // 7. 扣減 A 賞卡片庫存
-      for (const card of selectedCards) {
-        const nextStock = stockMap.get(card.id) ?? card.stock;
-        if (nextStock !== card.stock) {
-          tx.update(db.collection('wish_catalog').doc(card.id), {
-            stock: Math.max(0, nextStock),
-            updatedAt: FieldValue.serverTimestamp(),
+      // 6. 交易內即時驗證所有被抽中之限量共用池卡片（嚴防併發 TOCTOU 一卡雙賣）
+      const liveSharedStockMap = new Map<string, number>();
+      if (sharedStockDecrements.size > 0) {
+        const decIds = Array.from(sharedStockDecrements.keys());
+        const sharedSnaps = await Promise.all(
+          decIds.map((id) => tx.get(db.collection('wish_shared_pools').doc(id)))
+        );
+        const srcIdsToCheck: string[] = [];
+        decIds.forEach((id, idx) => {
+          const snap = sharedSnaps[idx];
+          const dec = sharedStockDecrements.get(id) || 0;
+          if (!snap.exists) {
+            throw new Error('部分限量副獎剛被其他藏家抽走，請重新點擊開抽！');
+          }
+          const sd = snap.data() || {};
+          const curStock = Number(sd.stock ?? 0);
+          if (!sd.isActive || (curStock !== -1 && curStock < dec)) {
+            throw new Error('部分限量副獎剛被其他藏家抽走，請重新點擊開抽！');
+          }
+          liveSharedStockMap.set(id, curStock);
+          const sid = String(sd.sourceCardId || '').trim();
+          if (sid) srcIdsToCheck.push(sid);
+        });
+        if (srcIdsToCheck.length > 0) {
+          const uniqueSrcIds = Array.from(new Set(srcIdsToCheck));
+          const srcSnaps = await Promise.all(
+            uniqueSrcIds.map((sid) => tx.get(db.collection('allCards').doc(sid)))
+          );
+          srcSnaps.forEach((s) => {
+            const d = s.exists ? (s.data() || {}) : null;
+            if (!d || d.isSold === true || d.status === 'sold') {
+              throw new Error('部分限量副獎剛被其他藏家抽走，請重新點擊開抽！');
+            }
           });
         }
       }
 
-      // 8. 扣減有限庫存之共用池獎項
+      // 依實際執行抽數計算最終扣款（若提前抱走全部大獎，未執行抽數絕不扣款）
+      const actualDrawCount = outcomes.length;
+      const actualTotalCost = getWishDrawTotalCost(calc.singlePrice, actualDrawCount);
+
+      // 6.5 正式寫入所有抽中卡片至玩家收藏庫
+      for (const entry of pendingUserCards) {
+        tx.set(entry.ref, entry.data);
+      }
+
+      // 7. 扣減目標卡片庫存（並同步將 allCards 標記為已售出，同時清除該卡既有鎖定）
+      const wonTargetCardIds = new Set<string>();
+      for (const card of selectedCards) {
+        const nextStock = Math.max(0, stockMap.get(card.id) ?? card.stock);
+        if (nextStock !== card.stock) {
+          wonTargetCardIds.add(card.id);
+          tx.update(db.collection(targetCollectionName).doc(card.id), {
+            stock: nextStock,
+            ...(nextStock <= 0 ? { reservedByUid: null, reservedUntil: null } : {}),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          if (card.sourceCardId && nextStock <= 0) {
+            tx.update(db.collection('allCards').doc(card.sourceCardId), {
+              isSold: true,
+              status: 'sold',
+              soldVia: 'wish-pack',
+              soldBy: uid,
+              soldAt: FieldValue.serverTimestamp(),
+            });
+          }
+        }
+      }
+
+      // 8. 扣減有限庫存之共用池獎項（採用交易內剛讀取的 liveStock，嚴防覆蓋與 -1 突變）
       sharedStockDecrements.forEach((dec, sharedId) => {
+        const item = sharedItemById.get(sharedId);
+        const liveStock = liveSharedStockMap.get(sharedId) ?? item?.stock ?? 0;
+        if (!item || liveStock === -1) return;
+        const nextStock = Math.max(0, liveStock - dec);
         tx.update(db.collection('wish_shared_pools').doc(sharedId), {
-          stock: FieldValue.increment(-dec),
+          stock: nextStock,
+          ...(nextStock <= 0 ? { reservedByUid: null, reservedUntil: null } : {}),
           updatedAt: FieldValue.serverTimestamp(),
         });
+        if (item.sourceCardId && nextStock <= 0) {
+          tx.update(db.collection('allCards').doc(item.sourceCardId), {
+            isSold: true,
+            status: 'sold',
+            soldVia: 'wish-pack',
+            soldBy: uid,
+            soldAt: FieldValue.serverTimestamp(),
+          });
+        }
       });
 
-      // 9. 更新會員鑽石餘額與 P+ 紅利點數（方案 A：25% 許願回饋直接入帳 bonusPoints）
-      const nextBonusPoints = Math.round((Number(userData.bonusPoints || 0) + totalEnergyGained) * 100) / 100;
-      const nextPoints = currentPoints - totalCost;
+      // 9. 更新會員鑽石餘額、會員等級與全站統一會員消費 P+ 回饋（完整包含進階收藏家，絕不降級）
+      const nextSpent = Number(userData.totalSpent || 0) + actualTotalCost;
+      const defaultLevels = [
+        { level: '新手收藏家', threshold: 0 },
+        { level: '進階收藏家', threshold: 15000 },
+        { level: '資深收藏家', threshold: 50000 },
+        { level: '卡牌大師', threshold: 100000 },
+        { level: '殿堂級玩家', threshold: 500000 },
+        { level: '傳奇收藏家', threshold: 1000000 },
+        { level: 'P+卡神', threshold: 2000000 },
+      ];
+      const sysBenefits = sysMainData?.levelBenefits;
+      const validNames = defaultLevels.map((l) => l.level);
+      const levels = Array.isArray(sysBenefits) && sysBenefits.length > 0 ? sysBenefits : defaultLevels;
+      const matchedLevel = [...levels]
+        .filter((l: any) => validNames.includes(l.level))
+        .sort((a: any, b: any) => Number(b.threshold || 0) - Number(a.threshold || 0))
+        .find((l: any) => nextSpent >= Number(l.threshold || 0));
+      const nextLevel = matchedLevel ? matchedLevel.level : defaultLevels[0].level;
+
+      const cb = calculateMemberCashbackPPoints(actualTotalCost, nextLevel, sysMainData);
+      const memberCashbackPPoints = cb.cashbackPoints;
+      const memberCashbackRate = cb.cashbackRate;
+      const finalBonusGained = Math.round((totalEnergyGained + memberCashbackPPoints) * 100) / 100;
+
+      const nextBonusPoints = Math.round((Number(userData.bonusPoints || 0) + finalBonusGained) * 100) / 100;
+      const nextPoints = currentPoints - actualTotalCost;
+
+      // 若玩家剛抽走了自己鎖定中的卡片，立即解除使用者鎖定狀態以便鎖下一張
+      const userReservedId = String(userData.wishReservedCardId || '');
+      const shouldReleaseUserLock = Boolean(userReservedId && wonTargetCardIds.has(userReservedId));
 
       tx.update(
         userRef,
         cleanFirestoreData({
           points: nextPoints,
-          totalSpent: Number(userData.totalSpent || 0) + totalCost,
+          totalSpent: nextSpent,
+          userLevel: nextLevel,
           bonusPoints: nextBonusPoints,
-          totalBonusEarned: Number(userData.totalBonusEarned || 0) + totalEnergyGained,
+          totalBonusEarned: Number(userData.totalBonusEarned || 0) + finalBonusGained,
           wishSavedCardIds: rawCardIds,
+          ...(shouldReleaseUserLock ? { wishReservedCardId: null, wishReservedUntil: null } : {}),
         })
       );
 
-      // 10. 寫入 P+ 紅利異動帳本
-      if (totalEnergyGained > 0) {
+      // 10. 寫入會員消費 P+ 紅利回饋紀錄
+      if (memberCashbackPPoints > 0) {
+        tx.set(
+          db.collection('transactions').doc(),
+          cleanFirestoreData({
+            userId: uid,
+            transactionType: 'Reward',
+            section: 'wish-pack',
+            currency: 'p-point',
+            amount: memberCashbackPPoints,
+            details: `【會員消費回饋 ${memberCashbackRate}%】許願卡包消費 ${actualTotalCost.toLocaleString()} 鑽，回饋 +${memberCashbackPPoints.toLocaleString()} P+`,
+            poolId: 'wish-pack',
+            poolName: `許願自組卡包・${difficultyLabel}`,
+            serverVerified: true,
+            transactionDate: FieldValue.serverTimestamp(),
+          })
+        );
+      }
+      if (finalBonusGained > 0) {
         tx.set(db.collection('wish_energy_logs').doc(), {
           uid,
           type: 'earn',
-          delta: totalEnergyGained,
+          delta: finalBonusGained,
           balanceAfter: nextBonusPoints,
           refDrawId: drawRef.id,
-          note: `許願卡包 ${drawCount} 抽（單抽 ${calc.singlePrice} 鑽）回饋 P+ 紅利`,
+          note: `許願卡包 ${actualDrawCount} 抽（${nextLevel} 會員回饋 ${memberCashbackRate}%）回饋 P+ 紅利`,
           createdAt: FieldValue.serverTimestamp(),
         });
       }
@@ -470,12 +660,16 @@ export async function POST(req: Request) {
         drawRef,
         cleanFirestoreData({
           uid,
+          difficulty,
           selectedCardIds: rawCardIds,
           singlePrice: calc.singlePrice,
-          drawCount,
-          totalCost,
+          drawCount: actualDrawCount,
+          requestedDrawCount: drawCount,
+          totalCost: actualTotalCost,
+          stoppedEarlyReason,
           priceTier: calc.priceTier,
           probA: calc.probA,
+          probB: calc.probB,
           totalEnergyGained,
           results: outcomes,
           provablyFair: pfRound,
@@ -496,14 +690,14 @@ export async function POST(req: Request) {
           transactionType: 'Draw',
           section: 'wish-pack',
           currency: 'diamond',
-          amount: -totalCost,
-          details: `許願自組卡包 (${drawCount} 抽・單抽 ${calc.singlePrice} 鑽) - 獲得【${primaryTitle}】${
-            drawCount > 1 ? `等共 ${drawCount} 張` : ''
-          }${totalEnergyGained > 0 ? `・+${totalEnergyGained} 許願能量` : ''}`,
+          amount: -actualTotalCost,
+          details: `許願自組卡包・${difficultyLabel} (${actualDrawCount} 抽・單抽 ${calc.singlePrice} 鑽) - 獲得【${primaryTitle}】${
+            actualDrawCount > 1 ? `等共 ${actualDrawCount} 張` : ''
+          }${stoppedEarlyReason === 'ALL_TARGET_WON' ? '（目標大獎全數抱走提前結算）' : ''}`,
           cardName: primaryTitle,
           prizeNames: outcomes.map((o) => o.title),
           poolId: 'wish-pack',
-          poolName: '許願自組卡包',
+          poolName: `許願自組卡包・${difficultyLabel}`,
           serverVerified: true,
           provablyFair: pfRound,
           transactionDate: FieldValue.serverTimestamp(),
@@ -513,8 +707,11 @@ export async function POST(req: Request) {
       return {
         drawId: drawRef.id,
         outcomes,
-        totalCost,
-        totalEnergyGained,
+        pendingImageHydrations,
+        totalCost: actualTotalCost,
+        actualDrawCount,
+        stoppedEarlyReason,
+        totalEnergyGained: finalBonusGained,
         nextPoints,
         wishEnergy: nextBonusPoints,
         bonusPoints: nextBonusPoints,
@@ -523,9 +720,46 @@ export async function POST(req: Request) {
       };
     });
 
+    // 針對抽中但圖片存在 allCards 的實體 B/C/D 賞卡片，即時補齊圖片並同步寫回收藏庫 userCards
+    const { pendingImageHydrations, ...publicResult } = txResult;
+    if (pendingImageHydrations.length > 0) {
+      try {
+        const uniqueSrcIds = Array.from(new Set(pendingImageHydrations.map((h) => h.sourceCardId)));
+        const srcSnaps = await db.getAll(...uniqueSrcIds.map((id) => db.collection('allCards').doc(id)));
+        const imgBySrcId = new Map<string, { imageUrl: string; backImageUrl: string }>();
+        srcSnaps.forEach((s) => {
+          if (!s.exists) return;
+          const d = s.data() || {};
+          const img = typeof d.imageUrl === 'string' ? d.imageUrl.trim() : '';
+          const back = typeof d.backImageUrl === 'string' ? d.backImageUrl.trim() : '';
+          if (img || back) imgBySrcId.set(s.id, { imageUrl: img, backImageUrl: back });
+        });
+
+        const imgBatch = db.batch();
+        let hasPatch = false;
+        for (const h of pendingImageHydrations) {
+          const found = imgBySrcId.get(h.sourceCardId);
+          if (!found) continue;
+          if (found.imageUrl) publicResult.outcomes[h.outcomeIdx].imageUrl = found.imageUrl;
+          if (found.backImageUrl) publicResult.outcomes[h.outcomeIdx].backImageUrl = found.backImageUrl;
+          imgBatch.update(
+            db.collection('users').doc(uid).collection('userCards').doc(h.userCardId),
+            cleanFirestoreData({
+              imageUrl: found.imageUrl || '',
+              backImageUrl: found.backImageUrl || '',
+            })
+          );
+          hasPatch = true;
+        }
+        if (hasPatch) await imgBatch.commit();
+      } catch (hydrateErr) {
+        console.warn('[POST /api/wish-pack/draw] 補齊抽中卡片圖片失敗:', hydrateErr);
+      }
+    }
+
     return NextResponse.json({
       success: true,
-      ...txResult,
+      ...publicResult,
     });
   } catch (err: any) {
     console.error('[POST /api/wish-pack/draw] error:', err);

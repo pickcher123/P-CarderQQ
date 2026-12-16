@@ -271,7 +271,7 @@ export default function Home() {
                 aria-hidden="true"
               />
               <Link
-                href="/wish-pack"
+                href="/draw"
                 className="group relative overflow-hidden h-11 sm:h-12 px-7 sm:px-8 rounded-full font-black text-sm sm:text-base tracking-wide bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] ring-1 ring-[#FFFBEB]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_0_24px_rgba(251,191,36,0.55),0_6px_18px_rgba(245,158,11,0.4)] hover:brightness-105 hover:scale-[1.03] active:scale-[0.97] transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 {/* 表面斜向流光掃過 */}

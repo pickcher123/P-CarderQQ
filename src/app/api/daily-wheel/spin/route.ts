@@ -76,6 +76,7 @@ export async function POST(req: Request) {
       const updates: Record<string, any> = {
         lastDailyWheelDate: todayStr,
         lastDailyWheelPrize: prize.label,
+        dailyWheelSpins: FieldValue.increment(1),
         updatedAt: FieldValue.serverTimestamp(),
       };
 
