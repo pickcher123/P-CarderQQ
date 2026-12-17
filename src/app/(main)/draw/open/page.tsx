@@ -440,6 +440,15 @@ export default function OpenPackPage() {
     
     const [isMounted, setIsMounted] = useState(false);
     useEffect(() => { setIsMounted(true); }, []);
+    const initialPayCurParam = searchParams.get('paymentCurrency');
+    const [paymentCurrency, setPaymentCurrency] = useState<'diamond' | 'p-point'>(
+        initialPayCurParam === 'p-point' ? 'p-point' : 'diamond'
+    );
+    const [pendingRedrawConfirm, setPendingRedrawConfirm] = useState<{
+        count: number;
+        forceTicket?: boolean;
+        forceEventTicket?: boolean;
+    } | null>(null);
 
     const todayStr = getTaiwanDateString();
     const poolStatsRef = useMemoFirebase(() => 
@@ -704,6 +713,7 @@ export default function OpenPackPage() {
                         useTicketMode,
                         useEventTicketMode,
                         numbersToDraw,
+                        paymentCurrency: cardPool.currency === 'both' ? paymentCurrency : (cardPool.currency === 'p-point' ? 'p-point' : 'diamond'),
                         clientSeed: generateClientSeed(),
                         expectedServerHash: committedHash || undefined,
                     }),
@@ -840,7 +850,8 @@ export default function OpenPackPage() {
                             : actualDrawCount === 10 
                                 ? (poolData.price10Draws || cardPool.price10Draws || basePrice * 10) 
                                 : basePrice * actualDrawCount);
-                const currencyField = cardPool.currency === 'p-point' ? 'bonusPoints' : 'points';
+                const effectivePayCurrency = cardPool.currency === 'both' ? paymentCurrency : (cardPool.currency === 'p-point' ? 'p-point' : 'diamond');
+                const currencyField = effectivePayCurrency === 'p-point' ? 'bonusPoints' : 'points';
                 const balance = (userData as any)[currencyField] || 0;
                 const tickets = (userData as any).freeDrawTickets || 0;
                 const localTickets = getLocalAvailableTicketsCount();
@@ -1002,7 +1013,7 @@ export default function OpenPackPage() {
                     updateFields[`eventPoolTickets.${poolId}`] = nextTickets;
                 } else if (useTicketMode) {
                     updateFields.freeDrawTickets = Math.max(0, tickets - 1);
-                } else if (cardPool.currency === 'p-point') {
+                } else if (effectivePayCurrency === 'p-point') {
                     updateFields.bonusPoints = increment(-cost);
                 } else {
                     updateFields.points = increment(-cost);
@@ -1087,7 +1098,7 @@ export default function OpenPackPage() {
                 transaction.set(transactionRef, cleanFirestoreData({
                     userId: user.uid,
                     transactionType: 'Draw',
-                    currency: useEventTicketMode ? 'event_ticket' : (useTicketMode ? 'free_ticket' : (cardPool.currency || 'diamond')),
+                    currency: useEventTicketMode ? 'event_ticket' : (useTicketMode ? 'free_ticket' : effectivePayCurrency),
                     amount: (useEventTicketMode || useTicketMode) ? 0 : -cost,
                     details: useEventTicketMode
                         ? `在活動卡池 [${cardPool.name}] 使用專屬抽卡券【${cardPool.eventTicketName || '活動券'}】 (${actualDrawCount} 抽) - ${prizeSummaryText}`
@@ -1225,7 +1236,7 @@ export default function OpenPackPage() {
         } finally {
             isDrawingRef.current = false;
         }
-    }, [poolId, firestore, user, cardPool, isUsingTicket, isUsingEventTicket, toast, allCardsMap, selectedNumbers]);
+    }, [poolId, firestore, user, cardPool, isUsingTicket, isUsingEventTicket, toast, allCardsMap, selectedNumbers, paymentCurrency]);
 
     const handleSqueezeStart = (e: React.PointerEvent) => {
         if (step !== 'ready-to-reveal' || isChanging) return;
@@ -1413,8 +1424,39 @@ export default function OpenPackPage() {
             >
                 <div className="absolute inset-0 bg-black/60 backdrop-blur-sm z-[5]" />
                 <div className="relative z-10 w-full min-h-full flex flex-col justify-center items-center my-auto py-2">
+                    {cardPool.currency === 'both' && (
+                        <div className="mb-3 inline-flex items-center gap-1 rounded-full border border-amber-300/35 bg-[#0a0f1c]/90 p-1 shadow-lg backdrop-blur-md">
+                            <button
+                                type="button"
+                                onClick={() => setPaymentCurrency('diamond')}
+                                className={cn(
+                                    "rounded-full px-3.5 py-1.5 text-xs font-black transition cursor-pointer tabular-nums",
+                                    paymentCurrency === 'diamond'
+                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02]"
+                                        : "text-slate-300 hover:text-white"
+                                )}
+                            >
+                                💎 鑽石支付（{(userProfile?.points || 0).toLocaleString()}）
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setPaymentCurrency('p-point')}
+                                className={cn(
+                                    "rounded-full px-3.5 py-1.5 text-xs font-black transition cursor-pointer tabular-nums",
+                                    paymentCurrency === 'p-point'
+                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02]"
+                                        : "text-slate-300 hover:text-white"
+                                )}
+                            >
+                                P+ 紅利 1:1（{(userProfile?.bonusPoints || 0).toLocaleString()}）
+                            </button>
+                        </div>
+                    )}
                     <PackPreview 
-                        cardPool={cardPool}
+                        cardPool={{
+                            ...cardPool,
+                            currency: cardPool.currency === 'both' ? paymentCurrency : cardPool.currency,
+                        }}
                         initialDrawCount={selectedNumbers.length > 0 ? selectedNumbers.length : initialDrawCount}
                         selectedNumbers={selectedNumbers}
                         isLevelMet={isLevelMet}
@@ -1444,7 +1486,7 @@ export default function OpenPackPage() {
                     targetPickCount={targetPickCount}
                     userBalance={
                         userProfile 
-                            ? (cardPool?.currency === 'p-point' ? (userProfile.bonusPoints || 0) : (userProfile.points || 0))
+                            ? ((cardPool?.currency === 'p-point' || (cardPool?.currency === 'both' && paymentCurrency === 'p-point')) ? (userProfile.bonusPoints || 0) : (userProfile.points || 0))
                             : 0
                     }
                     isDrawing={false}
@@ -2150,6 +2192,34 @@ export default function OpenPackPage() {
                             </div>
                         ) : (step === 'done' || (step === 'revealing' && revealedIndex === drawnPrizes.length - 1)) && (
                             <div className="space-y-2">
+                                {cardPool?.currency === 'both' && (
+                                    <div className="grid grid-cols-2 gap-1 rounded-xl border border-amber-300/35 bg-black/55 p-1">
+                                        <button
+                                            type="button"
+                                            onClick={() => setPaymentCurrency('diamond')}
+                                            className={cn(
+                                                "rounded-lg py-1.5 text-[11px] font-black transition cursor-pointer tabular-nums",
+                                                paymentCurrency === 'diamond'
+                                                    ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02]"
+                                                    : "text-slate-300 hover:text-white"
+                                            )}
+                                        >
+                                            💎 鑽石（{(userProfile?.points || 0).toLocaleString()}）
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setPaymentCurrency('p-point')}
+                                            className={cn(
+                                                "rounded-lg py-1.5 text-[11px] font-black transition cursor-pointer tabular-nums",
+                                                paymentCurrency === 'p-point'
+                                                    ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02]"
+                                                    : "text-slate-300 hover:text-white"
+                                            )}
+                                        >
+                                            P+ 紅利 1:1（{(userProfile?.bonusPoints || 0).toLocaleString()}）
+                                        </button>
+                                    </div>
+                                )}
                                 <div className="flex gap-2 w-full">
                                     {isLimitReachedForSingle ? (
                                         <Button disabled className="flex-1 h-12 text-xs font-bold rounded-xl bg-white/[0.04] text-slate-500 border border-white/[0.08]">
@@ -2161,8 +2231,13 @@ export default function OpenPackPage() {
                                             isLimitReachedForSingle={isLimitReachedForSingle}
                                             canDraw3={canDraw3}
                                             canDraw10={canDraw10}
-                                            cardPool={cardPool}
-                                            performDraw={(count, forceTicket, forceEventTicket) => performDraw(count, forceTicket, forceEventTicket, undefined)}
+                                            cardPool={{
+                                                ...cardPool,
+                                                currency: cardPool.currency === 'both' ? paymentCurrency : cardPool.currency,
+                                            }}
+                                            performDraw={(count, forceTicket, forceEventTicket) =>
+                                                setPendingRedrawConfirm({ count, forceTicket, forceEventTicket })
+                                            }
                                             performTrialDraw={(count) => performTrialDraw(count, undefined)}
                                             isTrialMode={isTrialMode}
                                             freeDrawTickets={getEffectiveTicketCount(userProfile)}
@@ -2198,31 +2273,6 @@ export default function OpenPackPage() {
                                         </Button>
                                     )}
                                 </div>
-
-                                {/* 🌟 拼卡 · 自選專區專屬動線引導 */}
-                                {step === 'done' && (
-                                    <div className="mt-1 p-2.5 sm:p-3 rounded-xl bg-white/[0.03] border border-amber-300/25 flex items-center justify-between gap-2.5">
-                                        <div className="flex items-center gap-2.5 min-w-0">
-                                            <div className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-300/35 flex items-center justify-center text-[#FDE68A] shrink-0">
-                                                <CrossedCardsIcon className="w-4 h-4" />
-                                            </div>
-                                            <div className="min-w-0">
-                                                <div className="flex items-center gap-1.5 flex-wrap">
-                                                    <span className="text-xs font-bold text-white">沒抽到心儀大獎？</span>
-                                                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-400/15 text-[#FDE68A] border border-amber-300/30">
-                                                        自選專區
-                                                    </span>
-                                                </div>
-                                                <p className="text-[10px] text-slate-400 truncate mt-0.5">
-                                                    前往「拼卡」挑選自選卡片與實體獎品，1/10 成本直接挑戰！
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <Button asChild size="sm" className="h-8 px-3 text-xs font-black rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shrink-0 shadow-md">
-                                            <Link href="/bet">前往拼卡</Link>
-                                        </Button>
-                                    </div>
-                                )}
                             </div>
                         )}
                     </div>
@@ -2239,7 +2289,7 @@ export default function OpenPackPage() {
                 targetPickCount={targetPickCount}
                 userBalance={
                     userProfile 
-                        ? (cardPool?.currency === 'p-point' ? (userProfile.bonusPoints || 0) : (userProfile.points || 0))
+                        ? ((cardPool?.currency === 'p-point' || (cardPool?.currency === 'both' && paymentCurrency === 'p-point')) ? (userProfile.bonusPoints || 0) : (userProfile.points || 0))
                         : 0
                 }
                 isDrawing={false}
@@ -2269,6 +2319,87 @@ export default function OpenPackPage() {
                     onClose={() => setPreviewCard(null)}
                 />
             )}
+            {/* 防誤觸：再來一抽／連抽二次確認彈窗 */}
+            {pendingRedrawConfirm && cardPool && (() => {
+                const cnt = pendingRedrawConfirm.count;
+                const basePrice = Number(cardPool.price || 0);
+                const cost = (pendingRedrawConfirm.forceTicket || pendingRedrawConfirm.forceEventTicket)
+                    ? 0
+                    : cnt === 1
+                    ? basePrice
+                    : cnt === 3
+                    ? (cardPool.price3Draws || basePrice * 3)
+                    : cnt === 10
+                    ? (cardPool.price10Draws || basePrice * 10)
+                    : basePrice * cnt;
+                const effCur = cardPool.currency === 'both' ? paymentCurrency : (cardPool.currency === 'p-point' ? 'p-point' : 'diamond');
+                const curLabel = pendingRedrawConfirm.forceEventTicket
+                    ? (cardPool.eventTicketName || '活動專屬券')
+                    : pendingRedrawConfirm.forceTicket
+                    ? '活動免費抽卡券'
+                    : effCur === 'p-point'
+                    ? 'P+ 紅利'
+                    : '鑽石';
+                const curBalance = effCur === 'p-point' ? (userProfile?.bonusPoints || 0) : (userProfile?.points || 0);
+                return (
+                    <div
+                        onClick={() => setPendingRedrawConfirm(null)}
+                        className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+                    >
+                        <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-full max-w-xs rounded-2xl border border-amber-300/45 bg-[#0a0f1c] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.92)] space-y-4 text-center"
+                        >
+                            <div className="space-y-1">
+                                <div className="text-sm font-black text-[#FDE68A]">確認再次開抽？</div>
+                                <div className="text-xs text-slate-400 truncate">{cardPool.name}</div>
+                            </div>
+                            <div className="rounded-xl border border-white/[0.08] bg-black/45 p-3 space-y-1.5 text-xs tabular-nums">
+                                <div className="flex items-center justify-between text-slate-300">
+                                    <span>本次抽數</span>
+                                    <span className="font-bold text-white">{cnt} 抽</span>
+                                </div>
+                                <div className="flex items-center justify-between text-slate-300">
+                                    <span>支付方式</span>
+                                    <span className="font-bold text-[#FDE68A]">{curLabel}</span>
+                                </div>
+                                <div className="flex items-center justify-between text-slate-300 border-t border-white/[0.08] pt-1.5">
+                                    <span>消耗金額</span>
+                                    <span className="text-sm font-black text-[#FDE68A]">
+                                        {cost > 0 ? `${cost.toLocaleString()} ${effCur === 'p-point' ? 'P+' : '鑽'}` : `免費（用券）`}
+                                    </span>
+                                </div>
+                                {cost > 0 && (
+                                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                                        <span>目前餘額</span>
+                                        <span>{curBalance.toLocaleString()} {effCur === 'p-point' ? 'P+' : '鑽'}</span>
+                                    </div>
+                                )}
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setPendingRedrawConfirm(null)}
+                                    className="rounded-xl border border-white/15 bg-white/[0.04] py-2.5 text-xs font-bold text-slate-200 hover:bg-white/[0.08] cursor-pointer"
+                                >
+                                    取消
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const req = pendingRedrawConfirm;
+                                        setPendingRedrawConfirm(null);
+                                        performDraw(req.count, req.forceTicket, req.forceEventTicket, undefined);
+                                    }}
+                                    className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-black text-[#120d02] hover:brightness-105 cursor-pointer"
+                                >
+                                    確認開抽
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
         </motion.div>
     );
 }

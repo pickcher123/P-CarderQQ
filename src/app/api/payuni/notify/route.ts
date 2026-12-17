@@ -129,9 +129,9 @@ export async function POST(req: NextRequest) {
         }
 
         let bonus = 0;
-        if (amount >= 30000) bonus = Math.floor(amount * 0.10);
-        else if (amount >= 10000) bonus = Math.floor(amount * 0.08);
-        else if (amount >= 5000) bonus = Math.floor(amount * 0.06);
+        if (amount >= 30000) bonus = Math.floor(amount * 0.06);
+        else if (amount >= 10000) bonus = Math.floor(amount * 0.04);
+        else if (amount >= 5000) bonus = Math.floor(amount * 0.02);
 
         if (bonus > 0 && multiplier > 1) {
           bonus = Math.floor(bonus * multiplier);

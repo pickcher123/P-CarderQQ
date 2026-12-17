@@ -89,15 +89,21 @@ export function RevealComponent({
             )}>
                 <div 
                     ref={squeezeRef} 
-                    className="relative bg-transparent rounded-[1.1rem] border-[5px] border-slate-950 overflow-hidden aspect-[2.5/4] flex items-center justify-center touch-none cursor-grab active:cursor-grabbing select-none transition-transform duration-150"
+                    className={cn(
+                        "relative bg-transparent rounded-[1.1rem] border-[5px] border-slate-950 overflow-hidden aspect-[2.5/4] flex items-center justify-center touch-none select-none transition-transform duration-150",
+                        revealPercent >= 100 || step === 'revealing'
+                            ? "cursor-pointer"
+                            : "cursor-grab active:cursor-grabbing"
+                    )}
                     style={{ transform: isSqueezing && revealPercent > 0 ? peelGeo.tiltTransform : 'none' }}
-                    onPointerDown={handleSqueezeStart} 
-                    onPointerMove={handleSqueezeMove} 
-                    onPointerUp={handleSqueezeEnd} 
-                    onPointerCancel={handleSqueezeEnd}
+                    onPointerDown={revealPercent >= 100 || step === 'revealing' ? undefined : handleSqueezeStart} 
+                    onPointerMove={revealPercent >= 100 || step === 'revealing' ? undefined : handleSqueezeMove} 
+                    onPointerUp={revealPercent >= 100 || step === 'revealing' ? undefined : handleSqueezeEnd} 
+                    onPointerCancel={revealPercent >= 100 || step === 'revealing' ? undefined : handleSqueezeEnd}
                 >
                     <div className={cn(
-                        "relative w-full h-full z-10 flex items-center justify-center pointer-events-none p-1.5 select-none transition-opacity duration-200",
+                        "relative w-full h-full z-10 flex items-center justify-center p-1.5 select-none transition-opacity duration-200",
+                        revealPercent >= 100 || step === 'revealing' ? "pointer-events-auto" : "pointer-events-none",
                         isChanging ? "opacity-0" : "opacity-100"
                     )}>
                         {currentPrize && (

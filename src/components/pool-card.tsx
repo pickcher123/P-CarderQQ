@@ -99,7 +99,7 @@ const pointPrizeStyles: Record<Rarity, { text: string, bg: string, border: strin
 };
 
 interface CardData { id: string; name: string; imageUrl: string; backImageUrl?: string; imageHint: string; isSold?: boolean; category?: string; }
-interface CardPool { id: string; name: string; description: string; price?: number; price3Draws?: number; price10Draws?: number; totalPacks?: number; remainingPacks?: number; hasProtection?: boolean; isFeatured?: boolean; currency?: 'diamond' | 'p-point'; cardRarities?: { [cardId: string]: Rarity }; cards?: { cardId: string; quantity: number }[]; pointPrizes?: { prizeId: string; points: number; quantity: number; rarity: Rarity; name?: string; tierCode?: 'C' | 'D' }[]; lastPrizeCardId?: string; imageUrl?: string; startsAt?: { seconds: number; nanoseconds: number; }; expiresAt?: { seconds: number; nanoseconds: number; }; pointMultiplier?: number; pointMultiplierExpiresAt?: { seconds: number; nanoseconds: number; }; lockedBy?: string; lockedAt?: { seconds: number; nanoseconds: number; }; categoryId?: string; dailyLimit?: number; minLevel?: string; isAdult?: boolean; allowFreeDraw?: boolean; isEventPool?: boolean; exclusiveTicketOnly?: boolean; eventTicketName?: string; eventRules?: string; eventMaxDrawsPerUser?: number; isBlindBoxMode?: boolean; isHybridBlindSpMode?: boolean; spRevealed?: boolean; snipeAlertThreshold?: number; cardTiers?: Record<string, HybridTierCode>; cardCosts?: Record<string, number>; cardCertNumbers?: Record<string, string>; spBuybackPoints?: Record<string, number>; spUnlockProgressPct?: number; spEarlyBirdBonusPct?: number; spEarlyBirdBonusPPoints?: number; }
+interface CardPool { id: string; name: string; description: string; price?: number; price3Draws?: number; price10Draws?: number; totalPacks?: number; remainingPacks?: number; hasProtection?: boolean; isFeatured?: boolean; currency?: 'diamond' | 'p-point' | 'both'; cardRarities?: { [cardId: string]: Rarity }; cards?: { cardId: string; quantity: number }[]; pointPrizes?: { prizeId: string; points: number; quantity: number; rarity: Rarity; name?: string; tierCode?: 'C' | 'D' }[]; lastPrizeCardId?: string; imageUrl?: string; startsAt?: { seconds: number; nanoseconds: number; }; expiresAt?: { seconds: number; nanoseconds: number; }; pointMultiplier?: number; pointMultiplierExpiresAt?: { seconds: number; nanoseconds: number; }; lockedBy?: string; lockedAt?: { seconds: number; nanoseconds: number; }; categoryId?: string; dailyLimit?: number; minLevel?: string; isAdult?: boolean; allowFreeDraw?: boolean; isEventPool?: boolean; exclusiveTicketOnly?: boolean; eventTicketName?: string; eventRules?: string; eventMaxDrawsPerUser?: number; isBlindBoxMode?: boolean; isHybridBlindSpMode?: boolean; spRevealed?: boolean; snipeAlertThreshold?: number; cardTiers?: Record<string, HybridTierCode>; cardCosts?: Record<string, number>; cardCertNumbers?: Record<string, string>; spBuybackPoints?: Record<string, number>; spUnlockProgressPct?: number; spEarlyBirdBonusPct?: number; spEarlyBirdBonusPPoints?: number; }
 const LOCK_DURATION = 120;
 
 export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile, categoryName, desktopHorizontal = false }: { pool: CardPool, allCardsMap: Map<string, CardData>, userProfile: any, categoryName?: string, desktopHorizontal?: boolean }) {
@@ -206,6 +206,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     const [isLoadingBoardLogs, setIsLoadingBoardLogs] = useState(false);
     const [isAgeVerifiedModalOpen, setIsAgeVerifiedModalOpen] = useState(false);
     const [isFreeTicketConfirmOpen, setIsFreeTicketConfirmOpen] = useState(false);
+    const [selectedCurrency, setSelectedCurrency] = useState<'diamond' | 'p-point'>('diamond');
     const [landscapeUrls, setLandscapeUrls] = useState<Record<string, boolean>>({});
 
     // 任一卡池彈窗開啟時鎖定底層捲動，確保手機版彈窗始終精準置中於當前可視螢幕
@@ -793,9 +794,10 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
             setIsUsingTicketForPending(useTicket);
             setIsAgeVerifiedModalOpen(true);
         } else {
+            const currencyQuery = pool.currency === 'both' ? `&paymentCurrency=${selectedCurrency}` : '';
             setIsDrawing(true);
             setTimeout(() => {
-                router.push(`/draw/open?poolId=${pool.id}&draws=${targetDraws}${ticketQuery}`);
+                router.push(`/draw/open?poolId=${pool.id}&draws=${targetDraws}${ticketQuery}${currencyQuery}`);
             }, 400);
         }
     };
@@ -823,6 +825,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
 
     const handlePayWithCurrency = (draws: number) => {
         const isPPoint = pool.currency === 'p-point';
+        const isBoth = pool.currency === 'both';
         const baseCost = (pool.price || 0) * draws;
         const requiredPrice = draws === 1
             ? (pool.price || 0)
@@ -833,7 +836,33 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                     : baseCost;
 
         if (user && requiredPrice > 0) {
-            if (isPPoint) {
+            if (isBoth) {
+                if (selectedCurrency === 'p-point') {
+                    const currentPPoints = userProfile?.bonusPoints ?? 0;
+                    if (currentPPoints < requiredPrice) {
+                        const shortfall = requiredPrice - currentPPoints;
+                        toast({
+                            variant: 'destructive',
+                            title: 'P+ 紅利點數不足',
+                            description: `本次 ${draws} 抽需要 ${requiredPrice.toLocaleString()} P+，尚缺 ${shortfall.toLocaleString()} P+（可切換回鑽石支付）。`,
+                        });
+                        setIsFreeTicketConfirmOpen(false);
+                        return;
+                    }
+                } else {
+                    const currentDiamonds = userProfile?.points ?? 0;
+                    if (currentDiamonds < requiredPrice) {
+                        const shortfall = requiredPrice - currentDiamonds;
+                        toast({
+                            title: '鑽石餘額不足',
+                            description: `本次 ${draws} 抽需要 ${requiredPrice.toLocaleString()} 💎，尚缺 ${shortfall.toLocaleString()} 💎（可切換改用 P+ 紅利支付或立即儲值）！`,
+                        });
+                        setIsFreeTicketConfirmOpen(false);
+                        setIsPurchaseDialogOpen(true);
+                        return;
+                    }
+                }
+            } else if (isPPoint) {
                 const currentPPoints = userProfile?.bonusPoints ?? 0;
                 if (currentPPoints < requiredPrice) {
                     const shortfall = requiredPrice - currentPPoints;
@@ -915,7 +944,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 onConfirm={() => {
                     setIsAgeVerifiedModalOpen(false);
                     const ticketQuery = isUsingTicketForPending ? '&useTicket=true' : '';
-                    router.push(`/draw/open?poolId=${pool.id}&draws=${pendingDraws}${ticketQuery}`);
+                    const currencyQuery = pool.currency === 'both' ? `&paymentCurrency=${selectedCurrency}` : '';
+                    router.push(`/draw/open?poolId=${pool.id}&draws=${pendingDraws}${ticketQuery}${currencyQuery}`);
                 }}
             />
 
@@ -1897,6 +1927,39 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                     </div>
                 ) : (
                     <div className="space-y-1.5 sm:space-y-2 mt-1">
+                        {/* 雙幣別卡池：明顯的 💎 鑽石 / P+ 紅利 1:1 切換條 */}
+                        {pool.currency === 'both' && (
+                            <div className="grid grid-cols-2 gap-1 rounded-xl border border-amber-300/35 bg-black/50 p-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedCurrency('diamond')}
+                                    className={cn(
+                                        "flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-black transition cursor-pointer tabular-nums",
+                                        selectedCurrency === 'diamond'
+                                            ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-sm"
+                                            : "text-slate-300 hover:text-white hover:bg-white/[0.04]"
+                                    )}
+                                >
+                                    <DiamondIcon className={cn("w-3 h-3 shrink-0", selectedCurrency === 'diamond' ? "text-sky-700" : "text-cyan-300")} />
+                                    <span>鑽石</span>
+                                    <span className="opacity-80">({(userProfile?.points ?? 0).toLocaleString()})</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedCurrency('p-point')}
+                                    className={cn(
+                                        "flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-black transition cursor-pointer tabular-nums",
+                                        selectedCurrency === 'p-point'
+                                            ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-sm"
+                                            : "text-slate-300 hover:text-white hover:bg-white/[0.04]"
+                                    )}
+                                >
+                                    <PPlusIcon className={cn("w-3 h-3 shrink-0", selectedCurrency === 'p-point' ? "text-[#120d02]" : "text-[#FDE68A]")} />
+                                    <span>P+ 紅利 1:1</span>
+                                    <span className="opacity-80">({(userProfile?.bonusPoints ?? 0).toLocaleString()})</span>
+                                </button>
+                            </div>
+                        )}
                         {/* 抽卡按鈕列 (1抽 / 3抽 / 5抽 / 10抽 / 全包，點擊後直接進入挑籤視窗) */}
                         <div className={cn(
                             "grid gap-1.5 sm:gap-2 relative",
@@ -1923,7 +1986,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         : baseCost;
                             const savings = baseCost - price;
                             const label = opt.label;
-                            const isPPoint = pool.currency === 'p-point';
+                            const isPPoint = pool.currency === 'p-point' || (pool.currency === 'both' && selectedCurrency === 'p-point');
                             const isHighlighted = opt.isMax;
                             
                             const isSingleDrawOnly = drawOptions.length === 1;
@@ -2366,7 +2429,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                     onClose={() => setIsHybridBoardOpen(false)}
                     poolName={pool.name}
                     poolPrice={pool.price || 0}
-                    poolCurrency={pool.currency}
+                    poolCurrency={pool.currency === 'p-point' || (pool.currency === 'both' && selectedCurrency === 'p-point') ? 'p-point' : 'diamond'}
                     remainingPacks={remainingPacks}
                     totalPacks={totalPacks}
                     hybridStats={hybridStats}

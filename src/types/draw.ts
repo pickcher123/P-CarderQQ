@@ -58,7 +58,7 @@ export interface CardPool {
     imageUrl?: string;
     startsAt?: any;
     expiresAt?: any;
-    currency?: 'diamond' | 'p-point';
+    currency?: 'diamond' | 'p-point' | 'both';
     type?: string;
     name?: string;
     categoryId?: string;

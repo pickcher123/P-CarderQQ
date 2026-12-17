@@ -42,6 +42,7 @@ interface WishPackOpeningModalProps {
   singlePrice: number;
   probAPct: number;
   tierLabel?: string;
+  singleDrawOnly?: boolean;
   selectedCardProbs?: WishCardProbability[];
   selectedCards?: WishCatalogCard[];
   initialDrawCount: 1 | 3 | 10;
@@ -64,6 +65,7 @@ export function WishPackOpeningModal({
   singlePrice,
   probAPct,
   tierLabel = 'A 賞',
+  singleDrawOnly = false,
   selectedCardProbs = [],
   selectedCards = [],
   initialDrawCount,
@@ -75,6 +77,7 @@ export function WishPackOpeningModal({
   const [stage, setStage] = useState<Stage>('confirm');
   const [drawCount, setDrawCount] = useState<1 | 3 | 10>(initialDrawCount);
   const [showLegalTerms, setShowLegalTerms] = useState(false);
+  const [pendingRedrawCount, setPendingRedrawCount] = useState<1 | 3 | 10 | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<WishDrawResponseData | null>(null);
   const [cumulativeOutcomes, setCumulativeOutcomes] = useState<WishDrawOutcomeItem[]>([]);
@@ -94,7 +97,7 @@ export function WishPackOpeningModal({
   useEffect(() => {
     if (open) {
       setStage('confirm');
-      setDrawCount(initialDrawCount);
+      setDrawCount(singleDrawOnly ? 1 : initialDrawCount);
       setSubmitting(false);
       setResult(null);
       setCumulativeOutcomes([]);
@@ -376,47 +379,67 @@ export function WishPackOpeningModal({
             </div>
 
             <div className="w-full space-y-2.5">
-              <div className="grid grid-cols-3 gap-2">
-                {([1, 3, 10] as const).map((cnt) => {
-                  const discounted = getWishDrawTotalCost(singlePrice, cnt);
-                  const discountLabel = getWishDrawDiscountLabel(cnt);
-                  const insufficient = userPoints !== null && userPoints < discounted;
-                  return (
-                    <button
-                      key={cnt}
-                      type="button"
-                      onClick={() => setDrawCount(cnt)}
-                      className={`relative rounded-xl border py-2 text-center transition cursor-pointer ${
-                        drawCount === cnt
-                          ? 'border-amber-300 bg-amber-400/20 text-[#FDE68A]'
-                          : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
-                      } ${insufficient ? 'opacity-75' : ''}`}
-                    >
-                      {discountLabel && (
-                        <span className="absolute -top-2 right-1.5 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-1.5 py-0.5 text-[9px] font-black text-[#120d02] shadow-sm leading-none">
-                          {discountLabel}
-                        </span>
-                      )}
-                      <div className="text-xs sm:text-sm font-black">{cnt} 抽</div>
-                      <div className={`text-[11px] tabular-nums ${insufficient ? 'text-rose-400 font-bold' : 'opacity-90'}`}>
-                        {discounted.toLocaleString()} 鑽
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              {singleDrawOnly ? (
+                <div className="flex items-center justify-between rounded-xl border border-amber-300/35 bg-amber-400/10 px-3.5 py-2 text-xs">
+                  <span className="font-bold text-[#FDE68A]">100% 必中自選實卡・單抽限定</span>
+                  <span className="text-[11px] font-semibold text-slate-300">每抽必得池內其中 1 張</span>
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-2">
+                  {([1, 3, 10] as const).map((cnt) => {
+                    const discounted = getWishDrawTotalCost(singlePrice, cnt);
+                    const discountLabel = getWishDrawDiscountLabel(cnt);
+                    const insufficient = userPoints !== null && userPoints < discounted;
+                    return (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => setDrawCount(cnt)}
+                        className={`relative rounded-xl border py-2 text-center transition cursor-pointer ${
+                          drawCount === cnt
+                            ? 'border-amber-300 bg-amber-400/20 text-[#FDE68A]'
+                            : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
+                        } ${insufficient ? 'opacity-75' : ''}`}
+                      >
+                        {discountLabel && (
+                          <span className="absolute -top-2 right-1.5 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-1.5 py-0.5 text-[9px] font-black text-[#120d02] shadow-sm leading-none">
+                            {discountLabel}
+                          </span>
+                        )}
+                        <div className="text-xs sm:text-sm font-black">{cnt} 抽</div>
+                        <div className={`text-[11px] tabular-nums ${insufficient ? 'text-rose-400 font-bold' : 'opacity-90'}`}>
+                          {discounted.toLocaleString()} 鑽
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
-              <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-black/40 px-3.5 py-2 text-xs tabular-nums">
-                <span className="text-slate-400">本次消耗鑽石</span>
-                <span className="flex items-center gap-1 text-sm sm:text-base font-black text-[#FDE68A]">
-                  <Gem className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-cyan-300" />
-                  {totalCost.toLocaleString()} 鑽
-                  {userPoints !== null && (
-                    <span className={`ml-1 text-[11px] font-normal ${userPoints < totalCost ? 'text-rose-400 font-semibold' : 'text-slate-400'}`}>
-                      （{userPoints < totalCost ? `餘額不足・剩 ${userPoints.toLocaleString()}` : `餘額 ${userPoints.toLocaleString()}`}）
+              <div className="rounded-xl border border-white/[0.08] bg-black/40 px-3.5 py-2 text-xs tabular-nums space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">本次消耗鑽石</span>
+                  <span className="flex items-center gap-1 text-sm sm:text-base font-black text-[#FDE68A]">
+                    <Gem className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-cyan-300" />
+                    {totalCost.toLocaleString()} 鑽
+                    {userPoints !== null && (
+                      <span className={`ml-1 text-[11px] font-normal ${userPoints < totalCost ? 'text-rose-400 font-semibold' : 'text-slate-400'}`}>
+                        （{userPoints < totalCost ? `餘額不足・剩 ${userPoints.toLocaleString()}` : `餘額 ${userPoints.toLocaleString()}`}）
+                      </span>
+                    )}
+                  </span>
+                </div>
+                {!singleDrawOnly && (
+                  <div className="flex items-center justify-between border-t border-white/[0.06] pt-1 text-[11px]">
+                    <span className="inline-flex items-center gap-1 text-emerald-300/90 font-semibold">
+                      <Zap className="h-3 w-3 text-amber-300" />
+                      <span>未中大獎保底回饋 10% P+ 紅利</span>
                     </span>
-                  )}
-                </span>
+                    <span className="font-bold text-[#FDE68A]">
+                      +{Math.round(singlePrice * 0.1).toLocaleString()} P+ / 抽
+                    </span>
+                  </div>
+                )}
               </div>
 
               {userPoints !== null && userPoints < totalCost ? (
@@ -699,64 +722,70 @@ export function WishPackOpeningModal({
               </button>
             ) : (
               <>
-                {/* 第一排：1抽 / 3連抽(97折) / 10連抽(95折) */}
-                <div className="grid grid-cols-3 gap-2">
-                  {([1, 3, 10] as const).map((cnt) => {
-                    const isTen = cnt === 10;
-                    const discounted = getWishDrawTotalCost(singlePrice, cnt);
-                    const discountLabel = getWishDrawDiscountLabel(cnt);
-                    const insufficient = userPoints !== null && userPoints < discounted;
-                    return (
-                      <button
-                        key={cnt}
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => {
-                          if (insufficient) {
-                            onGoTopUp?.();
-                            return;
-                          }
-                          handleConfirmDraw(cnt);
-                        }}
-                        className={`relative rounded-xl py-2 px-2 text-center transition disabled:opacity-50 cursor-pointer ${
-                          insufficient
-                            ? 'border border-rose-400/40 bg-rose-950/40 text-rose-200 hover:bg-rose-900/50 font-bold'
-                            : isTen
-                            ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-md'
-                            : 'border border-white/10 bg-white/[0.04] text-white hover:border-amber-300/40 font-bold'
-                        }`}
-                      >
-                        {discountLabel && !insufficient && (
-                          <span
-                            className={`absolute -top-2 right-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-black shadow-sm leading-none ${
-                              isTen
-                                ? 'bg-[#120d02] text-[#FDE68A] border border-amber-300/50'
-                                : 'bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02]'
-                            }`}
-                          >
-                            {discountLabel}
-                          </span>
-                        )}
-                        <div className="text-xs sm:text-sm">
-                          {insufficient ? '前往儲值' : cnt === 1 ? '1 抽' : `${cnt} 連抽`}
-                        </div>
-                        <div className={`mt-0.5 text-[11px] tabular-nums flex items-center justify-center gap-0.5 ${insufficient ? 'text-rose-300' : isTen ? 'text-[#120d02]' : 'text-amber-200'}`}>
-                          <Gem className={`w-3 h-3 ${insufficient ? 'text-rose-300' : isTen ? 'text-sky-700' : 'text-cyan-300'}`} />
-                          <span>{discounted.toLocaleString()}</span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                {/* 第一排：一般場顯示 1/3/10 連抽；高級單抽限定場因已抽走實卡，直接引導返回重配 */}
+                {!singleDrawOnly && (
+                  <div className="grid grid-cols-3 gap-2">
+                    {([1, 3, 10] as const).map((cnt) => {
+                      const isTen = cnt === 10;
+                      const discounted = getWishDrawTotalCost(singlePrice, cnt);
+                      const discountLabel = getWishDrawDiscountLabel(cnt);
+                      const insufficient = userPoints !== null && userPoints < discounted;
+                      return (
+                        <button
+                          key={cnt}
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => {
+                            if (insufficient) {
+                              onGoTopUp?.();
+                              return;
+                            }
+                            setPendingRedrawCount(cnt);
+                          }}
+                          className={`relative rounded-xl py-2 px-2 text-center transition disabled:opacity-50 cursor-pointer ${
+                            insufficient
+                              ? 'border border-rose-400/40 bg-rose-950/40 text-rose-200 hover:bg-rose-900/50 font-bold'
+                              : isTen
+                              ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-md'
+                              : 'border border-white/10 bg-white/[0.04] text-white hover:border-amber-300/40 font-bold'
+                          }`}
+                        >
+                          {discountLabel && !insufficient && (
+                            <span
+                              className={`absolute -top-2 right-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-black shadow-sm leading-none ${
+                                isTen
+                                  ? 'bg-[#120d02] text-[#FDE68A] border border-amber-300/50'
+                                  : 'bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02]'
+                              }`}
+                            >
+                              {discountLabel}
+                            </span>
+                          )}
+                          <div className="text-xs sm:text-sm">
+                            {insufficient ? '前往儲值' : cnt === 1 ? '1 抽' : `${cnt} 連抽`}
+                          </div>
+                          <div className={`mt-0.5 text-[11px] tabular-nums flex items-center justify-center gap-0.5 ${insufficient ? 'text-rose-300' : isTen ? 'text-[#120d02]' : 'text-amber-200'}`}>
+                            <Gem className={`w-3 h-3 ${insufficient ? 'text-rose-300' : isTen ? 'text-sky-700' : 'text-cyan-300'}`} />
+                            <span>{discounted.toLocaleString()}</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* 第二排：返回卡池 / 查看本次總結（或前往收藏庫） */}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="rounded-xl border border-white/10 bg-white/[0.04] py-2.5 text-xs font-bold text-slate-200 hover:bg-white/[0.08] cursor-pointer"
+                    className={`rounded-xl py-2.5 text-xs font-bold cursor-pointer ${
+                      singleDrawOnly
+                        ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-md'
+                        : 'border border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]'
+                    }`}
                   >
-                    返回許願池
+                    {singleDrawOnly ? '返回重新組包' : '返回許願池'}
                   </button>
                   {stage === 'reveal' ? (
                     <button
@@ -781,6 +810,68 @@ export function WishPackOpeningModal({
           </div>
         </div>
       )}
+
+      {/* 防誤觸：許願卡包再來一抽／連抽二次確認彈窗 */}
+      {pendingRedrawCount && (() => {
+        const discounted = getWishDrawTotalCost(singlePrice, pendingRedrawCount);
+        const discountLabel = getWishDrawDiscountLabel(pendingRedrawCount);
+        return (
+          <div
+            onClick={() => setPendingRedrawCount(null)}
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xs rounded-2xl border border-amber-300/45 bg-[#0a0f1c] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.92)] space-y-4 text-center"
+            >
+              <div className="space-y-1">
+                <div className="text-sm font-black text-[#FDE68A]">確認再次開抽？</div>
+                <div className="text-xs text-slate-400">許願自組卡包</div>
+              </div>
+              <div className="rounded-xl border border-white/[0.08] bg-black/45 p-3 space-y-1.5 text-xs tabular-nums">
+                <div className="flex items-center justify-between text-slate-300">
+                  <span>本次抽數</span>
+                  <span className="font-bold text-white">
+                    {pendingRedrawCount} 抽{discountLabel ? `（${discountLabel}）` : ''}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-slate-300 border-t border-white/[0.08] pt-1.5">
+                  <span>消耗鑽石</span>
+                  <span className="text-sm font-black text-[#FDE68A]">
+                    {discounted.toLocaleString()} 鑽
+                  </span>
+                </div>
+                {userPoints !== null && (
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>目前餘額</span>
+                    <span>{userPoints.toLocaleString()} 鑽</span>
+                  </div>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingRedrawCount(null)}
+                  className="rounded-xl border border-white/15 bg-white/[0.04] py-2.5 text-xs font-bold text-slate-200 hover:bg-white/[0.08] cursor-pointer"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cnt = pendingRedrawCount;
+                    setPendingRedrawCount(null);
+                    handleConfirmDraw(cnt);
+                  }}
+                  className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-black text-[#120d02] hover:brightness-105 cursor-pointer"
+                >
+                  確認開抽
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 點擊戰利品放大預覽 */}
       {previewCard && (

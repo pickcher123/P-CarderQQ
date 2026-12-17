@@ -14,6 +14,8 @@ export interface WishCatalogCard {
   stock: number; // 實體庫存（>= 1 才顯示於前台）
   buybackDiamonds?: number; // 入收藏庫後可站內買回鑽石數
   isActive: boolean;
+  rewardTier?: 'A' | 'B';
+  sourceCollection?: 'wish_catalog' | 'wish_shared_pools';
   reservedUntil?: string | null;
   reservedByMe?: boolean;
   createdAt?: string | null;

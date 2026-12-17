@@ -78,13 +78,17 @@ async function fetchDataset(firestore: Firestore): Promise<AdminCardsDataset> {
       if (res.ok) {
         const json = await res.json();
         if (json?.success && Array.isArray(json.allCards)) {
-          return {
+          const dataset: AdminCardsDataset = {
             allCards: json.allCards,
             cardPools: json.cardPools || [],
             bettingItems: json.bettingItems || [],
             luckBags: json.luckBags || [],
             fetchedAt: Date.now(),
           };
+          cache.data = dataset;
+          cache.promise = null;
+          notifyListeners();
+          return dataset;
         }
       }
     }

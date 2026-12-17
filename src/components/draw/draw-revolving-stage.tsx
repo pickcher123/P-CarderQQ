@@ -307,6 +307,7 @@ export function DrawRevolvingStage({
             const poolRemainPct = Math.max(0, Math.min(100, Math.round((poolRemaining / Math.max(1, poolTotal)) * 100)));
             const poolLowStock = poolRemainPct <= 20;
             const poolIsPPoint = pool.currency === 'p-point';
+            const poolIsBoth = pool.currency === 'both';
 
             const translateX =
               offset === 0
@@ -548,7 +549,13 @@ export function DrawRevolvingStage({
                     {/* 卡包底部：單抽金額（左）＋ 剩餘抽數與進度條（右） */}
                     <div className="relative z-10 px-3 pb-3.5 pt-1 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1 shrink-0">
-                        {poolIsPPoint ? (
+                        {poolIsBoth ? (
+                          <span className="inline-flex items-center gap-0.5 shrink-0">
+                            <DiamondIcon className="w-3.5 h-3.5 text-cyan-300" />
+                            <span className="text-[10px] font-bold text-slate-400">/</span>
+                            <PPlusIcon className="w-3.5 h-3.5 text-[#FDE68A]" />
+                          </span>
+                        ) : poolIsPPoint ? (
                           <PPlusIcon className="w-4 h-4 text-[#FDE68A] shrink-0" />
                         ) : (
                           <DiamondIcon className="w-4 h-4 text-cyan-300 shrink-0" />

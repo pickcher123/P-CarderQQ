@@ -27,9 +27,9 @@ const pointPackages = [
   { points: 1000, basePoints: 1000, bonusPoints: 0, price: 1000, label: '1,000 點', bonus: null },
   { points: 2000, basePoints: 2000, bonusPoints: 0, price: 2000, label: '2,000 點', bonus: null },
   { points: 3000, basePoints: 3000, bonusPoints: 0, price: 3000, label: '3,000 點', bonus: null },
-  { points: 5300, basePoints: 5000, bonusPoints: 300, price: 5000, label: '5,000 點', bonus: 6, isHot: true },
-  { points: 10800, basePoints: 10000, bonusPoints: 800, price: 10000, label: '10,000 點', bonus: 8 },
-  { points: 33000, basePoints: 30000, bonusPoints: 3000, price: 30000, label: '30,000 點', bonus: 10 },
+  { points: 5100, basePoints: 5000, bonusPoints: 100, price: 5000, label: '5,000 點', bonus: 2, isHot: true },
+  { points: 10400, basePoints: 10000, bonusPoints: 400, price: 10000, label: '10,000 點', bonus: 4 },
+  { points: 31800, basePoints: 30000, bonusPoints: 1800, price: 30000, label: '30,000 點', bonus: 6 },
 ];
 
 const PAYUNI_POPUP_NAME = 'pcarder_payuni_checkout';

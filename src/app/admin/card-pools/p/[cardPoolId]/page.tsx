@@ -102,7 +102,7 @@ interface CardPool {
   hasProtection?: boolean;
   isActive?: boolean;
   isFeatured?: boolean;
-  currency?: 'diamond' | 'p-point';
+  currency?: 'diamond' | 'p-point' | 'both';
   cardRarities?: { [cardId: string]: Rarity };
   lastPrizeCardId?: string;
   startsAt?: Timestamp;
@@ -1524,7 +1524,7 @@ export default function CardPoolDetailPage() {
                 <p className="text-lg font-black font-code text-white mt-0.5 flex items-center gap-1">
                   {poolDetails.price?.toLocaleString() || 0}
                   <span className="text-xs font-bold text-slate-300">
-                    {poolDetails.currency === 'p-point' ? 'P 點' : '💎'}
+                    {poolDetails.currency === 'p-point' ? 'P 點' : poolDetails.currency === 'both' ? '💎 / P+' : '💎'}
                   </span>
                 </p>
                 <p className="text-[10px] text-slate-300 mt-0.5 font-medium">
@@ -1671,10 +1671,10 @@ export default function CardPoolDetailPage() {
                     <RadioGroup 
                       value={poolDetails.currency || 'diamond'} 
                       onValueChange={(val) => {
-                        setPoolDetails({ ...poolDetails, currency: val as 'diamond' | 'p-point' });
+                        setPoolDetails({ ...poolDetails, currency: val as 'diamond' | 'p-point' | 'both' });
                         handleUpdatePoolDetails('currency', val);
                       }}
-                      className="flex gap-8 pt-1"
+                      className="flex flex-wrap gap-6 sm:gap-8 pt-1"
                     >
                       <div className="flex items-center space-x-2">
                         <RadioGroupItem value="diamond" id="cur-dia" />
@@ -1686,6 +1686,12 @@ export default function CardPoolDetailPage() {
                         <RadioGroupItem value="p-point" id="cur-p" />
                         <Label htmlFor="cur-p" className="cursor-pointer text-amber-700 font-bold text-sm flex items-center gap-1">
                           <PPlusIcon className="h-4 w-4"/> 紅利 P 點專區
+                        </Label>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="both" id="cur-both" />
+                        <Label htmlFor="cur-both" className="cursor-pointer text-emerald-700 font-bold text-sm flex items-center gap-1.5">
+                          💎 + <PPlusIcon className="h-4 w-4"/> 雙幣別皆可使用 (1:1)
                         </Label>
                       </div>
                     </RadioGroup>
@@ -1746,7 +1752,7 @@ export default function CardPoolDetailPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="space-y-1.5">
                       <Label htmlFor="pool-price" className="text-xs font-black text-slate-700">
-                        1 抽價格 ({poolDetails.currency === 'p-point' ? 'P 點' : '鑽石'})
+                        1 抽價格 ({poolDetails.currency === 'p-point' ? 'P 點' : poolDetails.currency === 'both' ? '鑽石 / P點 1:1' : '鑽石'})
                       </Label>
                       <Input 
                         id="pool-price" 

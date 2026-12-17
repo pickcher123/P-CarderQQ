@@ -294,7 +294,14 @@ export async function POST(req: Request) {
                 throw new Error('卡池價格設定異常，請聯繫客服。');
             }
 
-            const currencyField = poolData.currency === 'p-point' ? 'bonusPoints' : 'points';
+            const requestedPaymentCurrency = body.paymentCurrency === 'p-point' ? 'p-point' : 'diamond';
+            const effectiveCurrency: 'diamond' | 'p-point' =
+                poolData.currency === 'both'
+                    ? requestedPaymentCurrency
+                    : poolData.currency === 'p-point'
+                    ? 'p-point'
+                    : 'diamond';
+            const currencyField = effectiveCurrency === 'p-point' ? 'bonusPoints' : 'points';
             const balance = Number(userData[currencyField] || 0);
             const tickets = Number(userData.freeDrawTickets || 0);
             const eventTicketsMap = userData.eventPoolTickets || {};
@@ -535,7 +542,7 @@ export async function POST(req: Request) {
                 if (totalEarlyBirdPPoints > 0) {
                     updateFields.bonusPoints = Number(userData.bonusPoints || 0) + totalEarlyBirdPPoints;
                 }
-            } else if (poolData.currency === 'p-point') {
+            } else if (effectiveCurrency === 'p-point') {
                 updateFields.bonusPoints = Math.max(0, balance - cost) + totalEarlyBirdPPoints;
             } else {
                 updateFields.points = Math.max(0, balance - cost);
@@ -687,7 +694,7 @@ export async function POST(req: Request) {
             transaction.set(transactionRef, cleanFirestoreData({
                 userId: uid,
                 transactionType: 'Draw',
-                currency: useEventTicketMode ? 'event_ticket' : (effectiveUseTicket ? 'free_ticket' : (poolData.currency || 'diamond')),
+                currency: useEventTicketMode ? 'event_ticket' : (effectiveUseTicket ? 'free_ticket' : effectiveCurrency),
                 amount: (useEventTicketMode || effectiveUseTicket) ? 0 : -cost,
                 details: useEventTicketMode
                     ? `在活動卡池 [${poolData.name}] 使用專屬抽卡券【${poolData.eventTicketName || '活動券'}】 (${actualDrawCount} 抽) - ${prizeSummaryText}`

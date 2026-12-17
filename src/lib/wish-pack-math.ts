@@ -26,16 +26,20 @@ export const WISH_PACK_CONFIG = {
   MIN_PRICE: 99,
   MAX_PRICE: 30_000,
   MAX_EQUIVALENT_DRAWS: 300,
-  LAMBDA_A: 0.35,
+  LAMBDA_A: 0.25,
   LAMBDA_B: 0.12,
   LAMBDA_C: 0.10,
-  ENERGY_RATE: 0,
+  ENERGY_RATE: 0.10,
   PROB_B: 0.03,
   PROB_C: 0.08,
   MAX_PROB_A: 0.25, // 中級單抽 A 賞總機率安全上限
   MAX_PROB_BEGINNER_B: 0.30, // 初級單抽自選 B 賞機率安全上限
-  MAX_PROB_ADVANCED_A: 0.70, // 高級單抽 A 賞總機率上限（方案 A：高倍直球無能量）
-  ADVANCED_LAMBDA_A: 0.75, // 高級場 A 賞返獎預算 75%（無 B/C 賞、無許願能量，D 賞 3%，平台穩賺 22%）
+  MAX_PROB_ADVANCED_A: 0.80, // 高級單抽單張卡片最高機率上限 80%（合計 100% 必中）
+  ADVANCED_CUSTOM_RTP: 0.85, // 高級場 100% 必中實卡固定返獎率 85%（牌面毛利 15%，本場不另發 P+ 紅利）
+  ADVANCED_MIN_CARDS: 2, // 高級場最少需選 2 張卡（合計 100%，單張最高 80%）
+  ADVANCED_MIN_SINGLE_PROB_PCT: 1, // 高級場單張最低 1%
+  ADVANCED_MAX_SINGLE_PROB_PCT: 80, // 高級場單張最高 80%
+  ADVANCED_LAMBDA_A: 0.75, // 舊版相容常數
   ADVANCED_LAMBDA_D: 0.03,
   MAX_PROB_B: 0.25, // 單抽 B 賞機率安全上限
   DISCOUNT_3_DRAWS: 0.97, // 3 抽 97 折
@@ -185,11 +189,11 @@ export interface WishPackRtpConfig {
 }
 
 export const DEFAULT_WISH_PACK_RTP: WishPackRtpConfig = {
-  lambdaA: 0.35,
+  lambdaA: 0.25,
   lambdaB: 0.12,
   lambdaC: 0.10,
   lambdaD: 0.08,
-  energyRate: 0,
+  energyRate: 0.10,
   enableRandomFillerCards: true,
 };
 
@@ -578,4 +582,177 @@ export function computeStandardBuybackDiamonds(
   if (!Number.isFinite(safeVal) || safeVal <= 0) return 0;
   const rate = tier === 'C' || tier === 'D' ? 0.9 : 0.8;
   return Math.round(safeVal * rate);
+}
+
+/**
+ * 高級場（A+B 混搭・100% 必中）：建立平均分配的整數機率表（合計嚴格 = 100，單張介於 1~80）
+ */
+export function buildEvenCustomProbs(cardIds: string[]): Record<string, number> {
+  const n = cardIds.length;
+  const result: Record<string, number> = {};
+  if (n === 0) return result;
+  if (n === 1) {
+    result[cardIds[0]] = 100;
+    return result;
+  }
+  const base = Math.floor(100 / n);
+  let rem = 100 - base * n;
+  cardIds.forEach((id) => {
+    const extra = rem > 0 ? 1 : 0;
+    if (rem > 0) rem -= 1;
+    result[id] = base + extra;
+  });
+  return result;
+}
+
+/**
+ * 高級場（A+B 混搭・100% 必中）：拖動任一張卡片機率滑桿時，自動按比例重新平衡其餘卡片，
+ * 永遠鎖定：每張卡介於 [minPct, maxPct]（預設 1~80），且總和嚴格等於 100。
+ */
+export function rebalanceCustomProbs(
+  cardIds: string[],
+  currentMap: Record<string, number>,
+  changedId: string,
+  requestedPct: number,
+  minPct: number = WISH_PACK_CONFIG.ADVANCED_MIN_SINGLE_PROB_PCT,
+  maxPct: number = WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT
+): Record<string, number> {
+  const n = cardIds.length;
+  if (n < 2) return buildEvenCustomProbs(cardIds);
+
+  const others = cardIds.filter((id) => id !== changedId);
+  const minAllowedForChanged = Math.max(minPct, 100 - others.length * maxPct);
+  const maxAllowedForChanged = Math.min(maxPct, 100 - others.length * minPct);
+  const clampedChanged = Math.max(
+    minAllowedForChanged,
+    Math.min(maxAllowedForChanged, Math.round(Number(requestedPct) || minAllowedForChanged))
+  );
+
+  const targetOthersSum = 100 - clampedChanged;
+  const prevOthersSum = others.reduce((acc, id) => acc + Math.max(minPct, Number(currentMap[id]) || 0), 0);
+
+  const next: Record<string, number> = { [changedId]: clampedChanged };
+  let allocated = 0;
+
+  others.forEach((id) => {
+    const prev = Math.max(minPct, Number(currentMap[id]) || 0);
+    const share = prevOthersSum > 0 ? (prev / prevOthersSum) * targetOthersSum : targetOthersSum / others.length;
+    const val = Math.max(minPct, Math.min(maxPct, Math.round(share)));
+    next[id] = val;
+    allocated += val;
+  });
+
+  // 校正整數四捨五入造成的 ±diff，確保總和精準等於 100 且不超出 [minPct, maxPct]
+  let diff = targetOthersSum - allocated;
+  let guard = 0;
+  while (diff !== 0 && guard < 200) {
+    guard++;
+    const step = diff > 0 ? 1 : -1;
+    let moved = false;
+    for (const id of others) {
+      if (diff === 0) break;
+      const cur = next[id];
+      const candidate = cur + step;
+      if (candidate >= minPct && candidate <= maxPct) {
+        next[id] = candidate;
+        diff -= step;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+
+  return next;
+}
+
+/**
+ * 高級場（A+B 混搭・100% 必中・RTP 80%）：計算期望值與單抽鑽石定價
+ */
+export function calculateAdvancedCustomPack(
+  cards: Array<WishMathCardInput & { rewardTier?: 'A' | 'B' }>,
+  probPctMap: Record<string, number>,
+  rtp: number = WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP
+): WishPackCalculation {
+  if (cards.length < WISH_PACK_CONFIG.ADVANCED_MIN_CARDS) {
+    throw new Error(`高級場最少需挑選 ${WISH_PACK_CONFIG.ADVANCED_MIN_CARDS} 張卡片`);
+  }
+  const safeRtp = Math.max(0.5, Math.min(0.95, Number(rtp) || WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP));
+  const totalSelectedValue = cards.reduce((sum, c) => sum + Number(c.value), 0);
+
+  // 驗證並彙整各卡機率
+  let sumPct = 0;
+  const pctList = cards.map((c) => {
+    const pct = Math.round(Number(probPctMap[c.id]) || 0);
+    sumPct += pct;
+    return pct;
+  });
+  if (sumPct !== 100) {
+    throw new Error(`高級場卡片總機率必須等於 100%（目前 ${sumPct}%）`);
+  }
+  for (let i = 0; i < cards.length; i++) {
+    if (
+      pctList[i] < WISH_PACK_CONFIG.ADVANCED_MIN_SINGLE_PROB_PCT ||
+      pctList[i] > WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT
+    ) {
+      throw new Error(
+        `單張卡片機率必須介於 ${WISH_PACK_CONFIG.ADVANCED_MIN_SINGLE_PROB_PCT}% ～ ${WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT}% 之間`
+      );
+    }
+  }
+
+  let expectedValue = 0;
+  let probA = 0;
+  let probB = 0;
+
+  const cardProbs: WishCardProbability[] = cards.map((c, idx) => {
+    const p = pctList[idx] / 100;
+    expectedValue += p * Number(c.value);
+    if (c.rewardTier === 'B') {
+      probB += p;
+    } else {
+      probA += p;
+    }
+    return {
+      cardId: c.id,
+      title: c.title,
+      value: Number(c.value),
+      weight: p,
+      probability: p,
+      redeemDraws: 0,
+    };
+  });
+
+  const singlePrice = Math.max(WISH_PACK_CONFIG.MIN_PRICE, Math.round(expectedValue / safeRtp));
+
+  return {
+    singlePrice,
+    minPrice: singlePrice,
+    maxPrice: singlePrice,
+    totalSelectedValue,
+    harmonicMeanValue: Math.round(expectedValue),
+    priceTier: getPriceTier(singlePrice),
+    probA: Math.round(probA * 10000) / 10000,
+    probB: Math.round(probB * 10000) / 10000,
+    probC: 0,
+    probD: 0,
+    energyPerMiss: 0,
+    cards: cardProbs,
+  };
+}
+
+/**
+ * 高級場依玩家自訂機率表執行 100% 必中抽選（u 須為 [0, 1) 之均勻亂數）
+ */
+export function pickCardByCustomProbs<T extends WishMathCardInput>(
+  cards: T[],
+  probPctMap: Record<string, number>,
+  u: number
+): T {
+  let cumulative = 0;
+  for (let i = 0; i < cards.length; i++) {
+    const p = (Number(probPctMap[cards[i].id]) || 0) / 100;
+    cumulative += p;
+    if (u < cumulative) return cards[i];
+  }
+  return cards[cards.length - 1];
 }

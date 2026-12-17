@@ -43,7 +43,7 @@ interface CardPool {
     hasProtection?: boolean;
     isFeatured?: boolean;
     isActive?: boolean;
-    currency?: 'diamond' | 'p-point';
+    currency?: 'diamond' | 'p-point' | 'both';
     cardRarities?: { [cardId: string]: any };
     cards?: { cardId: string; quantity: number }[];
     pointPrizes?: any[];
