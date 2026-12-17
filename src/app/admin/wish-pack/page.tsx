@@ -548,10 +548,22 @@ export default function AdminWishPackPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <button
+            onClick={handleToggleFeature}
+            disabled={togglingFeature}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+              isWishPackEnabled
+                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                : 'border-rose-400/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+            }`}
+          >
+            {isWishPackEnabled ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            {isWishPackEnabled ? '前台顯示中' : '前台已隱藏'}
+          </button>
+          <button
             onClick={handleToggleRandomFiller}
             disabled={togglingFiller}
             title="關閉後 D 賞將 100% 只出實體卡片，並自動依實體 D 賞平均價值動態墊高最低單抽金額"
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
               enableRandomFillerCards
                 ? 'border-amber-300/40 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25'
                 : 'border-cyan-300/45 bg-cyan-400/15 text-cyan-200 hover:bg-cyan-400/25'
@@ -562,12 +574,49 @@ export default function AdminWishPackPage() {
           <button
             onClick={handleSyncAllAvailable}
             disabled={syncingAll}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.1] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.1] disabled:opacity-50 cursor-pointer"
             title="新卡上傳已自動分類進池；此按鈕僅供補同步舊卡或特殊漏網卡片"
           >
             {syncingAll ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
             {syncingAll ? '同步中...' : '補漏同步舊卡'}
           </button>
+        </div>
+      </div>
+
+      {/* 即時池況總覽 KPI 列（不切分頁也能一眼掌握全池健康度） */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-4">
+          <div className="text-[11px] text-slate-400">A 賞在架卡片</div>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-black text-[#FDE68A] tabular-nums">
+              {catalog.filter((c) => c.isActive && c.stock >= 1).length}
+            </span>
+            <span className="text-[11px] text-slate-500 tabular-nums">/ 共 {catalog.length} 張</span>
+          </div>
+        </div>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-4">
+          <div className="text-[11px] text-slate-400">B / C / D 共用池在架</div>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-black text-cyan-300 tabular-nums">
+              {sharedPools.filter((s) => s.isActive && (s.stock === -1 || s.stock >= 1)).length}
+            </span>
+            <span className="text-[11px] text-slate-500 tabular-nums">/ 共 {sharedPools.length} 張</span>
+          </div>
+        </div>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-4">
+          <div className="text-[11px] text-slate-400">實測毛利率（近 100 筆）</div>
+          <div className="mt-1 text-xl font-black text-emerald-400 tabular-nums">
+            {stats ? `${stats.realizedMarginPct.toFixed(1)}%` : '--'}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.05] p-4 flex flex-col justify-between">
+          <div className="text-[11px] text-emerald-300 font-semibold">🔗 卡片總管即時連動</div>
+          <a
+            href="/admin/cards"
+            className="mt-1 text-xs font-bold text-white hover:text-[#FDE68A] underline underline-offset-2"
+          >
+            前往卡片總管改名／改價 →
+          </a>
         </div>
       </div>
 

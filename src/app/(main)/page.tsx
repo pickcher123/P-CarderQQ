@@ -79,7 +79,7 @@ export default function Home() {
 
   const newsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
-    return query(collection(firestore, 'news'), orderBy('createdAt', 'desc'), limit(4));
+    return query(collection(firestore, 'news'), orderBy('createdAt', 'desc'), limit(30));
   }, [firestore]);
 
   const poolsQuery = useMemoFirebase(() => {

@@ -63,8 +63,42 @@ export async function GET(req: Request) {
 
     const nowMsForReserve = Date.now();
     const [catalogSnap, sharedSnap, rtpSnap] = await Promise.all([
-      db.collection('wish_catalog').where('isActive', '==', true).get(),
-      db.collection('wish_shared_pools').where('isActive', '==', true).get(),
+      db
+        .collection('wish_catalog')
+        .where('isActive', '==', true)
+        .select(
+          'sourceCardId',
+          'title',
+          'sport',
+          'value',
+          'stock',
+          'buybackDiamonds',
+          'isActive',
+          'reservedUntil',
+          'reservedByUid',
+          'createdAt',
+          'updatedAt'
+        )
+        .get(),
+      db
+        .collection('wish_shared_pools')
+        .where('isActive', '==', true)
+        .select(
+          'sourceCardId',
+          'priceTier',
+          'rewardTier',
+          'sport',
+          'title',
+          'value',
+          'buybackDiamonds',
+          'stock',
+          'isActive',
+          'isPoints',
+          'points',
+          'createdAt',
+          'updatedAt'
+        )
+        .get(),
       db.collection('systemConfig').doc('wishPackRtp').get().catch(() => null),
     ]);
     const rtpConfig = normalizeWishPackRtp(rtpSnap?.exists ? (rtpSnap.data() as any) : null);
@@ -99,8 +133,12 @@ export async function GET(req: Request) {
           sourceCardId,
           title: live && live.exists ? live.title : String(d.title || '未命名卡片'),
           sport: (live && live.exists ? live.sport : (d.sport || 'basketball')) as WishCatalogCard['sport'],
-          imageUrl: sanitizeCatalogImageUrl(live && live.exists ? live.imageUrl : d.imageUrl, 'wish_catalog', doc.id, 'front', sourceCardId),
-          backImageUrl: sanitizeCatalogImageUrl(live && live.exists ? live.backImageUrl : d.backImageUrl, 'wish_catalog', doc.id, 'back', sourceCardId) || undefined,
+          imageUrl: sourceCardId
+            ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=front`
+            : `/api/wish-pack/card-image?col=wish_catalog&id=${encodeURIComponent(doc.id)}&side=front`,
+          backImageUrl: sourceCardId
+            ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=back`
+            : undefined,
           value: resolvedValue,
           stock: resolvedStock,
           buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(resolvedValue, 'A') : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(resolvedValue, 'A')),
@@ -132,8 +170,12 @@ export async function GET(req: Request) {
           rewardTier: (['B', 'C', 'D'].includes(d.rewardTier) ? d.rewardTier : 'D') as WishSharedPoolItem['rewardTier'],
           sport: (live && live.exists ? live.sport : (d.sport || 'basketball')) as WishSharedPoolItem['sport'],
           title: live && live.exists ? live.title : String(d.title || '未命名獎項'),
-          imageUrl: sanitizeCatalogImageUrl(live && live.exists ? live.imageUrl : d.imageUrl, 'wish_shared_pools', doc.id, 'front', sourceCardId),
-          backImageUrl: sanitizeCatalogImageUrl(live && live.exists ? live.backImageUrl : d.backImageUrl, 'wish_shared_pools', doc.id, 'back', sourceCardId) || undefined,
+          imageUrl: sourceCardId
+            ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=front`
+            : `/api/wish-pack/card-image?col=wish_shared_pools&id=${encodeURIComponent(doc.id)}&side=front`,
+          backImageUrl: sourceCardId
+            ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=back`
+            : undefined,
           value: resolvedValue,
           buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(resolvedValue, d.rewardTier) : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(resolvedValue, d.rewardTier)),
           stock: resolvedStock,
