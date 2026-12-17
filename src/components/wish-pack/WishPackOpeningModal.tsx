@@ -43,6 +43,7 @@ interface WishPackOpeningModalProps {
   probAPct: number;
   tierLabel?: string;
   selectedCardProbs?: WishCardProbability[];
+  selectedCards?: WishCatalogCard[];
   initialDrawCount: 1 | 3 | 10;
   userPoints: number | null;
   userBonusPoints?: number | null;
@@ -64,6 +65,7 @@ export function WishPackOpeningModal({
   probAPct,
   tierLabel = 'A 賞',
   selectedCardProbs = [],
+  selectedCards = [],
   initialDrawCount,
   userPoints,
   userBonusPoints = null,
@@ -295,11 +297,11 @@ export function WishPackOpeningModal({
           </div>
 
           <div className="overflow-y-auto p-3 sm:p-4 flex flex-col items-center gap-2.5 sm:gap-3">
-            <div className={`w-full flex flex-col sm:flex-row items-center sm:items-stretch gap-2.5 sm:gap-3.5 ${selectedCardProbs.length === 0 ? 'justify-center' : ''}`}>
+            <div className={`w-full flex flex-row items-stretch gap-2.5 sm:gap-3.5 ${selectedCardProbs.length === 0 ? 'justify-center' : ''}`}>
               <div className="shrink-0 flex items-center justify-center">
-                {/* 手機版置中精巧卡包（放於清單正上方，整體仍完整收進單一手機畫面） */}
-                <div className="sm:hidden relative w-[116px] h-[196px] flex items-center justify-center overflow-hidden">
-                  <div className="w-[168px] scale-[0.66] origin-center shrink-0">
+                {/* 手機版左側卡包（與右側 2 欄卡片圖網格並排） */}
+                <div className="sm:hidden relative w-[124px] h-[212px] flex items-center justify-center overflow-hidden">
+                  <div className="w-[168px] scale-[0.72] origin-center shrink-0">
                     <WishPackFoilCard
                       sport={sport}
                       topCard={topCard}
@@ -327,34 +329,47 @@ export function WishPackOpeningModal({
               </div>
 
               {selectedCardProbs.length > 0 && (
-                <div className="flex-1 min-w-0 w-full flex flex-col rounded-xl border border-white/[0.08] bg-white/[0.03] p-2 sm:p-2.5">
+                <div className="flex-1 min-w-0 flex flex-col rounded-xl border border-white/[0.08] bg-white/[0.03] p-2 sm:p-2.5">
                   <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-white/[0.08] text-[10.5px] sm:text-xs gap-1">
                     <span className="font-bold text-amber-200 truncate">
-                      本包目標大獎（{selectedCardProbs.length}張）
+                      目標大獎（{selectedCardProbs.length}張）
                     </span>
-                    <span className="text-[10px] sm:text-[11px] font-semibold text-slate-300 tabular-nums shrink-0">
+                    <span className="text-[10.5px] font-bold text-[#FDE68A] tabular-nums shrink-0">
                       {probAPct.toFixed(2)}%
                     </span>
                   </div>
-                  <div className="flex-1 max-h-[120px] sm:max-h-[205px] overflow-y-auto space-y-1 pr-0.5">
-                    {selectedCardProbs.map((item) => (
-                      <div
-                        key={item.cardId}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-black/30 px-2 py-1 text-[11px]"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate font-medium text-slate-100 leading-tight" title={item.title}>
-                            {item.title}
+                  <div className="flex-1 max-h-[178px] sm:max-h-[225px] overflow-y-auto grid grid-cols-2 gap-1.5 pr-0.5 content-start">
+                    {selectedCardProbs.map((item) => {
+                      const matched = selectedCards.find((c) => c.id === item.cardId);
+                      const imgUrl = matched?.imageUrl || '';
+                      return (
+                        <div
+                          key={item.cardId}
+                          className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-black/40 p-1"
+                        >
+                          <div className="aspect-[3/4] w-full rounded bg-white/[0.02] flex items-center justify-center overflow-hidden">
+                            {imgUrl ? (
+                              <img
+                                src={imgUrl}
+                                alt={item.title}
+                                className="h-full w-full object-contain"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <Sparkles className="h-4 w-4 text-amber-300/30" />
+                            )}
                           </div>
-                          <div className="text-[10px] text-slate-400 tabular-nums leading-tight mt-0.5">
-                            NT${item.value.toLocaleString()}
+                          <div className="mt-1 text-center leading-tight tabular-nums">
+                            <div className="truncate text-[9.5px] font-semibold text-slate-200">
+                              NT${item.value.toLocaleString()}
+                            </div>
+                            <div className="mt-0.5 text-[10px] font-black text-[#FDE68A]">
+                              {(item.probability * 100).toFixed(2)}%
+                            </div>
                           </div>
                         </div>
-                        <span className="shrink-0 font-bold text-[#FDE68A] tabular-nums">
-                          {(item.probability * 100).toFixed(2)}%
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -782,6 +797,26 @@ export function WishPackOpeningModal({
             <div className="text-sm font-bold text-white">{previewCard.name}</div>
             <div className="text-xs font-bold text-amber-200 tabular-nums">
               NT${Number(previewCard.value || 0).toLocaleString()}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* 連抽／再來一抽即時讀取動畫遮罩（避免等待 API 回應時畫面看似卡住） */}
+      {submitting && (
+        <div className="fixed inset-0 z-[130] flex flex-col items-center justify-center bg-black/80 backdrop-blur-md">
+          <div className="relative flex flex-col items-center gap-4 rounded-2xl border border-amber-300/40 bg-[#0a0f1c]/95 px-8 py-6 shadow-[0_24px_64px_rgba(0,0,0,0.9)]">
+            <div className="relative flex h-14 w-14 items-center justify-center">
+              <div className="absolute inset-0 rounded-full border-2 border-amber-300/20" />
+              <div className="absolute inset-0 rounded-full border-2 border-t-[#FDE68A] border-r-amber-400/70 animate-spin" />
+              <Sparkles className="h-5 w-5 text-[#FDE68A] animate-pulse" />
+            </div>
+            <div className="text-center space-y-1">
+              <div className="text-sm font-black text-[#FDE68A] tracking-wide">
+                正在密封專屬卡包...
+              </div>
+              <div className="text-[11px] text-slate-400">
+                SHA-256 伺服器加密開獎中，請稍候片刻
+              </div>
             </div>
           </div>
         </div>

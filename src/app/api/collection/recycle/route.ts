@@ -235,10 +235,10 @@ export async function POST(req: Request) {
         // 刪除該張 userCard
         tx.delete(ucSnap.ref);
 
-        // 若此卡為許願池抽出的實體卡（非隨機普/特卡、非 fallback），排入許願池自動重新上架清單
+        // 若此卡為許願池抽出或紅利兌換的實體卡（非隨機普/特卡、非 fallback），排入許願池自動重新上架清單
         if (
           !isRandom &&
-          uc.source === 'wish-pack' &&
+          (uc.source === 'wish-pack' || uc.source === 'wish-pack-redeem') &&
           typeof uc.cardId === 'string' &&
           uc.cardId.trim() &&
           !uc.cardId.startsWith('wish-')
@@ -256,7 +256,7 @@ export async function POST(req: Request) {
             (typeof uc.source === 'string' && BETTING_SOURCES.has(uc.source)) ||
             bettingItemDocs.some((d) => Array.isArray(d.data()?.allCardIds) && d.data().allCardIds.includes(resolvedMasterId));
 
-          if (!(isBettingCard && autoRelistBetting) && uc.source !== 'wish-pack') {
+          if (!(isBettingCard && autoRelistBetting)) {
             releasedAllCardIds.push(resolvedMasterId);
           }
 

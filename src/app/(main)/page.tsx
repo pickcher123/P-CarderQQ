@@ -258,7 +258,7 @@ export default function Home() {
             </div>
             
             <p className="text-base sm:text-lg md:text-xl text-slate-200 max-w-2xl mx-auto font-semibold tracking-wider leading-relaxed px-2">
-              線上抽卡 <span className="text-amber-300/60 mx-1.5">×</span> 紅利回饋 <span className="text-amber-300/60 mx-1.5">×</span> 自選拚卡
+              線上抽卡 <span className="text-amber-300/60 mx-1.5">×</span> 自選許願 <span className="text-amber-300/60 mx-1.5">×</span> 公平驗證
             </p>
           </div>
           

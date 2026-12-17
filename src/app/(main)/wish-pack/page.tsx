@@ -976,11 +976,11 @@ export default function WishPackPage() {
           {/* 左欄：A 賞卡庫挑選區 */}
           <div className={`lg:col-span-7 flex flex-col justify-between gap-2 ${mobileStep === 2 ? 'hidden lg:flex' : 'flex'}`}>
             {/* STEP 1 步驟提示 */}
-            <div className="flex items-center gap-2 text-xs mt-1.5 mb-1">
-              <span className="inline-flex items-center rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-[#120d02]">
+            <div className="flex items-center gap-2 mt-1.5 mb-1">
+              <span className="inline-flex items-center rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-3 py-0.5 text-[11px] sm:text-xs font-black tracking-wider text-[#120d02]">
                 STEP 1
               </span>
-              <span className="font-semibold text-slate-200 text-[11px] sm:text-xs">
+              <span className="font-bold text-white text-xs sm:text-sm">
                 {isBeginner
                   ? '挑選 1 張心儀 B 賞大獎（搭配 C / D 賞・享 P+ 紅利回饋）'
                   : isAdvanced
@@ -1333,31 +1333,11 @@ export default function WishPackPage() {
                         <div className="hidden sm:block truncate text-[10.5px] font-medium text-slate-100 leading-tight" title={card.title}>
                           {card.title}
                         </div>
-                        <div className="mt-0.5 flex items-center justify-between gap-1">
+                        <div className="mt-0.5 flex items-center justify-center sm:justify-between gap-1">
                           <span className="text-[11px] font-bold text-amber-200 tabular-nums">
                             NT${card.value.toLocaleString()}
                           </span>
-                          <span className="text-[9.5px] text-slate-400 tabular-nums shrink-0">
-                            ×{card.stock}
-                          </span>
                         </div>
-                        {canReserveNow && (
-                          <button
-                            type="button"
-                            disabled={reservingId === card.id}
-                            onClick={(e) => handleReserveCard(card, e)}
-                            className="mt-1 w-full rounded-md border border-amber-300/45 bg-amber-400/15 py-0.5 text-[10px] font-bold text-[#FDE68A] hover:bg-amber-400/25 flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-                          >
-                            <Lock className="h-2.5 w-2.5" />
-                            <span>
-                              {reservingId === card.id
-                                ? '鎖定中...'
-                                : hasFreeLockQuota
-                                ? `免費鎖定 (${userLockQuota?.freeRemainingToday})`
-                                : '100鑽 鎖定10分'}
-                            </span>
-                          </button>
-                        )}
                       </div>
                     </div>
                   );
@@ -1397,7 +1377,16 @@ export default function WishPackPage() {
           </div>
 
           {/* 右欄：專屬許願池試算與開抽面板（縮小卡包＋左右並排清單，一屏完封） */}
-          <div className={`lg:col-span-5 flex flex-col ${mobileStep === 1 ? 'hidden lg:flex' : 'flex'}`}>
+          <div className={`lg:col-span-5 flex flex-col mt-3 lg:mt-0 ${mobileStep === 1 ? 'hidden lg:flex' : 'flex'}`}>
+            {/* 手機版 STEP 2 步驟提示（獨立置於下方卡片外，與 STEP 1 風格一致） */}
+            <div className="lg:hidden flex items-center gap-2 mb-2.5">
+              <span className="inline-flex items-center rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-3 py-0.5 text-[11px] font-black tracking-wider text-[#120d02]">
+                STEP 2
+              </span>
+              <span className="font-bold text-white text-xs sm:text-sm">
+                調整單抽金額或目標機率
+              </span>
+            </div>
             <div className="h-full flex flex-col justify-between rounded-2xl border border-white/[0.1] border-t-amber-300/65 bg-[#0a0f1c] p-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.85)] gap-2.5">
 
               {/* 上半部：縮小專屬卡包（左）× 已選 A 賞清單（右）並排 */}
@@ -1588,11 +1577,11 @@ export default function WishPackPage() {
               {/* STEP 2：定價 / 定率模式切換 */}
               {calculation && (
                 <>
-                  <div className="flex items-center gap-2 pt-0.5">
-                    <span className="inline-flex items-center rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-[#120d02]">
+                  <div className="hidden lg:flex items-center gap-2 pt-0.5">
+                    <span className="inline-flex items-center rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-3 py-0.5 text-[11px] font-black tracking-wider text-[#120d02]">
                       STEP 2
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-200">
+                    <span className="text-xs font-bold text-white">
                       調整單抽金額或目標機率
                     </span>
                   </div>
@@ -1732,7 +1721,9 @@ export default function WishPackPage() {
                       />
                       <div className="flex justify-between text-[10px] text-slate-500 tabular-nums">
                         <span>0.5%</span>
-                        <span>試算單抽：{calculation.singlePrice.toLocaleString()} 鑽</span>
+                        <span className="text-xs font-black text-[#FDE68A] tabular-nums">
+                          試算單抽：{calculation.singlePrice.toLocaleString()} 鑽
+                        </span>
                         <span>{maxTargetProbPct}%</span>
                       </div>
                     </div>
@@ -1980,6 +1971,7 @@ export default function WishPackPage() {
         probAPct={calculation ? (isBeginner ? calculation.probB : calculation.probA) * 100 : 0}
         tierLabel={isBeginner ? 'B 賞' : 'A 賞'}
         selectedCardProbs={calculation?.cards || []}
+        selectedCards={selectedCards}
         initialDrawCount={openingInitialCount}
         userPoints={userPoints}
         userBonusPoints={userBonusPoints}
@@ -2379,11 +2371,11 @@ export default function WishPackPage() {
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={(e) => toggleFavorite(zoomCard.id, e)}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition cursor-pointer ${
                   favoriteIds.includes(zoomCard.id)
                     ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
                     : 'border-white/15 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]'
@@ -2392,8 +2384,25 @@ export default function WishPackPage() {
                 <Heart
                   className={`h-3.5 w-3.5 ${favoriteIds.includes(zoomCard.id) ? 'fill-rose-400 text-rose-400' : ''}`}
                 />
-                <span>{favoriteIds.includes(zoomCard.id) ? '已收藏' : '我的最愛'}</span>
+                <span>{favoriteIds.includes(zoomCard.id) ? '已收藏' : '最愛'}</span>
               </button>
+              {!zoomCard.reservedUntil && (
+                <button
+                  type="button"
+                  disabled={reservingId === zoomCard.id}
+                  onClick={(e) => handleReserveCard(zoomCard, e)}
+                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-amber-300/45 bg-amber-400/15 px-3 py-2.5 text-xs font-bold text-[#FDE68A] hover:bg-amber-400/25 transition cursor-pointer disabled:opacity-50"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>
+                    {reservingId === zoomCard.id
+                      ? '鎖定中...'
+                      : (userLockQuota?.freeRemainingToday ?? 0) > 0
+                      ? `免費鎖定 (${userLockQuota?.freeRemainingToday})`
+                      : '100鑽鎖定'}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
