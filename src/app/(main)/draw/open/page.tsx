@@ -1625,7 +1625,7 @@ export default function OpenPackPage() {
                         </div>
                         <p className="text-sm font-bold text-slate-200 leading-relaxed">{error}</p>
                         <Button className="w-full h-11 rounded-xl font-black bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] hover:brightness-105" asChild>
-                            <Link href="/draw">返回抽卡大廳</Link>
+                            <Link href={poolId ? `/draw?mode=god-pack&poolId=${poolId}` : '/draw?mode=god-pack'}>返回原卡池</Link>
                         </Button>
                     </div>
                 )}
@@ -2256,7 +2256,7 @@ export default function OpenPackPage() {
                                 </div>
                                 <div className="grid grid-cols-2 gap-2 pt-0.5">
                                     <Button asChild variant="outline" className="h-9 text-xs font-semibold border-white/[0.1] rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 hover:text-white">
-                                        <Link href="/draw">返回卡池</Link>
+                                        <Link href={poolId ? `/draw?mode=god-pack&poolId=${poolId}` : '/draw?mode=god-pack'}>返回卡池</Link>
                                     </Button>
                                     
                                     {step === 'done' ? (
