@@ -109,20 +109,20 @@ export function WishDifficultySelector({ onSelect }: WishDifficultySelectorProps
   ];
 
   return (
-    <div className="min-h-0 md:min-h-[calc(100vh-150px)] flex flex-col justify-start md:justify-center pt-3 pb-6 sm:py-10 px-0 sm:px-4 max-w-6xl mx-auto">
+    <div className="min-h-0 md:min-h-[calc(100vh-150px)] flex flex-col justify-start md:justify-center pt-5 pb-0 sm:py-8 px-0 sm:px-4 max-w-6xl mx-auto">
       {/* 頂部返回抽卡大廳 + 置中標題 */}
-      <div className="relative flex flex-col items-center text-center mb-4 sm:mb-10 gap-1 px-4">
+      <div className="relative flex flex-col items-center text-center mb-8 sm:mb-10 gap-1 px-4">
         <div className="self-start sm:self-auto sm:absolute sm:left-0 sm:top-1/2 sm:-translate-y-1/2 mb-1 sm:mb-0">
           <Link
             href="/draw"
             className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0a0f1c]/90 px-3.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-amber-300/45 hover:text-[#FDE68A] transition"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            抽卡大廳
+            返回
           </Link>
         </div>
 
-        <p className="text-[11px] font-bold tracking-[0.26em] uppercase text-amber-300/80">
+        <p className="mt-5 sm:mt-0 text-[11px] font-bold tracking-[0.26em] uppercase text-amber-300/80">
           WISH PACK · SELECT DIFFICULTY
         </p>
         <h1 className="text-2xl sm:text-4xl font-black font-headline tracking-wide text-white">

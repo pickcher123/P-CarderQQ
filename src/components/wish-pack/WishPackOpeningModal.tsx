@@ -295,11 +295,11 @@ export function WishPackOpeningModal({
           </div>
 
           <div className="overflow-y-auto p-3 sm:p-4 flex flex-col items-center gap-2.5 sm:gap-3">
-            <div className={`w-full flex flex-row items-center sm:items-stretch gap-2.5 sm:gap-3.5 ${selectedCardProbs.length === 0 ? 'justify-center' : ''}`}>
+            <div className={`w-full flex flex-col sm:flex-row items-center sm:items-stretch gap-2.5 sm:gap-3.5 ${selectedCardProbs.length === 0 ? 'justify-center' : ''}`}>
               <div className="shrink-0 flex items-center justify-center">
-                {/* 手機版精準縮放容器（scale 0.58 實際寬 98px × 高 165px，完全收進 104×178 容器不溢出） */}
-                <div className="sm:hidden relative w-[104px] h-[178px] flex items-center justify-center overflow-hidden">
-                  <div className="w-[168px] scale-[0.58] origin-center shrink-0">
+                {/* 手機版置中精巧卡包（放於清單正上方，整體仍完整收進單一手機畫面） */}
+                <div className="sm:hidden relative w-[116px] h-[196px] flex items-center justify-center overflow-hidden">
+                  <div className="w-[168px] scale-[0.66] origin-center shrink-0">
                     <WishPackFoilCard
                       sport={sport}
                       topCard={topCard}
@@ -547,7 +547,7 @@ export function WishPackOpeningModal({
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-xs font-black shadow-[0_4px_18px_rgba(251,191,36,0.35)] hover:brightness-105 transition cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5 fill-[#120d02]" />
-                <span>一鍵跳過結算</span>
+                <span>跳過</span>
               </button>
             )}
           </div>

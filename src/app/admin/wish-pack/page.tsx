@@ -104,6 +104,8 @@ export default function AdminWishPackPage() {
   const [sharedPools, setSharedPools] = useState<WishSharedPoolItem[]>([]);
   const [availableAllCards, setAvailableAllCards] = useState<AllCardCandidate[]>([]);
   const [isWishPackEnabled, setIsWishPackEnabled] = useState<boolean>(true);
+  const [enableRandomFillerCards, setEnableRandomFillerCards] = useState<boolean>(true);
+  const [togglingFiller, setTogglingFiller] = useState(false);
   const [togglingFeature, setTogglingFeature] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importDest, setImportDest] = useState<'auto' | 'catalog' | 'shared'>('auto');
@@ -199,6 +201,7 @@ export default function AdminWishPackPage() {
       setSharedPools(json.sharedPools || []);
       setAvailableAllCards(json.availableAllCards || []);
       setIsWishPackEnabled(json.isWishPackEnabled !== false);
+      setEnableRandomFillerCards(json.rtpConfig?.enableRandomFillerCards !== false);
       if (json.rtpConfig) {
         setRtpConfig(json.rtpConfig);
         setRtpDraft(json.rtpConfig);
@@ -323,6 +326,30 @@ export default function AdminWishPackPage() {
       setError(e?.message || '儲存失敗');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleToggleRandomFiller = async () => {
+    setTogglingFiller(true);
+    setError(null);
+    try {
+      const token = await getToken();
+      const nextState = !enableRandomFillerCards;
+      const res = await fetch('/api/admin/wish-pack', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ target: 'toggle_random_filler', enabled: nextState }),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || '切換隨機小卡開關失敗');
+      setEnableRandomFillerCards(nextState);
+    } catch (e: any) {
+      setError(e?.message || '切換隨機小卡開關失敗');
+    } finally {
+      setTogglingFiller(false);
     }
   };
 
@@ -520,6 +547,18 @@ export default function AdminWishPackPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleToggleRandomFiller}
+            disabled={togglingFiller}
+            title="關閉後 D 賞將 100% 只出實體卡片，並自動依實體 D 賞平均價值動態墊高最低單抽金額"
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+              enableRandomFillerCards
+                ? 'border-amber-300/40 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25'
+                : 'border-cyan-300/45 bg-cyan-400/15 text-cyan-200 hover:bg-cyan-400/25'
+            }`}
+          >
+            {enableRandomFillerCards ? '隨機小卡(10/40鑽)：開啟' : '全實體 D 賞（已關隨機小卡）'}
+          </button>
           <button
             onClick={handleSyncAllAvailable}
             disabled={syncingAll}

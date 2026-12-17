@@ -30,7 +30,7 @@ export default function ExhibitionsPage() {
   }
 
   const headerContent = (
-    <div className="relative px-1 pt-0 pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <div className="relative px-1 pt-4 sm:pt-3 pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
       {/* 柔和香檳金與微光氛圍 */}
       <div className="absolute -top-20 left-8 w-80 h-44 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
       <div className="absolute -bottom-20 right-8 w-72 h-40 bg-[radial-gradient(ellipse_at_center,rgba(16,185,129,0.08)_0%,transparent_72%)] pointer-events-none" />

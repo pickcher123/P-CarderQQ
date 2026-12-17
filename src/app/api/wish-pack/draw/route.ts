@@ -161,7 +161,7 @@ export async function POST(req: Request) {
         sport: (live && live.exists ? live.sport : (d.sport || 'basketball')) as WishSharedPoolItem['sport'],
         title: live && live.exists ? live.title : String(d.title || '共用池獎項'),
         imageUrl: live && live.exists ? (live.imageUrl || String(d.imageUrl || '')) : String(d.imageUrl || ''),
-        backImageUrl: live && live.exists ? (live.backImageUrl || d.backImageUrl || undefined) : (d.backImageUrl ? String(d.backImageUrl) : undefined),
+        backImageUrl: (live && live.exists ? (live.backImageUrl || d.backImageUrl) : d.backImageUrl) || (sid ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=back` : undefined),
         value: resolvedValue,
         buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(resolvedValue, d.rewardTier) : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(resolvedValue, d.rewardTier)),
         stock: isLockedByOther ? 0 : resolvedStock,
@@ -247,7 +247,7 @@ export async function POST(req: Request) {
           title: liveTitle,
           sport: (live && live.exists ? live.sport : (d.sport || 'basketball')) as WishCatalogCard['sport'],
           imageUrl: live && live.exists ? (live.imageUrl || String(d.imageUrl || '')) : String(d.imageUrl || ''),
-          backImageUrl: live && live.exists ? (live.backImageUrl || d.backImageUrl || undefined) : (d.backImageUrl ? String(d.backImageUrl) : undefined),
+          backImageUrl: (live && live.exists ? (live.backImageUrl || d.backImageUrl) : d.backImageUrl) || (sid ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=back` : undefined),
           value: liveValue,
           stock,
           buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(liveValue, difficulty === 'beginner' ? 'B' : 'A') : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(liveValue, difficulty === 'beginner' ? 'B' : 'A')),
@@ -402,7 +402,8 @@ export async function POST(req: Request) {
               calc.singlePrice,
               calc.probD,
               sharedAvg.avgDValue,
-              dLambda
+              dLambda,
+              rtpConfig.enableRandomFillerCards !== false
             );
             const uD = fairRound.rng.float();
             if (pool.length > 0 && uD < dPhysicalProb) {

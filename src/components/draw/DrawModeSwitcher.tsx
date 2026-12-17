@@ -37,9 +37,9 @@ export function DrawHubSelector({ onSelectGodPack }: DrawHubSelectorProps) {
   };
 
   return (
-    <div className="min-h-0 md:min-h-[calc(100vh-150px)] flex flex-col items-center justify-start md:justify-center pt-3 pb-6 sm:py-12 px-0 sm:px-4">
+    <div className="min-h-0 md:min-h-[calc(100vh-150px)] flex flex-col items-center justify-start md:justify-center pt-12 pb-0 sm:py-8 px-0 sm:px-4">
       {/* 置中簡潔大標題 */}
-      <div className="text-center mb-4 sm:mb-10 space-y-1 px-4">
+      <div className="text-center mb-8 sm:mb-10 space-y-1 px-4">
         <p className="text-[10.5px] sm:text-xs font-bold tracking-[0.26em] uppercase text-amber-300/80">
           P+ CARDER DRAW ARENA
         </p>

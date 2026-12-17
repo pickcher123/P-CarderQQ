@@ -14,6 +14,7 @@ import {
   Gift,
   ChevronRight,
   ChevronLeft,
+  ChevronDown,
   AlertCircle,
   Loader2,
   Gem,
@@ -63,7 +64,7 @@ const SPORT_FILTERS: { id: WishSportCategory; label: string }[] = [
 ];
 
 const DESKTOP_PAGE_SIZE = 10;
-const MOBILE_PAGE_SIZE = 6;
+const MOBILE_PAGE_SIZE = 8;
 const FAVORITES_STORAGE_KEY = 'pcarder_wish_favorites_v1';
 const PRESETS_STORAGE_KEY = 'pcarder_wish_presets_v1';
 
@@ -88,6 +89,7 @@ export default function WishPackPage() {
   const [sharedPools, setSharedPools] = useState<WishSharedPoolItem[]>([]);
   const [rtpConfig, setRtpConfig] = useState<WishPackRtpConfig>(DEFAULT_WISH_PACK_RTP);
   const [tierModalOpen, setTierModalOpen] = useState<'B' | 'C' | 'D' | null>(null);
+  const [tierModalSort, setTierModalSort] = useState<'desc' | 'asc'>('desc');
   const [userState, setUserState] = useState<WishUserEnergyState | null>(null);
   const [userPoints, setUserPoints] = useState<number | null>(null);
   const [userBonusPoints, setUserBonusPoints] = useState<number | null>(null);
@@ -160,6 +162,7 @@ export default function WishPackPage() {
   const [showSavePresetInput, setShowSavePresetInput] = useState(false);
   const [presetNameInput, setPresetNameInput] = useState('');
   const [showPresetsDrawer, setShowPresetsDrawer] = useState(false);
+  const [mobileSelectedExpanded, setMobileSelectedExpanded] = useState(false);
   const [sharedUrlApplied, setSharedUrlApplied] = useState(false);
   const [zoomCard, setZoomCard] = useState<WishCatalogCard | null>(null);
   const [zoomSide, setZoomSide] = useState<'front' | 'back'>('front');
@@ -912,11 +915,17 @@ export default function WishPackPage() {
             <div className="sm:absolute sm:left-0 sm:top-1/2 sm:-translate-y-1/2">
               <button
                 type="button"
-                onClick={backToDifficultyHub}
+                onClick={() => {
+                  if (isMobileViewport && mobileStep === 2) {
+                    setMobileStep(1);
+                  } else {
+                    backToDifficultyHub();
+                  }
+                }}
                 className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#0a0f1c]/90 px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold text-slate-200 hover:border-amber-300/45 hover:text-[#FDE68A] transition cursor-pointer"
               >
                 <ArrowLeft className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-                切換難度
+                {isMobileViewport && mobileStep === 2 ? '返回 STEP 1 選卡' : '切換難度'}
               </button>
             </div>
 
@@ -962,12 +971,12 @@ export default function WishPackPage() {
       )}
 
       {/* 主內容：桌面雙欄一屏緊湊工作台 / 手機兩步 */}
-      <div className="mx-auto max-w-7xl px-4 pt-2">
+      <div className="mx-auto max-w-7xl px-4 pt-5 sm:pt-2">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-stretch">
           {/* 左欄：A 賞卡庫挑選區 */}
           <div className={`lg:col-span-7 flex flex-col justify-between gap-2 ${mobileStep === 2 ? 'hidden lg:flex' : 'flex'}`}>
             {/* STEP 1 步驟提示 */}
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex items-center gap-2 text-xs mt-1.5 mb-1">
               <span className="inline-flex items-center rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-[#120d02]">
                 STEP 1
               </span>
@@ -978,6 +987,170 @@ export default function WishPackPage() {
                   ? '挑選 A 賞決戰大獎（1～10 張・僅 A / D 賞・機率最高 70%）'
                   : '挑選 A 賞卡片（1～10 張，總值上限 NT$150,000）'}
               </span>
+            </div>
+
+            {/* 手機版專屬 A 賞進度與組合快捷列（夾在 STEP 1 與運動類型中間） */}
+            <div className="lg:hidden rounded-xl border border-white/[0.08] bg-[#0a0f1c]/90 p-2.5 space-y-2">
+              <div>
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-white">
+                    專屬 A 賞（{selectedCards.length}/{WISH_PACK_CONFIG.MAX_CARDS}）
+                  </span>
+                  <span className="font-bold text-amber-200 tabular-nums">
+                    NT${totalSelectedValue.toLocaleString()}
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-500 transition-all"
+                    style={{
+                      width: `${Math.min(100, (totalSelectedValue / WISH_PACK_CONFIG.MAX_TOTAL_VALUE) * 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowSavePresetInput((v) => !v)}
+                  disabled={selectedIds.length === 0}
+                  className="inline-flex items-center gap-1 rounded-lg border border-amber-300/30 bg-amber-400/10 px-2 py-1 text-[10.5px] font-semibold text-amber-200 disabled:opacity-40 cursor-pointer"
+                >
+                  <Bookmark className="h-3 w-3" />
+                  <span>儲存組合</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleShareCombo(selectedIds, calculation?.singlePrice ?? singlePrice)}
+                  disabled={selectedIds.length === 0}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[10.5px] font-medium text-slate-200 disabled:opacity-40 cursor-pointer"
+                >
+                  <Share2 className="h-3 w-3 text-cyan-300" />
+                  <span>分享</span>
+                </button>
+                {savedPresets.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPresetsDrawer((v) => !v)}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-medium cursor-pointer ${
+                      showPresetsDrawer
+                        ? 'border-amber-300/50 bg-amber-400/15 text-amber-200'
+                        : 'border-white/10 bg-white/[0.04] text-slate-300'
+                    }`}
+                  >
+                    <span>已存 ({savedPresets.length})</span>
+                  </button>
+                )}
+                {selectedIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds([])}
+                    className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-400/30 bg-rose-500/10 px-2 py-1 text-[10.5px] font-medium text-rose-300 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>清除</span>
+                  </button>
+                )}
+              </div>
+              {showSavePresetInput && (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    value={presetNameInput}
+                    onChange={(e) => setPresetNameInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleSavePreset();
+                    }}
+                    placeholder="輸入組合名稱..."
+                    maxLength={24}
+                    className="flex-1 min-w-0 rounded-lg border border-amber-300/40 bg-black/50 px-2.5 py-1 text-[11px] text-white outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSavePreset}
+                    className="shrink-0 rounded-lg bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2.5 py-1 text-[11px] font-bold text-[#120d02] cursor-pointer"
+                  >
+                    儲存
+                  </button>
+                </div>
+              )}
+              {showPresetsDrawer && savedPresets.length > 0 && (
+                <div className="max-h-24 overflow-y-auto space-y-1 rounded-lg border border-white/[0.08] bg-black/40 p-1.5">
+                  {savedPresets.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between gap-1.5 rounded bg-white/[0.03] px-2 py-1 text-[11px]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleApplyPreset(p)}
+                        className="flex-1 min-w-0 text-left truncate text-slate-100 cursor-pointer"
+                      >
+                        <span className="font-semibold">{p.name}</span>
+                        <span className="ml-1 text-[10px] text-slate-400 tabular-nums">
+                          ({p.cardIds.length}張)
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleShareCombo(p.cardIds, p.singlePrice, p.name)}
+                        className="p-0.5 text-slate-400 hover:text-cyan-300 cursor-pointer"
+                      >
+                        <Share2 className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePreset(p.id)}
+                        className="p-0.5 text-slate-500 hover:text-rose-400 cursor-pointer"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {/* 簡易顯示已選卡片（預設收合僅顯示 1 張，點擊右側下拉按鈕展開全部名單） */}
+              {selectedCards.length > 0 && (
+                <div className="space-y-1">
+                  {(mobileSelectedExpanded ? selectedCards : selectedCards.slice(0, 1)).map((c, idx) => (
+                    <div
+                      key={c.id}
+                      className="flex items-center justify-between gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-2 py-1 text-[10.5px]"
+                    >
+                      <span className="truncate font-medium text-slate-100 flex-1 min-w-0">
+                        {c.title}
+                      </span>
+                      <span className="shrink-0 font-bold text-amber-200 tabular-nums">
+                        NT${c.value.toLocaleString()}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedIds((prev) => prev.filter((id) => id !== c.id))}
+                        className="shrink-0 p-0.5 text-slate-500 hover:text-rose-400 cursor-pointer"
+                        title="移除此卡"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                      {idx === 0 && selectedCards.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setMobileSelectedExpanded((v) => !v)}
+                          title={mobileSelectedExpanded ? '收合名單' : '展開全部已選卡片'}
+                          className="shrink-0 inline-flex items-center gap-0.5 rounded bg-amber-400/15 border border-amber-300/35 px-1.5 py-0.5 text-[10px] font-bold text-[#FDE68A] cursor-pointer"
+                        >
+                          {!mobileSelectedExpanded && (
+                            <span className="tabular-nums">+{selectedCards.length - 1}</span>
+                          )}
+                          <ChevronDown
+                            className={`h-3 w-3 transition-transform duration-200 ${
+                              mobileSelectedExpanded ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -1019,22 +1192,22 @@ export default function WishPackPage() {
                 ))}
               </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="flex items-center gap-1.5 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => {
                     setPriceSort((prev) => (prev === 'desc' ? 'asc' : 'desc'));
                     setCatalogPage(1);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-amber-200 hover:border-amber-300/45 hover:bg-white/[0.07] transition whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-amber-200 hover:border-amber-300/45 hover:bg-white/[0.07] transition whitespace-nowrap shrink-0 cursor-pointer"
                   title="切換價格高低排序"
                 >
-                  <ArrowUpDown className="h-3.5 w-3.5 text-amber-300" />
+                  <ArrowUpDown className="h-3 w-3 text-amber-300" />
                   <span>{priceSort === 'desc' ? '價格高 → 低' : '價格低 → 高'}</span>
                 </button>
 
                 <div className="relative flex-1 sm:w-48">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-400" />
                   <input
                     value={searchQuery}
                     onChange={(e) => {
@@ -1042,7 +1215,7 @@ export default function WishPackPage() {
                       setCatalogPage(1);
                     }}
                     placeholder="搜尋球員或卡片..."
-                    className="w-full rounded-xl border border-white/[0.08] bg-white/[0.03] pl-8 pr-3 py-1.5 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-300/50"
+                    className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] pl-7 pr-2.5 py-1 text-[11px] sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-300/50"
                   />
                 </div>
               </div>
@@ -1059,7 +1232,7 @@ export default function WishPackPage() {
               </div>
             ) : (
               <>
-              <div className="grid grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-1.5 sm:gap-2">
+              <div className="grid grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-1.5 sm:gap-2">
                 {pagedCatalog.map((card) => {
                   const isSelected = selectedIds.includes(card.id);
                   const isReservedByOther = Boolean(card.reservedUntil && !card.reservedByMe);
@@ -1157,7 +1330,7 @@ export default function WishPackPage() {
                       </div>
 
                       <div className="flex flex-1 flex-col justify-between p-1.5">
-                        <div className="truncate text-[10.5px] font-medium text-slate-100 leading-tight" title={card.title}>
+                        <div className="hidden sm:block truncate text-[10.5px] font-medium text-slate-100 leading-tight" title={card.title}>
                           {card.title}
                         </div>
                         <div className="mt-0.5 flex items-center justify-between gap-1">
@@ -1226,16 +1399,9 @@ export default function WishPackPage() {
           {/* 右欄：專屬許願池試算與開抽面板（縮小卡包＋左右並排清單，一屏完封） */}
           <div className={`lg:col-span-5 flex flex-col ${mobileStep === 1 ? 'hidden lg:flex' : 'flex'}`}>
             <div className="h-full flex flex-col justify-between rounded-2xl border border-white/[0.1] border-t-amber-300/65 bg-[#0a0f1c] p-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.85)] gap-2.5">
-              {/* 手機版返回選卡按鈕 */}
-              <button
-                onClick={() => setMobileStep(1)}
-                className="lg:hidden inline-flex items-center gap-1 text-xs text-amber-300 font-semibold"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" /> 返回 STEP 1 選卡
-              </button>
 
               {/* 上半部：縮小專屬卡包（左）× 已選 A 賞清單（右）並排 */}
-              <div className="flex flex-col sm:flex-row items-center sm:items-stretch gap-3">
+              <div className="hidden lg:flex flex-col sm:flex-row items-center sm:items-stretch gap-3">
                 <div ref={packTargetRef} className="hidden lg:block w-[168px] shrink-0">
                   <WishPackFoilCard
                     compact
@@ -1835,7 +2001,9 @@ export default function WishPackPage() {
 
       {/* B / C / D 賞卡片一覽彈窗（點擊機率框才顯示） */}
       {tierModalOpen && (() => {
-        const tierCards = sportFilteredSharedPools.filter((s) => s.rewardTier === tierModalOpen);
+        const tierCards = sportFilteredSharedPools
+          .filter((s) => s.rewardTier === tierModalOpen)
+          .sort((a, b) => (tierModalSort === 'desc' ? b.value - a.value : a.value - b.value));
         const sumInv = tierCards.reduce((acc, s) => acc + (s.value > 0 ? 1 / Math.max(1, s.value) : 0), 0);
         const dPhysProb = calculation
           ? computeDPhysicalCardProb(
@@ -1875,6 +2043,16 @@ export default function WishPackPage() {
                   <p className="text-[11px] text-slate-400 mt-0.5">
                     採單卡價值反比權重計算，越稀有高價機率越低、越親民機率越高
                   </p>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTierModalSort((s) => (s === 'desc' ? 'asc' : 'desc'))}
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-300/35 bg-amber-400/10 px-2.5 py-1 text-[11px] font-semibold text-[#FDE68A] hover:bg-amber-400/20 cursor-pointer"
+                    >
+                      <ArrowUpDown className="h-3 w-3" />
+                      <span>{tierModalSort === 'desc' ? '價格高 → 低' : '價格低 → 高'}</span>
+                    </button>
+                  </div>
                 </div>
                 <button
                   type="button"

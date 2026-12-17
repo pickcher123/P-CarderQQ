@@ -181,6 +181,7 @@ export interface WishPackRtpConfig {
   lambdaC: number;    // 預設 0.10 (10%)
   lambdaD: number;    // 預設 0.08 (8%)
   energyRate: number; // 預設 0.20 (20%)
+  enableRandomFillerCards?: boolean; // 是否啟用 10/40 鑽隨機球員普／特卡（false = 100% 實體 D 賞卡並動態拉高最低單抽價）
 }
 
 export const DEFAULT_WISH_PACK_RTP: WishPackRtpConfig = {
@@ -189,6 +190,7 @@ export const DEFAULT_WISH_PACK_RTP: WishPackRtpConfig = {
   lambdaC: 0.10,
   lambdaD: 0.08,
   energyRate: 0,
+  enableRandomFillerCards: true,
 };
 
 export function normalizeWishPackRtp(raw?: Partial<WishPackRtpConfig> | null): WishPackRtpConfig {
@@ -203,6 +205,7 @@ export function normalizeWishPackRtp(raw?: Partial<WishPackRtpConfig> | null): W
     lambdaC: clamp(raw?.lambdaC, DEFAULT_WISH_PACK_RTP.lambdaC, 0.4),
     lambdaD: clamp(raw?.lambdaD, DEFAULT_WISH_PACK_RTP.lambdaD, 0.3),
     energyRate: clamp(raw?.energyRate, DEFAULT_WISH_PACK_RTP.energyRate, 0.5),
+    enableRandomFillerCards: raw?.enableRandomFillerCards !== false,
   };
 }
 
@@ -250,8 +253,10 @@ export function computeDPhysicalCardProb(
   singlePrice: number,
   probD: number,
   avgDValue: number,
-  lambdaD: number = DEFAULT_WISH_PACK_RTP.lambdaD
+  lambdaD: number = DEFAULT_WISH_PACK_RTP.lambdaD,
+  enableRandomFillerCards: boolean = true
 ): number {
+  if (!enableRandomFillerCards) return 1;
   const safeDVal = Math.max(50, Number(avgDValue) || 250);
   const safeProbD = Math.max(WISH_PACK_CONFIG.MIN_PROB_D, Number(probD) || 0.5);
   const raw = (lambdaD * singlePrice) / (safeProbD * safeDVal);
@@ -289,7 +294,11 @@ export function calculateWishPackByPrice(
   }
 
   const rtp = normalizeWishPackRtp(rawRtp);
-  const { minPrice, maxPrice, harmonicMean } = getLegalPriceRange(cards, difficulty, rtp);
+  const { minPrice: baseMinPrice, maxPrice: baseMaxPrice, harmonicMean } = getLegalPriceRange(cards, difficulty, rtp);
+  const avgD = Math.max(50, Number(sharedAvg?.avgDValue) || 250);
+  const noFillerFloor = rtp.enableRandomFillerCards === false ? Math.ceil(avgD / 0.7) : WISH_PACK_CONFIG.MIN_PRICE;
+  const minPrice = Math.max(baseMinPrice, noFillerFloor);
+  const maxPrice = Math.max(minPrice, baseMaxPrice);
   const singlePrice = Math.max(
     minPrice,
     Math.min(maxPrice, Math.round(Number(rawSinglePrice) || minPrice))

@@ -347,6 +347,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, isWishPackEnabled: enabled });
     }
 
+    // 1.5 切換隨機球員小卡（10/40 鑽）開關 (systemConfig/wishPackRtp -> enableRandomFillerCards)
+    if (body.target === 'toggle_random_filler') {
+      const enabled = Boolean(body.enabled);
+      await db
+        .collection('systemConfig')
+        .doc('wishPackRtp')
+        .set(
+          {
+            enableRandomFillerCards: enabled,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+      return NextResponse.json({ success: true, enableRandomFillerCards: enabled });
+    }
+
     // 1.5 當卡片被調用到其他池子（cardPools / betting-items）時，自動從許願池下架（避免重複開出）
     if (body.target === 'delist_assigned_cards') {
       const cardIds: string[] = Array.isArray(body.cardIds)
