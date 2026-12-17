@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label';
 import { PPlusIcon } from '@/components/icons';
 
 type TransactionType = 'Purchase' | 'Deposit' | 'Withdrawal' | 'QuickSell' | 'Refund';
-type TransactionSection = 'draw' | 'lucky-bag' | 'betting' | 'admin' | 'shipping' | 'group-break' | 'deposit';
+type TransactionSection = 'wish-pack' | 'draw' | 'lucky-bag' | 'betting' | 'admin' | 'shipping' | 'group-break' | 'deposit';
 
 interface Transaction {
     id: string;
@@ -31,10 +31,8 @@ interface Transaction {
 
 const sectionTabs: {value: TransactionSection | 'all', label: string}[] = [
     { value: 'all', label: '全部遊戲' },
-    { value: 'draw', label: '抽卡' },
-    { value: 'lucky-bag', label: '福袋' },
-    { value: 'betting', label: '拼卡' },
-    { value: 'group-break', label: '團拆' },
+    { value: 'wish-pack', label: '許願卡包' },
+    { value: 'draw', label: 'GodPack 抽卡' },
 ];
 
 const years = Array.from({ length: 5 }, (_, i) => getYear(new Date()) - i);
@@ -135,7 +133,7 @@ export default function OrdersAdminPage() {
             const isInMonth = txDate >= monthStart && txDate <= monthEnd;
             if (!isInMonth) return false;
 
-            const gameSections = ['draw', 'lucky-bag', 'betting', 'group-break'];
+            const gameSections = ['wish-pack', 'draw', 'lucky-bag', 'betting', 'group-break'];
             const matchesTab = activeTab === 'all' ? gameSections.includes(tx.section || '') : tx.section === activeTab;
             if (!matchesTab) return false;
 
@@ -268,7 +266,8 @@ export default function OrdersAdminPage() {
                         </TableCell>
                         <TableCell>
                             <Badge variant="outline" className="capitalize text-[10px] border-slate-200 text-slate-500 font-black tracking-tighter bg-white px-2.5 h-6">
-                                {tx.section === 'draw' ? '抽卡' : 
+                                {tx.section === 'wish-pack' ? '許願卡包' :
+                                 tx.section === 'draw' ? 'GodPack' : 
                                  tx.section === 'lucky-bag' ? '福袋' : 
                                  tx.section === 'betting' ? '拼卡' : 
                                  tx.section === 'group-break' ? '團拆' : 
