@@ -818,8 +818,15 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                         </div>
                     </div>
 
-                    {/* 3. 內容獨立滾動展艙 */}
-                    <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 overscroll-contain bg-[radial-gradient(ellipse_75%_35%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]">
+                    {/* 3. 內容展艙（每日轉盤固定一屏不出現捲軸，避免旋轉時跑版） */}
+                    <div
+                        className={cn(
+                            "flex-1 p-4 sm:p-5 space-y-4 bg-[radial-gradient(ellipse_75%_35%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]",
+                            selectedTab === 'wheel'
+                                ? "overflow-hidden flex flex-col justify-center"
+                                : "overflow-y-auto overscroll-contain"
+                        )}
+                    >
                         {/* 1. 每日轉盤 */}
                         {selectedTab === 'wheel' && (
                             <DailyWheelTab userProfile={userProfile} />

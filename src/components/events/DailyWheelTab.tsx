@@ -212,7 +212,7 @@ export function DailyWheelTab({ userProfile }: DailyWheelTabProps) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="relative space-y-3 select-none">
       {/* 頂部：每日轉盤中獎榜（上下輪播） */}
       <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 flex items-center gap-2.5 overflow-hidden">
         <div className="flex items-center gap-1 shrink-0 rounded-full bg-amber-400/15 border border-amber-300/30 px-2 py-0.5 text-[10px] font-bold text-[#FDE68A]">
@@ -388,16 +388,37 @@ export function DailyWheelTab({ userProfile }: DailyWheelTabProps) {
         </div>
       </div>
 
-      {/* 中獎結果提示 */}
+      {/* 中獎小跳窗（浮層顯示，不撐開高度也不出現捲軸） */}
       {wonPrize && (
-        <div className="p-3 rounded-xl bg-amber-400/15 border border-amber-300/45 text-center space-y-1">
-          <div className="text-xs font-black text-[#FDE68A] flex items-center justify-center gap-1.5">
-            <Sparkles className="w-4 h-4" />
-            恭喜獲得：{wonPrize.label}
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          onClick={() => setWonPrize(null)}
+        >
+          <div
+            className="relative w-full max-w-xs rounded-2xl border border-amber-300/55 bg-[#0a0f1c] p-5 text-center shadow-[0_24px_64px_rgba(0,0,0,0.9)] space-y-3 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300/80 to-transparent rounded-t-2xl" />
+            <div className="mx-auto w-11 h-11 rounded-full bg-amber-400/15 border border-amber-300/45 flex items-center justify-center text-[#FDE68A]">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-xs font-bold text-amber-200/80">每日轉盤中獎</p>
+              <h3 className="text-xl font-black text-white tabular-nums">
+                恭喜獲得 {wonPrize.label}
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                獎勵已自動發放至您的會員錢包
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setWonPrize(null)}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-xs font-black shadow-[0_6px_20px_rgba(251,191,36,0.28)] hover:brightness-105 transition cursor-pointer"
+            >
+              太棒了，收下獎勵
+            </button>
           </div>
-          <p className="text-[11px] text-slate-300">
-            獎勵已自動發放至您的會員錢包
-          </p>
         </div>
       )}
     </div>

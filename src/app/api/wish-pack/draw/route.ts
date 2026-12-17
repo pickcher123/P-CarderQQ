@@ -701,9 +701,9 @@ export async function POST(req: Request) {
           : calculateMemberCashbackPPoints(actualTotalCost, nextLevel, sysMainData);
       const memberCashbackPPoints = cb.cashbackPoints;
       const memberCashbackRate = cb.cashbackRate;
-      const finalBonusGained = Math.round((totalEnergyGained + memberCashbackPPoints) * 100) / 100;
+      const finalBonusGained = Math.floor(totalEnergyGained + memberCashbackPPoints);
 
-      const nextBonusPoints = Math.round((Number(userData.bonusPoints || 0) + finalBonusGained) * 100) / 100;
+      const nextBonusPoints = Math.floor(Number(userData.bonusPoints || 0) + finalBonusGained);
       const nextPoints = currentPoints - actualTotalCost;
 
       // 若玩家剛抽走了自己鎖定中的卡片，立即解除使用者鎖定狀態以便鎖下一張

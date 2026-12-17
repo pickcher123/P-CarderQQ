@@ -101,7 +101,8 @@ export function RefinedPoints({
   variant = 'luxury',
   compact = false,
 }: RefinedPointsProps) {
-  const numericTarget = typeof value === 'number' ? value : Number(value) || 0;
+  const rawNumeric = typeof value === 'number' ? value : Number(value) || 0;
+  const numericTarget = Number.isFinite(rawNumeric) ? Math.floor(rawNumeric) : 0;
   const [displayValue, setDisplayValue] = useState<number>(numericTarget);
   const prevValueRef = useRef<number>(numericTarget);
   const animFrameRef = useRef<number | null>(null);
@@ -158,7 +159,7 @@ export function RefinedPoints({
       return [(displayValue / 1000).toFixed(0) + 'K'];
     }
 
-    const absStr = Math.abs(displayValue).toString();
+    const absStr = Math.floor(Math.abs(displayValue)).toString();
     // 依每 3 位數字拆分
     const parts: string[] = [];
     let remainder = absStr.length % 3;

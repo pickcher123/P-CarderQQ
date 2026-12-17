@@ -103,14 +103,14 @@ export async function POST(req: Request) {
         throw new Error('卡片估值設定異常，請聯繫客服。');
       }
 
-      const rawBonusPoints = Number(userData.bonusPoints || 0);
+      const rawBonusPoints = Math.floor(Number(userData.bonusPoints || 0));
       if (rawBonusPoints < cardValue) {
         throw new Error(
           `P+ 紅利點數不足！兌換此卡需要 ${cardValue.toLocaleString()} P+，您目前擁有 ${rawBonusPoints.toLocaleString()} P+。`
         );
       }
 
-      const nextBonusPoints = Math.round((rawBonusPoints - cardValue) * 100) / 100;
+      const nextBonusPoints = Math.max(0, Math.floor(rawBonusPoints - cardValue));
       const serialNumber = `${crypto.randomInt(1000, 10000)}`;
       const userCardRef = db.collection('users').doc(uid).collection('userCards').doc();
 

@@ -47,7 +47,7 @@ export function calculateMemberCashbackPPoints(
   if (cashbackRate <= 0) {
     return { cashbackPoints: 0, cashbackRate: 0 };
   }
-  // 不需滿 100 鑽，任何鑽石消費只要回饋率 > 0% 皆至少回饋 1 P+
-  const cashbackPoints = Math.max(1, Math.round(spent * (cashbackRate / 100)));
+  // 紅利點數回饋小數點無條件捨去
+  const cashbackPoints = Math.floor(spent * (cashbackRate / 100));
   return { cashbackPoints, cashbackRate };
 }

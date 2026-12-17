@@ -522,9 +522,9 @@ export async function POST(req: Request) {
                     // 依本次實際消費金額（含 3 抽／10 抽優惠價）按符合破冰抽數比例回饋紅利；免費券／活動券消費為 0 則不重複贈送
                     const effectiveSpend = !useEventTicketMode && !effectiveUseTicket ? Math.max(0, Number(cost || 0)) : 0;
                     const eligibleSpend = packsConsumed > 0 ? effectiveSpend * (earlyBirdEligiblePacks / packsConsumed) : 0;
-                    totalEarlyBirdPPoints = Math.round(eligibleSpend * (earlyBirdBonusPct / 100) * drawBonusMult);
+                    totalEarlyBirdPPoints = Math.floor(eligibleSpend * (earlyBirdBonusPct / 100) * drawBonusMult);
                 } else if (legacyEarlyBirdPerPack > 0 && !useEventTicketMode && !effectiveUseTicket) {
-                    totalEarlyBirdPPoints = Math.round(earlyBirdEligiblePacks * legacyEarlyBirdPerPack * drawBonusMult);
+                    totalEarlyBirdPPoints = Math.floor(earlyBirdEligiblePacks * legacyEarlyBirdPerPack * drawBonusMult);
                 }
             }
 
@@ -535,15 +535,15 @@ export async function POST(req: Request) {
             if (useEventTicketMode) {
                 updateFields[`eventPoolTickets.${poolId}`] = Math.max(0, currentEventTickets - actualDrawCount);
                 if (totalEarlyBirdPPoints > 0) {
-                    updateFields.bonusPoints = Number(userData.bonusPoints || 0) + totalEarlyBirdPPoints;
+                    updateFields.bonusPoints = Math.floor(Number(userData.bonusPoints || 0) + totalEarlyBirdPPoints);
                 }
             } else if (effectiveUseTicket) {
                 updateFields.freeDrawTickets = Math.max(0, tickets - 1);
                 if (totalEarlyBirdPPoints > 0) {
-                    updateFields.bonusPoints = Number(userData.bonusPoints || 0) + totalEarlyBirdPPoints;
+                    updateFields.bonusPoints = Math.floor(Number(userData.bonusPoints || 0) + totalEarlyBirdPPoints);
                 }
             } else if (effectiveCurrency === 'p-point') {
-                updateFields.bonusPoints = Math.max(0, balance - cost) + totalEarlyBirdPPoints;
+                updateFields.bonusPoints = Math.floor(Math.max(0, balance - cost) + totalEarlyBirdPPoints);
             } else {
                 updateFields.points = Math.max(0, balance - cost);
                 if (cost > 0) {
@@ -573,9 +573,9 @@ export async function POST(req: Request) {
                     memberCashbackPPoints = cb.cashbackPoints;
                     memberCashbackRate = cb.cashbackRate;
                 }
-                const totalBonusGain = totalEarlyBirdPPoints + memberCashbackPPoints;
+                const totalBonusGain = Math.floor(totalEarlyBirdPPoints + memberCashbackPPoints);
                 if (totalBonusGain > 0) {
-                    updateFields.bonusPoints = Number(userData.bonusPoints || 0) + totalBonusGain;
+                    updateFields.bonusPoints = Math.floor(Number(userData.bonusPoints || 0) + totalBonusGain);
                 }
                 if (memberCashbackPPoints > 0) {
                     transaction.set(adminDb.collection('transactions').doc(), cleanFirestoreData({
