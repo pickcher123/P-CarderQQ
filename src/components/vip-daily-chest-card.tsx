@@ -53,6 +53,7 @@ export function VipDailyChestCard() {
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState(false);
   const [showOdds, setShowOdds] = useState(false);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
   const [rewardModal, setRewardModal] = useState<any | null>(null);
 
   const fetchStatus = useCallback(async () => {
@@ -227,8 +228,8 @@ export function VipDailyChestCard() {
               </div>
             </div>
 
-            {/* 目前持有可用儲值券 */}
-            <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-2">
+            {/* 目前持有可用儲值券（手機版收合於展開區內，電腦版常駐顯示） */}
+            <div className={`${mobileExpanded ? 'flex' : 'hidden'} md:flex rounded-xl bg-white/[0.03] border border-white/[0.08] px-3.5 py-2.5 items-center justify-between gap-2`}>
               <div className="min-w-0">
                 <div className="text-[10.5px] text-slate-400 font-bold flex items-center gap-1">
                   <Ticket className="w-3.5 h-3.5 text-[#FDE68A]" />
@@ -255,8 +256,18 @@ export function VipDailyChestCard() {
             </div>
           </div>
 
-          {/* 三階寶箱卡片總覽 */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {/* 手機版收合／展開切換列 */}
+          <button
+            type="button"
+            onClick={() => setMobileExpanded((v) => !v)}
+            className="md:hidden w-full flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] py-2 text-[11px] font-bold text-slate-300 transition cursor-pointer"
+          >
+            <span>{mobileExpanded ? '收合寶箱詳情' : '展開三階寶箱、加碼券與機率'}</span>
+            {mobileExpanded ? <ChevronUp className="w-3.5 h-3.5 text-[#FDE68A]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#FDE68A]" />}
+          </button>
+
+          {/* 三階寶箱卡片總覽（手機版預設隱藏，點擊上方展開） */}
+          <div className={`${mobileExpanded ? 'grid' : 'hidden'} md:grid grid-cols-1 sm:grid-cols-3 gap-2.5`}>
             {VIP_CHEST_TIER_LIST.map((tier) => {
               const isCurrentUnlocked = status?.unlockedTier === tier.id;
               return (
@@ -292,8 +303,8 @@ export function VipDailyChestCard() {
             })}
           </div>
 
-          {/* 展開查看各階獎池機率 */}
-          <div>
+          {/* 展開查看各階獎池機率（手機版同步收合在展開區內） */}
+          <div className={`${mobileExpanded ? 'block' : 'hidden'} md:block`}>
             <button
               type="button"
               onClick={() => setShowOdds((v) => !v)}

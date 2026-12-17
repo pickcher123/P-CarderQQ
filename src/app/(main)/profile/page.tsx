@@ -1687,33 +1687,6 @@ export default function UnifiedMemberCenterPage() {
                     </div>
                 </div>
 
-                {/* 1B. 下半部：一體化四欄數據條（手機版壓縮為單排 4 欄，高度減半） */}
-                <div className="relative z-10 grid grid-cols-4 bg-black/35 border-t border-white/[0.07] divide-x divide-white/[0.07]">
-                    {[
-                        { label: '加入天數', shortLabel: '加入', value: stats.daysJoined, unit: '天', icon: CalendarCheck, iconColor: 'text-[#FDE68A]' },
-                        { label: '收藏卡片數', shortLabel: '收藏', value: userCards?.length || 0, unit: '張', icon: Library, iconColor: 'text-[#FDE68A]' },
-                        { label: '累計抽卡數', shortLabel: '抽卡', value: stats.draws, unit: '次', icon: Package, iconColor: 'text-cyan-300' },
-                        { label: '拼卡參與次數', shortLabel: '拼卡', value: stats.bets, unit: '次', icon: Dices, iconColor: 'text-amber-300' },
-                    ].map((item) => {
-                        const Icon = item.icon;
-                        return (
-                            <div
-                                key={item.label}
-                                className="px-1.5 sm:px-6 py-1.5 sm:py-3 flex flex-col sm:flex-row items-center justify-center sm:justify-between gap-0.5 sm:gap-2"
-                            >
-                                <div className="flex items-center gap-1 sm:gap-2 text-[10px] sm:text-xs text-slate-400">
-                                    <Icon className={cn("w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 hidden sm:inline", item.iconColor)} />
-                                    <span className="sm:hidden">{item.shortLabel}</span>
-                                    <span className="hidden sm:inline">{item.label}</span>
-                                </div>
-                                <div className="flex items-baseline gap-0.5 sm:gap-1 font-mono tabular-nums">
-                                    <span className="text-xs sm:text-lg font-black text-white">{item.value.toLocaleString()}</span>
-                                    <span className="text-[9px] sm:text-[10px] text-slate-500">{item.unit}</span>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
             </div>
 
             {/* === 區塊一點五：VIP 每日專屬寶箱 === */}

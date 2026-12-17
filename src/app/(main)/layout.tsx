@@ -139,7 +139,7 @@ export default function MainLayout({
             className={
               pathname === '/'
                 ? "flex-1 pb-0 overflow-x-clip max-w-full w-full"
-                : "flex-1 pb-[calc(8.5rem+env(safe-area-inset-bottom))] sm:pb-40 lg:pb-16 overflow-x-clip max-w-full w-full"
+                : "flex-1 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:pb-24 lg:pb-8 overflow-x-clip max-w-full w-full"
             }
           >
             {children}
