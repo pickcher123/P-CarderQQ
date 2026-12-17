@@ -151,7 +151,7 @@ export function Footer() {
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-xs">
-                專業球員卡數位收藏平台，提供線上 GodPack 一番賞、自選紅利拼卡與全球卡展資訊，公開透明守護每份收藏。
+                專業球員卡數位收藏平台，提供 Wish Pack 許願自組卡包、GodPack 一番賞與全球卡展行事曆，公開透明守護每份收藏。
               </p>
             </div>
 
@@ -179,18 +179,18 @@ export function Footer() {
             </h4>
             <ul className="space-y-2.5 text-xs text-slate-400">
               <li>
-                <Link href="/draw" className="hover:text-[#FDE68A] transition-colors">
-                  轉蛋抽卡卡池
+                <Link href="/wish-pack" className="hover:text-[#FDE68A] transition-colors">
+                  Wish Pack 許願卡包
                 </Link>
               </li>
               <li>
-                <Link href="/bet" className="hover:text-[#FDE68A] transition-colors">
-                  自選拼卡挑戰
+                <Link href="/draw" className="hover:text-[#FDE68A] transition-colors">
+                  GodPack 一番賞
                 </Link>
               </li>
               <li>
                 <Link href="/exhibitions" className="hover:text-[#FDE68A] transition-colors">
-                  卡展賽事行事曆
+                  卡展行事曆
                 </Link>
               </li>
               <li>
