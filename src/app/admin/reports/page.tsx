@@ -100,6 +100,31 @@ export default function ReportsPage() {
     const [currentYear, setCurrentYear] = useState(getYear(new Date()).toString());
     const [currentMonth, setCurrentMonth] = useState(getMonth(new Date()).toString());
     const [agentFilter, setAgentFilter] = useState<string>('all');
+    const [boundCards, setBoundCards] = useState<any[]>([]);
+    const [isLoadingBoundCards, setIsLoadingBoundCards] = useState(false);
+
+    useEffect(() => {
+        if (!authUser) return;
+        let cancelled = false;
+        setIsLoadingBoundCards(true);
+        (async () => {
+            try {
+                const token = await authUser.getIdToken();
+                const res = await fetch('/api/admin/cards-lite', {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                const json = await res.json();
+                if (!cancelled && json?.success && Array.isArray(json.cards)) {
+                    setBoundCards(json.cards.filter((c: any) => Boolean(c?.agentId)));
+                }
+            } catch (err) {
+                console.error('Failed to load bound cards for report:', err);
+            } finally {
+                if (!cancelled) setIsLoadingBoundCards(false);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [authUser]);
 
     // 若為業務專屬帳號，自動鎖定業務篩選
     useEffect(() => {
@@ -122,6 +147,81 @@ export default function ReportsPage() {
         return query(collection(firestore, 'agents'));
     }, [firestore]);
     const { data: agents } = useCollection<AgentItem>(agentsQuery);
+
+    // 綁定卡片賣出業績統計（獨立於卡池綁定，支援雙軌計算）
+    const cardAgentReport = useMemo(() => {
+        const agentNameLookup = new Map<string, string>();
+        (agents || []).forEach(a => agentNameLookup.set(a.id, a.name));
+
+        const byAgent = new Map<string, {
+            agentId: string;
+            agentName: string;
+            monthSoldCount: number;
+            monthSoldValue: number;
+            totalSoldCount: number;
+            totalSoldValue: number;
+            inStockCount: number;
+        }>();
+        const soldDetails: Array<{
+            id: string;
+            inventoryCode: string;
+            name: string;
+            agentId: string;
+            agentName: string;
+            sellPrice: number;
+            soldAtDate: Date | null;
+        }> = [];
+
+        for (const c of boundCards) {
+            const aid = String(c.agentId || '');
+            if (!aid) continue;
+            if (agentFilter !== 'all' && aid !== agentFilter) continue;
+
+            const aname = agentNameLookup.get(aid) || c.agentName || aid;
+            if (!byAgent.has(aid)) {
+                byAgent.set(aid, {
+                    agentId: aid,
+                    agentName: aname,
+                    monthSoldCount: 0,
+                    monthSoldValue: 0,
+                    totalSoldCount: 0,
+                    totalSoldValue: 0,
+                    inStockCount: 0,
+                });
+            }
+            const entry = byAgent.get(aid)!;
+            const isSold = c.isSold === true || c.status === 'sold';
+            const price = Number(c.sellPrice || c.value || 0);
+
+            if (!isSold) {
+                entry.inStockCount += 1;
+                continue;
+            }
+
+            entry.totalSoldCount += 1;
+            entry.totalSoldValue += price;
+
+            const soldDate = c.soldAt ? new Date(c.soldAt) : null;
+            const inSelectedMonth = soldDate && !isNaN(soldDate.getTime()) && soldDate >= monthStart && soldDate <= monthEnd;
+            if (inSelectedMonth) {
+                entry.monthSoldCount += 1;
+                entry.monthSoldValue += price;
+                soldDetails.push({
+                    id: c.id,
+                    inventoryCode: c.inventoryCode || c.id.slice(0, 8),
+                    name: c.name || '未命名卡片',
+                    agentId: aid,
+                    agentName: aname,
+                    sellPrice: price,
+                    soldAtDate: soldDate,
+                });
+            }
+        }
+
+        const summaryList = Array.from(byAgent.values()).sort((a, b) => b.monthSoldValue - a.monthSoldValue || b.totalSoldValue - a.totalSoldValue);
+        soldDetails.sort((a, b) => (b.soldAtDate?.getTime() || 0) - (a.soldAtDate?.getTime() || 0));
+        return { summaryList, soldDetails };
+    }, [boundCards, agents, agentFilter, monthStart, monthEnd]);
 
     // 卡池集合 query
     const cardPoolsQuery = useMemoFirebase(() => {
@@ -667,6 +767,81 @@ export default function ReportsPage() {
                     </CardContent>
                 </Card>
             )}
+
+            {/* 綁定卡片賣出業績統計（單卡級業務綁定） */}
+            <Card className="border-slate-200 shadow-sm rounded-3xl bg-white overflow-hidden">
+                <CardHeader className="border-b border-slate-100 bg-slate-50/50">
+                    <CardTitle className="text-base font-black flex items-center gap-2">
+                        <Briefcase className="h-5 w-5 text-amber-600" /> 綁定卡片賣出業績統計
+                        {isLoadingBoundCards && <Loader2 className="h-4 w-4 animate-spin text-slate-400" />}
+                    </CardTitle>
+                    <CardDescription className="text-xs font-bold text-slate-500">
+                        於「卡片總管」單獨綁定業務的卡片，一旦售出將自動計入此處業績（與上方卡池綁定業績分開統計）。
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="p-0 overflow-x-auto">
+                    <Table>
+                        <TableHeader className="bg-slate-50">
+                            <TableRow className="border-b-slate-200">
+                                <TableHead className="pl-6 font-black text-slate-900 text-[10px] uppercase">業務名稱</TableHead>
+                                <TableHead className="font-black text-slate-900 text-[10px] uppercase">當月售出張數</TableHead>
+                                <TableHead className="font-black text-slate-900 text-[10px] uppercase">當月售出金額</TableHead>
+                                <TableHead className="font-black text-slate-900 text-[10px] uppercase">累積已售（張 / 金額）</TableHead>
+                                <TableHead className="text-right pr-6 font-black text-slate-900 text-[10px] uppercase">尚在庫存</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {cardAgentReport.summaryList.length > 0 ? (
+                                cardAgentReport.summaryList.map(row => (
+                                    <TableRow key={row.agentId} className="hover:bg-slate-50 transition-colors border-b-slate-100">
+                                        <TableCell className="pl-6 font-bold text-slate-900">
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-black text-sm">{row.agentName}</span>
+                                                <Badge variant="outline" className="text-[9px] font-mono border-slate-200 text-slate-500">{row.agentId}</Badge>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell className="font-bold text-slate-700 text-sm tabular-nums">{row.monthSoldCount.toLocaleString()} 張</TableCell>
+                                        <TableCell className="font-black text-emerald-600 text-base font-code tabular-nums">NT${row.monthSoldValue.toLocaleString()}</TableCell>
+                                        <TableCell className="font-bold text-slate-600 text-xs tabular-nums">
+                                            {row.totalSoldCount.toLocaleString()} 張 / NT${row.totalSoldValue.toLocaleString()}
+                                        </TableCell>
+                                        <TableCell className="text-right pr-6 font-bold text-slate-500 text-sm tabular-nums">{row.inStockCount.toLocaleString()} 張</TableCell>
+                                    </TableRow>
+                                ))
+                            ) : (
+                                <TableRow>
+                                    <TableCell colSpan={5} className="text-center py-8 text-slate-400 font-bold text-sm">
+                                        尚無綁定業務的卡片紀錄（可至「卡片總管」編輯卡片並指定綁定業務）
+                                    </TableCell>
+                                </TableRow>
+                            )}
+                        </TableBody>
+                    </Table>
+
+                    {cardAgentReport.soldDetails.length > 0 && (
+                        <div className="border-t border-slate-100 p-4 md:p-6 bg-slate-50/40">
+                            <p className="text-xs font-black text-slate-700 mb-3">
+                                當月售出綁定卡片明細（{cardAgentReport.soldDetails.length} 張）
+                            </p>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                {cardAgentReport.soldDetails.map(item => (
+                                    <div key={item.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
+                                        <div className="min-w-0">
+                                            <p className="font-bold text-slate-900 truncate">{item.name}</p>
+                                            <p className="text-[10px] text-slate-500 font-mono">
+                                                #{item.inventoryCode} · {item.agentName} · {item.soldAtDate ? format(item.soldAtDate, 'MM/dd HH:mm') : '-'}
+                                            </p>
+                                        </div>
+                                        <span className="font-black text-emerald-600 font-code shrink-0 tabular-nums">
+                                            NT${item.sellPrice.toLocaleString()}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
         </div>
     );
 }

@@ -87,7 +87,7 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     perks: [
       { icon: Zap, title: '全站卡池開放體驗', desc: '可自由暢玩 Wish Pack 許願卡包（初／中／高級場）與 God Pack 精選池' },
       { icon: Gift, title: '每日幸運轉盤與簽到', desc: '天天免費轉盤與簽到領取 P+ 紅利點數，累積兌換全站卡片' },
-      { icon: Shield, title: '雲端收藏庫與快速買回', desc: '實體卡片安全入庫保存，隨時申請出貨或 8～9 折即時站內買回' },
+      { icon: Shield, title: '雲端收藏庫與快速買回', desc: '實體卡片安全入庫保存，隨時申請出貨或全賞別 9 折即時站內買回' },
     ]
   },
   {

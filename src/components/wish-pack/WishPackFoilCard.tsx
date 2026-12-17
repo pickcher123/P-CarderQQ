@@ -267,8 +267,12 @@ export function WishPackFoilCard({
                 <span>{singlePrice > 0 ? singlePrice.toLocaleString() : '---'}</span>
                 <span className="text-[9px] font-medium text-slate-400">/抽</span>
               </div>
-              <div className={`${compact ? 'text-[9.5px]' : 'text-[11px]'} font-bold text-amber-200/95`}>
-                {selectedCount > 0 ? `${shortTier} ${probAPct.toFixed(2)}%` : `待選 ${tierLabel}`}
+              <div className={`${compact ? 'text-[9.5px]' : 'text-[11px]'} font-bold text-amber-200/95 whitespace-nowrap`}>
+                {selectedCount > 0
+                  ? probAPct >= 99.99
+                    ? '100% 必中'
+                    : `${shortTier} ${probAPct.toFixed(2)}%`
+                  : `待選 ${tierLabel}`}
               </div>
             </div>
 

@@ -120,6 +120,10 @@ export function PurchasePointsDialog({
   const [isProcessing, setIsProcessing] = useState(false);
   const [rememberCard, setRememberCard] = useState(true);
   const [isUnbindingCard, setIsUnbindingCard] = useState(false);
+  const [activeCoupons, setActiveCoupons] = useState<
+    Array<{ id: string; label: string; bonusRate: number; maxBonus: number; expiresAt: string }>
+  >([]);
+  const [selectedCouponId, setSelectedCouponId] = useState<string | null>(null);
   const [pendingOrder, setPendingOrder] = useState<{
     merTradeNo: string;
     expectedPoints: number;
@@ -144,6 +148,30 @@ export function PurchasePointsDialog({
     [firestore, user, pendingOrder?.merTradeNo]
   );
   const { data: pendingTxDoc } = useDoc<any>(pendingTxRef);
+
+  // 彈窗開啟時載入 VIP 寶箱可用的「儲值 +% 加碼券」
+  useEffect(() => {
+    if (!open || !user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch('/api/vip-chest/status', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json();
+        if (!cancelled && data?.success && Array.isArray(data.activeCoupons)) {
+          setActiveCoupons(data.activeCoupons);
+          setSelectedCouponId(data.activeCoupons[0]?.id || null);
+        }
+      } catch {
+        // 讀取失敗不阻斷儲值流程
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, user]);
 
   // 監聽付款結果小視窗回傳的 postMessage
   useEffect(() => {
@@ -288,6 +316,7 @@ export function PurchasePointsDialog({
             prodDesc: `P+Carder 點數 - ${currentSelectedPkg.label}`,
             email: user.email,
             rememberCard,
+            ...(selectedCouponId ? { couponId: selectedCouponId } : {}),
           },
         }),
       });
@@ -538,6 +567,50 @@ export function PurchasePointsDialog({
               </div>
             </div>
           )}
+
+          {/* VIP 寶箱儲值 +% 加碼券（有可用券時自動套用） */}
+          {activeCoupons.length > 0 && (() => {
+            const activeCoupon = activeCoupons.find((c) => c.id === selectedCouponId) || activeCoupons[0];
+            const estBonus = activeCoupon
+              ? Math.min(
+                  Math.floor((currentSelectedPkg.price * activeCoupon.bonusRate) / 100),
+                  activeCoupon.maxBonus > 0 ? activeCoupon.maxBonus : Number.MAX_SAFE_INTEGER
+                )
+              : 0;
+            const remainHours = activeCoupon
+              ? Math.max(1, Math.ceil((new Date(activeCoupon.expiresAt).getTime() - Date.now()) / 3600000))
+              : 0;
+            return (
+              <div className="rounded-xl bg-gradient-to-r from-amber-400/[0.12] via-amber-400/[0.05] to-transparent border border-amber-300/40 px-3 py-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-black text-[#FDE68A] flex items-center gap-1.5">
+                    <span>🎟️ {activeCoupon.label}</span>
+                    <span className="text-[10px] font-bold text-amber-200/80 tabular-nums">
+                      （剩 {remainHours} 小時）
+                    </span>
+                  </div>
+                  <div className="text-[10.5px] text-slate-300 tabular-nums mt-0.5">
+                    {selectedCouponId
+                      ? `本次儲值額外加贈 +${estBonus.toLocaleString()} 鑽（上限 ${activeCoupon.maxBonus.toLocaleString()} 鑽）`
+                      : '已暫停使用加碼券'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedCouponId((prev) => (prev ? null : activeCoupon.id))
+                  }
+                  className={`shrink-0 px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition-colors cursor-pointer ${
+                    selectedCouponId
+                      ? 'bg-amber-400/20 border-amber-300/60 text-[#FDE68A]'
+                      : 'bg-white/[0.04] border-white/[0.12] text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {selectedCouponId ? '已套用' : '套用'}
+                </button>
+              </div>
+            );
+          })()}
 
           {/* 記憶卡號快速結帳狀態 / 切換 */}
           {savedCard?.card4No ? (

@@ -24,6 +24,7 @@ export interface CloveSummoningAnimationProps {
   hybridTier?: HybridTierCode;
   packBreakdown?: PackBreakdownItem[];
   packTitleOverride?: string;
+  forceStarlightPack?: boolean;
 }
 
 type Stage = 'idle' | 'tearing' | 'burst';
@@ -36,6 +37,7 @@ export function CloveSummoningAnimation({
   selectedNumbers,
   hybridTier,
   packTitleOverride,
+  forceStarlightPack = false,
 }: CloveSummoningAnimationProps) {
   const shouldReduceMotion = useReducedMotion();
   const [stage, setStage] = useState<Stage>('idle');
@@ -99,6 +101,29 @@ export function CloveSummoningAnimation({
       isLight?: boolean;
       icon: typeof Crown;
     };
+
+    // 許願池模式強制固定為「深藍星光包」，無論單抽/多抽或 A/B/C/D 賞皆不提前破梗
+    if (forceStarlightPack) {
+      return {
+        title: 'D 賞・星光包 (STARLIGHT PACK)',
+        color: 'text-sky-100',
+        badgeBg: 'bg-white/15 text-white border border-sky-200/50 font-black',
+        ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(186, 230, 253, 0.22) 0%, rgba(14, 165, 233, 0.14) 44%, transparent 74%)',
+        glowColor: 'rgba(186, 230, 253, 0.45)',
+        topBg: 'from-[#1a2b4a] via-[#101c33] to-[#0a1222]',
+        bodyBg: 'from-[#1e3254] via-[#111e38] to-[#081020]',
+        borderColor: 'border-sky-200/60',
+        titleText: 'text-white',
+        subText: 'text-sky-200/80',
+        tearLineClass: 'from-sky-200 via-white to-amber-200 shadow-[0_0_16px_rgba(186,230,253,0.9)]',
+        tearBorderClass: 'border-sky-200/60',
+        particleClass: 'bg-sky-200',
+        crimpColor: 'border-sky-200/60',
+        shimmerClass: 'via-sky-200/25',
+        crestVariant: 'starlight',
+        icon: Sparkles,
+      } satisfies PackVisualStyle;
+    }
 
     // 多抽（2 抽以上）一律採用「P+ 官方神祕封包」不提前劇透最高賞色階，將驚喜保留至翻牌揭曉
     if (drawCount > 1) {
@@ -307,7 +332,7 @@ export function CloveSummoningAnimation({
       crestVariant: 'starlight',
       icon: Sparkles,
     } satisfies PackVisualStyle;
-  }, [drawCount, isLegendary, isRare, hybridTier]);
+  }, [drawCount, isLegendary, isRare, hybridTier, forceStarlightPack]);
 
   const executeRipOpen = (dir: 'ltr' | 'rtl' = 'ltr') => {
     if (stage !== 'idle' || hasOpened) return;

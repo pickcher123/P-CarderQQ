@@ -80,6 +80,7 @@ import type { ProvablyFairData } from '@/lib/provably-fair';
 
 const PurchasePointsDialog = dynamic(() => import("@/components/purchase-points-dialog").then(m => m.PurchasePointsDialog), { ssr: false });
 const InteractiveHonorAtlas = dynamic(() => import("@/components/interactive-honor-atlas").then(m => m.InteractiveHonorAtlas), { ssr: false });
+const VipDailyChestCard = dynamic(() => import("@/components/vip-daily-chest-card").then(m => m.VipDailyChestCard), { ssr: false });
 const InteractiveAchievementWall = dynamic(() => import("@/components/interactive-achievement-wall").then(m => m.InteractiveAchievementWall), { ssr: false });
 const TransactionFairnessModal = dynamic(() => import('@/components/transaction-fairness-modal').then(m => m.TransactionFairnessModal), { ssr: false });
 
@@ -376,19 +377,11 @@ function LeaderboardDialog({
                     </div>
                 </DialogHeader>
 
-                <Tabs
-                    value={activeBoard}
-                    onValueChange={(v) => setActiveBoard(v as 'spending' | 'achievements')}
-                    className="flex-1 flex flex-col overflow-hidden min-h-0"
-                >
-                    <TabsList className="grid w-full grid-cols-2 h-12 bg-black/40 rounded-none border-b border-white/[0.08] p-1 shrink-0">
-                        <TabsTrigger value="spending" className="rounded-lg data-[state=active]:bg-amber-400/[0.14] data-[state=active]:text-[#FDE68A] data-[state=active]:border data-[state=active]:border-amber-300/40 text-slate-400 font-bold text-xs transition-colors cursor-pointer">
-                            <Gem className="mr-1.5 h-3.5 w-3.5 text-cyan-300" /> 消費實力榜
-                        </TabsTrigger>
-                        <TabsTrigger value="achievements" className="rounded-lg data-[state=active]:bg-amber-400/[0.14] data-[state=active]:text-[#FDE68A] data-[state=active]:border data-[state=active]:border-amber-300/40 text-slate-400 font-bold text-xs transition-colors cursor-pointer">
-                            <MedalIcon className="mr-1.5 h-3.5 w-3.5 text-[#FDE68A]" /> 成就榮譽榜
-                        </TabsTrigger>
-                    </TabsList>
+                <div className="flex-1 flex flex-col overflow-hidden min-h-0">
+                    <div className="flex items-center justify-center gap-1.5 h-11 bg-black/40 border-b border-white/[0.08] px-4 shrink-0 text-xs font-bold text-[#FDE68A]">
+                        <Gem className="h-3.5 w-3.5 text-cyan-300" />
+                        <span>消費實力榜</span>
+                    </div>
 
                     <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 min-h-0">
                         {isLoading ? (
@@ -414,7 +407,7 @@ function LeaderboardDialog({
                             <div className="py-14 text-center space-y-2.5">
                                 <Trophy className="w-10 h-10 text-slate-600 mx-auto" />
                                 <p className="text-sm font-bold text-slate-300">目前暫無上榜紀錄</p>
-                                <p className="text-xs text-slate-500">抽卡、拼卡或領取成就獎勵後即可角逐全站榮耀榜！</p>
+                                <p className="text-xs text-slate-500">抽卡消費後即可角逐全站消費實力榜！</p>
                             </div>
                         ) : (
                             <>
@@ -501,7 +494,7 @@ function LeaderboardDialog({
                             </>
                         )}
                     </div>
-                </Tabs>
+                </div>
 
                 {/* 底部固定：我的目前排名摘要列 */}
                 {currentUser && (
@@ -1663,13 +1656,13 @@ export default function UnifiedMemberCenterPage() {
                         </div>
 
                         {/* 右側：榮耀排行榜入口（手機版緊湊高度） */}
-                        <div className="grid grid-cols-3 gap-1.5 w-full md:w-auto md:flex md:items-center md:gap-2 shrink-0">
+                        <div className="grid grid-cols-2 gap-1.5 w-full md:w-auto md:flex md:items-center md:gap-2 shrink-0">
                             <LeaderboardDialog
                                 currentUser={leaderboardCurrentUser}
                                 currentUserAP={currentUnlockedAP}
                                 isUserAdmin={isUserAdmin}
                             >
-                                <Button size="sm" variant="ghost" className="w-full md:w-auto h-7 sm:h-9 px-2 sm:px-3 text-[10.5px] sm:text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-amber-300/40 rounded-lg sm:rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center" title="榮耀排行榜">
+                                <Button size="sm" variant="ghost" className="w-full md:w-auto h-7 sm:h-9 px-2 sm:px-3 text-[10.5px] sm:text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-amber-300/40 rounded-lg sm:rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center" title="消費實力排行榜">
                                     <ListOrdered className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FDE68A] mr-1 shrink-0" />
                                     <span>排行榜</span>
                                 </Button>
@@ -1689,27 +1682,6 @@ export default function UnifiedMemberCenterPage() {
                             >
                                 <Crown className={cn("w-3 h-3 sm:w-3.5 sm:h-3.5 mr-1 shrink-0", activeTab === 'vip' ? "text-[#120d02]" : "text-[#FDE68A]")} />
                                 <span>VIP 階級</span>
-                            </Button>
-
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setActiveTab('achievements')}
-                                className={cn(
-                                    "md:hidden w-full h-7 sm:h-9 px-2 sm:px-3 text-[10.5px] sm:text-xs font-bold rounded-lg sm:rounded-xl border transition-all cursor-pointer inline-flex items-center justify-center gap-1 whitespace-nowrap",
-                                    activeTab === 'achievements'
-                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent font-black shadow-sm"
-                                        : "text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.09]"
-                                )}
-                            >
-                                <MedalIcon className={cn("w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0", activeTab === 'achievements' ? "text-[#120d02]" : "text-[#FDE68A]")} />
-                                <span>榮譽成就</span>
-                                {unclaimedAchievementCount > 0 && (
-                                    <span className="min-w-[14px] h-[14px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black font-mono tabular-nums flex items-center justify-center shrink-0">
-                                        {unclaimedAchievementCount}
-                                    </span>
-                                )}
                             </Button>
                         </div>
                     </div>
@@ -1744,6 +1716,9 @@ export default function UnifiedMemberCenterPage() {
                 </div>
             </div>
 
+            {/* === 區塊一點五：VIP 每日專屬寶箱 === */}
+            <VipDailyChestCard />
+
             {/* === 區塊二（一體化）：會員功能主控台（分頁導覽 × 內容展艙） === */}
             <div className="relative z-10 rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.8)] overflow-hidden">
                 {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
@@ -1756,21 +1731,12 @@ export default function UnifiedMemberCenterPage() {
                 <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
 
                 <Tabs value={activeTab} onValueChange={setActiveTab} className="relative z-10">
-                    {/* 內嵌分頁控制列：手機版顯示 3 項（基本資料／帳務紀錄／出貨管理），桌機版完整 5 項 */}
+                    {/* 內嵌分頁控制列：手機版顯示 3 項（基本資料／帳務紀錄／出貨管理），桌機版完整 4 項 */}
                     <div className="bg-black/40 border-b border-amber-300/15 p-2 sm:p-3">
-                        <TabsList className="grid w-full grid-cols-3 md:grid-cols-5 bg-black/40 p-1 rounded-xl h-11 sm:h-12 border border-white/[0.07]">
+                        <TabsList className="grid w-full grid-cols-3 md:grid-cols-4 bg-black/40 p-1 rounded-xl h-11 sm:h-12 border border-white/[0.07]">
                             <TabsTrigger value="vip" className="hidden md:flex rounded-lg data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] data-[state=active]:font-black text-slate-400 hover:text-white font-bold text-xs sm:text-sm transition-all items-center justify-center gap-1.5 cursor-pointer">
                                 <Crown className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
                                 <span className="truncate">VIP 階級</span>
-                            </TabsTrigger>
-                            <TabsTrigger value="achievements" className="hidden md:flex rounded-lg data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] data-[state=active]:font-black text-slate-400 hover:text-white font-bold text-xs sm:text-sm transition-all items-center justify-center gap-1.5 cursor-pointer">
-                                <MedalIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                                <span className="truncate">榮譽成就</span>
-                                {unclaimedAchievementCount > 0 && (
-                                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black font-mono tabular-nums flex items-center justify-center">
-                                        {unclaimedAchievementCount}
-                                    </span>
-                                )}
                             </TabsTrigger>
                             <TabsTrigger value="profile" className="rounded-lg data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] data-[state=active]:font-black text-slate-400 hover:text-white font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer">
                                 <UserIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
@@ -1799,20 +1765,7 @@ export default function UnifiedMemberCenterPage() {
                         />
                     </TabsContent>
 
-                    {/* 分頁 2: 榮譽成就牆 */}
-                    <TabsContent value="achievements" className="mt-0 p-4 sm:p-6 animate-in fade-in duration-300">
-                        <InteractiveAchievementWall
-                            achievements={achievements}
-                            username={userProfile?.username || '收藏家'}
-                            claimedIds={claimedAchievementIds}
-                            initialShowcaseIds={(userProfile as any)?.showcaseAchievements}
-                            onClaim={handleClaimAchievement}
-                            onClaimAll={handleClaimAllAchievements}
-                            onUpdateShowcase={handleUpdateShowcaseAchievements}
-                        />
-                    </TabsContent>
-
-                    {/* 分頁 3: 個人資料修改 */}
+                    {/* 分頁 2: 個人資料修改 */}
                     <TabsContent value="profile" className="mt-0 animate-in fade-in duration-300">
                         {(() => {
                             const isShippingReady = Boolean(realName.trim() && phone.trim() && address.trim());

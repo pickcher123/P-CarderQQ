@@ -89,8 +89,10 @@ export function RevealComponent({
             )}>
                 <div 
                     ref={squeezeRef} 
+                    draggable={false}
+                    onDragStart={(e) => e.preventDefault()}
                     className={cn(
-                        "relative bg-transparent rounded-[1.1rem] border-[5px] border-slate-950 overflow-hidden aspect-[2.5/4] flex items-center justify-center touch-none select-none transition-transform duration-150",
+                        "relative bg-transparent rounded-[1.1rem] border-[5px] border-slate-950 overflow-hidden aspect-[2.5/4] flex items-center justify-center touch-none select-none transition-transform duration-150 [&_img]:[-webkit-user-drag:none] [&_img]:select-none",
                         revealPercent >= 100 || step === 'revealing'
                             ? "cursor-pointer"
                             : "cursor-grab active:cursor-grabbing"
@@ -101,11 +103,15 @@ export function RevealComponent({
                     onPointerUp={revealPercent >= 100 || step === 'revealing' ? undefined : handleSqueezeEnd} 
                     onPointerCancel={revealPercent >= 100 || step === 'revealing' ? undefined : handleSqueezeEnd}
                 >
-                    <div className={cn(
-                        "relative w-full h-full z-10 flex items-center justify-center p-1.5 select-none transition-opacity duration-200",
-                        revealPercent >= 100 || step === 'revealing' ? "pointer-events-auto" : "pointer-events-none",
-                        isChanging ? "opacity-0" : "opacity-100"
-                    )}>
+                    <div
+                        draggable={false}
+                        onDragStart={(e) => e.preventDefault()}
+                        className={cn(
+                            "relative w-full h-full z-10 flex items-center justify-center p-1.5 select-none transition-opacity duration-200",
+                            revealPercent >= 100 || step === 'revealing' ? "pointer-events-auto" : "pointer-events-none",
+                            isChanging || (revealPercent === 0 && step !== 'revealing') ? "opacity-0" : "opacity-100"
+                        )}
+                    >
                         {currentPrize && (
                             <>
                                 {currentPrize.ticketNumber && (
@@ -176,7 +182,7 @@ export function RevealComponent({
                         <p className="text-[10px] text-slate-300 mt-2 sm:mt-3 font-bold tracking-wider text-center px-3">
                             {isSqueezing && revealPercent > 0
                                 ? `正從${PEEL_CORNER_LABELS[peelCorner]}掀開...`
-                                : '全方向滑動掀開，或輕觸翻牌'}
+                                : '全方向滑動掀開咪牌'}
                         </p>
                     </div>
 

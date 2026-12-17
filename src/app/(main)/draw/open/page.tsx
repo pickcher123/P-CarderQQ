@@ -1480,7 +1480,14 @@ export default function OpenPackPage() {
                 <KujiNumberPickerDialog
                     isOpen={isPickNumberOpen}
                     onClose={() => setIsPickNumberOpen(false)}
-                    cardPool={cardPool}
+                    cardPool={
+                    cardPool
+                        ? {
+                              ...cardPool,
+                              currency: cardPool.currency === 'both' ? paymentCurrency : cardPool.currency,
+                          }
+                        : cardPool
+                }
                     isTrialMode={isTrialMode}
                     initialSelectedNumbers={selectedNumbers}
                     targetPickCount={targetPickCount}
@@ -2231,10 +2238,14 @@ export default function OpenPackPage() {
                                             isLimitReachedForSingle={isLimitReachedForSingle}
                                             canDraw3={canDraw3}
                                             canDraw10={canDraw10}
-                                            cardPool={{
-                                                ...cardPool,
-                                                currency: cardPool.currency === 'both' ? paymentCurrency : cardPool.currency,
-                                            }}
+                                            cardPool={
+                                                cardPool
+                                                    ? {
+                                                          ...cardPool,
+                                                          currency: cardPool.currency === 'both' ? paymentCurrency : cardPool.currency,
+                                                      }
+                                                    : null
+                                            }
                                             performDraw={(count, forceTicket, forceEventTicket) =>
                                                 setPendingRedrawConfirm({ count, forceTicket, forceEventTicket })
                                             }
@@ -2283,7 +2294,14 @@ export default function OpenPackPage() {
             <KujiNumberPickerDialog
                 isOpen={isPickNumberOpen}
                 onClose={() => setIsPickNumberOpen(false)}
-                cardPool={cardPool}
+                cardPool={
+                    cardPool
+                        ? {
+                              ...cardPool,
+                              currency: cardPool.currency === 'both' ? paymentCurrency : cardPool.currency,
+                          }
+                        : cardPool
+                }
                 isTrialMode={isTrialMode}
                 initialSelectedNumbers={selectedNumbers}
                 targetPickCount={targetPickCount}

@@ -571,17 +571,15 @@ export function getDailyFreeLockQuota(userLevel?: string | null): number {
 
 /**
  * 全站統一標準站內買回鑽石公式（與 /api/collection/recycle 一致）：
- * - A 賞 / B 賞：估值 8 折（0.8）
- * - C 賞 / D 賞（實體卡）：估值 9 折（0.9）
+ * - A / B / C / D 全賞別實體卡統一：估值 9 折（0.9）
  */
 export function computeStandardBuybackDiamonds(
   value: number,
-  tier?: 'A' | 'B' | 'C' | 'D' | string
+  _tier?: 'A' | 'B' | 'C' | 'D' | string
 ): number {
   const safeVal = Number(value);
   if (!Number.isFinite(safeVal) || safeVal <= 0) return 0;
-  const rate = tier === 'C' || tier === 'D' ? 0.9 : 0.8;
-  return Math.round(safeVal * rate);
+  return Math.round(safeVal * 0.9);
 }
 
 /**

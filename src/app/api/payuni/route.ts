@@ -32,6 +32,9 @@ export async function POST(req: NextRequest) {
 
     const amt = Number(orderDetails?.amt);
     const rememberCard = orderDetails?.rememberCard !== false;
+    const couponId = typeof orderDetails?.couponId === 'string' && orderDetails.couponId.trim()
+      ? orderDetails.couponId.trim()
+      : null;
     if (!orderDetails || !Number.isInteger(amt) || amt < 100 || amt > 500000 || !orderDetails.prodDesc || !orderDetails.email) {
       return NextResponse.json({ error: 'Invalid or missing order details' }, { status: 400 });
     }
@@ -61,6 +64,7 @@ export async function POST(req: NextRequest) {
       amount: amt,
       status: 'pending',
       rememberCard,
+      ...(couponId ? { couponId } : {}),
       details: `PAYUNi deposit initiated - ${orderDetails.prodDesc}`,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       transactionDate: admin.firestore.FieldValue.serverTimestamp(),

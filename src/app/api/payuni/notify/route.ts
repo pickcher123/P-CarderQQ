@@ -138,7 +138,41 @@ export async function POST(req: NextRequest) {
         }
 
         const vipBonus = vipDepositBonusRate > 0 ? Math.floor(amount * (vipDepositBonusRate / 100)) : 0;
-        const totalBonus = bonus + vipBonus;
+
+        // 核銷 VIP 每日寶箱「儲值 +% 加碼券」（若有指定且未過期、未使用）
+        let couponBonus = 0;
+        let couponRateApplied = 0;
+        const couponId = typeof txData?.couponId === 'string' ? txData.couponId.trim() : '';
+        if (couponId) {
+          const couponRef = userRef.collection('coupons').doc(couponId);
+          const couponSnap = await t.get(couponRef);
+          if (couponSnap.exists) {
+            const cData = couponSnap.data() || {};
+            const expMs =
+              typeof cData.expiresAt?.toMillis === 'function'
+                ? cData.expiresAt.toMillis()
+                : typeof cData.expiresAt?.seconds === 'number'
+                ? cData.expiresAt.seconds * 1000
+                : Date.parse(String(cData.expiresAt || ''));
+            if (!cData.used && Number.isFinite(expMs) && expMs > Date.now()) {
+              const rate = Number(cData.bonusRate || 0);
+              const maxBonus = Number(cData.maxBonus || 0);
+              if (rate > 0) {
+                const raw = Math.floor(amount * (rate / 100));
+                couponBonus = maxBonus > 0 ? Math.min(raw, maxBonus) : raw;
+                couponRateApplied = rate;
+                t.update(couponRef, {
+                  used: true,
+                  usedAt: admin.firestore.FieldValue.serverTimestamp(),
+                  usedOrderId: ourTradeId,
+                  awardedBonus: couponBonus,
+                });
+              }
+            }
+          }
+        }
+
+        const totalBonus = bonus + vipBonus + couponBonus;
 
         const card6No = String(result.Card6No || '').trim();
         const card4No = String(result.Card4No || '').trim();
@@ -179,11 +213,16 @@ export async function POST(req: NextRequest) {
           );
         }
 
+        const bonusParts: string[] = [];
+        if (bonus > 0) bonusParts.push(`點數包${multiplier > 1 ? ` ${multiplier}X加倍` : ''}加贈 ${bonus} 點`);
+        if (vipBonus > 0) bonusParts.push(`VIP ${vipDepositBonusRate}% 儲值加碼 ${vipBonus} 點`);
+        if (couponBonus > 0) bonusParts.push(`寶箱 +${couponRateApplied}% 券加碼 ${couponBonus} 點`);
+
         t.update(transactionRef, {
             status: 'completed',
             payuniTradeNo: payuniTradeId,
             ...(card4No ? { card4No } : {}),
-            details: `線上儲值 ${amount} 點${totalBonus > 0 ? ` (含${bonus > 0 ? `點數包${multiplier > 1 ? ` ${multiplier}X加倍` : ''}加贈 ${bonus} 點` : ''}${bonus > 0 && vipBonus > 0 ? ' + ' : ''}${vipBonus > 0 ? `VIP ${vipDepositBonusRate}% 儲值加碼 ${vipBonus} 點` : ''})` : ''}`,
+            details: `線上儲值 ${amount} 點${bonusParts.length > 0 ? ` (含${bonusParts.join(' + ')})` : ''}`,
             transactionDate: admin.firestore.FieldValue.serverTimestamp(),
         });
     });

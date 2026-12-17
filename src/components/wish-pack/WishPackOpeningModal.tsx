@@ -256,8 +256,8 @@ export function WishPackOpeningModal({
   const handleSqueezeEnd = () => {
     if (!isSqueezing) return;
     setIsSqueezing(false);
-    if (revealPercent >= 45 || !squeezeStartRef.current?.lockedDir) {
-      // 滑超過 45% 或單純輕觸一下皆直接翻開
+    // 防誤觸：必須實際滑動咪牌達 45% 以上才翻開，單純輕點不會直接翻開
+    if (revealPercent >= 45) {
       completeReveal();
     } else {
       setRevealPercent(0);
@@ -597,10 +597,11 @@ export function WishPackOpeningModal({
         {/* === 階段 2：全螢幕 CloveSummoningAnimation 撕包 === */}
         {stage === 'tear' && result && (
           <CloveSummoningAnimation
-            highestRarity={highestRarity}
+            highestRarity="common"
             drawCount={result.outcomes.length}
             poolName="許願自組卡包"
-            hybridTier={hybridTier}
+            hybridTier="D"
+            forceStarlightPack
             packTitleOverride="WISH PACK"
             onAnimationComplete={() => setStage('reveal')}
           />

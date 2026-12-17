@@ -6,6 +6,7 @@ import { useFirestore, useAuth, useStorage } from '@/firebase';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 import { compressImageToWebP } from '@/lib/image-compress';
 import { collection, addDoc, updateDoc, deleteDoc, doc, writeBatch, serverTimestamp, arrayUnion, arrayRemove, getDoc } from '@/lib/audited-firestore';
+import { getDocs } from 'firebase/firestore';
 import {
   useAdminCardsDataset,
   useAdminCardCreatorLogs,
@@ -76,6 +77,8 @@ interface CardData {
     lastBuybackDiamonds?: number;
     dailyLimit?: number;
     minLevel?: string;
+    agentId?: string;
+    agentName?: string;
     createdAt?: any;
     createdByUid?: string;
     createdByEmail?: string;
@@ -725,6 +728,19 @@ export default function CardAreaManagementPage() {
   const [dispatchTargetType, setDispatchTargetType] = useState<'pool' | 'betting'>('pool');
   const [dispatchTargetId, setDispatchTargetId] = useState<string>('');
   const [isDispatching, setIsDispatching] = useState(false);
+  const [agentsList, setAgentsList] = useState<{ id: string; name: string }[]>([]);
+
+  useEffect(() => {
+    if (!firestore) return;
+    getDocs(collection(firestore, 'agents'))
+      .then((snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, name: String((d.data() as any)?.name || d.id) }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        setAgentsList(list);
+      })
+      .catch(() => {});
+  }, [firestore]);
 
   // 計算重複庫存碼 / 重複認證碼的卡片 ID 集合（盤點防超賣健檢）
   const duplicateCardIdSet = useMemo(() => {
@@ -1326,6 +1342,8 @@ export default function CardAreaManagementPage() {
             isRecycled: currentCard.isRecycled || false,
             dailyLimit: Number(currentCard.dailyLimit || 0), 
             minLevel: currentCard.minLevel || '新手收藏家',
+            agentId: currentCard.agentId || null,
+            agentName: currentCard.agentName || null,
             createdAt: currentCard.createdAt || nowIso
         };
         
@@ -2608,6 +2626,39 @@ export default function CardAreaManagementPage() {
                                 <Label className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em]">卡片價值 (💎)</Label>
                                 <Input type="number" value={currentCard.sellPrice} onChange={e => setCurrentCard(prev => ({...prev, sellPrice: Number(e.target.value)}))} className="h-12 border-slate-200 rounded-xl font-code font-black text-xl bg-white" />
                             </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label className="text-[10px] font-black uppercase text-emerald-700 tracking-[0.2em]">綁定業務（選填・卡片售出自動計入該業務業績）</Label>
+                            <Select
+                                value={currentCard.agentId || '__none__'}
+                                onValueChange={(v) => {
+                                    if (v === '__none__') {
+                                        setCurrentCard((prev) => ({ ...prev, agentId: '', agentName: '' }));
+                                    } else {
+                                        const found = agentsList.find((a) => a.id === v);
+                                        setCurrentCard((prev) => ({
+                                            ...prev,
+                                            agentId: v,
+                                            agentName: found?.name || '',
+                                        }));
+                                    }
+                                }}
+                            >
+                                <SelectTrigger className="h-12 border-slate-200 rounded-xl font-bold bg-white text-slate-900">
+                                    <SelectValue placeholder="未綁定業務（全站一般庫存）" />
+                                </SelectTrigger>
+                                <SelectContent className="z-[200] pointer-events-auto rounded-xl bg-white text-slate-900 border-slate-200 shadow-xl">
+                                    <SelectItem value="__none__" className="font-bold cursor-pointer focus:bg-slate-100 focus:text-slate-900">
+                                        未綁定業務（全站一般庫存）
+                                    </SelectItem>
+                                    {agentsList.map((a) => (
+                                        <SelectItem key={a.id} value={a.id} className="font-bold cursor-pointer focus:bg-slate-100 focus:text-slate-900">
+                                            👤 {a.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
 
                         <div className="space-y-3">

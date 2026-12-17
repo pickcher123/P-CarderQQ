@@ -161,6 +161,7 @@ export default function WishPackPage() {
   const [sportFilter, setSportFilter] = useState<WishSportCategory>('basketball');
   const [advancedTierFilter, setAdvancedTierFilter] = useState<'all' | 'A' | 'B'>('all');
   const [customProbs, setCustomProbs] = useState<Record<string, number>>({});
+  const [customProbDrafts, setCustomProbDrafts] = useState<Record<string, string>>({});
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [savedPresets, setSavedPresets] = useState<SavedWishPreset[]>([]);
@@ -210,6 +211,7 @@ export default function WishPackPage() {
   const [openingInitialCount, setOpeningInitialCount] = useState<1 | 3 | 10>(1);
   const [packPulseKey, setPackPulseKey] = useState(0);
   const packTargetRef = useRef<HTMLDivElement | null>(null);
+  const pendingRemoveIdsRef = useRef<string[]>([]);
   const [flyingCard, setFlyingCard] = useState<{
     id: string;
     imageUrl: string;
@@ -626,15 +628,15 @@ export default function WishPackPage() {
       if (json.stoppedEarlyReason === 'ALL_TARGET_WON') {
         showToast('success', `恭喜！目標大獎已全數抱走，已提前結算（僅扣除實際 ${json.actualDrawCount || json.outcomes?.length || 1} 抽金額）！`);
       }
-      // 高級場每次必抽走 1 張實卡：若該卡原本庫存僅 1 張，自動移出已選清單以便重新配比
+      // 為了避免在「確認開抽」讀取瞬間提前把中獎卡片移出清單造成破梗，
+      // 延後至關閉開卡視窗（onClose）時才移除已抽中卡片並刷新最新庫存
       if (isAdvanced && Array.isArray(json.outcomes) && json.outcomes.length > 0) {
         const wonId = String(json.outcomes[0]?.cardId || '');
         const wonCardObj = selectedCards.find((c) => c.id === wonId);
         if (wonCardObj && wonCardObj.stock <= 1) {
-          setSelectedIds((prev) => prev.filter((id) => id !== wonId));
+          pendingRemoveIdsRef.current.push(wonId);
         }
       }
-      await loadCatalog();
       return {
         outcomes: json.outcomes || [],
         totalCost: json.totalCost || calculation.singlePrice * effectiveCount,
@@ -761,7 +763,12 @@ export default function WishPackPage() {
         diffParam === 'beginner' || diffParam === 'intermediate' || diffParam === 'advanced'
           ? diffParam
           : 'intermediate';
-      let lookupPool = resolvedDiff === 'beginner' ? beginnerPool : catalog;
+      let lookupPool =
+        resolvedDiff === 'beginner'
+          ? beginnerPool
+          : resolvedDiff === 'advanced'
+          ? [...catalog, ...beginnerPool]
+          : catalog;
       let validCards = reqIds
         .map((id) => lookupPool.find((c) => c.id === id))
         .filter((c): c is WishCatalogCard => Boolean(c));
@@ -855,24 +862,29 @@ export default function WishPackPage() {
 
   const handleApplyPreset = (preset: SavedWishPreset) => {
     const presetDiff: WishDifficulty = preset.difficulty || 'intermediate';
+    const bPoolLookup: WishCatalogCard[] = sharedPools
+      .filter((s) => s.rewardTier === 'B' && s.isActive && (s.stock === -1 || s.stock > 0))
+      .map((s) => ({
+        id: s.id,
+        sourceCardId: s.sourceCardId,
+        sourceCollection: 'wish_shared_pools' as const,
+        rewardTier: 'B' as const,
+        title: s.title,
+        sport: (s.sport || 'basketball') as WishSportCategory,
+        imageUrl: s.imageUrl,
+        backImageUrl: s.backImageUrl,
+        value: s.value,
+        stock: s.stock === -1 ? 99 : s.stock,
+        buybackDiamonds: s.buybackDiamonds,
+        isActive: s.isActive,
+        reservedUntil: s.reservedUntil ?? null,
+        reservedByMe: Boolean(s.reservedByMe),
+      }));
     const lookupPool: WishCatalogCard[] =
       presetDiff === 'beginner'
-        ? sharedPools
-            .filter((s) => s.rewardTier === 'B' && s.isActive && (s.stock === -1 || s.stock > 0))
-            .map((s) => ({
-              id: s.id,
-              sourceCardId: s.sourceCardId,
-              title: s.title,
-              sport: (s.sport || 'basketball') as WishSportCategory,
-              imageUrl: s.imageUrl,
-              backImageUrl: s.backImageUrl,
-              value: s.value,
-              stock: s.stock === -1 ? 99 : s.stock,
-              buybackDiamonds: s.buybackDiamonds,
-              isActive: s.isActive,
-              reservedUntil: s.reservedUntil ?? null,
-              reservedByMe: Boolean(s.reservedByMe),
-            }))
+        ? bPoolLookup
+        : presetDiff === 'advanced'
+        ? [...catalog, ...bPoolLookup]
         : catalog;
     const validCards = preset.cardIds
       .map((id) => lookupPool.find((c) => c.id === id))
@@ -974,7 +986,7 @@ export default function WishPackPage() {
       : { label: '中級・經典場', cls: 'border-amber-300/45 bg-amber-400/15 text-[#FDE68A]' };
 
   return (
-    <div className="text-slate-100 pb-24 lg:pb-2">
+    <div className={`text-slate-100 ${mobileStep === 2 ? 'pb-4 lg:pb-2' : 'pb-24 lg:pb-2'}`}>
       {/* 許願池品牌級置中標題區（緊湊一屏版） */}
       <div className="mx-auto max-w-7xl px-3 sm:px-4 pt-2 sm:pt-2.5 pb-1">
         <div className="relative flex flex-col items-center justify-center text-center gap-1.5">
@@ -1728,13 +1740,32 @@ export default function WishPackPage() {
                                       inputMode="numeric"
                                       min={minCardPct}
                                       max={maxCardPct}
-                                      value={pct}
+                                      value={customProbDrafts[card.id] !== undefined ? customProbDrafts[card.id] : String(pct)}
                                       onChange={(e) => {
-                                        const v = Number(e.target.value);
-                                        if (!Number.isFinite(v)) return;
-                                        setCustomProbs((prev) =>
-                                          rebalanceCustomProbs(selectedIds, prev, card.id, v)
-                                        );
+                                        const raw = e.target.value;
+                                        setCustomProbDrafts((prev) => ({ ...prev, [card.id]: raw }));
+                                        const v = Number(raw);
+                                        if (raw !== '' && Number.isFinite(v) && v >= minCardPct && v <= maxCardPct) {
+                                          setCustomProbs((prev) =>
+                                            rebalanceCustomProbs(selectedIds, prev, card.id, v)
+                                          );
+                                        }
+                                      }}
+                                      onBlur={() => {
+                                        const raw = customProbDrafts[card.id];
+                                        if (raw !== undefined) {
+                                          const v = Number(raw);
+                                          if (raw !== '' && Number.isFinite(v)) {
+                                            setCustomProbs((prev) =>
+                                              rebalanceCustomProbs(selectedIds, prev, card.id, v)
+                                            );
+                                          }
+                                          setCustomProbDrafts((prev) => {
+                                            const next = { ...prev };
+                                            delete next[card.id];
+                                            return next;
+                                          });
+                                        }
                                       }}
                                       className="w-12 rounded border border-amber-300/40 bg-black/50 px-1 py-0.5 text-right text-base sm:text-[11px] font-black text-[#FDE68A] tabular-nums outline-none focus:border-amber-300"
                                     />
@@ -1819,12 +1850,9 @@ export default function WishPackPage() {
                             </span>
                             <span className="text-xs font-bold text-slate-300">鑽 / 抽</span>
                           </div>
-                          <span className="text-[10.5px] text-slate-400">
-                            期望價值 NT${calculation.harmonicMeanValue.toLocaleString()}
-                          </span>
                         </div>
                         <div className="text-[10px] text-slate-400">
-                          ※ 高級場採超高返獎配置，本場不另發 P+ 紅利（仍累計消費升級會員）
+                          ※ 100% 必中自選實卡，本場累計消費升級會員（不另計 P+ 紅利）
                         </div>
                       </div>
 
@@ -2074,14 +2102,16 @@ export default function WishPackPage() {
                     </>
                   )}
 
-                  {/* 手機版 STEP 2 底部按鈕：前往 STEP 3 確認開包彈窗 */}
+                  {/* 手機版 STEP 3 主 CTA 按鈕（電腦版直接點擊上方卡包開抽，避免重複） */}
                   <button
                     type="button"
                     disabled={drawing}
                     onClick={() => openPackCeremony(1)}
-                    className="lg:hidden w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-3 text-xs font-black text-[#120d02] shadow-[0_6px_20px_rgba(251,191,36,0.3)] hover:brightness-105 disabled:opacity-50 cursor-pointer"
+                    className="lg:hidden w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-3 text-xs sm:text-sm font-black text-[#120d02] shadow-[0_6px_20px_rgba(251,191,36,0.3)] hover:brightness-105 disabled:opacity-50 cursor-pointer transition tabular-nums"
                   >
-                    STEP 3 · 確認卡包與金額 →
+                    {isAdvanced
+                      ? `100% 必中・立即單抽（${calculation.singlePrice.toLocaleString()} 鑽）→`
+                      : `STEP 3 · 確認卡包並開抽（${calculation.singlePrice.toLocaleString()} 鑽 / 抽）→`}
                   </button>
 
                   <div className="flex items-center justify-center gap-1.5 text-[10px] text-slate-400 pt-0.5">
@@ -2244,7 +2274,15 @@ export default function WishPackPage() {
       {/* 五階段專屬開卡儀式彈窗（確認 → 撕包 → 咪牌 → 總結 → 再來一抽） */}
       <WishPackOpeningModal
         open={openingModalOpen}
-        onClose={() => setOpeningModalOpen(false)}
+        onClose={() => {
+          setOpeningModalOpen(false);
+          if (pendingRemoveIdsRef.current.length > 0) {
+            const toRemove = new Set(pendingRemoveIdsRef.current);
+            pendingRemoveIdsRef.current = [];
+            setSelectedIds((prev) => prev.filter((id) => !toRemove.has(id)));
+          }
+          loadCatalog();
+        }}
         sport={lockedSport || sportFilter}
         topCard={topSelectedCard}
         selectedCount={selectedCards.length}

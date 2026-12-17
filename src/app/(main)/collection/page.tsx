@@ -455,8 +455,7 @@ export default function CollectionPage() {
     const isBetting = card.source === 'betting' || card.source === 'bet' || card.source === 'direct-buy';
 
     if (isGodPack) {
-      const isTierCD = card.tierCode === 'C' || card.tierCode === 'D';
-      const rate = isTierCD ? 0.9 : 0.8;
+      const rate = 0.9;
       const diamonds = Math.round(basePrice * rate);
       const pPoints = Math.round(basePrice * (rebateRatePct / 100) * mult);
       return {

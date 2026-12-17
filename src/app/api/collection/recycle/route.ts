@@ -204,21 +204,17 @@ export async function POST(req: Request) {
           const isBetting = typeof uc.source === 'string' && BETTING_SOURCES.has(uc.source);
 
           if (isWishPack) {
-            // 許願卡包抽卡當下已依會員等級發放消費 P+ 回饋，回收僅給標準 8/9 折鑽石，不重複發放 P+ 紅利
-            const isTierCD = uc.tierCode === 'C' || uc.tierCode === 'D';
-            const rate = isTierCD ? 0.9 : 0.8;
-            cardDiamonds = Math.max(0, Math.round(basePrice * rate));
+            // 許願卡包抽卡當下已依會員等級發放消費 P+ 回饋，全賞別回收統一 9 折鑽石，不重複發放 P+ 紅利
+            cardDiamonds = Math.max(0, Math.round(basePrice * 0.9));
             cardPPoints = 0;
           } else if (isGodPack) {
-            const isTierCD = uc.tierCode === 'C' || uc.tierCode === 'D';
-            const rate = isTierCD ? 0.9 : 0.8;
-            cardDiamonds = Math.max(0, Math.round(basePrice * rate));
+            cardDiamonds = Math.max(0, Math.round(basePrice * 0.9));
             cardPPoints = Math.max(0, Math.round(basePrice * (rebateRatePct / 100) * (bonusMultiplier || 1)));
           } else if (isBetting) {
             cardDiamonds = Math.max(0, Math.round(basePrice * 0.9));
             cardPPoints = 0;
           } else {
-            cardDiamonds = Math.max(0, Math.round(basePrice * 0.8));
+            cardDiamonds = Math.max(0, Math.round(basePrice * 0.9));
             cardPPoints = 0;
           }
         }
@@ -435,14 +431,12 @@ export async function POST(req: Request) {
           relistOps++;
 
           if (sid) {
+            // buybackCount 已於主 Transaction 內完成 +1，此處僅重置可售狀態，不重複累加
             relistBatch.update(db.collection('allCards').doc(sid), {
               isSold: false,
               isRecycled: false,
               status: 'available',
               soldVia: FieldValue.delete(),
-              buybackCount: FieldValue.increment(1),
-              lastBuybackAt: FieldValue.serverTimestamp(),
-              lastBuybackBy: uid,
               lastBuybackSource: 'wish-pack-relist',
             });
             relistOps++;
