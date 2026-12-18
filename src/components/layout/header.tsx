@@ -38,11 +38,10 @@ import { resolveMemberCashbackRate } from '@/lib/member-cashback';
 import { isSuperAdminEmail, useIsAdmin } from '@/hooks/use-is-admin';
 
 const navLinks = [
-  { href: '/draw', label: '抽卡', icon: Package, color: "text-[#FDE68A]", flag: 'isDrawEnabled' },
-  { href: '/bet', label: '拼卡', icon: CrossedCardsIcon, color: "text-[#FDE68A]", flag: 'isBettingEnabled' },
-  { href: '/exhibitions', label: '卡展', icon: Calendar, color: "text-slate-100", flag: 'isExhibitionsEnabled' },
+  { href: '/wish-pack', label: '許願福袋', icon: Sparkles, color: "text-[#FDE68A]", flag: 'isWishPackEnabled' },
+  { href: '/draw?mode=god-pack', label: 'GodPack 一番賞', icon: Package, color: "text-[#FDE68A]", flag: 'isDrawEnabled' },
+  { href: '/exhibitions', label: '卡展行事曆', icon: Calendar, color: "text-slate-100", flag: 'isExhibitionsEnabled' },
   { href: '/collection', label: '收藏庫', icon: Library, color: "text-[#FDE68A]" },
-  { href: '/profile', label: '會員中心', icon: User, color: "text-[#FDE68A]" },
 ];
 
 export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) {
@@ -137,7 +136,8 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                 })
                 .map((link) => {
               const Icon = link.icon;
-              const isActive = pathname.startsWith(link.href) || (link.href === '/draw' && pathname.startsWith('/wish-pack'));
+              const basePath = link.href.split('?')[0];
+              const isActive = pathname.startsWith(basePath);
               return (
                 <Link
                   key={link.href}
@@ -180,6 +180,24 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                   <span className="text-xs font-medium tracking-wide">管理後台</span>
                 </Link>
               </Button>
+            )}
+
+            {/* 電腦版會員中心快速入口（移至右側功能區） */}
+            {user && (
+              <Link
+                href="/profile"
+                prefetch={true}
+                onMouseEnter={() => router.prefetch('/profile')}
+                className={cn(
+                  "hidden lg:flex items-center justify-center gap-1.5 h-8 sm:h-9 px-3 rounded-lg border shadow-[0_1px_2px_rgba(0,0,0,0.4)] transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] shrink-0 whitespace-nowrap",
+                  pathname.startsWith('/profile')
+                    ? "bg-amber-400/[0.14] border-amber-300/55 text-[#FDE68A] font-semibold"
+                    : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.1] hover:border-amber-300/40 text-slate-200 hover:text-[#FDE68A]"
+                )}
+              >
+                <User className="h-3.5 w-3.5 text-[#FDE68A] shrink-0" />
+                <span className="text-xs font-medium tracking-wide">會員中心</span>
+              </Link>
             )}
 
             {/* 每日轉盤按鈕 */}

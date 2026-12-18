@@ -257,8 +257,14 @@ export default function Home() {
               <div className="h-[1px] flex-1 max-w-[40px] sm:max-w-[76px] bg-gradient-to-l from-transparent via-amber-400/60 to-amber-300 shrink" />
             </div>
             
-            <p className="text-base sm:text-lg md:text-xl text-slate-200 max-w-2xl mx-auto font-semibold tracking-wider leading-relaxed px-2">
-              線上抽卡 <span className="text-amber-300/60 mx-1.5">×</span> 自選許願 <span className="text-amber-300/60 mx-1.5">×</span> 公平驗證
+            <p className="text-sm sm:text-lg md:text-xl text-slate-200 max-w-3xl mx-auto font-semibold tracking-wider leading-relaxed px-2">
+              <span className="whitespace-nowrap">線上抽卡</span>
+              <span className="text-amber-300/60 mx-1.5">×</span>
+              <span className="whitespace-nowrap">創新玩法</span>
+              <span className="text-amber-300/60 mx-1.5">×</span>
+              <span className="whitespace-nowrap">SHA-256 公平驗證</span>
+              <span className="text-amber-300/60 mx-1.5">×</span>
+              <span className="whitespace-nowrap text-[#FDE68A]">Base 公鏈存證</span>
             </p>
           </div>
           

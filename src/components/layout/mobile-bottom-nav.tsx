@@ -65,7 +65,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
     if (conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g') {
       return;
     }
-    const routesToPrefetch = ['/draw', '/bet', '/exhibitions', '/collection', '/profile'];
+    const routesToPrefetch = ['/wish-pack', '/draw?mode=god-pack', '/exhibitions', '/collection', '/profile'];
     const doPrefetch = () => {
       routesToPrefetch.forEach((r) => {
         if (r !== window.location.pathname) {
@@ -95,24 +95,24 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
   // 行動版所有可選區域導覽項目
   const allNavItems: MobileNavItem[] = [
     { 
+      id: 'wish-pack',
+      href: '/wish-pack', 
+      label: '許願福袋', 
+      icon: Sparkles, 
+      activeColor: "text-[#FDE68A]", 
+      activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
+      dotColor: "bg-[#FDE68A]",
+      flag: 'isWishPackEnabled'
+    },
+    { 
       id: 'draw',
-      href: '/draw', 
-      label: '抽卡', 
+      href: '/draw?mode=god-pack', 
+      label: 'GodPack 一番賞', 
       icon: NavDrawIcon, 
       activeColor: "text-[#FDE68A]", 
       activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
       dotColor: "bg-[#FDE68A]",
       flag: 'isDrawEnabled'
-    },
-    { 
-      id: 'bet',
-      href: '/bet', 
-      label: '拼卡', 
-      icon: NavBetIcon, 
-      activeColor: "text-[#FDE68A]", 
-      activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
-      dotColor: "bg-[#FDE68A]",
-      flag: 'isBettingEnabled'
     },
     { 
       id: 'calendar',
@@ -179,11 +179,11 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
               >
                 {visibleLinks.map((link) => {
                   const isAction = link.isAction;
-                  const activePath = pendingHref || pathname;
+                  const activePath = (pendingHref || pathname).split('?')[0];
+                  const baseHref = (link.href || '').split('?')[0];
                   const isActive = !isAction && (
-                    (link.href === '/' && activePath === '/') || 
-                    (link.href !== '/' && activePath.startsWith(link.href!)) ||
-                    (link.href === '/draw' && activePath.startsWith('/wish-pack'))
+                    (baseHref === '/' && activePath === '/') || 
+                    (baseHref !== '/' && baseHref !== '' && activePath.startsWith(baseHref))
                   );
                   const Icon = link.icon;
 

@@ -116,8 +116,8 @@ export default function AboutPage() {
   const coreFeatures = [
     {
       icon: ShieldCheck,
-      title: "看盤透明與可驗證亂數",
-      desc: "卡池「看盤明細」公開五色卡包剩餘張數與抽取機率，開獎亂數採 Provably Fair 先承諾、後公開，可自行重算驗證。",
+      title: "SHA-256 公平驗證 × Base 公鏈存證",
+      desc: "每筆開獎皆採 Provably Fair 密碼學先承諾、後公開機制，並定時打包 Merkle Root 寫入 Base 主網公鏈存證，隨時可至 Basescan 獨立查驗。",
       color: "text-[#FDE68A] bg-amber-400/10 border-amber-300/30"
     },
     {
@@ -128,14 +128,14 @@ export default function AboutPage() {
     },
     {
       icon: Truck,
-      title: "實體寄送與最高 9 折即時買回",
-      desc: "支援防震宅配到府；不留的卡片可一鍵即時買回換鑽石：GodPack C/D 賞與拼卡享 9 折、其他 8 折（另贈會員階級 P 幣回饋），普/特卡固定 40 鑽秒換。",
+      title: "實體寄送與全賞別 90% 即時買回",
+      desc: "支援防震宅配到府；不留的卡片可一鍵即時買回換鑽石，A / B / C / D 全賞別統一享 90% 高額買回，免等待快速週轉。",
       color: "text-emerald-400 bg-emerald-400/10 border-emerald-400/30"
     },
     {
       icon: Zap,
-      title: "多元玩法與卡展生態",
-      desc: "涵蓋線上 GodPack 一番賞、1/10 幸運拼卡、每日幸運轉盤與全球卡展行事曆。",
+      title: "Wish Pack 自選許願 × 多元會員生態",
+      desc: "主打自選目標卡的 Wish Pack（初級小資／中級經典／高級 100% 必中決戰場）、活動回饋 God Pack、VIP 每日專屬寶箱、每日轉盤與卡展行事曆。",
       color: "text-[#FDE68A] bg-amber-400/10 border-amber-300/30"
     }
   ];
@@ -472,7 +472,7 @@ export default function AboutPage() {
                                 <span className="w-2 h-2 rounded-full bg-[#FDE68A]" /> 1. 數位內容與線上抽卡服務
                               </h4>
                               <p className="text-slate-400">
-                                本平台提供之線上抽卡、賞項兌換及拼卡競技等服務，屬於「非以有形媒介提供之數位內容」或「一經提供即為完成之線上服務」。依據《消費者保護法》第19條及《通訊交易解除權合理例外情事適用準則》第2條第5款規定，點數一經扣除並完成遊戲，服務即告完成，不適用七日鑑賞期無條件退貨。
+                                本平台提供之線上抽卡、自選許願卡包（Wish Pack）及賞項兌換等服務，屬於「非以有形媒介提供之數位內容」或「一經提供即為完成之線上服務」。依據《消費者保護法》第19條及《通訊交易解除權合理例外情事適用準則》第2條第5款規定，點數一經扣除並完成遊戲，服務即告完成，不適用七日鑑賞期無條件退貨。
                               </p>
                             </section>
 
@@ -503,12 +503,12 @@ export default function AboutPage() {
                                 <span className="w-2 h-2 rounded-full bg-cyan-300" /> 4. 鑽石、紅利 P+ 點與帳號安全
                               </h4>
                               <p className="text-slate-400">
-                                平台鑽石與紅利 P+ 點僅限於本平台內部抽賞、拼卡與兌換使用，不可私下轉讓或要求兌換等值現金。若發現利用系統漏洞、惡意刷點或不正當軟體操作，本平台有權終止服務並回收相關異常資產。
+                                平台鑽石與紅利 P+ 點僅限於本平台內部抽賞、自選許願與兌換使用，不可私下轉讓或要求兌換等值現金。若發現利用系統漏洞、惡意刷點或不正當軟體操作，本平台有權終止服務並回收相關異常資產。
                               </p>
                             </section>
 
                             <p className="pt-2 text-[#FDE68A] font-bold italic text-center text-xs">
-                              條款版本：2026年12月01日 最新修訂
+                              條款版本：2026年12月18日 最新修訂
                             </p>
                           </div>
                         </div>

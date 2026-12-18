@@ -23,12 +23,12 @@ interface PillarCardItem {
 const PILLAR_ITEMS: PillarCardItem[] = [
   {
     num: '01',
-    tag: 'PROVABLY FAIR',
+    tag: 'PROVABLY FAIR × BASE',
     heroText: '100% 公開驗證',
-    title: '全公開機率獨立驗證',
-    subtitle: '後端加密抽獎＋雜湊承諾種子，每一抽的開獎亂數皆可獨立複算驗證',
+    title: 'SHA-256 公平驗證 × Base 公鏈存證',
+    subtitle: '每筆開獎皆採 SHA-256 密碼學驗證，並定時寫入 Base 主網公鏈存證，隨時可至 Basescan 獨立查驗',
     href: '/fairness',
-    actionLabel: '線上公平驗證',
+    actionLabel: '線上公平與公鏈驗證',
   },
   {
     num: '02',
