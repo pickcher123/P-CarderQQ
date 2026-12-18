@@ -13,3 +13,16 @@ runConfig:
 env:
   - variable: NPM_CONFIG_LEGACY_PEER_DEPS
     value: "true"
+  - variable: NEXT_PUBLIC_ANCHOR_CHAIN
+    value: "base"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: ANCHOR_WALLET_PRIVATE_KEY
+    secret: ANCHOR_WALLET_PRIVATE_KEY
+    availability:
+      - RUNTIME
+  - variable: CRON_SECRET
+    secret: CRON_SECRET
+    availability:
+      - RUNTIME

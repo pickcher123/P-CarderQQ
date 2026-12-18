@@ -22,9 +22,12 @@ import {
   CheckCircle2,
   Lock,
   UserCheck,
-  Hash
+  Hash,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { ProvablyFairData, getOrDeriveProvablyFairForTx, verifyFairRolls, type FairRollsVerification } from '@/lib/provably-fair';
+import { verifyMerkleProof, type FairnessAnchorRecord } from '@/lib/merkle-anchor';
 
 interface TransactionFairnessModalProps {
   transaction: {
@@ -33,6 +36,7 @@ interface TransactionFairnessModalProps {
     section?: string;
     transactionDate?: any;
     provablyFair?: ProvablyFairData;
+    fairnessAnchor?: FairnessAnchorRecord;
     amount?: number;
   };
   trigger?: React.ReactNode;
@@ -45,9 +49,11 @@ export function TransactionFairnessModal({
   const [open, setOpen] = useState(false);
   const [fairData, setFairData] = useState<ProvablyFairData | null>(null);
   const [rollCheck, setRollCheck] = useState<FairRollsVerification | null>(null);
+  const [merkleVerified, setMerkleVerified] = useState<boolean | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
+  const [showTechDetails, setShowTechDetails] = useState(false);
 
   const handleOpenChange = async (nextOpen: boolean) => {
     setOpen(nextOpen);
@@ -67,6 +73,14 @@ export function TransactionFairnessModal({
               rolls: data.rolls,
             })
           );
+        }
+        if (transaction.fairnessAnchor?.merkleRoot && transaction.fairnessAnchor?.leafHash) {
+          const ok = await verifyMerkleProof(
+            transaction.fairnessAnchor.leafHash,
+            transaction.fairnessAnchor.merkleProof || [],
+            transaction.fairnessAnchor.merkleRoot
+          );
+          setMerkleVerified(ok);
         }
       } catch (err) {
         console.error('Failed to load fairness data:', err);
@@ -170,47 +184,80 @@ export function TransactionFairnessModal({
               </div>
             )}
 
-            {/* 亂數串流重算驗證結果（僅 commit-reveal 新紀錄有 rolls） */}
+            {/* 1. 極簡開獎驗證結果 */}
             {rollCheck && (
               <div
-                className={`p-3 rounded-xl border text-[11px] space-y-1 ${
+                className={`px-3.5 py-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
                   rollCheck.isValidHash && rollCheck.rollsValid
-                    ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
-                    : 'bg-rose-950/40 border-rose-500/40 text-rose-200'
+                    ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-200'
+                    : 'bg-rose-950/35 border-rose-500/40 text-rose-200'
                 }`}
               >
-                <div className="font-bold flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  {rollCheck.isValidHash && rollCheck.rollsValid
-                    ? '獨立重算通過：種子承諾與 HMAC 亂數串流完全吻合'
-                    : '重算未通過：種子或亂數紀錄不符，請截圖聯繫客服'}
+                <div className="flex items-center gap-2 font-bold">
+                  <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-400" />
+                  <span>
+                    {rollCheck.isValidHash && rollCheck.rollsValid
+                      ? '公平開獎驗證通過（SHA-256 吻合）'
+                      : '驗證未通過，請截圖聯繫客服'}
+                  </span>
                 </div>
-                <ul className="list-disc pl-4 space-y-0.5 text-[10.5px] opacity-90">
-                  <li>SHA-256(Server Seed) {rollCheck.isValidHash ? '等於' : '不等於'} Server Hash</li>
-                  <li>已重算 {rollCheck.checkedRolls} 次亂數抽取，{rollCheck.mismatches.length === 0 ? '全數吻合' : `${rollCheck.mismatches.length} 次不符`}</li>
-                  {fairData.precommitted === false && <li>此局為首次建立種子，開獎前無已公開承諾可比對</li>}
-                  {fairData.nextServerHash && <li className="break-all">下一局承諾：{fairData.nextServerHash}（下一筆開獎公開的種子雜湊必須等於此值）</li>}
-                </ul>
+                <span className="text-[10px] text-emerald-300/80 shrink-0">
+                  已自動重算
+                </span>
               </div>
             )}
 
             {fairData.protectionOverride && (
               <div className="p-3 rounded-xl border border-amber-500/40 bg-amber-950/30 text-[11px] text-amber-200">
-                此局觸發店家保護機制：密碼學亂數原始推導格數為 #{fairData.naturalSpot}，實際開出 #{fairData.winningSpot}。
+                此局觸發店家保護機制：原始推導 #{fairData.naturalSpot}，實際開出 #{fairData.winningSpot}。
               </div>
             )}
 
-            {/* 提示文案 */}
-            <div className="p-3 rounded-xl bg-slate-900/80 border border-emerald-500/20 text-[11px] text-slate-300 flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <span>
-                每筆開獎參數皆經 SHA-256 承諾封存。您可以單獨複製各欄位，或點選下方按鈕直接<strong>帶入線上驗證器</strong>自動校驗勝負與落點等級！
-              </span>
-            </div>
+            {/* 2. Base 公鏈存證狀態（精簡版） */}
+            {transaction.fairnessAnchor?.txHash && (
+              <div className="px-3.5 py-3 rounded-xl border border-amber-300/40 bg-gradient-to-r from-amber-400/[0.1] via-emerald-500/[0.05] to-transparent flex items-center justify-between gap-2 flex-wrap">
+                <div className="space-y-0.5">
+                  <div className="font-black text-[#FDE68A] text-xs flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>{transaction.fairnessAnchor.chainLabel || 'Base 公鏈'}已存證</span>
+                  </div>
+                  <div className="text-[10.5px] text-slate-400">
+                    {merkleVerified === true ? 'Merkle Proof 驗證通過 · 紀錄永久不可竄改' : '已寫入公鏈公開存證'}
+                  </div>
+                </div>
+                <a
+                  href={transaction.fairnessAnchor.explorerUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-3 py-1.5 text-[11px] font-black text-[#120d02] hover:brightness-105 transition shrink-0"
+                >
+                  <span>在 Basescan 查看</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            )}
 
+            {/* 3. 進階技術參數（預設收合，不干擾一般玩家） */}
+            <button
+              type="button"
+              onClick={() => setShowTechDetails((v) => !v)}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] text-[11px] font-bold text-slate-300 transition cursor-pointer"
+            >
+              <span>{showTechDetails ? '收合進階技術參數' : '展開進階技術參數（Seed / Hash / Merkle Root）'}</span>
+              {showTechDetails ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
+            </button>
 
-            {/* 四大參數卡片 */}
+            {/* 四大參數卡片（展開後顯示） */}
+            {showTechDetails && (
             <div className="space-y-2.5 font-mono">
+              {transaction.fairnessAnchor?.merkleRoot && (
+                <div className="p-2.5 rounded-xl bg-black/60 border border-white/10 space-y-1 text-[10.5px] text-slate-300 break-all">
+                  <div className="font-sans font-bold text-[#FDE68A]">
+                    公鏈批次：{transaction.fairnessAnchor.batchId}（共 {transaction.fairnessAnchor.batchCount} 筆）
+                  </div>
+                  <div>Merkle Root：{transaction.fairnessAnchor.merkleRoot}</div>
+                </div>
+              )}
               {/* 1. Server Seed */}
               <div className="p-2.5 rounded-xl bg-black/60 border border-white/10 space-y-1">
                 <div className="flex items-center justify-between text-[11px]">
@@ -312,6 +359,7 @@ export function TransactionFairnessModal({
                 </div>
               </div>
             </div>
+            )}
           </div>
         )}
 

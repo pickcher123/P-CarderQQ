@@ -1163,8 +1163,9 @@ function TransactionsTab({ transactions, isLoading }: { transactions: Transactio
                         visibleTx.map(tx => {
                             const cat = getTxCategory(tx);
                             const badge = getTxBadge(cat);
-                            const isGameTx = tx.section === 'betting' || tx.section === 'draw' || tx.section === 'lucky-bag' ||
-                                (tx.details && (tx.details.includes('拼卡') || tx.details.includes('抽卡') || tx.details.includes('連抽') || tx.details.includes('福袋')));
+                            const isGameTx = Boolean((tx as any).provablyFair) || tx.section === 'betting' || tx.section === 'draw' || tx.section === 'lucky-bag' ||
+                                (String(tx.section) === 'wish-pack' && String(tx.transactionType) !== 'Reward') ||
+                                (tx.details && (tx.details.includes('拼卡') || tx.details.includes('抽卡') || tx.details.includes('連抽') || tx.details.includes('福袋') || tx.details.includes('許願自組卡包')));
 
                             return (
                                 <div key={tx.id} className="p-3.5 space-y-2 hover:bg-white/[0.02] transition-colors">
@@ -1222,8 +1223,9 @@ function TransactionsTab({ transactions, isLoading }: { transactions: Transactio
                             visibleTx.map(tx => {
                                 const cat = getTxCategory(tx);
                                 const badge = getTxBadge(cat);
-                                const isGameTx = tx.section === 'betting' || tx.section === 'draw' || tx.section === 'lucky-bag' ||
-                                    (tx.details && (tx.details.includes('拼卡') || tx.details.includes('抽卡') || tx.details.includes('連抽') || tx.details.includes('福袋')));
+                                const isGameTx = Boolean((tx as any).provablyFair) || tx.section === 'betting' || tx.section === 'draw' || tx.section === 'lucky-bag' ||
+                                    (String(tx.section) === 'wish-pack' && String(tx.transactionType) !== 'Reward') ||
+                                    (tx.details && (tx.details.includes('拼卡') || tx.details.includes('抽卡') || tx.details.includes('連抽') || tx.details.includes('福袋') || tx.details.includes('許願自組卡包')));
 
                                 return (
                                     <TableRow key={tx.id} className="border-white/[0.06] hover:bg-white/[0.03] transition-colors">

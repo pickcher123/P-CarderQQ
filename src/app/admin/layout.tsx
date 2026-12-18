@@ -125,6 +125,7 @@ const sidebarNavItems: NavSection[] = [
     badge: '設定',
     items: [
       { href: '/admin/materials', label: '品牌與背景', icon: Palette, permission: 'materials', desc: '橫幅輪播與全站主題' },
+      { href: '/admin/blockchain', label: '區塊鏈存證', icon: ShieldAlert, permission: 'alerts', desc: 'Base 公鏈開獎雜湊存證' },
       { href: '/admin/alerts', label: '異常預警', icon: ShieldAlert, permission: 'alerts', desc: '庫存與金流異常監控' },
       { href: '/admin/activity-logs', label: '操作日誌', icon: FileText, permission: 'activity-logs', desc: '管理員後台操作軌跡' },
     ]

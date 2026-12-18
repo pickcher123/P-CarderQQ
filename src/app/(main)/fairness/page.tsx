@@ -13,6 +13,8 @@ import {
   Sliders,
   ArrowLeft,
   RefreshCw,
+  ExternalLink,
+  Blocks,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { sha256, hmacSha256 } from '@/lib/provably-fair';
@@ -35,6 +37,34 @@ function FairnessContent() {
   const [verifying, setVerifying] = useState(false);
   const [result, setResult] = useState<SimpleVerifyResult | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [anchorChainLabel, setAnchorChainLabel] = useState('Base 公鏈');
+  const [anchorBatches, setAnchorBatches] = useState<
+    Array<{
+      id: string;
+      chainLabel: string;
+      txHash: string;
+      explorerUrl: string;
+      merkleRoot: string;
+      count: number;
+      anchoredAt: string;
+    }>
+  >([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/fairness/anchors')
+      .then((r) => r.json())
+      .then((json) => {
+        if (!cancelled && json?.success) {
+          if (json.chainLabel) setAnchorChainLabel(json.chainLabel);
+          if (Array.isArray(json.batches)) setAnchorBatches(json.batches);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const runVerify = async (sSeed: string, sHash: string, cSeed: string, nVal: string) => {
     const cleanSeed = sSeed.trim();
@@ -313,6 +343,73 @@ function FairnessContent() {
                   </span>
                 </div>
               </div>
+            </div>
+          )}
+        </section>
+
+        {/* Base 公鏈公開存證紀錄 */}
+        <section className="rounded-2xl border border-amber-300/25 bg-[#0a0f1c] p-5 sm:p-6 space-y-4 shadow-[0_24px_64px_rgba(0,0,0,0.75)]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-[3px] h-7 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
+              <div>
+                <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
+                  <Blocks className="w-4 h-4 text-[#FDE68A]" />
+                  <span>Base 公鏈定期批次存證</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  全站開獎 SHA-256 紀錄皆定期打包為 Merkle Root 寫入 {anchorChainLabel}，永久公開、無法事後竄改。
+                </p>
+              </div>
+            </div>
+            <span className="self-start sm:self-center rounded-full bg-amber-400/15 border border-amber-300/40 px-3 py-1 text-[11px] font-bold text-[#FDE68A] shrink-0">
+              {anchorChainLabel}
+            </span>
+          </div>
+
+          {anchorBatches.length > 0 ? (
+            <div className="space-y-2">
+              {anchorBatches.map((b) => (
+                <div
+                  key={b.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5 text-xs"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-bold text-slate-200">{b.id}</span>
+                      <span className="rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300 tabular-nums">
+                        {b.count} 筆開獎
+                      </span>
+                      {b.anchoredAt && (
+                        <span className="text-[10.5px] text-slate-400 tabular-nums">
+                          {new Date(b.anchoredAt).toLocaleString('zh-TW', {
+                            month: '2-digit',
+                            day: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-mono text-[10.5px] text-slate-400 truncate" title={b.merkleRoot}>
+                      Root: {b.merkleRoot}
+                    </div>
+                  </div>
+                  <a
+                    href={b.explorerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/40 px-3 py-1.5 text-[11px] font-black text-[#FDE68A] transition shrink-0"
+                  >
+                    <span>Basescan 查驗</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-white/[0.07] bg-black/30 p-4 text-center text-xs text-slate-400">
+              最新公鏈存證批次排程同步中，完成後將自動顯示於此。
             </div>
           )}
         </section>
