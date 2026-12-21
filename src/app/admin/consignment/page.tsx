@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useAuth, useFirestore, useUser } from '@/firebase';
 import { useAdminCardsDataset } from '@/lib/admin-cards-cache';
 import {
@@ -13,7 +15,6 @@ import {
   Crown,
   Sparkles,
   ShieldCheck,
-  Trash2,
   X,
   Loader2,
   Wallet,
@@ -21,6 +22,11 @@ import {
   FileText,
   ArrowUpRight,
   RotateCcw,
+  Unlink,
+  ExternalLink,
+  FileSignature,
+  Tablet,
+  Link2,
 } from 'lucide-react';
 import {
   CONSIGNMENT_PITCH_TEMPLATE,
@@ -32,6 +38,26 @@ import {
   type ConsignmentStatus,
   type FlagshipRentCurrency,
 } from '@/lib/consignment';
+
+interface AgentOption {
+  id: string;
+  name: string;
+  contact?: string;
+}
+
+interface ContractSummary {
+  id: string;
+  signToken: string;
+  contractNo: string;
+  agentId: string;
+  agentName: string;
+  status: 'pending' | 'signed' | 'void';
+  payoutCycle: string;
+  partyBName: string;
+  cardSnapshotCount: number;
+  signedAt: string | null;
+  createdAt: string | null;
+}
 
 const STATUS_META: Record<
   ConsignmentStatus,
@@ -56,6 +82,7 @@ const STATUS_META: Record<
 };
 
 export default function AdminConsignmentPage() {
+  const router = useRouter();
   const auth = useAuth();
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
@@ -63,26 +90,38 @@ export default function AdminConsignmentPage() {
 
   const [tab, setTab] = useState<'cards' | 'partners' | 'plans'>('cards');
   const [items, setItems] = useState<ConsignmentRecord[]>([]);
+  const [agents, setAgents] = useState<AgentOption[]>([]);
+  const [contracts, setContracts] = useState<ContractSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [copiedPitch, setCopiedPitch] = useState(false);
 
+  // 開立電子合約／平板現場簽約彈窗
+  const [showContractModal, setShowContractModal] = useState(false);
+  const [contractAgentId, setContractAgentId] = useState('');
+  const [newAgentName, setNewAgentName] = useState('');
+  const [newAgentContact, setNewAgentContact] = useState('');
+  const [creatingAgent, setCreatingAgent] = useState(false);
+  const [contractPayoutCycle, setContractPayoutCycle] = useState<'monthly' | 'weekly'>('monthly');
+  const [contractFeePayer, setContractFeePayer] = useState<'platform' | 'owner'>('platform');
+  const [contractReturnPayer, setContractReturnPayer] = useState<'owner' | 'negotiated'>('owner');
+  const [contractCourt, setContractCourt] = useState('臺中');
+  const [creatingContract, setCreatingContract] = useState(false);
+
   // 清單篩選
   const [statusFilter, setStatusFilter] = useState<'all' | ConsignmentStatus>('all');
+  const [agentFilter, setAgentFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // 新增寄售卡彈窗狀態
-  const [showAddModal, setShowAddModal] = useState(false);
+  // 快速套用寄售方案彈窗（直接綁定現有 allCards + 既有業務 agents）
+  const [showBindModal, setShowBindModal] = useState(false);
   const [cardSearch, setCardSearch] = useState('');
   const [selectedSourceCardId, setSelectedSourceCardId] = useState('');
-  const [cardTitle, setCardTitle] = useState('');
-  const [sport, setSport] = useState('basketball');
-  const [agreedValue, setAgreedValue] = useState('10000');
-  const [rewardTier, setRewardTier] = useState<'A' | 'B' | 'C' | 'D'>('A');
-  const [ownerName, setOwnerName] = useState('');
-  const [ownerContact, setOwnerContact] = useState('');
+  const [selectedCardValue, setSelectedCardValue] = useState(0);
+  const [selectedCardTitle, setSelectedCardTitle] = useState('');
+  const [selectedAgentId, setSelectedAgentId] = useState('');
   const [planType, setPlanType] = useState<ConsignmentPlanType>('standard_cycle');
   const [rentCurrency, setRentCurrency] = useState<FlagshipRentCurrency>('cash');
   const [note, setNote] = useState('');
@@ -103,12 +142,22 @@ export default function AdminConsignmentPage() {
     setError(null);
     try {
       const token = await getToken();
-      const res = await fetch('/api/admin/consignment', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const [res, cRes] = await Promise.all([
+        fetch('/api/admin/consignment', {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch('/api/admin/consignment/contracts', {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
       const json = await res.json();
       if (!json.success) throw new Error(json.error || '載入寄售清單失敗');
       setItems(json.items || []);
+      setAgents(Array.isArray(json.agents) ? json.agents : []);
+      const cJson = await cRes.json().catch(() => null);
+      if (cJson?.success && Array.isArray(cJson.contracts)) {
+        setContracts(cJson.contracts);
+      }
     } catch (e: any) {
       setError(e?.message || '載入失敗');
     } finally {
@@ -122,11 +171,7 @@ export default function AdminConsignmentPage() {
     }
   }, [isUserLoading, user, loadData]);
 
-  // 篩選卡片總管供匯入（優先顯示未售出且尚未在寄售中的卡）
-  const activeConsignedSourceIds = useMemo(
-    () => new Set(items.filter((i) => i.status === 'active' && i.sourceCardId).map((i) => i.sourceCardId)),
-    [items]
-  );
+  const consignedIds = useMemo(() => new Set(items.map((i) => i.sourceCardId)), [items]);
 
   const candidateCards = useMemo(() => {
     const q = cardSearch.trim().toLowerCase();
@@ -134,60 +179,49 @@ export default function AdminConsignmentPage() {
       .filter((c: any) => !c?.isSold)
       .filter((c: any) => {
         if (!q) return true;
-        return String(c?.name || c?.title || '').toLowerCase().includes(q);
+        return (
+          String(c?.name || c?.title || '').toLowerCase().includes(q) ||
+          String(c?.agentName || '').toLowerCase().includes(q)
+        );
       })
       .sort((a: any, b: any) => Number(b?.sellPrice || 0) - Number(a?.sellPrice || 0))
-      .slice(0, 40);
+      .slice(0, 50);
   }, [allCards, cardSearch]);
 
   const handleSelectCandidate = (card: any) => {
-    const val = Math.max(0, Math.round(Number(card?.sellPrice ?? card?.price ?? 0)));
     setSelectedSourceCardId(card.id);
-    setCardTitle(String(card?.name || card?.title || '未命名卡片'));
-    setAgreedValue(String(val));
-    const cat = String(card?.category || '').toLowerCase();
-    if (cat.includes('棒') || cat.includes('base')) setSport('baseball');
-    else if (cat.includes('足') || cat.includes('soc')) setSport('soccer');
-    else if (cat.includes('寶') || cat.includes('poke')) setSport('pokemon');
-    else setSport('basketball');
-
-    if (val >= 8000) setRewardTier('A');
-    else if (val >= 3000) setRewardTier('B');
-    else if (val >= 600) setRewardTier('C');
-    else setRewardTier('D');
+    setSelectedCardTitle(String(card?.name || card?.title || '未命名卡片'));
+    setSelectedCardValue(Math.max(0, Math.round(Number(card?.sellPrice ?? card?.price ?? 0))));
+    if (card?.agentId) {
+      setSelectedAgentId(String(card.agentId));
+    }
   };
 
-  const resetAddForm = () => {
+  const resetBindForm = () => {
     setCardSearch('');
     setSelectedSourceCardId('');
-    setCardTitle('');
-    setAgreedValue('10000');
-    setRewardTier('A');
-    setOwnerName('');
-    setOwnerContact('');
+    setSelectedCardTitle('');
+    setSelectedCardValue(0);
+    setSelectedAgentId('');
     setPlanType('standard_cycle');
     setRentCurrency('cash');
     setNote('');
   };
 
-  const handleCreate = async () => {
-    if (!ownerName.trim()) {
-      setError('請填寫卡主名稱');
+  const handleBindCard = async () => {
+    if (!selectedSourceCardId) {
+      setError('請先從卡片總管點選一張卡片');
       return;
     }
-    if (!cardTitle.trim()) {
-      setError('請選擇卡片或填寫卡片名稱');
-      return;
-    }
-    const val = Math.round(Number(agreedValue) || 0);
-    if (val <= 0) {
-      setError('核定基準卡價必須大於 0');
+    if (!selectedAgentId) {
+      setError('請選擇要綁定對帳的業務');
       return;
     }
     setSaving(true);
     setError(null);
     try {
       const token = await getToken();
+      const agentObj = agents.find((a) => a.id === selectedAgentId);
       const res = await fetch('/api/admin/consignment', {
         method: 'POST',
         headers: {
@@ -195,27 +229,23 @@ export default function AdminConsignmentPage() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          action: 'create',
-          sourceCardId: selectedSourceCardId,
-          cardTitle: cardTitle.trim(),
-          sport,
-          rewardTier,
-          agreedValue: val,
-          ownerName: ownerName.trim(),
-          ownerContact: ownerContact.trim(),
+          action: 'bind_card',
+          id: selectedSourceCardId,
+          agentId: selectedAgentId,
+          agentName: agentObj?.name || '',
           planType,
           rentCurrency,
           note: note.trim(),
         }),
       });
       const json = await res.json();
-      if (!json.success) throw new Error(json.error || '新增寄售卡片失敗');
-      setShowAddModal(false);
-      resetAddForm();
-      flashSuccess('已成功登記寄售卡片！');
+      if (!json.success) throw new Error(json.error || '套用寄售方案失敗');
+      setShowBindModal(false);
+      resetBindForm();
+      flashSuccess('已將寄售方案與業務綁定回卡片總管！');
       await loadData();
     } catch (e: any) {
-      setError(e?.message || '新增失敗');
+      setError(e?.message || '操作失敗');
     } finally {
       setSaving(false);
     }
@@ -298,22 +328,99 @@ export default function AdminConsignmentPage() {
     const q = searchTerm.trim().toLowerCase();
     return items.filter((item) => {
       if (statusFilter !== 'all' && item.status !== statusFilter) return false;
+      if (agentFilter !== 'all' && (item.agentId || '__unassigned__') !== agentFilter) return false;
       if (!q) return true;
       return (
         item.cardTitle.toLowerCase().includes(q) ||
-        item.ownerName.toLowerCase().includes(q) ||
-        (item.ownerContact || '').toLowerCase().includes(q)
+        item.ownerName.toLowerCase().includes(q)
       );
     });
-  }, [items, statusFilter, searchTerm]);
+  }, [items, statusFilter, agentFilter, searchTerm]);
 
-  // 依卡主分組對帳總表
-  const partnerSummaries = useMemo(() => {
+  const handleQuickCreateAgent = async () => {
+    if (!newAgentName.trim()) {
+      setError('請輸入新業務名稱');
+      return;
+    }
+    setCreatingAgent(true);
+    setError(null);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/admin/consignment/contracts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          action: 'create_agent',
+          name: newAgentName.trim(),
+          contact: newAgentContact.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!json.success || !json.agent) throw new Error(json.error || '建立業務失敗');
+      setAgents((prev) => [...prev, json.agent]);
+      setContractAgentId(json.agent.id);
+      setNewAgentName('');
+      setNewAgentContact('');
+      flashSuccess(`已新增業務「${json.agent.name}」並自動選取！`);
+    } catch (e: any) {
+      setError(e?.message || '建立業務失敗');
+    } finally {
+      setCreatingAgent(false);
+    }
+  };
+
+  const handleLaunchContract = async (mode: 'tablet' | 'copy', overrideAgentId?: string) => {
+    const targetAgentId = overrideAgentId || contractAgentId;
+    if (!targetAgentId) {
+      setError('請先選擇要簽約的業務');
+      return;
+    }
+    setCreatingContract(true);
+    setError(null);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/admin/consignment/contracts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          action: 'create_contract',
+          agentId: targetAgentId,
+          payoutCycle: contractPayoutCycle,
+          transferFeePayer: contractFeePayer,
+          returnShippingPayer: contractReturnPayer,
+          jurisdictionCourt: contractCourt.trim() || '臺中',
+        }),
+      });
+      const json = await res.json();
+      if (!json.success || !json.signPath) throw new Error(json.error || '開立電子合約失敗');
+      setShowContractModal(false);
+      if (mode === 'tablet') {
+        router.push(json.signPath);
+        return;
+      }
+      const fullUrl = `${window.location.origin}${json.signPath}`;
+      try {
+        await navigator.clipboard.writeText(fullUrl);
+        flashSuccess(`已開立合約 ${json.contractNo} 並複製簽約連結，可直接貼 LINE 傳給對方！`);
+      } catch {
+        window.prompt('複製以下線上簽約連結傳給對方：', fullUrl);
+      }
+      await loadData();
+    } catch (e: any) {
+      setError(e?.message || '開立電子合約失敗');
+    } finally {
+      setCreatingContract(false);
+    }
+  };
+
+  // 依「指定業務」自動分組彙整對帳總表（包含所有已建業務，讓還沒上架卡片的新業務也能先簽總約）
+  const agentSummaries = useMemo(() => {
     const map = new Map<
       string,
       {
-        ownerName: string;
-        ownerContact: string;
+        agentKey: string;
+        agentName: string;
+        agentContact: string;
         activeCount: number;
         activeValue: number;
         pendingCount: number;
@@ -322,14 +429,16 @@ export default function AdminConsignmentPage() {
         accruedRentDiamonds: number;
         settledCash: number;
         totalRecycles: number;
+        latestSignedContract: ContractSummary | null;
+        latestPendingContract: ContractSummary | null;
       }
     >();
 
-    items.forEach((item) => {
-      const key = item.ownerName || '未命名卡主';
-      const entry = map.get(key) || {
-        ownerName: key,
-        ownerContact: item.ownerContact || '',
+    agents.forEach((a) => {
+      map.set(a.id, {
+        agentKey: a.id,
+        agentName: a.name,
+        agentContact: a.contact || '',
         activeCount: 0,
         activeValue: 0,
         pendingCount: 0,
@@ -338,8 +447,28 @@ export default function AdminConsignmentPage() {
         accruedRentDiamonds: 0,
         settledCash: 0,
         totalRecycles: 0,
+        latestSignedContract: null,
+        latestPendingContract: null,
+      });
+    });
+
+    items.forEach((item) => {
+      const key = item.agentId || '__unassigned__';
+      const entry = map.get(key) || {
+        agentKey: key,
+        agentName: item.ownerName || '未指定業務',
+        agentContact: item.ownerContact || '',
+        activeCount: 0,
+        activeValue: 0,
+        pendingCount: 0,
+        pendingCashDue: 0,
+        accruedBonusOrRentCash: 0,
+        accruedRentDiamonds: 0,
+        settledCash: 0,
+        totalRecycles: 0,
+        latestSignedContract: null,
+        latestPendingContract: null,
       };
-      if (!entry.ownerContact && item.ownerContact) entry.ownerContact = item.ownerContact;
       const f = computeConsignmentFinancials(item);
       entry.totalRecycles += item.recycleCount || 0;
 
@@ -358,25 +487,39 @@ export default function AdminConsignmentPage() {
       map.set(key, entry);
     });
 
-    return Array.from(map.values()).sort(
-      (a, b) => b.pendingCashDue - a.pendingCashDue || b.activeValue - a.activeValue
-    );
-  }, [items]);
+    contracts.forEach((c) => {
+      const entry = map.get(c.agentId);
+      if (!entry) return;
+      if (c.status === 'signed' && !entry.latestSignedContract) {
+        entry.latestSignedContract = c;
+      } else if (c.status === 'pending' && !entry.latestPendingContract) {
+        entry.latestPendingContract = c;
+      }
+    });
 
-  // 新增彈窗即時試算
+    return Array.from(map.values()).sort(
+      (a, b) =>
+        b.pendingCashDue - a.pendingCashDue ||
+        b.activeValue - a.activeValue ||
+        (b.latestSignedContract ? 1 : 0) - (a.latestSignedContract ? 1 : 0)
+    );
+  }, [items, agents, contracts]);
+
+  // 彈窗即時試算
   const previewFin = useMemo(() => {
-    const val = Math.max(0, Math.round(Number(agreedValue) || 0));
+    const tier: 'A' | 'B' | 'C' | 'D' =
+      selectedCardValue >= 8000 ? 'A' : selectedCardValue >= 3000 ? 'B' : selectedCardValue >= 600 ? 'C' : 'D';
     return computeConsignmentFinancials({
-      agreedValue: val,
+      agreedValue: selectedCardValue,
       payoutRate: 0.9,
       planType,
-      rewardTier,
+      rewardTier: tier,
       recycleCount: 1,
       rentCurrency,
       rentMonthsAccrued: 1,
       maxRentMonths: CONSIGNMENT_PLANS.flagship_rent.maxRentMonths,
     });
-  }, [agreedValue, planType, rewardTier, rentCurrency]);
+  }, [selectedCardValue, planType, rentCurrency]);
 
   return (
     <div className="min-h-screen bg-[#060912] text-slate-100 p-4 sm:p-6 space-y-5">
@@ -387,10 +530,10 @@ export default function AdminConsignmentPage() {
           <div>
             <h1 className="text-lg sm:text-xl font-black text-white flex items-center gap-2">
               <Handshake className="h-5 w-5 text-[#FDE68A]" />
-              合作寄售與分潤中心（Consignment Hub）
+              合作寄售與分潤中心（綁定業務自動對帳）
             </h1>
             <p className="text-xs text-slate-400 mt-1">
-              雙軌寄售方案管理・<span className="text-[#FDE68A] font-semibold">以「玩家實體出貨」為結算點</span>・收藏庫 85 折買回自動累計回池循環 +2% 分紅
+              直接連動卡片總管「綁定業務＋鎖定基準價＋寄售方案」・<span className="text-[#FDE68A] font-semibold">玩家出貨或抽中滿 7 天未賣回結算 90%</span>・真抽卡買回自動累計 +2% 分紅
             </p>
           </div>
         </div>
@@ -398,12 +541,38 @@ export default function AdminConsignmentPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={handleCopyPitch}
+            onClick={() => {
+              if (!contractAgentId && agents[0]) setContractAgentId(agents[0].id);
+              setShowContractModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-4 py-2 text-xs font-black text-[#120d02] shadow-[0_8px_24px_rgba(245,158,11,0.28)] hover:brightness-105 cursor-pointer"
+          >
+            <Tablet className="h-4 w-4" />
+            平板現場簽約 / 電子合約
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowBindModal(true)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/40 bg-amber-400/10 px-3.5 py-2 text-xs font-bold text-[#FDE68A] hover:bg-amber-400/20 transition cursor-pointer"
           >
-            {copiedPitch ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-            {copiedPitch ? '已複製招商文案' : '一鍵複製招商方案'}
+            <Plus className="h-3.5 w-3.5" />
+            套用現有卡片
           </button>
+          <button
+            type="button"
+            onClick={handleCopyPitch}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.08] transition cursor-pointer"
+          >
+            {copiedPitch ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+            {copiedPitch ? '已複製文案' : '複製文案'}
+          </button>
+          <Link
+            href="/admin/cards/area/all"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.08]"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            卡片總管
+          </Link>
           <button
             type="button"
             onClick={loadData}
@@ -412,14 +581,6 @@ export default function AdminConsignmentPage() {
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             重整
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowAddModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-4 py-2 text-xs font-black text-[#120d02] shadow-[0_8px_24px_rgba(245,158,11,0.28)] hover:brightness-105 cursor-pointer"
-          >
-            <Plus className="h-4 w-4 stroke-[2.5]" />
-            新增寄售卡片
           </button>
         </div>
       </div>
@@ -442,7 +603,7 @@ export default function AdminConsignmentPage() {
       {/* 4 張財務 KPI 卡 */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-4">
-          <div className="text-[11px] text-slate-400">寄售中卡片 / 核定總值</div>
+          <div className="text-[11px] text-slate-400">寄售中卡片 / 基準總值</div>
           <div className="mt-1 flex items-baseline gap-2 tabular-nums">
             <span className="text-xl font-black text-[#FDE68A]">{kpi.activeCount} 張</span>
             <span className="text-xs text-slate-400">NT${kpi.activeTotalValue.toLocaleString()}</span>
@@ -476,8 +637,8 @@ export default function AdminConsignmentPage() {
       <div className="inline-flex rounded-xl border border-white/[0.08] bg-black/40 p-1 gap-1">
         {[
           { id: 'cards' as const, label: `寄售卡片清單 (${items.length})`, icon: FileText },
-          { id: 'partners' as const, label: `卡主對帳總表 (${partnerSummaries.length})`, icon: Users },
-          { id: 'plans' as const, label: '雙軌方案與招商話術', icon: Crown },
+          { id: 'partners' as const, label: `業務對帳與電子合約 (${agentSummaries.length})`, icon: Users },
+          { id: 'plans' as const, label: '雙軌方案與招商圖', icon: Crown },
         ].map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -502,7 +663,7 @@ export default function AdminConsignmentPage() {
       {/* === 分頁 1：寄售卡片清單 === */}
       {tab === 'cards' && (
         <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-4 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
@@ -527,26 +688,43 @@ export default function AdminConsignmentPage() {
                 </button>
               ))}
             </div>
-            <div className="relative w-full sm:w-64">
-              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="搜尋卡主名稱或卡片..."
-                className="w-full rounded-xl border border-white/[0.1] bg-black/40 pl-8 pr-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-300/50"
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={agentFilter}
+                onChange={(e) => setAgentFilter(e.target.value)}
+                className="rounded-xl border border-white/[0.1] bg-black/50 px-3 py-2 text-xs font-bold text-slate-200 outline-none focus:border-amber-300/50 cursor-pointer"
+              >
+                <option value="all" className="bg-[#0a0f1c]">全部業務</option>
+                {agents.map((a) => (
+                  <option key={a.id} value={a.id} className="bg-[#0a0f1c]">
+                    👤 {a.name}
+                  </option>
+                ))}
+                <option value="__unassigned__" className="bg-[#0a0f1c]">未指定業務</option>
+              </select>
+              <div className="relative w-full sm:w-56">
+                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="搜尋業務或卡片名稱..."
+                  className="w-full rounded-xl border border-white/[0.1] bg-black/40 pl-8 pr-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-300/50"
+                />
+              </div>
             </div>
           </div>
 
           {loading ? (
             <div className="py-16 flex items-center justify-center gap-2 text-xs text-slate-400">
               <Loader2 className="h-4 w-4 animate-spin text-[#FDE68A]" />
-              正在載入寄售資料...
+              正在從卡片總管同步寄售資料...
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="py-16 text-center space-y-2">
-              <p className="text-sm font-bold text-slate-300">目前尚無符合條件的寄售卡片</p>
-              <p className="text-xs text-slate-500">點擊右上角「新增寄售卡片」即可從卡片總管快速綁定卡主與拆帳方案。</p>
+              <p className="text-sm font-bold text-slate-300">目前尚無設定寄售方案的卡片</p>
+              <p className="text-xs text-slate-500">
+                在「卡片總管」新增／編輯卡片時直接選擇「綁定業務」＋「合作寄售方案」，或點右上角「快速套用現有卡片」即可自動出現在這裡計算！
+              </p>
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -565,7 +743,7 @@ export default function AdminConsignmentPage() {
                     key={item.id}
                     className="rounded-xl border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.045] p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 transition"
                   >
-                    {/* 左：卡片資訊與卡主 */}
+                    {/* 左：卡片資訊與綁定業務 */}
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="h-16 w-12 rounded-lg border border-white/10 bg-black/50 overflow-hidden shrink-0 flex items-center justify-center">
                         {item.cardImageUrl ? (
@@ -593,20 +771,30 @@ export default function AdminConsignmentPage() {
                               ? `方案 B・招牌月租 (${item.rentCurrency === 'diamonds' ? '2% 鑽' : '1.5% 現'})`
                               : '方案 A・標準循環 90%'}
                           </span>
-                          {item.liveAllCardSold && item.status === 'active' && (
-                            <span className="rounded-full border border-rose-400/45 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300">
-                              總管已售出・請確認是否申請出貨
+                          {item.isSevenDayEligible ? (
+                            <span className="rounded-full border border-amber-300/70 bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-2.5 py-0.5 text-[10px] font-black text-[#120d02]">
+                              已抽走滿 {item.daysSinceSold} 天・視同成交可撥款
                             </span>
-                          )}
+                          ) : item.liveAllCardSold && item.status === 'active' ? (
+                            <span className="rounded-full border border-rose-400/45 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                              {item.daysSinceSold !== null && item.daysSinceSold !== undefined
+                                ? `已抽走 ${item.daysSinceSold} 天（滿 7 天或出貨即結算）`
+                                : '總管已售出・請確認是否出貨'}
+                            </span>
+                          ) : null}
                         </div>
                         <div className="text-sm font-bold text-white truncate">{item.cardTitle}</div>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-400 tabular-nums">
                           <span>
-                            卡主：<strong className="text-slate-200">{item.ownerName}</strong>
-                            {item.ownerContact ? ` (${item.ownerContact})` : ''}
+                            綁定業務：<strong className="text-[#FDE68A]">👤 {item.ownerName}</strong>
                           </span>
-                          <span>核定原價：NT${item.agreedValue.toLocaleString()}</span>
-                          <span>出貨底價(90%)：NT${f.basePayoutCash.toLocaleString()}</span>
+                          <span>
+                            鎖定基準價：NT${item.agreedValue.toLocaleString()}
+                            {item.liveAllCardValue !== undefined && item.liveAllCardValue !== item.agreedValue && (
+                              <span className="ml-1 text-slate-500">（目前總管價 NT${item.liveAllCardValue.toLocaleString()}）</span>
+                            )}
+                          </span>
+                          <span>成交底價(90%)：NT${f.basePayoutCash.toLocaleString()}</span>
                         </div>
                         {item.note && (
                           <div className="text-[11px] text-slate-500 truncate">備註：{item.note}</div>
@@ -713,17 +901,17 @@ export default function AdminConsignmentPage() {
                               type="button"
                               disabled={isBusy}
                               onClick={() =>
-                                runAction(item.id, { action: 'update_status', status: 'shipped_pending_payout' }, '已標記為「已出貨待撥款」')
+                                runAction(item.id, { action: 'update_status', status: 'shipped_pending_payout' }, '已標記為「確定成交待撥款」')
                               }
                               className="rounded-lg bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-2.5 py-1.5 text-[11px] font-black text-[#120d02] hover:brightness-105 disabled:opacity-40 cursor-pointer"
                             >
-                              標記出貨
+                              {item.isSevenDayEligible ? '確認滿7天待撥' : '標記成交待撥'}
                             </button>
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={() => {
-                                if (!window.confirm(`確認將「${item.cardTitle}」標記為已退還給 ${item.ownerName}？`)) return;
+                                if (!window.confirm(`確認將「${item.cardTitle}」標記為已退還給業務「${item.ownerName}」？`)) return;
                                 runAction(item.id, { action: 'update_status', status: 'returned' }, '已標記為退卡');
                               }}
                               className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 hover:bg-white/[0.08] cursor-pointer"
@@ -737,7 +925,7 @@ export default function AdminConsignmentPage() {
                             type="button"
                             disabled={isBusy}
                             onClick={() => {
-                              if (!window.confirm(`確認已撥款 NT$${f.totalCashDueOnShipment.toLocaleString()} 給 ${item.ownerName} 並結清此單？`)) return;
+                              if (!window.confirm(`確認已撥款 NT$${f.totalCashDueOnShipment.toLocaleString()} 給業務「${item.ownerName}」並結清？`)) return;
                               runAction(item.id, { action: 'update_status', status: 'settled' }, '已確認撥款並結清！');
                             }}
                             className="rounded-lg border border-emerald-400/50 bg-emerald-500/20 px-3 py-1.5 text-[11px] font-black text-emerald-300 hover:bg-emerald-500/30 cursor-pointer"
@@ -760,13 +948,13 @@ export default function AdminConsignmentPage() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => {
-                            if (!window.confirm(`確定要刪除「${item.cardTitle}」的寄售紀錄嗎？`)) return;
-                            runAction(item.id, { action: 'delete' }, '已刪除寄售紀錄');
+                            if (!window.confirm(`確定要解除「${item.cardTitle}」的寄售方案標記嗎？（不會刪除卡片總管裡的卡片）`)) return;
+                            runAction(item.id, { action: 'unbind' }, '已解除寄售標記（卡片保留於總管）');
                           }}
-                          title="刪除紀錄"
+                          title="解除寄售標記（不刪除卡片）"
                           className="rounded-lg border border-white/10 p-1.5 text-slate-500 hover:text-rose-400 hover:border-rose-400/35 cursor-pointer"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Unlink className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>
@@ -778,68 +966,205 @@ export default function AdminConsignmentPage() {
         </div>
       )}
 
-      {/* === 分頁 2：卡主對帳總表 === */}
+      {/* === 分頁 2：業務寄售對帳與電子合約 === */}
       {tab === 'partners' && (
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-black text-white flex items-center gap-2">
-                <Wallet className="h-4 w-4 text-[#FDE68A]" />
-                卡主應付對帳總表
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                自動依卡主彙整「已出貨待撥款金額」、「在架卡片總值」與「累計循環分紅／招牌月租」，方便月底一次對帳撥款。
-              </p>
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-black text-white flex items-center gap-2">
+                  <Wallet className="h-4 w-4 text-[#FDE68A]" />
+                  指定業務寄售對帳 & 電子合約綁定
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  直接依業務管理寄售對帳與線上電子合約，點「平板現場簽約」即可讓卡主當場手寫簽名並自動綁定！
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowContractModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-3.5 py-2 text-xs font-black text-[#120d02] cursor-pointer"
+              >
+                <FileSignature className="h-3.5 w-3.5" />
+                新增業務 / 開立合約
+              </button>
             </div>
+
+            {agentSummaries.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-500">尚無業務資料，點擊右上角「新增業務 / 開立合約」即可開始。</div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {agentSummaries.map((p) => {
+                  const isRealAgent = p.agentKey !== '__unassigned__';
+                  return (
+                    <div
+                      key={p.agentKey}
+                      className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-sm font-black text-white flex items-center gap-2 flex-wrap">
+                            <span>👤 {p.agentName}</span>
+                            {p.latestSignedContract ? (
+                              <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                                ✅ 已簽署電子合約
+                              </span>
+                            ) : p.latestPendingContract ? (
+                              <span className="rounded-full border border-amber-300/40 bg-amber-400/15 px-2 py-0.5 text-[10px] font-bold text-[#FDE68A]">
+                                ⏳ 合約待簽署
+                              </span>
+                            ) : (
+                              <span className="rounded-full border border-white/15 bg-white/[0.05] px-2 py-0.5 text-[10px] font-semibold text-slate-400">
+                                未簽約
+                              </span>
+                            )}
+                          </div>
+                          {p.agentContact && <div className="text-[11px] text-slate-400 mt-0.5">{p.agentContact}</div>}
+                        </div>
+                        {p.pendingCashDue > 0 ? (
+                          <span className="shrink-0 rounded-full border border-amber-300/50 bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-black text-[#FDE68A] tabular-nums">
+                            待撥款 NT${p.pendingCashDue.toLocaleString()}
+                          </span>
+                        ) : (
+                          <span className="shrink-0 rounded-full border border-white/10 bg-black/40 px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-400">
+                            無待撥款
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 rounded-lg bg-black/40 border border-white/[0.06] p-2.5 text-center tabular-nums">
+                        <div>
+                          <div className="text-[10px] text-slate-400">在架寄售</div>
+                          <div className="text-xs font-bold text-white mt-0.5">
+                            {p.activeCount} 張 · NT${p.activeValue.toLocaleString()}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-400">累計循環／月租</div>
+                          <div className="text-xs font-bold text-emerald-400 mt-0.5">
+                            NT${p.accruedBonusOrRentCash.toLocaleString()}
+                            {p.accruedRentDiamonds > 0 ? ` +${p.accruedRentDiamonds.toLocaleString()}鑽` : ''}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-400">歷史已結清</div>
+                          <div className="text-xs font-bold text-slate-200 mt-0.5">
+                            NT${p.settledCash.toLocaleString()}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 電子合約快速操作列 */}
+                      {isRealAgent && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={creatingContract}
+                            onClick={() => handleLaunchContract('tablet', p.agentKey)}
+                            className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-2.5 py-1.5 text-[11px] font-black text-[#120d02] hover:brightness-105 cursor-pointer"
+                          >
+                            <Tablet className="h-3.5 w-3.5" />
+                            {p.latestSignedContract ? '平板追加簽約' : '平板現場簽約'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={creatingContract}
+                            onClick={() => handleLaunchContract('copy', p.agentKey)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-300/35 bg-amber-400/10 px-2.5 py-1.5 text-[11px] font-bold text-[#FDE68A] hover:bg-amber-400/20 cursor-pointer"
+                          >
+                            <Link2 className="h-3 w-3" />
+                            傳簽約連結
+                          </button>
+                          {p.latestSignedContract && (
+                            <Link
+                              href={`/consignment-sign/${p.latestSignedContract.signToken}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/25"
+                            >
+                              <FileSignature className="h-3 w-3" />
+                              查看合約 / PDF
+                            </Link>
+                          )}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAgentFilter(p.agentKey);
+                          setStatusFilter('all');
+                          setTab('cards');
+                        }}
+                        className="w-full rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.07] py-1.5 text-[11px] font-bold text-slate-300 hover:text-[#FDE68A] transition cursor-pointer"
+                      >
+                        檢視此業務全部寄售卡片 →
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {partnerSummaries.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-500">尚無寄售卡主資料</div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {partnerSummaries.map((p) => (
-                <div
-                  key={p.ownerName}
-                  className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-sm font-black text-white">{p.ownerName}</div>
-                      {p.ownerContact && <div className="text-[11px] text-slate-400">{p.ownerContact}</div>}
-                    </div>
-                    {p.pendingCashDue > 0 ? (
-                      <span className="rounded-full border border-amber-300/50 bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-black text-[#FDE68A] tabular-nums">
-                        待撥款 NT${p.pendingCashDue.toLocaleString()}
+          {/* 歷史電子合約存證紀錄 */}
+          {contracts.length > 0 && (
+            <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-5 space-y-3">
+              <h3 className="text-sm font-black text-white flex items-center gap-2">
+                <FileSignature className="h-4 w-4 text-[#FDE68A]" />
+                電子合約存證紀錄（{contracts.length} 份）
+              </h3>
+              <div className="space-y-2">
+                {contracts.slice(0, 20).map((c) => (
+                  <div
+                    key={c.id}
+                    className="rounded-xl border border-white/[0.08] bg-white/[0.025] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${
+                          c.status === 'signed'
+                            ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
+                            : c.status === 'void'
+                            ? 'border-white/15 bg-white/[0.05] text-slate-500'
+                            : 'border-amber-300/45 bg-amber-400/15 text-[#FDE68A]'
+                        }`}
+                      >
+                        {c.status === 'signed' ? '已簽署' : c.status === 'void' ? '已作廢' : '待簽署'}
                       </span>
-                    ) : (
-                      <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-300">
-                        本期無待撥款
-                      </span>
-                    )}
+                      <span className="font-mono font-bold text-[#FDE68A]">{c.contractNo}</span>
+                      <span className="text-white font-bold">👤 {c.agentName}</span>
+                      {c.partyBName && c.partyBName !== c.agentName && (
+                        <span className="text-slate-400">（簽署人：{c.partyBName}）</span>
+                      )}
+                      <span className="text-slate-500 tabular-nums">· 附卡 {c.cardSnapshotCount} 張</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Link
+                        href={`/consignment-sign/${c.signToken}`}
+                        className="rounded-lg border border-amber-300/40 bg-amber-400/10 px-2.5 py-1 text-[11px] font-bold text-[#FDE68A] hover:bg-amber-400/20"
+                      >
+                        {c.status === 'signed' ? '檢視 / 列印 PDF' : '開啟平板簽約'}
+                      </Link>
+                      {c.status === 'pending' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const url = `${window.location.origin}/consignment-sign/${c.signToken}`;
+                            try {
+                              await navigator.clipboard.writeText(url);
+                              flashSuccess('已複製此合約的遠端簽約連結！');
+                            } catch {
+                              window.prompt('複製連結：', url);
+                            }
+                          }}
+                          className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:bg-white/[0.08] cursor-pointer"
+                        >
+                          複製連結
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-black/40 border border-white/[0.06] p-2.5 text-center tabular-nums">
-                    <div>
-                      <div className="text-[10px] text-slate-400">在架寄售</div>
-                      <div className="text-xs font-bold text-white mt-0.5">
-                        {p.activeCount} 張 · NT${p.activeValue.toLocaleString()}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-slate-400">累計循環／月租</div>
-                      <div className="text-xs font-bold text-emerald-400 mt-0.5">
-                        NT${p.accruedBonusOrRentCash.toLocaleString()}
-                        {p.accruedRentDiamonds > 0 ? ` +${p.accruedRentDiamonds.toLocaleString()}鑽` : ''}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-slate-400">歷史已結清</div>
-                      <div className="text-xs font-bold text-slate-200 mt-0.5">
-                        NT${p.settledCash.toLocaleString()}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -934,7 +1259,7 @@ export default function AdminConsignmentPage() {
             </div>
           </div>
 
-          {/* 3 條保護條款 + LINE 話術預覽 */}
+          {/* 3 條保護條款 + LINE 招商圖與話術 */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-5 space-y-3">
               <h3 className="text-sm font-black text-white flex items-center gap-2">
@@ -998,50 +1323,49 @@ export default function AdminConsignmentPage() {
         </div>
       )}
 
-      {/* === 新增寄售卡片彈窗 === */}
-      {showAddModal && (
+      {/* === 快速幫現有卡片套用寄售方案彈窗 === */}
+      {showBindModal && (
         <div
-          onClick={() => setShowAddModal(false)}
+          onClick={() => setShowBindModal(false)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border border-amber-300/35 border-t-2 border-t-amber-300/70 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.9)] overflow-hidden"
+            className="w-full max-w-xl max-h-[90vh] flex flex-col rounded-2xl border border-amber-300/35 border-t-2 border-t-amber-300/70 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.9)] overflow-hidden"
           >
             <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
               <h2 className="text-base font-black text-white flex items-center gap-2">
                 <Handshake className="h-4 w-4 text-[#FDE68A]" />
-                登記新寄售卡片
+                快速套用現有卡片為寄售方案
               </h2>
-              <button type="button" onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-white cursor-pointer">
+              <button type="button" onClick={() => setShowBindModal(false)} className="text-slate-400 hover:text-white cursor-pointer">
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              {/* 步驟 1：從卡片總管挑選卡片 */}
+              {/* 1. 選卡 */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-[#FDE68A]">1. 從卡片總管選取卡片（綁定後回收將自動累計分紅）</label>
+                <label className="text-xs font-bold text-[#FDE68A]">1. 選擇卡片總管中的現有卡片</label>
                 <div className="relative">
                   <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     value={cardSearch}
                     onChange={(e) => setCardSearch(e.target.value)}
-                    placeholder="輸入球員名或卡名快速搜尋卡片總管..."
+                    placeholder="搜尋球員名、卡名或已綁定業務..."
                     className="w-full rounded-xl border border-white/[0.1] bg-black/45 pl-8 pr-3 py-2 text-xs text-white outline-none focus:border-amber-300/50"
                   />
                 </div>
-                <div className="max-h-36 overflow-y-auto rounded-xl border border-white/[0.08] bg-black/35 p-1.5 space-y-1">
+                <div className="max-h-40 overflow-y-auto rounded-xl border border-white/[0.08] bg-black/35 p-1.5 space-y-1">
                   {candidateCards.map((c: any) => {
                     const isPicked = selectedSourceCardId === c.id;
-                    const already = activeConsignedSourceIds.has(c.id);
+                    const already = consignedIds.has(c.id);
                     return (
                       <button
                         key={c.id}
                         type="button"
-                        disabled={already}
                         onClick={() => handleSelectCandidate(c)}
-                        className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition cursor-pointer disabled:opacity-40 ${
+                        className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
                           isPicked
                             ? 'bg-amber-400/20 border border-amber-300/50 text-[#FDE68A]'
                             : 'hover:bg-white/[0.05] text-slate-200 border border-transparent'
@@ -1049,7 +1373,8 @@ export default function AdminConsignmentPage() {
                       >
                         <span className="truncate font-medium">
                           {String(c.name || c.title || '未命名')}
-                          {already ? '（已登記寄售中）' : ''}
+                          {c.agentName ? ` · 👤${c.agentName}` : ''}
+                          {already ? '（已套用寄售）' : ''}
                         </span>
                         <span className="shrink-0 font-bold text-amber-200 tabular-nums">
                           NT${Number(c.sellPrice || 0).toLocaleString()}
@@ -1060,65 +1385,26 @@ export default function AdminConsignmentPage() {
                 </div>
               </div>
 
-              {/* 步驟 2：卡主與核定原價 */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">卡片名稱</label>
-                  <input
-                    value={cardTitle}
-                    onChange={(e) => setCardTitle(e.target.value)}
-                    placeholder="選擇卡片後自動帶入"
-                    className="w-full rounded-xl border border-white/[0.1] bg-black/45 px-3 py-2 text-xs text-white outline-none focus:border-amber-300/50"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">核定原價 (NT$)</label>
-                    <input
-                      type="number"
-                      value={agreedValue}
-                      onChange={(e) => setAgreedValue(e.target.value)}
-                      className="w-full rounded-xl border border-white/[0.1] bg-black/45 px-3 py-2 text-xs text-[#FDE68A] font-bold tabular-nums outline-none focus:border-amber-300/50"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">對應賞別</label>
-                    <select
-                      value={rewardTier}
-                      onChange={(e) => setRewardTier(e.target.value as any)}
-                      className="w-full rounded-xl border border-white/[0.1] bg-[#0a0f1c] px-2.5 py-2 text-xs text-white outline-none focus:border-amber-300/50"
-                    >
-                      <option value="A">A 賞</option>
-                      <option value="B">B 賞</option>
-                      <option value="C">C 賞</option>
-                      <option value="D">D 賞</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">卡主名稱 *</label>
-                  <input
-                    value={ownerName}
-                    onChange={(e) => setOwnerName(e.target.value)}
-                    placeholder="例如：阿明卡店 / 王小明"
-                    className="w-full rounded-xl border border-white/[0.1] bg-black/45 px-3 py-2 text-xs text-white outline-none focus:border-amber-300/50"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">聯絡方式（LINE / 電話）</label>
-                  <input
-                    value={ownerContact}
-                    onChange={(e) => setOwnerContact(e.target.value)}
-                    placeholder="選填，方便撥款通知"
-                    className="w-full rounded-xl border border-white/[0.1] bg-black/45 px-3 py-2 text-xs text-white outline-none focus:border-amber-300/50"
-                  />
-                </div>
+              {/* 2. 選既有業務 */}
+              <div>
+                <label className="block text-xs font-bold text-[#FDE68A] mb-1.5">2. 綁定對帳業務（從現有業務清單選擇）</label>
+                <select
+                  value={selectedAgentId}
+                  onChange={(e) => setSelectedAgentId(e.target.value)}
+                  className="w-full rounded-xl border border-white/[0.12] bg-black/50 px-3 py-2.5 text-xs font-bold text-white outline-none focus:border-amber-300/60"
+                >
+                  <option value="" className="bg-[#0a0f1c]">請選擇指定業務...</option>
+                  {agents.map((a) => (
+                    <option key={a.id} value={a.id} className="bg-[#0a0f1c]">
+                      👤 {a.name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              {/* 步驟 3：選擇方案 */}
+              {/* 3. 選寄售方案 */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-[#FDE68A]">2. 選擇合作分潤方案</label>
+                <label className="text-xs font-bold text-[#FDE68A]">3. 選擇寄售分潤方案</label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
@@ -1131,7 +1417,7 @@ export default function AdminConsignmentPage() {
                   >
                     <div className="text-xs font-black text-white">方案 A｜標準循環寄售</div>
                     <div className="text-[11px] text-slate-400 mt-0.5">
-                      出貨實領 90% ＋ A 賞(8,000+)每次買回回池 +2%（上限 10%）
+                      出貨 90% ＋ A 賞(8,000+)每次回池 +2%（上限 10%）
                     </div>
                   </button>
                   <button
@@ -1145,7 +1431,7 @@ export default function AdminConsignmentPage() {
                   >
                     <div className="text-xs font-black text-[#FDE68A]">方案 B｜招牌神卡邀請制</div>
                     <div className="text-[11px] text-slate-400 mt-0.5">
-                      出貨實領 90% ＋ 每月 1.5% 現金或 2% 鑽石（封頂 3 月）
+                      出貨 90% ＋ 每月 1.5% 現金或 2% 鑽石（封頂 3 月）
                     </div>
                   </button>
                 </div>
@@ -1162,7 +1448,7 @@ export default function AdminConsignmentPage() {
                           : 'border-white/10 text-slate-400'
                       }`}
                     >
-                      現金 1.5% / 月（最高 4.5%）
+                      現金 1.5% / 月
                     </button>
                     <button
                       type="button"
@@ -1173,45 +1459,48 @@ export default function AdminConsignmentPage() {
                           : 'border-white/10 text-slate-400'
                       }`}
                     >
-                      站內鑽石 2% / 月（最高 6%）
+                      站內鑽石 2% / 月
                     </button>
                   </div>
                 )}
               </div>
 
-              {/* 即時試算摘要 */}
-              <div className="rounded-xl border border-amber-300/25 bg-black/45 p-3 text-xs space-y-1 tabular-nums">
-                <div className="flex items-center justify-between text-slate-300">
-                  <span>玩家出貨時基本實付（90%）</span>
-                  <span className="font-black text-[#FDE68A]">NT${previewFin.basePayoutCash.toLocaleString()}</span>
+              {/* 即時試算 */}
+              {selectedCardValue > 0 && (
+                <div className="rounded-xl border border-amber-300/25 bg-black/45 p-3 text-xs space-y-1 tabular-nums">
+                  <div className="text-[11px] text-slate-400 truncate">已選：{selectedCardTitle}</div>
+                  <div className="flex items-center justify-between text-slate-300">
+                    <span>出貨底價實付（90%）</span>
+                    <span className="font-black text-[#FDE68A]">NT${previewFin.basePayoutCash.toLocaleString()}</span>
+                  </div>
+                  {planType === 'standard_cycle' ? (
+                    <div className="flex items-center justify-between text-slate-400 text-[11px]">
+                      <span>A 賞單次回池 / 封頂上限</span>
+                      <span>
+                        {previewFin.recycleBonusCash > 0
+                          ? `+NT$${previewFin.recycleBonusCash.toLocaleString()} / 次（上限 NT$${previewFin.recycleBonusCapCash.toLocaleString()}）`
+                          : '未滿 NT$8,000，採純寄售 90%'}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between text-slate-400 text-[11px]">
+                      <span>每月招牌租金（封頂 3 月）</span>
+                      <span className="text-cyan-300 font-semibold">
+                        {rentCurrency === 'diamonds'
+                          ? `+${previewFin.rentDiamondsAccrued.toLocaleString()} 鑽 / 月`
+                          : `+NT$${previewFin.rentCashAccrued.toLocaleString()} / 月`}
+                      </span>
+                    </div>
+                  )}
                 </div>
-                {planType === 'standard_cycle' ? (
-                  <div className="flex items-center justify-between text-slate-400 text-[11px]">
-                    <span>A 賞單次回池分紅 / 封頂上限</span>
-                    <span>
-                      {previewFin.recycleBonusCash > 0
-                        ? `+NT$${previewFin.recycleBonusCash.toLocaleString()} / 次（封頂 +NT$${previewFin.recycleBonusCapCash.toLocaleString()}）`
-                        : '未達 A 賞 NT$8,000 門檻，採純寄售 90%'}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between text-slate-400 text-[11px]">
-                    <span>每月招牌展示租金（封頂 3 個月）</span>
-                    <span className="text-cyan-300 font-semibold">
-                      {rentCurrency === 'diamonds'
-                        ? `+${previewFin.rentDiamondsAccrued.toLocaleString()} 鑽 / 月（3 月封頂 ${(previewFin.rentDiamondsAccrued * 3).toLocaleString()} 鑽）`
-                        : `+NT$${previewFin.rentCashAccrued.toLocaleString()} / 月（3 月封頂 NT$${(previewFin.rentCashAccrued * 3).toLocaleString()}）`}
-                    </span>
-                  </div>
-                )}
-              </div>
+              )}
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-400 mb-1">備註（選填）</label>
                 <input
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="例如：約定先放 60 天、PSA 10 原盒寄放..."
+                  placeholder="例如：約定寄放 60 天..."
                   className="w-full rounded-xl border border-white/[0.1] bg-black/45 px-3 py-2 text-xs text-white outline-none focus:border-amber-300/50"
                 />
               </div>
@@ -1220,7 +1509,7 @@ export default function AdminConsignmentPage() {
             <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-white/[0.08] bg-black/40">
               <button
                 type="button"
-                onClick={() => setShowAddModal(false)}
+                onClick={() => setShowBindModal(false)}
                 className="rounded-xl border border-white/15 px-4 py-2 text-xs font-bold text-slate-300 hover:bg-white/[0.06] cursor-pointer"
               >
                 取消
@@ -1228,11 +1517,149 @@ export default function AdminConsignmentPage() {
               <button
                 type="button"
                 disabled={saving}
-                onClick={handleCreate}
+                onClick={handleBindCard}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-5 py-2 text-xs font-black text-[#120d02] hover:brightness-105 disabled:opacity-50 cursor-pointer"
               >
                 {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                確認登記寄售
+                套用並綁定業務
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* === 開立電子合約 / 平板現場簽約彈窗 === */}
+      {showContractModal && (
+        <div
+          onClick={() => setShowContractModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl border border-amber-300/40 border-t-2 border-t-amber-300/75 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.92)] overflow-hidden"
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
+              <h2 className="text-base font-black text-white flex items-center gap-2">
+                <Tablet className="h-4 w-4 text-[#FDE68A]" />
+                開立線上電子合約（支援平板手寫簽名）
+              </h2>
+              <button type="button" onClick={() => setShowContractModal(false)} className="text-slate-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {/* 選既有業務或現場快速新增業務 */}
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-[#FDE68A]">1. 選擇要綁定簽約的業務帳號</label>
+                <select
+                  value={contractAgentId}
+                  onChange={(e) => setContractAgentId(e.target.value)}
+                  className="w-full rounded-xl border border-white/[0.12] bg-black/50 px-3 py-2.5 text-xs font-bold text-white outline-none focus:border-amber-300/60"
+                >
+                  <option value="" className="bg-[#0a0f1c]">請選擇指定業務...</option>
+                  {agents.map((a) => (
+                    <option key={a.id} value={a.id} className="bg-[#0a0f1c]">
+                      👤 {a.name}
+                    </option>
+                  ))}
+                </select>
+                <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-3 space-y-2">
+                  <div className="text-[11px] font-bold text-slate-400">還沒有這個業務？現場直接建一個：</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      value={newAgentName}
+                      onChange={(e) => setNewAgentName(e.target.value)}
+                      placeholder="新業務／卡商名稱"
+                      className="rounded-lg border border-white/10 bg-black/50 px-2.5 py-1.5 text-xs text-white outline-none focus:border-amber-300/50"
+                    />
+                    <input
+                      value={newAgentContact}
+                      onChange={(e) => setNewAgentContact(e.target.value)}
+                      placeholder="電話或 LINE（選填）"
+                      className="rounded-lg border border-white/10 bg-black/50 px-2.5 py-1.5 text-xs text-white outline-none focus:border-amber-300/50"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={creatingAgent || !newAgentName.trim()}
+                    onClick={handleQuickCreateAgent}
+                    className="rounded-lg border border-amber-300/40 bg-amber-400/15 px-3 py-1 text-[11px] font-bold text-[#FDE68A] hover:bg-amber-400/25 disabled:opacity-40 cursor-pointer"
+                  >
+                    {creatingAgent ? '建立中...' : '+ 新增業務並自動選取'}
+                  </button>
+                </div>
+              </div>
+
+              {/* 合約條款快速選項 */}
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">撥款週期</label>
+                  <select
+                    value={contractPayoutCycle}
+                    onChange={(e) => setContractPayoutCycle(e.target.value as any)}
+                    className="w-full rounded-xl border border-white/10 bg-black/50 px-2.5 py-2 text-xs font-bold text-white outline-none"
+                  >
+                    <option value="monthly" className="bg-[#0a0f1c]">月結（次月 5 日）</option>
+                    <option value="weekly" className="bg-[#0a0f1c]">週結（每週五結算）</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">跨行匯費負擔</label>
+                  <select
+                    value={contractFeePayer}
+                    onChange={(e) => setContractFeePayer(e.target.value as any)}
+                    className="w-full rounded-xl border border-white/10 bg-black/50 px-2.5 py-2 text-xs font-bold text-white outline-none"
+                  >
+                    <option value="platform" className="bg-[#0a0f1c]">平台（甲方）負擔</option>
+                    <option value="owner" className="bg-[#0a0f1c]">卡主貨款內扣</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">提前退卡運費</label>
+                  <select
+                    value={contractReturnPayer}
+                    onChange={(e) => setContractReturnPayer(e.target.value as any)}
+                    className="w-full rounded-xl border border-white/10 bg-black/50 px-2.5 py-2 text-xs font-bold text-white outline-none"
+                  >
+                    <option value="owner" className="bg-[#0a0f1c]">乙方負擔</option>
+                    <option value="negotiated" className="bg-[#0a0f1c]">雙方協議</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">管轄地方法院</label>
+                  <input
+                    value={contractCourt}
+                    onChange={(e) => setContractCourt(e.target.value)}
+                    placeholder="臺中"
+                    className="w-full rounded-xl border border-white/10 bg-black/50 px-3 py-2 text-xs font-bold text-white outline-none"
+                  />
+                </div>
+              </div>
+
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                開立時會自動把此業務目前於卡片總管設定好的寄售卡片帶入「附件一點交明細表」；若尚未建卡，則自動以「業務長期框架總約」形式簽署。
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 px-5 py-4 border-t border-white/[0.08] bg-black/40">
+              <button
+                type="button"
+                disabled={creatingContract || !contractAgentId}
+                onClick={() => handleLaunchContract('copy')}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-300/40 bg-amber-400/10 py-2.5 text-xs font-bold text-[#FDE68A] hover:bg-amber-400/20 disabled:opacity-40 cursor-pointer"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                產生連結傳 LINE 遠端簽署
+              </button>
+              <button
+                type="button"
+                disabled={creatingContract || !contractAgentId}
+                onClick={() => handleLaunchContract('tablet')}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-black text-[#120d02] hover:brightness-105 disabled:opacity-40 cursor-pointer"
+              >
+                {creatingContract ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Tablet className="h-3.5 w-3.5" />}
+                直接用這台平板現場簽約 →
               </button>
             </div>
           </div>

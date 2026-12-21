@@ -180,22 +180,22 @@ export function Footer() {
             <ul className="space-y-2.5 text-xs text-slate-400">
               <li>
                 <Link href="/wish-pack" className="hover:text-[#FDE68A] transition-colors">
-                  Wish Pack 許願卡包
+                  許願卡包
                 </Link>
               </li>
               <li>
-                <Link href="/draw" className="hover:text-[#FDE68A] transition-colors">
-                  GodPack 一番賞
+                <Link href="/draw?mode=god-pack" className="hover:text-[#FDE68A] transition-colors">
+                  一番賞池
                 </Link>
               </li>
               <li>
                 <Link href="/exhibitions" className="hover:text-[#FDE68A] transition-colors">
-                  卡展行事曆
+                  卡展日曆
                 </Link>
               </li>
               <li>
                 <Link href="/collection" className="hover:text-[#FDE68A] transition-colors">
-                  個人專屬收藏庫
+                  我的卡庫
                 </Link>
               </li>
             </ul>

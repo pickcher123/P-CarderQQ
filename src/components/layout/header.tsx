@@ -38,10 +38,10 @@ import { resolveMemberCashbackRate } from '@/lib/member-cashback';
 import { isSuperAdminEmail, useIsAdmin } from '@/hooks/use-is-admin';
 
 const navLinks = [
-  { href: '/wish-pack', label: '許願福袋', icon: Sparkles, color: "text-[#FDE68A]", flag: 'isWishPackEnabled' },
-  { href: '/draw?mode=god-pack', label: 'GodPack 一番賞', icon: Package, color: "text-[#FDE68A]", flag: 'isDrawEnabled' },
-  { href: '/exhibitions', label: '卡展行事曆', icon: Calendar, color: "text-slate-100", flag: 'isExhibitionsEnabled' },
-  { href: '/collection', label: '收藏庫', icon: Library, color: "text-[#FDE68A]" },
+  { href: '/wish-pack', label: '許願卡包', icon: Sparkles, color: "text-[#FDE68A]", flag: 'isWishPackEnabled' },
+  { href: '/draw?mode=god-pack', label: '一番賞池', icon: Package, color: "text-[#FDE68A]", flag: 'isDrawEnabled' },
+  { href: '/exhibitions', label: '卡展日曆', icon: Calendar, color: "text-slate-100", flag: 'isExhibitionsEnabled' },
+  { href: '/collection', label: '我的卡庫', icon: Library, color: "text-[#FDE68A]" },
 ];
 
 export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) {
@@ -212,7 +212,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     ? "bg-amber-400/[0.08] hover:bg-amber-400/[0.14] border-amber-300/45 hover:border-amber-300/70 text-amber-100"
                     : "bg-white/[0.05] hover:bg-white/[0.09] border-white/[0.12] hover:border-amber-300/40 text-slate-100 hover:text-white"
                 )}
-                title="轉盤/兌換"
+                title="轉盤兌換"
               >
                 <div className="relative flex items-center justify-center">
                   <CheckInTicketIcon className="h-4 w-4 text-amber-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-rotate-6 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]" />
@@ -223,7 +223,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     </span>
                   )}
                 </div>
-                <span className="text-xs font-medium tracking-wide hidden sm:inline">轉盤/兌換</span>
+                <span className="text-xs font-medium tracking-wide hidden sm:inline">轉盤兌換</span>
               </button>
 
               {/* 未抽每日轉盤時的簡短提醒氣泡（桌機＋手機同步顯示） */}

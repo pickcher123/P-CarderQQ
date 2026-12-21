@@ -33,6 +33,7 @@ const FloatingCardsBackground = dynamic(() => import('@/components/floating-card
 const PoolCard = dynamic(() => import('@/components/pool-card').then(m => m.PoolCard), { ssr: false });
 const PromoRedeemModal = dynamic(() => import('@/components/events/PromoRedeemModal').then(m => m.PromoRedeemModal), { ssr: false });
 const WhyChooseBentoGrid = dynamic(() => import('@/components/home/WhyChooseBentoGrid').then(m => m.WhyChooseBentoGrid), { ssr: false });
+const GetYourPackModal = dynamic(() => import('@/components/home/GetYourPackModal').then(m => m.GetYourPackModal), { ssr: false });
 
 interface NewsItem {
     id: string;
@@ -61,6 +62,7 @@ export default function Home() {
   const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [isPromoModalOpen, setIsPromoModalOpen] = useState(false);
+  const [isPackChoiceOpen, setIsPackChoiceOpen] = useState(false);
   const [isClaimingCommunity, setIsClaimingCommunity] = useState(false);
   const [newsApi, setNewsApi] = useState<CarouselApi>();
   const [newsCurrent, setNewsCurrent] = useState(0);
@@ -259,12 +261,10 @@ export default function Home() {
             
             <p className="text-sm sm:text-lg md:text-xl text-slate-200 max-w-3xl mx-auto font-semibold tracking-wider leading-relaxed px-2">
               <span className="whitespace-nowrap">線上抽卡</span>
-              <span className="text-amber-300/60 mx-1.5">×</span>
-              <span className="whitespace-nowrap">創新玩法</span>
-              <span className="text-amber-300/60 mx-1.5">×</span>
-              <span className="whitespace-nowrap">SHA-256 公平驗證</span>
-              <span className="text-amber-300/60 mx-1.5">×</span>
-              <span className="whitespace-nowrap text-[#FDE68A]">Base 公鏈存證</span>
+              <span className="text-amber-300/60 mx-1.5 sm:mx-2">×</span>
+              <span className="whitespace-nowrap">自選許願</span>
+              <span className="text-amber-300/60 mx-1.5 sm:mx-2">×</span>
+              <span className="whitespace-nowrap text-[#FDE68A]">公鏈存證</span>
             </p>
           </div>
           
@@ -276,8 +276,9 @@ export default function Home() {
                 className="pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-r from-amber-300/60 via-[#FDE68A]/70 to-amber-500/60 blur-lg opacity-75 animate-pulse"
                 aria-hidden="true"
               />
-              <Link
-                href="/draw"
+              <button
+                type="button"
+                onClick={() => setIsPackChoiceOpen(true)}
                 className="group relative overflow-hidden h-11 sm:h-12 px-7 sm:px-8 rounded-full font-black text-sm sm:text-base tracking-wide bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] ring-1 ring-[#FFFBEB]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_0_24px_rgba(251,191,36,0.55),0_6px_18px_rgba(245,158,11,0.4)] hover:brightness-105 hover:scale-[1.03] active:scale-[0.97] transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 {/* 表面斜向流光掃過 */}
@@ -288,7 +289,7 @@ export default function Home() {
                 <Sparkles className="relative z-10 w-4 h-4 fill-[#120d02] stroke-[#120d02] shrink-0" />
                 <span className="relative z-10">Get Your Pack</span>
                 <ArrowRight className="relative z-10 w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </Link>
+              </button>
             </div>
           </div>
           {/* 按鈕下方展台投影光暈 */}
@@ -605,6 +606,14 @@ export default function Home() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* 🎴 Get Your Pack 神秘卡包二選一彈窗 */}
+      {isPackChoiceOpen && (
+        <GetYourPackModal
+          open={isPackChoiceOpen}
+          onOpenChange={setIsPackChoiceOpen}
+        />
+      )}
 
       {/* 🎁 開幕免費領券中心 / 兌換碼彈窗（點擊開啟時才動態載入） */}
       {isPromoModalOpen && (

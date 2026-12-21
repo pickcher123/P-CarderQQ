@@ -83,20 +83,19 @@ const sidebarNavItems: NavSection[] = [
     items: [
       { href: '/admin', label: '營運總覽', icon: LayoutDashboard, permission: null, desc: '即時數據與核心狀態' },
       { href: '/admin/reports', label: '營業報表', icon: BarChartHorizontal, permission: 'reports', desc: '營收與毛利分析' },
-      { href: '/admin/orders', label: '交易紀錄', icon: FileText, permission: 'orders', desc: '點數與各項消費流水' },
+      { href: '/admin/orders', label: '交易紀錄', icon: FileText, permission: 'orders', desc: '點數消費流水與轉點紀錄' },
       { href: '/admin/deposits', label: '儲值管理', icon: CreditCard, permission: 'deposits', desc: '金流儲值審核與紀錄' },
-      { href: '/admin/conversions', label: '轉點紀錄', icon: RefreshCw, permission: 'conversions', desc: '玩家點數轉換歷史' },
+      { href: '/admin/agents', label: '業務專區', icon: Handshake, permission: 'agents', desc: '業務業績、寄售分潤與電子合約' },
     ]
   },
   { 
     title: '遊戲與卡池', 
     badge: '玩法',
     items: [
-      { href: '/admin/cards', label: '卡片總管', icon: CreditCard, permission: 'cards', desc: '卡牌資產庫與批次上傳' },
       { href: '/admin/cards/scanner', label: '上傳卡片', icon: UploadCloud, permission: 'cards', desc: '卡片上傳、邊框偵測與正反面裁切' },
+      { href: '/admin/cards', label: '卡片總管', icon: CreditCard, permission: 'cards', desc: '卡牌資產庫與批次管理' },
       { href: '/admin/card-pools', label: '抽卡管理', icon: Package, permission: 'card-pools', desc: '抽卡機率與卡池設定' },
       { href: '/admin/wish-pack', label: '許願卡包', icon: Sparkles, permission: 'card-pools', desc: 'A 賞卡庫、分檔共用池與機率參數' },
-      { href: '/admin/consignment', label: '寄售管理', icon: Handshake, permission: 'cards', desc: '卡主寄售雙軌分潤與對帳中心' },
     ]
   },
   { 
@@ -104,17 +103,14 @@ const sidebarNavItems: NavSection[] = [
     badge: '營運',
     items: [
       { href: '/admin/users', label: '會員資訊', icon: UserCircle, permission: 'users', desc: '帳號查詢、權限與點數' },
-      { href: '/admin/login-logs', label: '登入紀錄', icon: LogIn, permission: 'login-logs', desc: '玩家登入時間、IP、裝置與歷程' },
       { href: '/admin/shipping', label: '出貨管理', icon: Truck, permission: 'shipping', desc: '實體卡片寄送與單號' },
-      { href: '/admin/rewards', label: '會員回饋', icon: Gift, permission: 'rewards', desc: '紅利回饋與兌換設定' },
-      { href: '/admin/daily-wheel', label: '每日轉盤', icon: RefreshCw, permission: 'rewards', desc: '每日轉盤獎項與機率設定' },
+      { href: '/admin/rewards', label: '會員回饋', icon: Gift, permission: 'rewards', desc: '等級權益、每日轉盤與優惠券' },
     ]
   },
   { 
     title: '行銷與推廣', 
     badge: '活動',
     items: [
-      { href: '/admin/coupons', label: '優惠券管理', icon: Ticket, permission: 'coupons', desc: '折價券與兌換碼發放' },
       { href: '/admin/news', label: '消息管理', icon: Newspaper, permission: 'news', desc: '最新消息與專題文章' },
       { href: '/admin/announcements', label: '站內信管理', icon: Megaphone, permission: 'announcements', desc: '雙向站內信與會員來信' },
       { href: '/admin/card-exhibitions', label: '卡展行事曆', icon: Calendar, permission: 'card-exhibitions', desc: '線下卡展活動日程' },
@@ -125,7 +121,7 @@ const sidebarNavItems: NavSection[] = [
     title: '系統與安全', 
     badge: '設定',
     items: [
-      { href: '/admin/materials', label: '品牌與背景', icon: Palette, permission: 'materials', desc: '橫幅輪播與全站主題' },
+      { href: '/admin/login-logs', label: '登入紀錄', icon: LogIn, permission: 'login-logs', desc: '玩家登入時間、IP、裝置與歷程' },
       { href: '/admin/blockchain', label: '區塊鏈存證', icon: ShieldAlert, permission: 'alerts', desc: 'Base 公鏈開獎雜湊存證' },
       { href: '/admin/alerts', label: '異常預警', icon: ShieldAlert, permission: 'alerts', desc: '庫存與金流異常監控' },
       { href: '/admin/activity-logs', label: '操作日誌', icon: FileText, permission: 'activity-logs', desc: '管理員後台操作軌跡' },

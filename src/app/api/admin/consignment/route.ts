@@ -2,9 +2,9 @@ import { NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyAdminRequest } from '@/lib/server-auth';
-import { cleanFirestoreData } from '@/lib/utils';
-import { fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
+import { mapAllCardSport } from '@/lib/wish-pack-sync';
 import {
+  CONSIGNMENT_AUTO_SETTLE_DAYS,
   CONSIGNMENT_PLANS,
   type ConsignmentPlanType,
   type ConsignmentRecord,
@@ -14,8 +14,6 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const COLLECTION = 'consignment_cards';
-
 function toIso(val: any): string | null {
   if (!val) return null;
   if (typeof val.toDate === 'function') return val.toDate().toISOString();
@@ -24,6 +22,9 @@ function toIso(val: any): string | null {
   return null;
 }
 
+/**
+ * 合作寄售與分潤 API（直接以 allCards + agents 為唯一真相來源，免重複建立卡主與卡片資料）
+ */
 export async function GET(req: Request) {
   try {
     const auth = await verifyAdminRequest(req);
@@ -34,79 +35,136 @@ export async function GET(req: Request) {
       return NextResponse.json({ success: false, error: '資料庫服務尚未就緒' }, { status: 503 });
     }
 
-    const snap = await db.collection(COLLECTION).get();
-    const sourceIds = snap.docs
-      .map((d) => String((d.data() as any)?.sourceCardId || '').trim())
-      .filter(Boolean);
-    const liveMap = await fetchLiveAllCardsMap(db, sourceIds);
+    const [cardsSnap, agentsSnap] = await Promise.all([
+      db
+        .collection('allCards')
+        .where('consignmentPlan', 'in', ['standard_cycle', 'flagship_rent'])
+        .select(
+          'name',
+          'title',
+          'sellPrice',
+          'price',
+          'value',
+          'category',
+          'sport',
+          'isSold',
+          'status',
+          'agentId',
+          'agentName',
+          'buybackCount',
+          'soldAt',
+          'consignmentPlan',
+          'consignmentAgreedValue',
+          'consignmentRentCurrency',
+          'consignmentStatus',
+          'consignmentRecycleCount',
+          'consignmentRentMonths',
+          'consignmentNote',
+          'consignmentSettledAt',
+          'lastConsignmentRecycledAt',
+          'createdAt',
+          'updatedAt'
+        )
+        .get(),
+      db.collection('agents').get(),
+    ]);
 
-    const items: ConsignmentRecord[] = snap.docs
+    const agents = agentsSnap.docs.map((doc) => {
+      const d = (doc.data() || {}) as Record<string, any>;
+      return {
+        id: doc.id,
+        name: String(d.name || doc.id).trim(),
+        contact: String(d.contact || d.phone || d.lineId || '').trim(),
+      };
+    });
+    const agentMap = new Map(agents.map((a) => [a.id, a]));
+
+    const items: ConsignmentRecord[] = cardsSnap.docs
       .map((doc) => {
         const d = (doc.data() || {}) as Record<string, any>;
-        const sid = String(d.sourceCardId || '').trim();
-        const live = sid ? liveMap.get(sid) : undefined;
+        const liveVal = Math.max(0, Math.round(Number(d.sellPrice ?? d.price ?? d.value ?? 0)));
+        const agreedVal =
+          Number(d.consignmentAgreedValue) > 0
+            ? Math.round(Number(d.consignmentAgreedValue))
+            : liveVal;
         const planType: ConsignmentPlanType =
-          d.planType === 'flagship_rent' ? 'flagship_rent' : 'standard_cycle';
+          d.consignmentPlan === 'flagship_rent' ? 'flagship_rent' : 'standard_cycle';
         const rentCurrency: FlagshipRentCurrency =
-          d.rentCurrency === 'diamonds' ? 'diamonds' : 'cash';
+          d.consignmentRentCurrency === 'diamonds' ? 'diamonds' : 'cash';
         const status: ConsignmentStatus = ['active', 'shipped_pending_payout', 'settled', 'returned'].includes(
-          d.status
+          d.consignmentStatus
         )
-          ? d.status
+          ? d.consignmentStatus
           : 'active';
+        const agentId = String(d.agentId || '').trim();
+        const agentObj = agentId ? agentMap.get(agentId) : undefined;
+        const ownerName = agentObj?.name || String(d.agentName || '').trim() || '未指定業務';
+        const ownerContact = agentObj?.contact || '';
+        const rewardTier: ConsignmentRecord['rewardTier'] =
+          agreedVal >= 8000 ? 'A' : agreedVal >= 3000 ? 'B' : agreedVal >= 600 ? 'C' : 'D';
+        const isSold = Boolean(d.isSold) || String(d.status || '').toLowerCase() === 'sold';
+        const soldAtIso = toIso(d.soldAt);
+        const soldAtMs = soldAtIso ? Date.parse(soldAtIso) : NaN;
+        const daysSinceSold =
+          isSold && Number.isFinite(soldAtMs)
+            ? Math.max(0, Math.floor((Date.now() - soldAtMs) / (24 * 60 * 60 * 1000)))
+            : null;
+        const isSevenDayEligible = Boolean(
+          isSold && status === 'active' && daysSinceSold !== null && daysSinceSold >= CONSIGNMENT_AUTO_SETTLE_DAYS
+        );
 
         return {
           id: doc.id,
-          sourceCardId: sid,
-          cardTitle: (live && live.exists ? live.title : String(d.cardTitle || '未命名卡片')).trim(),
-          cardImageUrl: sid
-            ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=front`
-            : String(d.cardImageUrl || ''),
-          sport: live && live.exists ? live.sport : String(d.sport || 'basketball'),
-          rewardTier: (['A', 'B', 'C', 'D'].includes(d.rewardTier) ? d.rewardTier : 'A') as ConsignmentRecord['rewardTier'],
-          ownerName: String(d.ownerName || '未填寫卡主').trim(),
-          ownerContact: String(d.ownerContact || '').trim(),
+          sourceCardId: doc.id,
+          cardTitle: String(d.name || d.title || '未命名卡片').trim(),
+          cardImageUrl: `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(doc.id)}&side=front`,
+          sport: mapAllCardSport(d.category || d.sport),
+          rewardTier,
+          agentId: agentId || undefined,
+          ownerName,
+          ownerContact,
           planType,
-          agreedValue: Math.max(0, Math.round(Number(d.agreedValue || live?.value || 0))),
-          payoutRate: Number.isFinite(Number(d.payoutRate)) ? Number(d.payoutRate) : 0.9,
-          recycleBonusRate: Number.isFinite(Number(d.recycleBonusRate))
-            ? Number(d.recycleBonusRate)
-            : CONSIGNMENT_PLANS.standard_cycle.recycleBonusRate,
-          recycleBonusCapRate: Number.isFinite(Number(d.recycleBonusCapRate))
-            ? Number(d.recycleBonusCapRate)
-            : CONSIGNMENT_PLANS.standard_cycle.recycleBonusCapRate,
-          recycleCount: Math.max(0, Math.round(Number(d.recycleCount || 0))),
+          agreedValue: agreedVal,
+          payoutRate: 0.9,
+          recycleBonusRate: CONSIGNMENT_PLANS.standard_cycle.recycleBonusRate,
+          recycleBonusCapRate: CONSIGNMENT_PLANS.standard_cycle.recycleBonusCapRate,
+          recycleCount: Math.max(0, Math.round(Number(d.consignmentRecycleCount ?? 0))),
           rentCurrency,
-          monthlyRentRate: Number.isFinite(Number(d.monthlyRentRate))
-            ? Number(d.monthlyRentRate)
-            : rentCurrency === 'diamonds'
-            ? CONSIGNMENT_PLANS.flagship_rent.diamondMonthlyRate
-            : CONSIGNMENT_PLANS.flagship_rent.cashMonthlyRate,
-          maxRentMonths: Math.max(1, Math.round(Number(d.maxRentMonths || 3))),
-          rentMonthsAccrued: Math.max(0, Math.round(Number(d.rentMonthsAccrued || 0))),
+          monthlyRentRate:
+            planType === 'flagship_rent'
+              ? rentCurrency === 'diamonds'
+                ? CONSIGNMENT_PLANS.flagship_rent.diamondMonthlyRate
+                : CONSIGNMENT_PLANS.flagship_rent.cashMonthlyRate
+              : 0,
+          maxRentMonths: CONSIGNMENT_PLANS.flagship_rent.maxRentMonths,
+          rentMonthsAccrued: Math.max(0, Math.round(Number(d.consignmentRentMonths ?? 0))),
           status,
-          note: String(d.note || '').trim(),
-          liveAllCardValue: live && live.exists ? live.value : undefined,
-          liveAllCardSold: live && live.exists ? live.isSold : undefined,
+          note: String(d.consignmentNote || '').trim(),
+          liveAllCardValue: liveVal,
+          liveAllCardSold: isSold,
+          soldAt: soldAtIso,
+          daysSinceSold,
+          isSevenDayEligible,
           createdAt: toIso(d.createdAt),
           updatedAt: toIso(d.updatedAt),
-          settledAt: toIso(d.settledAt),
-          lastRecycledAt: toIso(d.lastRecycledAt),
+          settledAt: toIso(d.consignmentSettledAt),
+          lastRecycledAt: toIso(d.lastConsignmentRecycledAt),
         };
       })
       .sort((a, b) => {
-        const order: Record<ConsignmentStatus, number> = {
-          shipped_pending_payout: 0,
-          active: 1,
-          settled: 2,
-          returned: 3,
+        const rank = (r: ConsignmentRecord) => {
+          if (r.status === 'shipped_pending_payout') return 0;
+          if (r.isSevenDayEligible) return 1;
+          if (r.status === 'active') return 2;
+          if (r.status === 'settled') return 3;
+          return 4;
         };
-        const od = order[a.status] - order[b.status];
+        const od = rank(a) - rank(b);
         if (od !== 0) return od;
         return b.agreedValue - a.agreedValue;
       });
 
-    return NextResponse.json({ success: true, items });
+    return NextResponse.json({ success: true, items, agents });
   } catch (err: any) {
     console.error('[GET /api/admin/consignment] error:', err);
     return NextResponse.json({ success: false, error: err?.message || '載入寄售清單失敗' }, { status: 500 });
@@ -124,122 +182,81 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const action = String(body?.action || 'create');
+    const action = String(body?.action || '');
+    const cardId = String(body?.id || body?.sourceCardId || '').trim();
 
-    if (action === 'create') {
-      const sourceCardId = String(body?.sourceCardId || '').trim();
-      const cardTitle = String(body?.cardTitle || '').trim();
-      const ownerName = String(body?.ownerName || '').trim();
-      const ownerContact = String(body?.ownerContact || '').trim();
-      const planType: ConsignmentPlanType =
-        body?.planType === 'flagship_rent' ? 'flagship_rent' : 'standard_cycle';
-      const agreedValue = Math.max(0, Math.round(Number(body?.agreedValue || 0)));
-      const rewardTier = (['A', 'B', 'C', 'D'].includes(body?.rewardTier)
-        ? body.rewardTier
-        : agreedValue >= 8000
-        ? 'A'
-        : agreedValue >= 3000
-        ? 'B'
-        : agreedValue >= 600
-        ? 'C'
-        : 'D') as ConsignmentRecord['rewardTier'];
-      const rentCurrency: FlagshipRentCurrency =
-        body?.rentCurrency === 'diamonds' ? 'diamonds' : 'cash';
-
-      if (!ownerName) {
-        return NextResponse.json({ success: false, error: '請填寫卡主名稱。' }, { status: 400 });
-      }
-      if (!cardTitle && !sourceCardId) {
-        return NextResponse.json({ success: false, error: '請選擇卡片或輸入卡片名稱。' }, { status: 400 });
-      }
-      if (agreedValue <= 0) {
-        return NextResponse.json({ success: false, error: '核定基準卡價必須大於 0。' }, { status: 400 });
-      }
-
-      // 防止同一張進行中卡片重複登記
-      if (sourceCardId) {
-        const dupSnap = await db
-          .collection(COLLECTION)
-          .where('sourceCardId', '==', sourceCardId)
-          .where('status', '==', 'active')
-          .limit(1)
-          .get();
-        if (!dupSnap.empty) {
-          return NextResponse.json(
-            { success: false, error: '此卡片目前已在「寄售中」清單內，請勿重複登記。' },
-            { status: 409 }
-          );
-        }
-      }
-
-      const payoutRate = Number.isFinite(Number(body?.payoutRate))
-        ? Math.max(0.5, Math.min(1, Number(body.payoutRate)))
-        : 0.9;
-      const monthlyRentRate =
-        planType === 'flagship_rent'
-          ? rentCurrency === 'diamonds'
-            ? CONSIGNMENT_PLANS.flagship_rent.diamondMonthlyRate
-            : CONSIGNMENT_PLANS.flagship_rent.cashMonthlyRate
-          : 0;
-
-      const docRef = db.collection(COLLECTION).doc();
-      await docRef.set(
-        cleanFirestoreData({
-          sourceCardId,
-          cardTitle: cardTitle || '未命名卡片',
-          sport: String(body?.sport || 'basketball'),
-          rewardTier,
-          ownerName,
-          ownerContact,
-          planType,
-          agreedValue,
-          payoutRate,
-          recycleBonusRate: CONSIGNMENT_PLANS.standard_cycle.recycleBonusRate,
-          recycleBonusCapRate: CONSIGNMENT_PLANS.standard_cycle.recycleBonusCapRate,
-          recycleCount: 0,
-          rentCurrency,
-          monthlyRentRate,
-          maxRentMonths: CONSIGNMENT_PLANS.flagship_rent.maxRentMonths,
-          rentMonthsAccrued: 0,
-          status: 'active',
-          note: String(body?.note || '').trim(),
-          createdBy: auth.user.email || auth.user.uid,
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp(),
-        })
-      );
-
-      return NextResponse.json({ success: true, id: docRef.id });
+    if (!cardId) {
+      return NextResponse.json({ success: false, error: '缺少卡片 ID' }, { status: 400 });
     }
 
-    const id = String(body?.id || '').trim();
-    if (!id) {
-      return NextResponse.json({ success: false, error: '缺少寄售項目 ID' }, { status: 400 });
-    }
-    const ref = db.collection(COLLECTION).doc(id);
+    const ref = db.collection('allCards').doc(cardId);
     const snap = await ref.get();
     if (!snap.exists) {
-      return NextResponse.json({ success: false, error: '找不到該寄售紀錄' }, { status: 404 });
+      return NextResponse.json({ success: false, error: '在卡片總管找不到該卡片' }, { status: 404 });
     }
     const cur = (snap.data() || {}) as Record<string, any>;
 
+    if (action === 'bind_card' || action === 'create') {
+      const agentId = String(body?.agentId || '').trim();
+      const planType: ConsignmentPlanType =
+        body?.planType === 'flagship_rent' ? 'flagship_rent' : 'standard_cycle';
+      const rentCurrency: FlagshipRentCurrency =
+        body?.rentCurrency === 'diamonds' ? 'diamonds' : 'cash';
+
+      if (!agentId) {
+        return NextResponse.json({ success: false, error: '請先選擇要綁定對帳的業務。' }, { status: 400 });
+      }
+
+      const agentSnap = await db.collection('agents').doc(agentId).get();
+      const agentName = agentSnap.exists
+        ? String((agentSnap.data() as any)?.name || agentId).trim()
+        : String(body?.agentName || agentId).trim();
+
+      const curLiveVal = Math.max(0, Math.round(Number(cur.sellPrice ?? cur.price ?? cur.value ?? 0)));
+      const lockedAgreedValue =
+        Number(body?.agreedValue) > 0
+          ? Math.round(Number(body.agreedValue))
+          : Number(cur.consignmentAgreedValue) > 0
+          ? Math.round(Number(cur.consignmentAgreedValue))
+          : curLiveVal;
+
+      await ref.update({
+        agentId,
+        agentName,
+        consignmentPlan: planType,
+        consignmentAgreedValue: lockedAgreedValue,
+        consignmentRentCurrency: planType === 'flagship_rent' ? rentCurrency : null,
+        consignmentStatus: cur.consignmentStatus || 'active',
+        consignmentRecycleCount: Number.isFinite(Number(cur.consignmentRecycleCount))
+          ? Number(cur.consignmentRecycleCount)
+          : 0,
+        consignmentRentMonths: Number.isFinite(Number(cur.consignmentRentMonths))
+          ? Number(cur.consignmentRentMonths)
+          : 0,
+        consignmentNote: String(body?.note ?? cur.consignmentNote ?? '').trim(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      return NextResponse.json({ success: true, id: cardId });
+    }
+
     if (action === 'increment_recycle') {
       const delta = Number(body?.delta) === -1 ? -1 : 1;
-      const nextCount = Math.max(0, Math.round(Number(cur.recycleCount || 0)) + delta);
+      const nextCount = Math.max(0, Math.round(Number(cur.consignmentRecycleCount || 0)) + delta);
       await ref.update({
-        recycleCount: nextCount,
-        ...(delta > 0 ? { lastRecycledAt: FieldValue.serverTimestamp() } : {}),
+        consignmentRecycleCount: nextCount,
+        ...(delta > 0 ? { lastConsignmentRecycledAt: FieldValue.serverTimestamp() } : {}),
         updatedAt: FieldValue.serverTimestamp(),
       });
       return NextResponse.json({ success: true, recycleCount: nextCount });
     }
 
     if (action === 'increment_rent_month') {
-      const maxMonths = Math.max(1, Math.round(Number(cur.maxRentMonths || 3)));
+      const maxMonths = CONSIGNMENT_PLANS.flagship_rent.maxRentMonths;
       const delta = Number(body?.delta) === -1 ? -1 : 1;
-      const nextMonths = Math.min(maxMonths, Math.max(0, Math.round(Number(cur.rentMonthsAccrued || 0)) + delta));
+      const nextMonths = Math.min(maxMonths, Math.max(0, Math.round(Number(cur.consignmentRentMonths || 0)) + delta));
       await ref.update({
-        rentMonthsAccrued: nextMonths,
+        consignmentRentMonths: nextMonths,
         updatedAt: FieldValue.serverTimestamp(),
       });
       return NextResponse.json({ success: true, rentMonthsAccrued: nextMonths });
@@ -251,25 +268,23 @@ export async function POST(req: Request) {
         return NextResponse.json({ success: false, error: '無效的狀態' }, { status: 400 });
       }
       await ref.update({
-        status,
-        ...(status === 'settled' ? { settledAt: FieldValue.serverTimestamp() } : {}),
+        consignmentStatus: status,
+        ...(status === 'settled' ? { consignmentSettledAt: FieldValue.serverTimestamp() } : {}),
         updatedAt: FieldValue.serverTimestamp(),
       });
       return NextResponse.json({ success: true, status });
     }
 
-    if (action === 'update_note') {
+    if (action === 'unbind' || action === 'delete') {
+      // 僅解除寄售標記，絕不刪除卡片總管的卡片資產
       await ref.update({
-        note: String(body?.note || '').trim(),
-        ownerName: String(body?.ownerName || cur.ownerName || '').trim(),
-        ownerContact: String(body?.ownerContact || '').trim(),
+        consignmentPlan: null,
+        consignmentAgreedValue: null,
+        consignmentRentCurrency: null,
+        consignmentStatus: null,
+        consignmentNote: null,
         updatedAt: FieldValue.serverTimestamp(),
       });
-      return NextResponse.json({ success: true });
-    }
-
-    if (action === 'delete') {
-      await ref.delete();
       return NextResponse.json({ success: true });
     }
 

@@ -989,6 +989,7 @@ export default function UserLoginLogsPage() {
                   <SelectItem value="all">全部登入入口</SelectItem>
                   <SelectItem value="admin-backend">進入管理後台 (/admin)</SelectItem>
                   <SelectItem value="google">Google 前台登入</SelectItem>
+                  <SelectItem value="auto-session">自動保持登入（回訪）</SelectItem>
                   <SelectItem value="email">帳號密碼登入</SelectItem>
                   <SelectItem value="register">新會員註冊</SelectItem>
                 </SelectContent>
@@ -1229,6 +1230,10 @@ export default function UserLoginLogsPage() {
                         ) : log.loginMethod === 'google' ? (
                           <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-200 text-xs px-2 py-0.5 font-bold whitespace-nowrap">
                             Google 登入
+                          </Badge>
+                        ) : log.loginMethod === 'auto-session' ? (
+                          <Badge variant="outline" className="bg-sky-50 text-sky-800 border-sky-200 text-xs px-2 py-0.5 font-bold whitespace-nowrap">
+                            自動保持登入（回訪）
                           </Badge>
                         ) : log.loginMethod === 'register' ? (
                           <Badge variant="outline" className="bg-emerald-50 text-emerald-800 border-emerald-200 text-xs px-2 py-0.5 font-bold whitespace-nowrap">

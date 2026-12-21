@@ -79,6 +79,13 @@ interface CardData {
     minLevel?: string;
     agentId?: string;
     agentName?: string;
+    consignmentPlan?: 'none' | 'standard_cycle' | 'flagship_rent' | null;
+    consignmentAgreedValue?: number;
+    consignmentRentCurrency?: 'cash' | 'diamonds';
+    consignmentStatus?: 'active' | 'shipped_pending_payout' | 'settled' | 'returned';
+    consignmentRecycleCount?: number;
+    consignmentRentMonths?: number;
+    consignmentNote?: string;
     createdAt?: any;
     createdByUid?: string;
     createdByEmail?: string;
@@ -1344,6 +1351,28 @@ export default function CardAreaManagementPage() {
             minLevel: currentCard.minLevel || '新手收藏家',
             agentId: currentCard.agentId || null,
             agentName: currentCard.agentName || null,
+            consignmentPlan:
+                currentCard.consignmentPlan === 'standard_cycle' || currentCard.consignmentPlan === 'flagship_rent'
+                    ? currentCard.consignmentPlan
+                    : null,
+            consignmentRentCurrency:
+                currentCard.consignmentPlan === 'flagship_rent'
+                    ? (currentCard.consignmentRentCurrency === 'diamonds' ? 'diamonds' : 'cash')
+                    : null,
+            ...(currentCard.consignmentPlan === 'standard_cycle' || currentCard.consignmentPlan === 'flagship_rent'
+                ? {
+                      consignmentAgreedValue:
+                          Number(currentCard.consignmentAgreedValue) > 0
+                              ? Math.round(Number(currentCard.consignmentAgreedValue))
+                              : Math.round(Number(currentCard.sellPrice || 0)),
+                      consignmentStatus: currentCard.consignmentStatus || 'active',
+                      consignmentNote: currentCard.consignmentNote?.trim() || '',
+                  }
+                : {
+                      consignmentAgreedValue: null,
+                      consignmentStatus: null,
+                      consignmentNote: null,
+                  }),
             createdAt: currentCard.createdAt || nowIso
         };
         
@@ -2659,6 +2688,113 @@ export default function CardAreaManagementPage() {
                                     ))}
                                 </SelectContent>
                             </Select>
+                        </div>
+
+                        <div className="space-y-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/50 p-3.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <Label className="text-[10px] font-black uppercase text-amber-800 tracking-[0.18em]">
+                                    合作寄售分潤方案（自動綁定上方業務對帳）
+                                </Label>
+                                {(currentCard.consignmentPlan === 'standard_cycle' || currentCard.consignmentPlan === 'flagship_rent') && (
+                                    <span className="text-[10px] font-black text-amber-700 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full tabular-nums">
+                                        成交實領 90%：NT${Math.round(Number(currentCard.consignmentAgreedValue || currentCard.sellPrice || 0) * 0.9).toLocaleString()}
+                                    </span>
+                                )}
+                            </div>
+                            <Select
+                                value={currentCard.consignmentPlan || 'none'}
+                                onValueChange={(v) => {
+                                    if (v === 'none') {
+                                        setCurrentCard((prev) => ({
+                                            ...prev,
+                                            consignmentPlan: null,
+                                            consignmentAgreedValue: undefined,
+                                            consignmentStatus: undefined,
+                                        }));
+                                    } else {
+                                        setCurrentCard((prev) => ({
+                                            ...prev,
+                                            consignmentPlan: v as 'standard_cycle' | 'flagship_rent',
+                                            consignmentAgreedValue: prev.consignmentAgreedValue || prev.sellPrice || 0,
+                                            consignmentRentCurrency: prev.consignmentRentCurrency || 'cash',
+                                            consignmentStatus: prev.consignmentStatus || 'active',
+                                        }));
+                                    }
+                                }}
+                            >
+                                <SelectTrigger className="h-11 border-amber-200 rounded-xl font-bold bg-white text-slate-900">
+                                    <SelectValue placeholder="自營庫存（非寄售）" />
+                                </SelectTrigger>
+                                <SelectContent className="z-[200] pointer-events-auto rounded-xl bg-white text-slate-900 border-slate-200 shadow-xl">
+                                    <SelectItem value="none" className="font-bold cursor-pointer focus:bg-slate-100 focus:text-slate-900">
+                                        自營庫存（非寄售）
+                                    </SelectItem>
+                                    <SelectItem value="standard_cycle" className="font-bold cursor-pointer focus:bg-amber-50 focus:text-slate-900">
+                                        方案 A｜標準循環寄售（出貨 90% ＋ A賞8,000+回池+2%・封頂10%）
+                                    </SelectItem>
+                                    <SelectItem value="flagship_rent" className="font-bold cursor-pointer focus:bg-amber-50 focus:text-slate-900">
+                                        方案 B｜招牌神卡邀請制（出貨 90% ＋ 封頂 3 月租）
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+
+                            {(currentCard.consignmentPlan === 'standard_cycle' || currentCard.consignmentPlan === 'flagship_rent') && (
+                                <div className="space-y-2 pt-0.5">
+                                    {!currentCard.agentId && (
+                                        <p className="text-[11px] font-bold text-rose-600">
+                                            ⚠️ 請在上方「綁定業務」選擇對應業務，寄售中心將自動把此卡歸入該業務對帳！
+                                        </p>
+                                    )}
+                                    <div className="flex items-center justify-between gap-2 bg-white border border-amber-200 rounded-xl px-3 py-2">
+                                        <div className="min-w-0">
+                                            <div className="text-[11px] font-black text-slate-800">鎖定約定基準價 (NT$)</div>
+                                            <div className="text-[10px] text-slate-500">日後調整上方售價時，不影響跟卡主談好的 90% 底價</div>
+                                        </div>
+                                        <Input
+                                            type="number"
+                                            value={currentCard.consignmentAgreedValue ?? currentCard.sellPrice ?? 0}
+                                            onChange={(e) => setCurrentCard((prev) => ({ ...prev, consignmentAgreedValue: Number(e.target.value) }))}
+                                            className="w-28 h-9 border-amber-200 rounded-lg font-code font-black text-right text-sm text-amber-900 bg-amber-50/40"
+                                        />
+                                    </div>
+                                    {currentCard.consignmentPlan === 'flagship_rent' && (
+                                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                                            <span className="font-bold text-slate-600 text-[11px]">招牌月租方式：</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setCurrentCard((prev) => ({ ...prev, consignmentRentCurrency: 'cash' }))}
+                                                className={cn(
+                                                    "px-2.5 py-1 rounded-lg text-[11px] font-black border cursor-pointer transition",
+                                                    (currentCard.consignmentRentCurrency || 'cash') === 'cash'
+                                                        ? "bg-amber-600 text-white border-amber-600"
+                                                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                                                )}
+                                            >
+                                                現金 1.5%/月 (NT${Math.round(Number(currentCard.consignmentAgreedValue || currentCard.sellPrice || 0) * 0.015).toLocaleString()})
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setCurrentCard((prev) => ({ ...prev, consignmentRentCurrency: 'diamonds' }))}
+                                                className={cn(
+                                                    "px-2.5 py-1 rounded-lg text-[11px] font-black border cursor-pointer transition",
+                                                    currentCard.consignmentRentCurrency === 'diamonds'
+                                                        ? "bg-cyan-600 text-white border-cyan-600"
+                                                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                                                )}
+                                            >
+                                                站內鑽石 2%/月 ({Math.round(Number(currentCard.consignmentAgreedValue || currentCard.sellPrice || 0) * 0.02).toLocaleString()} 鑽)
+                                            </button>
+                                        </div>
+                                    )}
+                                    {currentCard.consignmentPlan === 'standard_cycle' && (
+                                        <p className="text-[11px] font-semibold text-amber-800/90 tabular-nums">
+                                            {Number(currentCard.consignmentAgreedValue || currentCard.sellPrice || 0) >= 8000
+                                                ? `✨ 符合 A 賞循環分紅：每次抽卡買回自動 +NT$${Math.round(Number(currentCard.consignmentAgreedValue || currentCard.sellPrice || 0) * 0.02).toLocaleString()}（上限 NT$${Math.round(Number(currentCard.consignmentAgreedValue || currentCard.sellPrice || 0) * 0.1).toLocaleString()}）`
+                                                : '📌 未滿 NT$8,000（B 賞以下）：採純寄售 90% 成交實領'}
+                                        </p>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         <div className="space-y-3">

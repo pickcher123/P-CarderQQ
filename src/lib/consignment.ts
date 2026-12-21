@@ -16,6 +16,8 @@ export type ConsignmentPlanType = 'standard_cycle' | 'flagship_rent';
 export type FlagshipRentCurrency = 'cash' | 'diamonds';
 export type ConsignmentStatus = 'active' | 'shipped_pending_payout' | 'settled' | 'returned';
 
+export const CONSIGNMENT_AUTO_SETTLE_DAYS = 7;
+
 export interface ConsignmentRecord {
   id: string;
   sourceCardId: string;
@@ -23,10 +25,11 @@ export interface ConsignmentRecord {
   cardImageUrl?: string;
   sport?: string;
   rewardTier: 'A' | 'B' | 'C' | 'D';
+  agentId?: string;
   ownerName: string;
   ownerContact?: string;
   planType: ConsignmentPlanType;
-  /** 雙方核定之原始基準卡價（非前台 +10% 顯示價） */
+  /** 雙方核定並鎖定之原始基準卡價（不隨日後總管調價而意外變動） */
   agreedValue: number;
   /** 出貨實領折數（預設 0.90 = 90%） */
   payoutRate: number;
@@ -46,9 +49,12 @@ export interface ConsignmentRecord {
   rentMonthsAccrued: number;
   status: ConsignmentStatus;
   note?: string;
-  /** 卡片總管即時狀態（由 API 同步，不覆寫核定原價） */
+  /** 卡片總管即時狀態（由 API 同步，不覆寫鎖定之約定基準價） */
   liveAllCardValue?: number;
   liveAllCardSold?: boolean;
+  soldAt?: string | null;
+  daysSinceSold?: number | null;
+  isSevenDayEligible?: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
   settledAt?: string | null;
@@ -67,9 +73,9 @@ export const CONSIGNMENT_PLANS = {
     recycleBonusRate: 0.02,
     recycleBonusCapRate: 0.1,
     highlights: [
-      '玩家申請實體出貨即實領 90% 核定卡價',
-      'A 賞（NT$8,000+）每次被抽中並買回回池，額外加發 +2% 循環分紅',
-      '循環分紅最高累積至 10%（加計出貨實領最高達 100% 原價）',
+      '玩家申請實體出貨，或抽中停留收藏庫滿 7 天未賣回，即實領 90% 核定卡價',
+      'A 賞（NT$8,000+）每次由玩家抽中並買回回池，額外加發 +2% 循環分紅',
+      '循環分紅最高累積至 10%（加計成交實領最高達 100% 原價）',
       '0 上架費、0 退卡費，賣不掉不收任何費用',
     ],
   },
@@ -85,17 +91,17 @@ export const CONSIGNMENT_PLANS = {
     diamondMonthlyRate: 0.02,
     maxRentMonths: 3,
     highlights: [
-      '玩家申請實體出貨即實領 90% 核定卡價',
+      '玩家申請實體出貨，或抽中停留收藏庫滿 7 天未賣回，即實領 90% 核定卡價',
       '每月展示租金二選一：現金 1.5% ／ 站內鑽石 2%',
       '月租安全封頂 3 個月（最高 4.5% 現金或 6% 鑽石）',
-      '滿 3 個月未出貨停止計租，由雙方協商調價續約或免費退卡',
+      '滿 3 個月未成交停止計租，由雙方協商調價續約或免費退卡',
     ],
   },
 } as const;
 
 export const CONSIGNMENT_PROTECTION_RULES = [
-  '結算時機以「玩家申請實體出貨」為準；若玩家抽中後選擇站內買回，卡片自動回池續售，不觸發出貨結算。',
-  '基準卡價由雙方參考市場行情共同核定，平台保留最終審核與調整前台展示溢價之權利。',
+  '結算時機以「玩家申請實體出貨」或「卡片被抽中後停留於玩家收藏庫滿 7 天未賣回」為準；7 天內若玩家買回則自動回池續售，不觸發成交結算（方案 A 照領 +2% 循環分紅）。',
+  '基準卡價由雙方參考市場行情共同核定並鎖定，日後平台微調展示售價不影響原約定結算金額（調整基準價須經雙方同意）。',
   '卡主欲提前撤回卡片須提前 24 小時通知，並以平台完成後台下架且無玩家鎖定保護為準。',
 ] as const;
 
@@ -105,17 +111,17 @@ export const CONSIGNMENT_PITCH_TEMPLATE = `【P+Carder 許願池合作寄售方�
 
 📌 方案 A｜標準循環寄售（最推薦）
 ・適用卡片：B 賞以下全品項 ＋ NT$8,000 以上 A 賞
-・出貨實領：核定卡價 90%（玩家申請實體出貨即結算撥款）
+・成交實領：核定卡價 90%（玩家申請出貨，或抽中滿 7 天未賣回即視同成交撥款）
 ・A 賞加碼分紅（NT$8,000+）：卡片每次被抽中並賣回回池，額外再送 +2% 循環獎金（上限累積至 10%，最高總實領達 100%！）
 
 👑 方案 B｜招牌神卡邀請制（審核制）
 ・適用卡片：NT$20,000 以上熱門球星門面神卡
-・出貨實領：核定卡價 90%
+・成交實領：核定卡價 90%
 ・每月招牌租金（二選一）：現金 1.5% ／ 站內鑽石 2%（封頂 3 個月，滿期可協商調價續約或免費退卡）
 
 🛡️ 雙方保障約定
-1. 結算以「玩家申請實體出貨」為準（買回回池續售不算賣出，A 賞還能照領 +2% 循環分紅）。
-2. 卡價依行情雙方共同核定，避免滯銷或爭議。
+1. 結算以「玩家申請實體出貨」或「抽中後滿 7 天未賣回」為準（7 天內買回回池續售不算成交，A 賞照領 +2% 循環分紅，不怕玩家囤卡領不到錢）。
+2. 基準卡價依行情雙方核定並鎖定，保障雙方權益。
 3. 隨時可預約撤卡（提前 24 小時通知、完成下架即可無條件領回）。
 
 有興趣合作直接把卡照跟預期行情傳給我，馬上幫你審核上架！`;

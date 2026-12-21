@@ -6,10 +6,20 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { format, startOfMonth, endOfMonth, getYear, getMonth } from 'date-fns';
 import { useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from '@/lib/utils';
-import { Gem, User as UserIcon, Search, Calculator, TrendingUp } from 'lucide-react';
+import { Gem, User as UserIcon, Search, Calculator, TrendingUp, RefreshCw, FileText, Loader2 } from 'lucide-react';
+
+const EmbeddedConversionsTab = dynamic(() => import('../conversions/page'), {
+  ssr: false,
+  loading: () => (
+    <div className="py-16 flex items-center justify-center gap-2 text-xs text-slate-500">
+      <Loader2 className="h-4 w-4 animate-spin" /> 正在載入轉點紀錄...
+    </div>
+  ),
+});
 import type { UserProfile } from '@/types/user-profile';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -79,6 +89,7 @@ function translateDetails(details?: string): string {
 
 export default function OrdersAdminPage() {
   const firestore = useFirestore();
+  const [viewMode, setViewMode] = useState<'orders' | 'conversions'>('orders');
   const [currentYear, setCurrentYear] = useState(getYear(new Date()).toString());
   const [currentMonth, setCurrentMonth] = useState(getMonth(new Date()).toString());
   const [activeTab, setActiveTab] = useState<TransactionSection | 'all'>('all');
@@ -162,12 +173,43 @@ export default function OrdersAdminPage() {
   }, [filteredTransactions]);
 
   return (
-    <div className="container mx-auto p-6 md:p-8 space-y-8">
+    <div className="container mx-auto p-6 md:p-8 space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
             <h1 className="font-headline text-3xl font-black tracking-tight text-slate-900">交易紀錄中心</h1>
-            <p className="mt-2 text-slate-600 font-bold">追蹤所有遊戲專區的消耗細節，支援關鍵字搜尋特定卡池銷售額。</p>
+            <p className="mt-1 text-slate-600 font-bold text-sm">追蹤全站遊戲消耗流水與玩家卡片轉點紀錄。</p>
         </div>
+        <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1 w-fit">
+            <button
+                type="button"
+                onClick={() => setViewMode('orders')}
+                className={cn(
+                    "inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition cursor-pointer",
+                    viewMode === 'orders' ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-800"
+                )}
+            >
+                <FileText className="h-3.5 w-3.5" />
+                <span>交易流水紀錄</span>
+            </button>
+            <button
+                type="button"
+                onClick={() => setViewMode('conversions')}
+                className={cn(
+                    "inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition cursor-pointer",
+                    viewMode === 'conversions' ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-800"
+                )}
+            >
+                <RefreshCw className="h-3.5 w-3.5 text-emerald-600" />
+                <span>轉點紀錄</span>
+            </button>
+        </div>
+      </div>
+
+      {viewMode === 'conversions' ? (
+        <EmbeddedConversionsTab />
+      ) : (
+        <div className="space-y-8">
+      <div className="flex justify-end">
         <div className="flex gap-2">
             <Select value={currentYear} onValueChange={setCurrentYear}>
                 <SelectTrigger className="w-[120px] bg-white border-slate-200 font-bold">
@@ -308,6 +350,8 @@ export default function OrdersAdminPage() {
             </div>
         </TabsContent>
       </Tabs>
+        </div>
+      )}
     </div>
   );
 }

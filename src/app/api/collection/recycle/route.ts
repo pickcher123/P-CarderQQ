@@ -256,6 +256,13 @@ export async function POST(req: Request) {
             releasedAllCardIds.push(resolvedMasterId);
           }
 
+          // 僅限「真抽卡中獎後買回（wish-pack / draw）」才累計方案 A 循環分紅，排除 P+ 紅利免費兌換後立刻賣回之套利
+          const isPaidDrawSource = uc.source === 'wish-pack' || uc.source === 'draw';
+          const isActiveConsignmentCycle =
+            isPaidDrawSource &&
+            master?.consignmentPlan === 'standard_cycle' &&
+            (master?.consignmentStatus || 'active') === 'active';
+
           if (isBettingCard && autoRelistBetting) {
             tx.update(masterCardRef, {
               isSold: false,
@@ -264,6 +271,12 @@ export async function POST(req: Request) {
               bettingSpinCount: 0,
               soldVia: FieldValue.delete(),
               buybackCount: FieldValue.increment(1),
+              ...(isActiveConsignmentCycle
+                ? {
+                    consignmentRecycleCount: FieldValue.increment(1),
+                    lastConsignmentRecycledAt: FieldValue.serverTimestamp(),
+                  }
+                : {}),
               lastBuybackAt: FieldValue.serverTimestamp(),
               lastBuybackBy: uid,
               lastBuybackByName: sellerName,
@@ -284,6 +297,12 @@ export async function POST(req: Request) {
               bettingSpinCount: 0,
               soldVia: FieldValue.delete(),
               buybackCount: FieldValue.increment(1),
+              ...(isActiveConsignmentCycle
+                ? {
+                    consignmentRecycleCount: FieldValue.increment(1),
+                    lastConsignmentRecycledAt: FieldValue.serverTimestamp(),
+                  }
+                : {}),
               lastBuybackAt: FieldValue.serverTimestamp(),
               lastBuybackBy: uid,
               lastBuybackByName: sellerName,
@@ -532,36 +551,6 @@ export async function POST(req: Request) {
         }
       } catch (relistErr) {
         console.warn('[API /api/collection/recycle] 許願池自動重上架發生非致命錯誤:', relistErr);
-      }
-    }
-
-    // 若被買回的實體卡屬於「合作寄售中」的卡片，自動累計回池循環次數（方案 A 循環 +2% 分紅依據）
-    if (result.releasedAllCardIds && result.releasedAllCardIds.length > 0) {
-      try {
-        const uniqueReleased = Array.from(new Set(result.releasedAllCardIds));
-        const consBatch = db.batch();
-        let consOps = 0;
-        for (let i = 0; i < uniqueReleased.length; i += 30) {
-          const chunk = uniqueReleased.slice(i, i + 30);
-          const consSnap = await db
-            .collection('consignment_cards')
-            .where('sourceCardId', 'in', chunk)
-            .where('status', '==', 'active')
-            .get();
-          consSnap.docs.forEach((docSnap) => {
-            consBatch.update(docSnap.ref, {
-              recycleCount: FieldValue.increment(1),
-              lastRecycledAt: FieldValue.serverTimestamp(),
-              updatedAt: FieldValue.serverTimestamp(),
-            });
-            consOps++;
-          });
-        }
-        if (consOps > 0) {
-          await consBatch.commit();
-        }
-      } catch (consErr) {
-        console.warn('[API /api/collection/recycle] 寄售循環次數累計非致命錯誤:', consErr);
       }
     }
 

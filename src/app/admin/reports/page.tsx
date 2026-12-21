@@ -114,8 +114,14 @@ export default function ReportsPage() {
                     headers: { Authorization: `Bearer ${token}` },
                 });
                 const json = await res.json();
-                if (!cancelled && json?.success && Array.isArray(json.cards)) {
-                    setBoundCards(json.cards.filter((c: any) => Boolean(c?.agentId)));
+                const rawCards = Array.isArray(json?.allCards)
+                    ? json.allCards
+                    : Array.isArray(json?.cards)
+                    ? json.cards
+                    : [];
+                if (!cancelled && json?.success) {
+                    // 排除已走「寄售管理 90% 分潤」的寄售卡片，避免月底重複發放業務業績獎金
+                    setBoundCards(rawCards.filter((c: any) => Boolean(c?.agentId) && !c?.consignmentPlan));
                 }
             } catch (err) {
                 console.error('Failed to load bound cards for report:', err);

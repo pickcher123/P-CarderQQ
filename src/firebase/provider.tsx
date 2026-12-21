@@ -7,6 +7,7 @@ import { Auth, User, onAuthStateChanged } from 'firebase/auth';
 import { FirebaseStorage } from 'firebase/storage';
 import { FirebaseErrorListener } from '@/components/FirebaseErrorListener'
 import { PublicProfileSync } from '@/components/PublicProfileSync'
+import { SessionLoginTracker } from '@/components/auth/session-login-tracker'
 
 interface FirebaseProviderProps {
   children: ReactNode;
@@ -114,6 +115,7 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
     <FirebaseContext.Provider value={contextValue}>
       <FirebaseErrorListener />
       <PublicProfileSync />
+      <SessionLoginTracker />
       {children}
     </FirebaseContext.Provider>
   );

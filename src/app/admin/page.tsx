@@ -95,28 +95,28 @@ const CORE_MODULES = [
   {
     category: '遊戲與卡池',
     items: [
+      { label: '上傳卡片', desc: '卡片上傳與正反面裁切', href: '/admin/cards/scanner', icon: Plus },
       { label: '卡片總管', desc: '全站卡牌資產管理', href: '/admin/cards', icon: Archive },
       { label: '抽卡管理', desc: '轉蛋卡池機率配置', href: '/admin/card-pools', icon: Package },
       { label: '許願卡包', desc: 'Wish Pack A 賞與共用池管理', href: '/admin/wish-pack', icon: Sparkles },
-      { label: '寄售管理', desc: '卡主寄售雙軌分潤與對帳', href: '/admin/consignment', icon: Handshake },
     ]
   },
   {
-    category: '用戶與財務',
+    category: '數據與財務',
     items: [
-      { label: '會員名冊', desc: '帳號資訊、權限與點數', href: '/admin/users', icon: Users },
-      { label: '交易流水', desc: '點數紀錄與消費歷史', href: '/admin/orders', icon: FileText },
+      { label: '業務專區', desc: '業務業績、寄售分潤與電子合約', href: '/admin/agents', icon: Handshake },
+      { label: '交易流水', desc: '點數消費與轉點紀錄', href: '/admin/orders', icon: FileText },
       { label: '儲值審核', desc: '金流儲值審核管理', href: '/admin/deposits', icon: Archive },
-      { label: '兌換商城', desc: '紅利積點兌換項目', href: '/admin/rewards', icon: ShoppingBag },
+      { label: '會員回饋', desc: '等級權益、轉盤與優惠券', href: '/admin/rewards', icon: ShoppingBag },
     ]
   },
   {
     category: '行銷與運營',
     items: [
       { label: '卡展行事曆', desc: '線下卡展活動日程與區域', href: '/admin/card-exhibitions', icon: Calendar },
-      { label: '每日轉盤', desc: '轉盤獎項與機率設定', href: '/admin/daily-wheel', icon: Sparkles },
-      { label: '優惠券管理', desc: '折價券與兌換碼發放', href: '/admin/coupons', icon: Ticket },
-      { label: '素材管理', desc: '全站橫幅與主題圖庫', href: '/admin/materials', icon: Palette },
+      { label: '消息管理', desc: '最新消息與版本公告', href: '/admin/news', icon: FileText },
+      { label: '站內信管理', desc: '雙向站內信與會員來信', href: '/admin/announcements', icon: Megaphone },
+      { label: '出貨管理', desc: '實體卡片寄送與物流追蹤', href: '/admin/shipping', icon: Truck },
     ]
   }
 ];

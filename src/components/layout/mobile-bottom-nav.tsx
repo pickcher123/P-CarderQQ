@@ -97,7 +97,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
     { 
       id: 'wish-pack',
       href: '/wish-pack', 
-      label: '許願福袋', 
+      label: '許願', 
       icon: Sparkles, 
       activeColor: "text-[#FDE68A]", 
       activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
@@ -107,7 +107,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
     { 
       id: 'draw',
       href: '/draw?mode=god-pack', 
-      label: 'GodPack 一番賞', 
+      label: '一番賞', 
       icon: NavDrawIcon, 
       activeColor: "text-[#FDE68A]", 
       activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
@@ -127,7 +127,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
     { 
       id: 'collection',
       href: '/collection', 
-      label: '收藏庫', 
+      label: '卡庫', 
       icon: NavCollectionIcon, 
       activeColor: "text-[#FDE68A]", 
       activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
@@ -136,7 +136,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
     { 
       id: 'profile',
       href: '/profile', 
-      label: '會員中心', 
+      label: '會員', 
       icon: User, 
       activeColor: "text-[#FDE68A]", 
       activeBg: "bg-white/[0.08] border-amber-300/30 text-white",
