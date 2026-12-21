@@ -559,7 +559,7 @@ export function InteractiveHonorAtlas({
                 </div>
               </div>
             ) : (
-              <Badge className="bg-gradient-to-r from-cyan-500 to-blue-500 text-slate-950 font-black px-3 py-1 text-xs shadow-lg">
+              <Badge className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black px-3 py-1 text-xs shadow-lg border-none">
                 👑 已登頂至高神位
               </Badge>
             )}
@@ -575,7 +575,7 @@ export function InteractiveHonorAtlas({
                 <div className="absolute top-1/2 -translate-y-1/2 left-6 right-6 h-1.5 bg-slate-800/90 rounded-full overflow-hidden">
                   {/* 動態點亮軌跡 */}
                   <div 
-                    className="h-full bg-gradient-to-r from-slate-400 via-amber-400 to-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.8)] transition-all duration-700 ease-out"
+                    className="h-full bg-gradient-to-r from-amber-500 via-[#FDE68A] to-amber-300 shadow-[0_0_12px_rgba(253,230,138,0.45)] transition-all duration-700 ease-out"
                     style={{ 
                       width: `${(Math.max(userLevelIndex, simulatedLevelIndex) / (effectiveTiers.length - 1)) * 100}%` 
                     }}

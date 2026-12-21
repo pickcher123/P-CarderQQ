@@ -397,7 +397,7 @@ export default function AboutPage() {
                           </a>
                         </div>
                       </div>
-                      <div className="flex justify-between items-center text-xs">
+                      <div className="flex justify-between items-center text-xs pb-1.5 border-b border-white/[0.07]">
                         <span className="text-slate-400">客服信箱</span>
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono text-slate-200 text-[11px] truncate max-w-[140px]">pickcher1234@gmail.com</span>
@@ -411,11 +411,15 @@ export default function AboutPage() {
                           </button>
                         </div>
                       </div>
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="text-slate-400">客服時間</span>
+                        <span className="font-semibold text-[#FDE68A] tabular-nums">每日 11:00 - 18:00 上班回覆</span>
+                      </div>
                     </div>
                   </div>
 
                   <div className="p-3.5 bg-white/[0.03] rounded-xl border border-amber-300/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-slate-300">
-                    <span>任何疑問或實體卡配送進度？歡迎隨時透過官方 LINE@ 聯繫客服團隊。</span>
+                    <span>任何疑問或實體卡配送進度？歡迎透過官方 LINE@ 聯繫（每日 11:00 - 18:00 上班回覆）。</span>
                     <Button size="sm" asChild className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs h-8 shrink-0">
                       <a href="https://line.me/R/ti/p/@288qqsyq" target="_blank" rel="noopener noreferrer">
                         <MessageCircle className="w-3.5 h-3.5 mr-1.5" />

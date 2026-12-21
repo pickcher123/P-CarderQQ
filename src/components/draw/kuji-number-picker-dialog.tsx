@@ -354,7 +354,7 @@ export function KujiNumberPickerDialog({
                       onClose();
                     }}
                     disabled={validSelectedNumbers.length === 0 || isDrawing}
-                    className="flex-1 h-11 rounded-xl font-bold text-xs border-purple-500/40 bg-purple-950/40 text-purple-200 hover:bg-purple-900/60 transition-all"
+                    className="flex-1 h-11 rounded-xl font-bold text-xs border-amber-300/40 bg-amber-400/10 text-[#FDE68A] hover:bg-amber-400/20 transition-all"
                   >
                     ✅ 鎖定所選號碼
                   </Button>
@@ -365,7 +365,7 @@ export function KujiNumberPickerDialog({
                   className={cn(
                     'flex-[2] h-11 rounded-xl font-black text-xs sm:text-sm tracking-wide shadow-xl flex items-center justify-center gap-2',
                     validSelectedNumbers.length > 0
-                      ? 'bg-gradient-to-r from-purple-500 via-fuchsia-500 to-indigo-500 text-white hover:brightness-110 shadow-purple-500/25 cursor-pointer active:scale-95'
+                      ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] hover:brightness-105 shadow-[0_8px_24px_rgba(251,191,36,0.28)] cursor-pointer active:scale-95'
                       : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                   )}
                 >

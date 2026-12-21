@@ -89,11 +89,6 @@ export default function Home() {
     return query(collection(firestore, 'cardPools'), orderBy('createdAt', 'desc'), limit(16));
   }, [firestore]);
 
-  const categoriesQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return query(collection(firestore, 'categories'), orderBy('order', 'asc'));
-  }, [firestore]);
-
   const drawCategoriesQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return collection(firestore, 'drawCategories');
@@ -132,7 +127,6 @@ export default function Home() {
       })
       .slice(0, 4);
   }, [rawFeaturedPools]);
-  const { data: categories } = useCollection<{ id: string; name: string; imageUrl?: string; linkUrl?: string; order?: number }>(categoriesQuery);
   const { data: drawCategories } = useCollection<{ id: string; name: string }>(drawCategoriesQuery);
 
   const { systemConfig } = useSystemConfig();

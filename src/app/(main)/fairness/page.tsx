@@ -123,11 +123,11 @@ function FairnessContent() {
         {/* 返回按鈕 */}
         <div>
           <Link
-            href="/draw"
+            href="/wish-pack"
             className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0a0f1c]/90 px-3.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-amber-300/45 hover:text-[#FDE68A] transition"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>返回抽卡大廳</span>
+            <span>前往許願福袋</span>
           </Link>
         </div>
 

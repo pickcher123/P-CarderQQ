@@ -73,7 +73,8 @@ export function Footer() {
         </div>
 
         {/* 官方客服快捷管道 */}
-        <div className="grid grid-cols-2 gap-2.5 max-w-sm mx-auto">
+        <div className="space-y-1.5 max-w-sm mx-auto">
+        <div className="grid grid-cols-2 gap-2.5">
           <a
             href="https://line.me/R/ti/p/@288qqsyq"
             target="_blank"
@@ -108,6 +109,10 @@ export function Footer() {
               </span>
             </div>
           </button>
+        </div>
+        <p className="text-center text-[10.5px] text-slate-400 tabular-nums">
+          客服服務時間：每日 11:00 - 18:00 上班回覆
+        </p>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-slate-400">
@@ -241,7 +246,7 @@ export function Footer() {
                     <MessageCircle className="w-4 h-4 text-emerald-400" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[11px] text-slate-400 leading-none mb-1">LINE 官方帳號</p>
+                    <p className="text-[11px] text-slate-400 leading-none mb-1">LINE 官方帳號 · 每日 11:00 - 18:00 回覆</p>
                     <p className="text-xs font-mono font-semibold text-white truncate">@288qqsyq</p>
                   </div>
                 </div>

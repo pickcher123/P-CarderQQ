@@ -121,7 +121,10 @@ export function FloatingLineButton({ systemConfig }: { systemConfig: SystemConfi
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] hover:border-emerald-400/40 text-xs font-bold text-slate-100 transition-colors whitespace-nowrap"
           >
             <MessageCircleCode className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>官方客服</span>
+            <span className="flex flex-col leading-tight">
+              <span>官方客服</span>
+              <span className="text-[9.5px] font-medium text-slate-400 tabular-nums">每日 11:00–18:00 回覆</span>
+            </span>
           </Link>
 
           {/* LINE 社群 */}

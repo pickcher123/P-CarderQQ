@@ -22,7 +22,7 @@ import type {
 export const WISH_PACK_CONFIG = {
   MIN_CARDS: 1,
   MAX_CARDS: 10,
-  MAX_TOTAL_VALUE: 165_000, // 對應原始成本 NT$150,000 × 1.10 對外顯示價上限
+  MAX_TOTAL_VALUE: 150_000, // 總值上限 NT$150,000
   MIN_PRICE: 100,
   PRICE_STEP: 50,
   MAX_PRICE: 30_000,
@@ -330,7 +330,7 @@ export function calculateWishPackByPrice(
   const avgD = Math.max(50, Number(sharedAvg?.avgDValue) || 250);
   const noFillerFloor =
     rtp.enableRandomFillerCards === false
-      ? ceilToPriceStep(Math.ceil(avgD / 0.7))
+      ? ceilToPriceStep(Math.ceil(avgD / 0.5))
       : WISH_PACK_CONFIG.MIN_PRICE;
   const minPrice = Math.max(baseMinPrice, noFillerFloor);
   const maxPrice = Math.max(minPrice, baseMaxPrice);
@@ -617,7 +617,7 @@ export function computeStandardBuybackDiamonds(
 }
 
 /**
- * 高級場（A+B 混搭・100% 必中）：建立平均分配的整數機率表（合計嚴格 = 100，單張介於 1~80）
+ * 高級場（A+B 混搭・100% 必中）：建立平均分配的整數機率表（合計嚴格 = 100，單張介於 1~90）
  */
 export function buildEvenCustomProbs(cardIds: string[]): Record<string, number> {
   const n = cardIds.length;

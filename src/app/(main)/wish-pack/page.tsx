@@ -1255,6 +1255,8 @@ export default function WishPackPage() {
                   <span className="font-semibold text-white">
                     {isBeginner
                       ? `專屬 B 賞（${selectedCards.length}/1）`
+                      : isAdvanced
+                      ? `專屬 A＋B 賞（${selectedCards.length}/${WISH_PACK_CONFIG.MAX_CARDS}）`
                       : `專屬 A 賞（${selectedCards.length}/${WISH_PACK_CONFIG.MAX_CARDS}）`}
                   </span>
                   <span className="font-bold text-amber-200 tabular-nums">
@@ -1584,7 +1586,7 @@ export default function WishPackPage() {
                             e.stopPropagation();
                             handleRedeem(card);
                           }}
-                          title="直接消耗許願能量免費兌換此卡"
+                          title="直接消耗 P+ 紅利點數免費兌換此卡"
                           className="absolute left-2 top-2 z-10 rounded-full bg-emerald-500 hover:bg-emerald-400 px-2 py-0.5 text-[9.5px] font-bold text-white shadow cursor-pointer transition disabled:opacity-60"
                         >
                           {redeemingId === card.id ? '兌換中...' : '可兌換'}
@@ -2388,18 +2390,16 @@ export default function WishPackPage() {
               <div>
                 <h2 className="text-base font-bold text-white flex items-center gap-2">
                   <Gift className="h-5 w-5 text-amber-300" />
-                  許願能量兌換中心（跨池通用）
+                  P+ 紅利點數兌換中心（1:1 等值兌換）
                 </h2>
                 <p className="mt-1 text-xs text-slate-400 tabular-nums">
-                  目前可用能量：
+                  目前可用 P+ 紅利：
                   <span className="font-bold text-amber-200 ml-1">
-                    {currentEnergy.toLocaleString()}
+                    {Math.floor(currentEnergy).toLocaleString()} P+
                   </span>
-                  {userState?.daysRemaining !== null && userState?.daysRemaining !== undefined && (
-                    <span className="ml-2 text-emerald-400">
-                      （剩餘 {userState.daysRemaining} 天・任一抽自動續期 90 天）
-                    </span>
-                  )}
+                  <span className="ml-2 text-emerald-400">
+                    （永久有效・絕不歸零）
+                  </span>
                 </p>
               </div>
               <button
@@ -2425,7 +2425,7 @@ export default function WishPackPage() {
                   >
                     <div className="h-14 w-11 shrink-0 rounded bg-black/40 overflow-hidden flex items-center justify-center">
                       {card.imageUrl ? (
-                        <img src={card.imageUrl} alt={card.title} className="h-full w-full object-contain" />
+                        <img src={card.imageUrl} alt={card.title} loading="lazy" decoding="async" className="h-full w-full object-contain" />
                       ) : (
                         <Sparkles className="h-4 w-4 text-amber-300/30" />
                       )}
@@ -2434,7 +2434,7 @@ export default function WishPackPage() {
                       <div className="truncate text-sm font-semibold text-white">{card.title}</div>
                       <div className="mt-1 flex items-center justify-between text-xs tabular-nums">
                         <span className="text-amber-200 font-bold">
-                          需 {card.value.toLocaleString()} 能量
+                          需 {card.value.toLocaleString()} P+
                         </span>
                         <span className="text-slate-400">{pct.toFixed(1)}%</span>
                       </div>
@@ -2456,7 +2456,7 @@ export default function WishPackPage() {
                           : 'border border-white/10 bg-white/[0.04] text-slate-500 cursor-not-allowed'
                       }`}
                     >
-                      {redeemingId === card.id ? '兌換中...' : canRedeem ? '立即兌換' : '能量不足'}
+                      {redeemingId === card.id ? '兌換中...' : canRedeem ? '立即兌換' : 'P+ 不足'}
                     </button>
                   </div>
                 );

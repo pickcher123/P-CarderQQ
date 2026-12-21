@@ -11,7 +11,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { PromoRedeemModal } from '@/components/events/PromoRedeemModal';
 import { getEffectiveTicketCount } from '@/lib/promo-draw-service';
-import { BeginnerGuideDialog } from '@/components/beginner-guide-dialog';
 import { ProvablyFairDialog } from '@/components/provably-fair-dialog';
 
 export function PackPreview({

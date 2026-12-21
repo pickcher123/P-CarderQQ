@@ -16,15 +16,15 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'P+Carder 玩卡人｜線上 Wish Pack 許願卡包、God Pack 一番賞、球員卡收藏平台',
-  description: 'P+Carder 玩卡人是專業領先的球員卡數位收藏平台，提供線上 Wish Pack 許願自組卡包、God Pack 一番賞、每日幸運轉盤與全球卡展資訊。SHA-256 公開透明機率驗證，讓您安心收藏心愛的球星卡。',
-  keywords: '球員卡, P+Carder, 抽卡, Wish Pack, 許願卡包, GodPack, 一番賞, 籃球卡, 棒球卡, 足球卡, 寶可夢, 數位收藏, 玩卡人',
+  title: 'P+Carder 玩卡人｜線上許願福袋 Wish Pack、GodPack 一番賞、Base 公鏈存證球員卡平台',
+  description: 'P+Carder 玩卡人是全台首創結合 Wish Pack 許願福袋（大獎自己挑、機率自己調）、GodPack 一番賞、VIP 每日寶箱與 Base 區塊鏈公開存證的球員卡數位收藏平台。SHA-256 密碼學驗證公開透明，讓您安心收藏珍稀球星卡。',
+  keywords: '球員卡, P+Carder, 抽卡, 許願福袋, Wish Pack, GodPack, 一番賞, 籃球卡, 棒球卡, 足球卡, Base 區塊鏈存證, 公平驗證, 數位收藏, 玩卡人',
   metadataBase: new URL('https://p-carder.com'),
   openGraph: {
     type: 'website',
     url: 'https://p-carder.com/',
-    title: 'P+Carder 玩卡人｜抽卡，從來不只是抽卡而已',
-    description: '專業領先的球員卡數位收藏平台，提供線上 Wish Pack 許願自組卡包、God Pack 一番賞與全球卡展資訊。SHA-256 公開透明、機率披露。',
+    title: 'P+Carder 玩卡人｜線上抽卡 × 創新許願福袋 × Base 公鏈存證',
+    description: '全台首創 Wish Pack 許願福袋（大獎自己挑、機率自己調）、99 元開幕慶 GodPack 一番賞，全站採 SHA-256 公平驗證與 Base 區塊鏈主網公開存證。',
     images: [
       {
         url: '/og-cover.png?v=3',
@@ -38,8 +38,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'P+Carder 玩卡人｜抽卡，從來不只是抽卡而已',
-    description: '專業領先的球員卡數位收藏平台，提供線上 Wish Pack 許願自組卡包、God Pack 一番賞與全球卡展資訊',
+    title: 'P+Carder 玩卡人｜線上抽卡 × 創新許願福袋 × Base 公鏈存證',
+    description: '全台首創 Wish Pack 許願福袋、GodPack 一番賞與 Base 區塊鏈主網公開存證的球員卡數位收藏平台',
     images: ['/og-cover.png?v=3'],
   },
   icons: {

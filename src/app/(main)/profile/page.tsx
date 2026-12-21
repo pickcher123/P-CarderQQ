@@ -1405,32 +1405,8 @@ export default function UnifiedMemberCenterPage() {
         share: Share2,
     }), []);
 
-    const achievements: InteractiveAchievement[] = useMemo(() => {
-        const metrics = computeAchievementMetrics({
-            userProfile,
-            userCards: userCards || [],
-            transactions: allTransactions || [],
-        });
-        return evaluateAchievements(metrics).map((item) => ({
-            ...item,
-            icon: achievementIconMap[item.iconKey] || Trophy,
-        }));
-    }, [userCards, allTransactions, userProfile, achievementIconMap]);
-
-    const claimedAchievementIds: string[] = useMemo(
-        () => (Array.isArray((userProfile as any)?.claimedAchievements) ? (userProfile as any).claimedAchievements : []),
-        [userProfile]
-    );
-
-    const unclaimedAchievementCount = useMemo(() => {
-        const claimedSet = new Set(claimedAchievementIds);
-        return achievements.filter((a) => a.unlocked && !claimedSet.has(a.id)).length;
-    }, [achievements, claimedAchievementIds]);
-
-    const currentUnlockedAP = useMemo(
-        () => achievements.filter((a) => a.unlocked).reduce((sum, a) => sum + a.points, 0),
-        [achievements]
-    );
+    // 榮耀成就已下線，停用耗效能的即時成就計算與 Firestore 寫入
+    const currentUnlockedAP = 0;
 
     const leaderboardCurrentUser = useMemo(() => {
         if (!userProfile) return undefined;
@@ -1439,18 +1415,9 @@ export default function UnifiedMemberCenterPage() {
             username: userProfile.username || '收藏家',
             userLevel: userProfile.userLevel || '新手收藏家',
             totalSpent: Number(userProfile.totalSpent || 0),
-            claimedCount: claimedAchievementIds.length,
+            claimedCount: 0,
         };
-    }, [userProfile, claimedAchievementIds.length]);
-
-    // 自動將已達成的成就積分 (AP) 同步寫入 Firestore，確保全站成就榮譽榜即時上榜
-    useEffect(() => {
-        if (!userProfileRef || !userProfile || currentUnlockedAP <= 0) return;
-        const storedAP = Number((userProfile as any).achievementPoints || 0);
-        if (currentUnlockedAP > storedAP) {
-            updateDoc(userProfileRef, { achievementPoints: currentUnlockedAP }).catch(() => {});
-        }
-    }, [userProfileRef, userProfile, currentUnlockedAP]);
+    }, [userProfile]);
 
     const handleClaimAchievement = useCallback(async (achievementId: string): Promise<boolean> => {
         if (!user) return false;

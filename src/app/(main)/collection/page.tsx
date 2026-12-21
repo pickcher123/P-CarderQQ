@@ -376,7 +376,7 @@ export default function CollectionPage() {
   const collectorTier = useMemo(() => {
     const count = mergedCards.length;
     if (count >= 50) return { level: 4, name: '傳奇卡神', title: 'Mythic Titan', color: 'from-amber-400 via-yellow-200 to-amber-500 text-amber-300', bgGlow: 'bg-amber-500/15 border-amber-400/40 text-amber-300' };
-    if (count >= 20) return { level: 3, name: '名人堂名家', title: 'Hall of Fame', color: 'from-purple-400 via-pink-300 to-purple-500 text-purple-300', bgGlow: 'bg-purple-500/15 border-purple-400/40 text-purple-300' };
+    if (count >= 20) return { level: 3, name: '名人堂名家', title: 'Hall of Fame', color: 'from-[#FDE68A] via-amber-200 to-amber-400 text-amber-200', bgGlow: 'bg-amber-400/15 border-amber-300/40 text-amber-200' };
     if (count >= 5) return { level: 2, name: '資深藏家', title: 'Pro Collector', color: 'from-cyan-400 via-sky-300 to-blue-500 text-cyan-300', bgGlow: 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300' };
     return { level: 1, name: '新秀鑑賞家', title: 'Rookie Collector', color: 'from-emerald-400 via-teal-300 to-emerald-500 text-emerald-300', bgGlow: 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300' };
   }, [mergedCards.length]);
@@ -483,7 +483,7 @@ export default function CollectionPage() {
     }
 
     return {
-      diamonds: Math.round(basePrice * 0.8),
+      diamonds: Math.round(basePrice * 0.9),
       pPoints: 0,
       rebateRatePct: 0,
     };
