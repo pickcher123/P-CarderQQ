@@ -62,7 +62,13 @@ export function PackPreview({
     const isOverPacks = remainingPacks > 0 && actualDrawCount > remainingPacks;
 
     const isPPoint = cardPool.currency === 'p-point';
-    const cost = (isEventMode || useTicketMode) ? 0 : (actualDrawCount === 3 && cardPool.price3Draws ? cardPool.price3Draws : (cardPool.price || 0) * actualDrawCount);
+    const cost = (isEventMode || useTicketMode)
+        ? 0
+        : (actualDrawCount === 3 && cardPool.price3Draws
+            ? cardPool.price3Draws
+            : actualDrawCount === 10 && (cardPool as any).price10Draws
+            ? (cardPool as any).price10Draws
+            : (cardPool.price || 0) * actualDrawCount);
     const isFreeDrawAllowed = isEventMode ? true : (!useTicketMode || cardPool.allowFreeDraw !== false);
     const hasEnoughTickets = isEventMode 
         ? eventPoolTickets >= actualDrawCount 
@@ -173,7 +179,7 @@ export function PackPreview({
                                     {isPPoint ? (
                                         <span className="inline-flex items-center gap-1">
                                             <PPlusIcon className={cn("w-3.5 h-3.5", !useTicketMode ? "text-[#120d02]" : "text-amber-300")} />
-                                            <span>P點扣點</span>
+                                            <span>P+ 紅利扣點</span>
                                         </span>
                                     ) : (
                                         <span className="inline-flex items-center gap-1">

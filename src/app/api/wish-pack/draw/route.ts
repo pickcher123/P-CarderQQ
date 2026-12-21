@@ -14,6 +14,7 @@ import {
   calculateWishPackByPrice,
   computeDPhysicalCardProb,
   computeSharedPoolAverages,
+  computeDisplayCardValue,
   computeStandardBuybackDiamonds,
   getWishDrawTotalCost,
   normalizeWishPackRtp,
@@ -172,11 +173,13 @@ export async function POST(req: Request) {
     const liveSharedMap = await fetchLiveAllCardsMap(db, sharedSourceIds);
 
     const nowForReserve = Date.now();
-    const allSharedItems: (WishSharedPoolItem & { reservedByUid?: string })[] = sharedSnap.docs.map((doc) => {
+    const allSharedItems: (WishSharedPoolItem & { reservedByUid?: string; rawCostValue?: number })[] = sharedSnap.docs.map((doc) => {
       const d = doc.data() || {};
       const sid = String(d.sourceCardId || '').trim();
       const live = sid ? liveSharedMap.get(sid) : undefined;
-      const resolvedValue = live && live.exists ? live.value : Number(d.value || 0);
+      const rawCostValue = live && live.exists ? live.value : Number(d.value || 0);
+      const isPointsItem = Boolean(d.isPoints);
+      const displayValue = isPointsItem ? rawCostValue : computeDisplayCardValue(rawCostValue);
       const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Number(d.stock ?? 1)) : Number(d.stock ?? -1);
       const resMs =
         d.reservedUntil && typeof d.reservedUntil.toMillis === 'function'
@@ -194,8 +197,9 @@ export async function POST(req: Request) {
         title: live && live.exists ? live.title : String(d.title || '共用池獎項'),
         imageUrl: live && live.exists ? (live.imageUrl || String(d.imageUrl || '')) : String(d.imageUrl || ''),
         backImageUrl: (live && live.exists ? (live.backImageUrl || d.backImageUrl) : d.backImageUrl) || (sid ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=back` : undefined),
-        value: resolvedValue,
-        buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(resolvedValue, d.rewardTier) : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(resolvedValue, d.rewardTier)),
+        value: displayValue,
+        rawCostValue,
+        buybackDiamonds: isPointsItem ? rawCostValue : computeStandardBuybackDiamonds(rawCostValue, d.rewardTier),
         stock: isLockedByOther ? 0 : resolvedStock,
         isActive: Boolean(d.isActive),
         isPoints: Boolean(d.isPoints),
@@ -244,7 +248,7 @@ export async function POST(req: Request) {
       const userData = userSnap.data() || {};
 
       // 2. 驗證 A 賞卡片上架與庫存狀態（並於交易內即時讀取 allCards 最新價格與售出狀態）
-      const selectedCards: WishCatalogCard[] = [];
+      const selectedCards: (WishCatalogCard & { rawCostValue?: number })[] = [];
       const stockMap = new Map<string, number>();
 
       // 先行批次讀取對應的 allCards 文件（仍在 transaction 讀取階段）
@@ -276,7 +280,8 @@ export async function POST(req: Request) {
           : null;
 
         const liveTitle = live && live.exists ? live.title : String(d.title || '典藏卡片');
-        const liveValue = live && live.exists ? live.value : Number(d.value || 0);
+        const rawCostValue = live && live.exists ? live.value : Number(d.value || 0);
+        const displayValue = computeDisplayCardValue(rawCostValue);
         const rawDocStock = d.stock === undefined || d.stock === null ? 1 : Number(d.stock);
         const stock = live ? (live.isSold || !live.exists ? 0 : Math.max(0, rawDocStock)) : Math.max(0, rawDocStock);
 
@@ -293,7 +298,7 @@ export async function POST(req: Request) {
           const remainMin = Math.max(1, Math.ceil((resUntilMs - Date.now()) / 60000));
           throw new Error(`卡片「${liveTitle}」正由其他藏家衝刺鎖定中（剩餘約 ${remainMin} 分鐘），請先移除後再抽。`);
         }
-        const card: WishCatalogCard = {
+        const card: WishCatalogCard & { rawCostValue?: number } = {
           id: snap.id,
           sourceCardId: sid || undefined,
           sourceCollection: meta.col,
@@ -302,9 +307,10 @@ export async function POST(req: Request) {
           sport: (live && live.exists ? live.sport : (d.sport || 'basketball')) as WishCatalogCard['sport'],
           imageUrl: live && live.exists ? (live.imageUrl || String(d.imageUrl || '')) : String(d.imageUrl || ''),
           backImageUrl: (live && live.exists ? (live.backImageUrl || d.backImageUrl) : d.backImageUrl) || (sid ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=back` : undefined),
-          value: liveValue,
+          value: displayValue,
+          rawCostValue,
           stock,
-          buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(liveValue, cardTier) : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(liveValue, cardTier)),
+          buybackDiamonds: computeStandardBuybackDiamonds(rawCostValue, cardTier),
           isActive: true,
         };
         selectedCards.push(card);
@@ -400,8 +406,8 @@ export async function POST(req: Request) {
               name: wonCard.title,
               imageUrl: wonCard.imageUrl,
               backImageUrl: wonCard.backImageUrl || '',
-              sellPrice: wonCard.value,
-              buybackPoints: wonCard.buybackDiamonds || computeStandardBuybackDiamonds(wonCard.value, wonTier),
+              sellPrice: wonCard.rawCostValue ?? wonCard.value,
+              buybackPoints: wonCard.buybackDiamonds || computeStandardBuybackDiamonds(wonCard.rawCostValue ?? wonCard.value, wonTier),
               userId: uid,
               category: wonCard.sport || '一般',
               rarity: wonTier === 'A' ? 'legendary' : 'rare',
@@ -441,8 +447,8 @@ export async function POST(req: Request) {
               name: wonCard.title,
               imageUrl: wonCard.imageUrl,
               backImageUrl: wonCard.backImageUrl || '',
-              sellPrice: wonCard.value,
-              buybackPoints: wonCard.buybackDiamonds || computeStandardBuybackDiamonds(wonCard.value, targetTierCode),
+              sellPrice: wonCard.rawCostValue ?? wonCard.value,
+              buybackPoints: wonCard.buybackDiamonds || computeStandardBuybackDiamonds(wonCard.rawCostValue ?? wonCard.value, targetTierCode),
               userId: uid,
               category: wonCard.sport || '一般',
               rarity: targetTierCode === 'A' ? 'legendary' : 'rare',
@@ -538,8 +544,8 @@ export async function POST(req: Request) {
               name: prize.title,
               imageUrl: prize.imageUrl || '',
               backImageUrl: prize.backImageUrl || '',
-              sellPrice: prize.value,
-              buybackPoints: isDPoints ? (prize.points || 10) : (prize.buybackDiamonds ?? computeStandardBuybackDiamonds(prize.value, tier)),
+              sellPrice: (prize as any).rawCostValue ?? prize.value,
+              buybackPoints: isDPoints ? (prize.points || 10) : (prize.buybackDiamonds ?? computeStandardBuybackDiamonds((prize as any).rawCostValue ?? prize.value, tier)),
               userId: uid,
               category: '抽賞',
               rarity: tier === 'B' ? 'rare' : tier === 'C' ? 'uncommon' : 'common',
@@ -786,6 +792,11 @@ export async function POST(req: Request) {
         outcomes[0]?.title ||
         '許願卡包獎項';
 
+      const totalRawIssuedValue = pendingUserCards.reduce(
+        (sum, item) => sum + (item.data.isPoints ? Number(item.data.points || 0) : Number(item.data.sellPrice || 0)),
+        0
+      );
+
       tx.set(
         db.collection('transactions').doc(),
         cleanFirestoreData({
@@ -794,6 +805,7 @@ export async function POST(req: Request) {
           section: 'wish-pack',
           currency: 'diamond',
           amount: -actualTotalCost,
+          issuedValue: totalRawIssuedValue,
           details: `許願自組卡包・${difficultyLabel} (${actualDrawCount} 抽・單抽 ${calc.singlePrice} 鑽) - 獲得【${primaryTitle}】${
             actualDrawCount > 1 ? `等共 ${actualDrawCount} 張` : ''
           }${stoppedEarlyReason === 'ALL_TARGET_WON' ? '（目標大獎全數抱走提前結算）' : ''}`,

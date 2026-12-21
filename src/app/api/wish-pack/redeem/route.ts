@@ -4,7 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyUserRequest } from '@/lib/server-auth';
 import { cleanFirestoreData } from '@/lib/utils';
-import { computeStandardBuybackDiamonds } from '@/lib/wish-pack-math';
+import { computeDisplayCardValue, computeStandardBuybackDiamonds } from '@/lib/wish-pack-math';
 import { extractAllCardFields } from '@/lib/wish-pack-sync';
 
 export const dynamic = 'force-dynamic';
@@ -103,14 +103,15 @@ export async function POST(req: Request) {
         throw new Error('卡片估值設定異常，請聯繫客服。');
       }
 
+      const displayCardValue = computeDisplayCardValue(cardValue);
       const rawBonusPoints = Math.floor(Number(userData.bonusPoints || 0));
-      if (rawBonusPoints < cardValue) {
+      if (rawBonusPoints < displayCardValue) {
         throw new Error(
-          `P+ 紅利點數不足！兌換此卡需要 ${cardValue.toLocaleString()} P+，您目前擁有 ${rawBonusPoints.toLocaleString()} P+。`
+          `P+ 紅利點數不足！兌換此卡需要 ${displayCardValue.toLocaleString()} P+，您目前擁有 ${rawBonusPoints.toLocaleString()} P+。`
         );
       }
 
-      const nextBonusPoints = Math.max(0, Math.floor(rawBonusPoints - cardValue));
+      const nextBonusPoints = Math.max(0, Math.floor(rawBonusPoints - displayCardValue));
       const serialNumber = `${crypto.randomInt(1000, 10000)}`;
       const userCardRef = db.collection('users').doc(uid).collection('userCards').doc();
 
@@ -150,7 +151,7 @@ export async function POST(req: Request) {
           imageUrl: liveImageUrl,
           backImageUrl: liveBackImageUrl,
           sellPrice: cardValue,
-          buybackPoints: Number(cardData.buybackDiamonds || computeStandardBuybackDiamonds(cardValue, isSharedB ? 'B' : 'A')),
+          buybackPoints: computeStandardBuybackDiamonds(cardValue, isSharedB ? 'B' : 'A'),
           userId: uid,
           category: liveSport,
           rarity: isSharedB ? 'rare' : 'legendary',
@@ -169,7 +170,7 @@ export async function POST(req: Request) {
       tx.set(db.collection('wish_energy_logs').doc(), {
         uid,
         type: 'redeem',
-        delta: -cardValue,
+        delta: -displayCardValue,
         balanceAfter: nextBonusPoints,
         redeemedCardId: cardId,
         redeemedCardTitle: liveTitle,
@@ -184,8 +185,8 @@ export async function POST(req: Request) {
           transactionType: 'Reward',
           section: 'wish-pack',
           currency: 'p-point',
-          amount: -cardValue,
-          details: `【許願池 P+ 紅利兌換】消耗 ${cardValue.toLocaleString()} P+，成功兌換【${liveTitle}】`,
+          amount: -displayCardValue,
+          details: `【許願池 P+ 紅利兌換】消耗 ${displayCardValue.toLocaleString()} P+，成功兌換【${liveTitle}】`,
           cardName: liveTitle,
           poolId: 'wish-pack',
           poolName: '許願自組卡包',
@@ -199,7 +200,7 @@ export async function POST(req: Request) {
         cardId,
         title: liveTitle,
         imageUrl: liveImageUrl,
-        value: cardValue,
+        value: displayCardValue,
         wishEnergy: nextBonusPoints,
         bonusPoints: nextBonusPoints,
         serialNumber,

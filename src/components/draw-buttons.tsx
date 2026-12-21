@@ -110,10 +110,11 @@ export function DrawButtons({
 
     return (
         <div className="flex flex-col gap-1.5 w-full">
-            {/* 🎟️ 免費抽卡券專用再抽一次按鈕 (如果有免費券且卡池支援) */}
-            {!isTrialMode && (cardPool?.allowFreeDraw !== false) && freeDrawTickets > 0 && (
+            {/* 🎟️ 免費抽卡券專用再抽一次按鈕 (如果有免費券且卡池支援，售罄或讀取限額時鎖定) */}
+            {!isTrialMode && (cardPool?.allowFreeDraw !== false) && freeDrawTickets > 0 && (cardPool?.remainingPacks ?? 0) >= 1 && (
                 <Button 
-                    className="w-full h-10 sm:h-11 text-xs font-black rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 text-slate-950 shadow-lg shadow-emerald-500/25 hover:brightness-110 flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-emerald-400/40 active:scale-95"
+                    disabled={isLoadingStats || (cardPool?.remainingPacks ?? 0) < 1 || isLimitReachedForSingle}
+                    className="w-full h-10 sm:h-11 text-xs font-black rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 text-slate-950 shadow-lg shadow-emerald-500/25 hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-emerald-400/40 active:scale-95"
                     onClick={() => performDraw(1, true)}
                 >
                     <Ticket className="w-4 h-4 fill-slate-950" />
@@ -159,10 +160,11 @@ export function DrawButtons({
                     ];
                 } else if (remainingPacks < 10) {
                     // 例如：剩餘 5 包 => [1 抽, 3 連抽, 5 連抽 (全包)]
+                    const canDrawAllIn = !cardPool?.dailyLimit || cardPool.dailyLimit <= 0 || canDraw10;
                     configs = [
-                        { count: 1, label: '1 抽', isAllIn: false, price: basePrice, canDraw: remainingPacks >= 1, isThird: false },
+                        { count: 1, label: '1 抽', isAllIn: false, price: basePrice, canDraw: remainingPacks >= 1 && !isLimitReachedForSingle, isThird: false },
                         { count: 3, label: '3 連抽', isAllIn: false, price: p3, canDraw: remainingPacks >= 3 && canDraw3, isThird: false },
-                        { count: remainingPacks, label: `${remainingPacks} 連抽 (全包)`, isAllIn: true, price: basePrice * remainingPacks, canDraw: remainingPacks >= remainingPacks, isThird: true },
+                        { count: remainingPacks, label: `${remainingPacks} 連抽 (全包)`, isAllIn: true, price: basePrice * remainingPacks, canDraw: remainingPacks >= 4 && canDrawAllIn, isThird: true },
                     ];
                 } else {
                     // 剩餘 >= 10 包
@@ -242,7 +244,7 @@ export function DrawButtons({
                     onClick={() => performDraw(1)}
                 >
                     <Sparkles className="w-3.5 h-3.5 fill-[#120d02]" />
-                    <span>轉為正式開獎 (扣 {isPPoint ? 'P點' : '鑽石'} 派發真卡)</span>
+                    <span>轉為正式開獎 (扣 {isPPoint ? 'P+ 紅利' : '鑽石'} 派發真卡)</span>
                 </Button>
             )}
         </div>

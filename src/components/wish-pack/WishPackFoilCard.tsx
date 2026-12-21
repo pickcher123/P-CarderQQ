@@ -145,7 +145,6 @@ export function WishPackFoilCard({
 
       {/* 3D 實體鋁箔卡包本體（與 /draw 同款：鋸齒邊 + 熱壓封口 + 雙側撕口 + 枕頭膨脹光澤 + 斜向流光） */}
       <div
-        key={pulseKey}
         role={clickable && onClick ? 'button' : undefined}
         tabIndex={clickable && onClick ? 0 : undefined}
         onClick={clickable ? onClick : undefined}

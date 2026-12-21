@@ -204,8 +204,8 @@ export async function POST(req: Request) {
           const isBetting = typeof uc.source === 'string' && BETTING_SOURCES.has(uc.source);
 
           if (isWishPack) {
-            // 許願卡包抽卡當下已依會員等級發放消費 P+ 回饋，全賞別回收統一 9 折鑽石，不重複發放 P+ 紅利
-            cardDiamonds = Math.max(0, Math.round(basePrice * 0.9));
+            // 許願卡包抽卡當下已依會員等級發放消費 P+ 回饋，全賞別回收統一依原始成本價 85 折鑽石，不重複發放 P+ 紅利
+            cardDiamonds = Math.max(0, Math.round(basePrice * 0.85));
             cardPPoints = 0;
           } else if (isGodPack) {
             cardDiamonds = Math.max(0, Math.round(basePrice * 0.9));
@@ -532,6 +532,36 @@ export async function POST(req: Request) {
         }
       } catch (relistErr) {
         console.warn('[API /api/collection/recycle] 許願池自動重上架發生非致命錯誤:', relistErr);
+      }
+    }
+
+    // 若被買回的實體卡屬於「合作寄售中」的卡片，自動累計回池循環次數（方案 A 循環 +2% 分紅依據）
+    if (result.releasedAllCardIds && result.releasedAllCardIds.length > 0) {
+      try {
+        const uniqueReleased = Array.from(new Set(result.releasedAllCardIds));
+        const consBatch = db.batch();
+        let consOps = 0;
+        for (let i = 0; i < uniqueReleased.length; i += 30) {
+          const chunk = uniqueReleased.slice(i, i + 30);
+          const consSnap = await db
+            .collection('consignment_cards')
+            .where('sourceCardId', 'in', chunk)
+            .where('status', '==', 'active')
+            .get();
+          consSnap.docs.forEach((docSnap) => {
+            consBatch.update(docSnap.ref, {
+              recycleCount: FieldValue.increment(1),
+              lastRecycledAt: FieldValue.serverTimestamp(),
+              updatedAt: FieldValue.serverTimestamp(),
+            });
+            consOps++;
+          });
+        }
+        if (consOps > 0) {
+          await consBatch.commit();
+        }
+      } catch (consErr) {
+        console.warn('[API /api/collection/recycle] 寄售循環次數累計非致命錯誤:', consErr);
       }
     }
 

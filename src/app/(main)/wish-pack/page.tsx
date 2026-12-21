@@ -37,7 +37,9 @@ import {
   calculateWishPackByPrice,
   calculateWishPackByProb,
   computeDPhysicalCardProb,
+  computeDisplayCardValue,
   computeSharedPoolAverages,
+  computeStandardBuybackDiamonds,
   getLegalPriceRange,
   rebalanceCustomProbs,
   type WishPackRtpConfig,
@@ -155,7 +157,7 @@ export default function WishPackPage() {
   const activeDifficulty: WishDifficulty = difficulty || 'intermediate';
   const isBeginner = activeDifficulty === 'beginner';
   const isAdvanced = activeDifficulty === 'advanced';
-  const maxTargetProbPct = isAdvanced ? 80 : isBeginner ? 30 : 25;
+  const maxTargetProbPct = isAdvanced ? WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT : isBeginner ? 30 : 25;
 
   // 篩選、排序與分頁
   const [sportFilter, setSportFilter] = useState<WishSportCategory>('basketball');
@@ -208,6 +210,7 @@ export default function WishPackPage() {
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [openingModalOpen, setOpeningModalOpen] = useState(false);
   const [topUpOpen, setTopUpOpen] = useState(false);
+  const [topUpShortfall, setTopUpShortfall] = useState<number>(0);
   const [openingInitialCount, setOpeningInitialCount] = useState<1 | 3 | 10>(1);
   const [packPulseKey, setPackPulseKey] = useState(0);
   const packTargetRef = useRef<HTMLDivElement | null>(null);
@@ -225,10 +228,15 @@ export default function WishPackPage() {
     active: boolean;
   } | null>(null);
   const [toastMsg, setToastMsg] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = (type: 'error' | 'success', text: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToastMsg({ type, text });
-    setTimeout(() => setToastMsg(null), 4500);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMsg(null);
+      toastTimerRef.current = null;
+    }, 4500);
   };
 
   const loadCatalog = useCallback(async () => {
@@ -253,15 +261,17 @@ export default function WishPackPage() {
         const list: WishCatalogCard[] = catSnap.docs
           .map((d) => {
             const data = d.data() as any;
+            const rawCost = Number(data.value || 0);
             return {
               id: d.id,
+              sourceCardId: data.sourceCardId ? String(data.sourceCardId) : undefined,
               title: String(data.title || '未命名卡片'),
               sport: (data.sport || 'basketball') as WishCatalogCard['sport'],
               imageUrl: String(data.imageUrl || ''),
               backImageUrl: data.backImageUrl ? String(data.backImageUrl) : undefined,
-              value: Number(data.value || 0),
+              value: computeDisplayCardValue(rawCost),
               stock: Number(data.stock || 0),
-              buybackDiamonds: Number(data.buybackDiamonds || 0),
+              buybackDiamonds: computeStandardBuybackDiamonds(rawCost, 'A'),
               isActive: Boolean(data.isActive),
             };
           })
@@ -271,17 +281,23 @@ export default function WishPackPage() {
         const shList: WishSharedPoolItem[] = shSnap.docs
           .map((d) => {
             const data = d.data() as any;
+            const rawCost = Number(data.value || 0);
+            const isPointsItem = Boolean(data.isPoints);
             return {
               id: d.id,
+              sourceCardId: data.sourceCardId ? String(data.sourceCardId) : undefined,
               priceTier: (data.priceTier || 'mid') as WishPriceTier,
               rewardTier: (['B', 'C', 'D'].includes(data.rewardTier) ? data.rewardTier : 'D') as 'B' | 'C' | 'D',
               sport: (data.sport || 'basketball') as WishSportCategory,
               title: String(data.title || '未命名獎項'),
               imageUrl: String(data.imageUrl || ''),
-              value: Number(data.value || 0),
-              buybackDiamonds: Number(data.buybackDiamonds || 0),
+              backImageUrl: data.backImageUrl ? String(data.backImageUrl) : undefined,
+              value: isPointsItem ? rawCost : computeDisplayCardValue(rawCost),
+              buybackDiamonds: isPointsItem ? rawCost : computeStandardBuybackDiamonds(rawCost, data.rewardTier),
               stock: Number(data.stock ?? -1),
               isActive: Boolean(data.isActive),
+              isPoints: isPointsItem,
+              points: Number(data.points || 0),
             };
           })
           .filter((s) => s.stock === -1 || s.stock >= 1);
@@ -373,6 +389,23 @@ export default function WishPackPage() {
     [selectedIds, targetPoolCatalog]
   );
 
+  const liveSelectedIds = useMemo(() => selectedCards.map((c) => c.id), [selectedCards]);
+
+  // 當卡池刷新後，自動清除已售罄或下架的幽靈 ID，並同步放大檢視中的卡片最新狀態（如鎖定狀態）
+  useEffect(() => {
+    if (loading || targetPoolCatalog.length === 0) return;
+    setSelectedIds((prev) => {
+      if (prev.length === 0) return prev;
+      const validSet = new Set(targetPoolCatalog.map((c) => c.id));
+      const filtered = prev.filter((id) => validSet.has(id));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+    setZoomCard((prev) => {
+      if (!prev) return null;
+      return targetPoolCatalog.find((c) => c.id === prev.id) || prev;
+    });
+  }, [loading, targetPoolCatalog]);
+
   const totalSelectedValue = useMemo(
     () => selectedCards.reduce((sum, c) => sum + c.value, 0),
     [selectedCards]
@@ -392,12 +425,12 @@ export default function WishPackPage() {
   // 切換選卡時自動修正單抽價至合法區間
   useEffect(() => {
     if (selectedCards.length === 0) return;
-    setSinglePrice((prev) => {
-      const clamped = Math.max(legalRange.minPrice, Math.min(legalRange.maxPrice, prev));
+    const clamped = Math.max(legalRange.minPrice, Math.min(legalRange.maxPrice, singlePrice));
+    if (clamped !== singlePrice) {
+      setSinglePrice(clamped);
       setSinglePriceInput(String(clamped));
-      return clamped;
-    });
-  }, [legalRange.minPrice, legalRange.maxPrice, selectedCards.length]);
+    }
+  }, [legalRange.minPrice, legalRange.maxPrice, selectedCards.length, singlePrice]);
 
   const topSelectedCard = useMemo(() => {
     if (selectedCards.length === 0) return null;
@@ -420,23 +453,28 @@ export default function WishPackPage() {
   );
 
   // 高級場：當所選卡片集合變動時，自動初始化／重新均分 100% 自訂機率表
-  const selectedIdsKey = selectedIds.join(',');
+  const liveSelectedIdsKey = liveSelectedIds.join(',');
   useEffect(() => {
     if (!isAdvanced) return;
-    if (selectedIds.length === 0) {
+    if (liveSelectedIds.length === 0) {
       setCustomProbs({});
       return;
     }
     setCustomProbs((prev) => {
       const sameKeys =
-        selectedIds.length === Object.keys(prev).length &&
-        selectedIds.every((id) => typeof prev[id] === 'number' && prev[id] >= 1 && prev[id] <= 80);
-      const sum = selectedIds.reduce((acc, id) => acc + (prev[id] || 0), 0);
+        liveSelectedIds.length === Object.keys(prev).length &&
+        liveSelectedIds.every(
+          (id) =>
+            typeof prev[id] === 'number' &&
+            prev[id] >= WISH_PACK_CONFIG.ADVANCED_MIN_SINGLE_PROB_PCT &&
+            prev[id] <= WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT
+        );
+      const sum = liveSelectedIds.reduce((acc, id) => acc + (prev[id] || 0), 0);
       if (sameKeys && sum === 100) return prev;
-      return buildEvenCustomProbs(selectedIds);
+      return buildEvenCustomProbs(liveSelectedIds);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdvanced, selectedIdsKey]);
+  }, [isAdvanced, liveSelectedIdsKey]);
 
   const calculation = useMemo(() => {
     try {
@@ -606,7 +644,7 @@ export default function WishPackPage() {
         },
         body: JSON.stringify({
           difficulty: activeDifficulty,
-          cardIds: selectedIds,
+          cardIds: liveSelectedIds,
           ...(isAdvanced
             ? {
                 cardSpecs: selectedCards.map((c) => ({
@@ -629,19 +667,26 @@ export default function WishPackPage() {
         showToast('success', `恭喜！目標大獎已全數抱走，已提前結算（僅扣除實際 ${json.actualDrawCount || json.outcomes?.length || 1} 抽金額）！`);
       }
       // 為了避免在「確認開抽」讀取瞬間提前把中獎卡片移出清單造成破梗，
-      // 延後至關閉開卡視窗（onClose）時才移除已抽中卡片並刷新最新庫存
-      if (isAdvanced && Array.isArray(json.outcomes) && json.outcomes.length > 0) {
-        const wonId = String(json.outcomes[0]?.cardId || '');
-        const wonCardObj = selectedCards.find((c) => c.id === wonId);
-        if (wonCardObj && wonCardObj.stock <= 1) {
-          pendingRemoveIdsRef.current.push(wonId);
-        }
+      // 延後至關閉開卡視窗（onClose）時才移除全難度已抽完庫存的目標卡片並刷新最新庫存
+      if (Array.isArray(json.outcomes) && json.outcomes.length > 0) {
+        const hitCounts = new Map<string, number>();
+        json.outcomes.forEach((o: any) => {
+          const cid = String(o?.cardId || '');
+          if (cid) hitCounts.set(cid, (hitCounts.get(cid) || 0) + 1);
+        });
+        selectedCards.forEach((cardObj) => {
+          const hits = hitCounts.get(cardObj.id) || 0;
+          if (hits > 0 && cardObj.stock - hits <= 0) {
+            pendingRemoveIdsRef.current.push(cardObj.id);
+          }
+        });
       }
       return {
         outcomes: json.outcomes || [],
         totalCost: json.totalCost || calculation.singlePrice * effectiveCount,
         totalEnergyGained: json.totalEnergyGained || 0,
         wishEnergy: json.wishEnergy ?? 0,
+        stoppedEarlyReason: json.stoppedEarlyReason || null,
       };
     } catch (e: any) {
       showToast('error', e?.message || '開抽失敗，請稍後再試');
@@ -886,15 +931,37 @@ export default function WishPackPage() {
         : presetDiff === 'advanced'
         ? [...catalog, ...bPoolLookup]
         : catalog;
-    const validCards = preset.cardIds
+    const rawValidCards = preset.cardIds
       .map((id) => lookupPool.find((c) => c.id === id))
-      .filter((c): c is WishCatalogCard => Boolean(c));
+      .filter((c): c is WishCatalogCard => {
+        if (!c) return false;
+        const lockedByOther = Boolean(
+          c.reservedUntil && new Date(c.reservedUntil).getTime() > Date.now() && !c.reservedByMe
+        );
+        return !lockedByOther;
+      });
+    const firstSport = rawValidCards[0]?.sport;
+    const maxCardsForDiff = presetDiff === 'beginner' ? 1 : WISH_PACK_CONFIG.MAX_CARDS;
+    const validCards: WishCatalogCard[] = [];
+    let runningVal = 0;
+    for (const c of rawValidCards) {
+      if (firstSport && c.sport !== firstSport) continue;
+      if (validCards.length >= maxCardsForDiff) break;
+      if (presetDiff !== 'beginner' && runningVal + c.value > WISH_PACK_CONFIG.MAX_TOTAL_VALUE) continue;
+      validCards.push(c);
+      runningVal += c.value;
+    }
     if (validCards.length === 0) {
-      showToast('error', '此組合中的卡片已全數售出或下架。');
+      showToast('error', '此組合中的卡片已全數售出、下架或被他人鎖定。');
       return;
     }
     if (presetDiff !== activeDifficulty) {
       setDifficulty(presetDiff);
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.set('difficulty', presetDiff);
+        window.history.replaceState(null, '', url.toString());
+      }
     }
     setSelectedIds(validCards.map((c) => c.id));
     setSportFilter(validCards[0].sport);
@@ -1034,9 +1101,9 @@ export default function WishPackPage() {
         </div>
       </div>
 
-      {/* Toast 提示 */}
+      {/* Toast 提示（高於開卡儀式 z-[100] 與讀取遮罩 z-[130]，確保錯誤訊息永遠可見） */}
       {toastMsg && (
-        <div className="fixed top-20 left-1/2 z-50 -translate-x-1/2 w-[90%] max-w-md">
+        <div className="fixed top-20 left-1/2 z-[150] -translate-x-1/2 w-[90%] max-w-md pointer-events-none">
           <div
             className={`rounded-xl border px-4 py-3 text-sm font-medium shadow-2xl flex items-center gap-2 backdrop-blur-xl ${
               toastMsg.type === 'error'
@@ -1072,7 +1139,7 @@ export default function WishPackPage() {
                   {isBeginner
                     ? '（搭配 C / D 賞・享 P+ 紅利回饋）'
                     : isAdvanced
-                    ? '（2～10 張混搭・單張最高 80%・合計 100%）'
+                    ? '（2～10 張混搭・單張最高 90%・合計 100%）'
                     : '（1～10 張，總值上限 NT$150,000）'}
                 </span>
               </div>
@@ -1183,7 +1250,7 @@ export default function WishPackPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleShareCombo(p.cardIds, p.singlePrice, p.name)}
+                        onClick={() => handleShareCombo(p.cardIds, p.singlePrice, p.name, p.difficulty)}
                         className="p-0.5 text-slate-400 hover:text-cyan-300 cursor-pointer"
                       >
                         <Share2 className="h-3 w-3" />
@@ -1513,13 +1580,13 @@ export default function WishPackPage() {
                 STEP 2
               </span>
               <span className="font-bold text-white text-xs sm:text-sm">
-                調整單抽金額或目標機率
+                {isAdvanced ? '調整各卡機率配比（合計 100%）' : '調整單抽金額或目標機率'}
               </span>
             </div>
             <div className="h-full flex flex-col justify-between rounded-2xl border border-white/[0.1] border-t-amber-300/65 bg-[#0a0f1c] p-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.85)] gap-2.5">
 
-              {/* 上半部：縮小專屬卡包（左）× 已選 A 賞清單（右）並排 */}
-              <div className="hidden lg:flex flex-col sm:flex-row items-center sm:items-stretch gap-3">
+              {/* 上半部：縮小專屬卡包（左）× 已選 A 賞清單／高級場滑桿（右）並排（手機高級場顯示機率滑桿） */}
+              <div className={`${isAdvanced ? 'flex' : 'hidden lg:flex'} flex-col sm:flex-row items-center sm:items-stretch gap-3`}>
                 <div ref={packTargetRef} className="hidden lg:block w-[168px] shrink-0">
                   <WishPackFoilCard
                     compact
@@ -1689,11 +1756,11 @@ export default function WishPackPage() {
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between text-[10.5px]">
                           <span className="text-slate-300 font-semibold">
-                            拖動滑桿自由配比（單張 1%～80%）
+                            拖動滑桿自由配比（單張 1%～90%）
                           </span>
                           <button
                             type="button"
-                            onClick={() => setCustomProbs(buildEvenCustomProbs(selectedIds))}
+                            onClick={() => setCustomProbs(buildEvenCustomProbs(liveSelectedIds))}
                             className="rounded-md border border-amber-300/35 bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold text-[#FDE68A] hover:bg-amber-400/20 cursor-pointer"
                           >
                             一鍵均分
@@ -1747,7 +1814,7 @@ export default function WishPackPage() {
                                         const v = Number(raw);
                                         if (raw !== '' && Number.isFinite(v) && v >= minCardPct && v <= maxCardPct) {
                                           setCustomProbs((prev) =>
-                                            rebalanceCustomProbs(selectedIds, prev, card.id, v)
+                                            rebalanceCustomProbs(liveSelectedIds, prev, card.id, v)
                                           );
                                         }
                                       }}
@@ -1757,7 +1824,7 @@ export default function WishPackPage() {
                                           const v = Number(raw);
                                           if (raw !== '' && Number.isFinite(v)) {
                                             setCustomProbs((prev) =>
-                                              rebalanceCustomProbs(selectedIds, prev, card.id, v)
+                                              rebalanceCustomProbs(liveSelectedIds, prev, card.id, v)
                                             );
                                           }
                                           setCustomProbDrafts((prev) => {
@@ -1788,7 +1855,7 @@ export default function WishPackPage() {
                                   onChange={(e) => {
                                     const v = Number(e.target.value);
                                     setCustomProbs((prev) =>
-                                      rebalanceCustomProbs(selectedIds, prev, card.id, v)
+                                      rebalanceCustomProbs(liveSelectedIds, prev, card.id, v)
                                     );
                                   }}
                                   className="w-full h-1.5 accent-amber-300 cursor-pointer"
@@ -2296,24 +2363,31 @@ export default function WishPackPage() {
         }
         tierLabel={isAdvanced ? '必中' : isBeginner ? 'B 賞' : 'A 賞'}
         singleDrawOnly={isAdvanced}
+        energyPerMiss={calculation?.energyPerMiss}
+        energyRatePct={Math.round((rtpConfig.energyRate ?? DEFAULT_WISH_PACK_RTP.energyRate) * 100)}
         selectedCardProbs={calculation?.cards || []}
         selectedCards={selectedCards}
         initialDrawCount={isAdvanced ? 1 : openingInitialCount}
         userPoints={userPoints}
         userBonusPoints={userBonusPoints}
         onExecuteDraw={executeWishDraw}
-        onGoTopUp={() => {
+        onGoTopUp={(shortfall) => {
           setOpeningModalOpen(false);
+          setTopUpShortfall(Math.max(0, Math.ceil(Number(shortfall || 0))));
           setTopUpOpen(true);
         }}
       />
 
-      {/* 餘額不足直達儲值視窗（保留已選卡片不跳頁遺失，關閉後自動刷新餘額） */}
+      {/* 餘額不足直達儲值視窗（保留已選卡片不跳頁遺失，自動推薦剛好足夠的儲值方案，關閉後自動刷新餘額） */}
       <PurchasePointsDialog
         open={topUpOpen}
+        requiredShortfall={topUpShortfall}
         onOpenChange={(open) => {
           setTopUpOpen(open);
-          if (!open) loadCatalog();
+          if (!open) {
+            setTopUpShortfall(0);
+            loadCatalog();
+          }
         }}
       />
 
@@ -2328,7 +2402,8 @@ export default function WishPackPage() {
               calculation.singlePrice,
               calculation.probD,
               sharedAvg.avgDValue,
-              isAdvanced ? WISH_PACK_CONFIG.ADVANCED_LAMBDA_D : rtpConfig.lambdaD
+              isAdvanced ? WISH_PACK_CONFIG.ADVANCED_LAMBDA_D : rtpConfig.lambdaD,
+              rtpConfig.enableRandomFillerCards !== false
             )
           : 0;
         const tierProbTotal = calculation
@@ -2467,7 +2542,7 @@ export default function WishPackPage() {
                     <span className="font-bold text-[#FDE68A]">中級・經典場</span>：自選 <span className="font-bold text-white">1～10 張同運動 A 賞</span>（總值上限 NT$150,000）＋ B / C / D 全賞，最高機率 <span className="font-bold text-amber-200">25%</span>。
                   </li>
                   <li>
-                    <span className="font-bold text-rose-300">高級・決戰場</span>：同運動 <span className="font-bold text-white">A＋B 賞自由混搭（2～10 張）</span>，無 D 賞、<span className="font-bold text-rose-200">100% 必中池內實卡</span>！每張卡自由調整機率（1%～80%、合計 100%），僅限單抽（本場採超高返獎率，不另發 P+ 紅利，仍累計消費升級會員）！
+                    <span className="font-bold text-rose-300">高級・決戰場</span>：同運動 <span className="font-bold text-white">A＋B 賞自由混搭（2～10 張）</span>，無 D 賞、<span className="font-bold text-rose-200">100% 必中池內實卡</span>！每張卡自由調整機率（1%～90%、合計 100%），僅限單抽（本場採超高返獎率，不另發 P+ 紅利，仍累計消費升級會員）！
                   </li>
                 </ul>
                 <p className="text-[11px] text-slate-400 pt-0.5">

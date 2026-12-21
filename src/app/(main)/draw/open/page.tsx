@@ -166,7 +166,11 @@ export default function OpenPackPage() {
     const { toast } = useToast();
     
     const [step, setStep] = useState<Step>('init-loading');
+    const stepRef = useRef<Step>('init-loading');
+    useEffect(() => { stepRef.current = step; }, [step]);
     const [isTrialMode, setIsTrialMode] = useState(false);
+    const [isSubmittingDraw, setIsSubmittingDraw] = useState(false);
+    const [summoningNumbers, setSummoningNumbers] = useState<number[]>([]);
     const [drawnPrizes, setDrawnPrizes] = useState<DrawnPrize[]>([]);
     const [sessionPrizes, setSessionPrizes] = useState<DrawnPrize[]>([]);
     const [sessionCashbackPPoints, setSessionCashbackPPoints] = useState<number>(0);
@@ -436,7 +440,7 @@ export default function OpenPackPage() {
     
     const { systemConfig } = useSystemConfig();
     const userProfileRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, "users", user.uid) : null, [firestore, user]);
-    const { data: userProfile } = useDoc<UserProfile>(userProfileRef);
+    const { data: userProfile, isLoading: isLoadingUserProfile } = useDoc<UserProfile>(userProfileRef);
     
     const [isMounted, setIsMounted] = useState(false);
     useEffect(() => { setIsMounted(true); }, []);
@@ -492,7 +496,12 @@ export default function OpenPackPage() {
     }, [isMounted, step]);
 
     useEffect(() => {
-        if (!firestore || !poolId) return;
+        if (!poolId) {
+            setError("缺少卡池編號，請從抽卡大廳重新進入。");
+            setStep('error');
+            return;
+        }
+        if (!firestore) return;
         const unsub = onSnapshot(doc(firestore, 'cardPools', poolId), (snap) => {
             if (!snap.exists()) {
                 setError("找不到指定的卡池。");
@@ -517,14 +526,26 @@ export default function OpenPackPage() {
                 lockSecs !== null &&
                 Math.floor(Date.now() / 1000 - lockSecs) < LOCK_DURATION;
 
+            const isProtectedRevealStage =
+                isDrawingRef.current ||
+                stepRef.current === 'summoning' ||
+                stepRef.current === 'ready-to-reveal' ||
+                stepRef.current === 'revealing' ||
+                stepRef.current === 'done';
+
             if (hasActiveLock && lockSecs !== null) {
                 const rawDiff = Math.floor(Date.now() / 1000 - lockSecs);
                 const remaining = Math.min(LOCK_DURATION, Math.max(1, LOCK_DURATION - Math.max(0, rawDiff)));
 
-                // 檢查是否由其他玩家鎖定（非試抽模式一律阻擋）
+                // Auth 尚未載入完成時先不誤判他人鎖定，避免剛進場／重整把本人卡死在錯誤頁
+                if (!isTrialParam && isUserLoading) {
+                    setCardPool(poolData);
+                    return;
+                }
+
+                // 檢查是否由其他玩家鎖定（非試抽模式一律阻擋；正在開獎／翻牌／結算中絕不洗掉畫面）
                 if (!isTrialParam && (!user || poolData.lockedBy !== user.uid)) {
-                    // 玩家抽卡/開獎動畫進行中時，不因他人鎖定而把畫面切成錯誤頁
-                    if (!isDrawingRef.current) {
+                    if (!isProtectedRevealStage) {
                         setError(`此卡池正處於 120 秒開獎保護中（由其他玩家鎖定中，剩餘 ${remaining} 秒），請稍後再試。`);
                         setStep('error');
                     }
@@ -545,12 +566,14 @@ export default function OpenPackPage() {
             setStep(prev => (prev === 'init-loading' ? 'waiting-to-start' : prev));
         }, (e) => { 
             console.error(e);
-            setError(e.message); 
-            setStep('error'); 
+            if (stepRef.current === 'init-loading' || stepRef.current === 'waiting-to-start') {
+                setError(e.message); 
+                setStep('error'); 
+            }
         });
 
         return () => unsub();
-    }, [firestore, poolId, user, isTrialParam]);
+    }, [firestore, poolId, user, isUserLoading, isTrialParam]);
 
     // 按需批次載入此卡池實際使用的卡片（與首頁／抽卡大廳共用記憶體快取，從大廳進來 0 Reads！）
     const currentPoolList = useMemo(() => (cardPool ? [cardPool] : null), [cardPool]);
@@ -611,6 +634,7 @@ export default function OpenPackPage() {
         setIsSqueezing(false);
         setShowCelebration('none');
         setLandingVFX('none');
+        setSummoningNumbers(numbersToDraw && numbersToDraw.length > 0 ? numbersToDraw : []);
         setStep('summoning');
         setSelectedNumbers([]);
         setTargetPickCount(1);
@@ -680,6 +704,8 @@ export default function OpenPackPage() {
             toast({ variant: 'destructive', title: '錯誤', description: '系統尚未就緒，請重試。' });
             return;
         }
+        const wasTrialMode = isTrialMode;
+        setIsSubmittingDraw(true);
         if (!poolId) return;
 
         if (useTicketMode && user?.uid && firestore) {
@@ -724,7 +750,8 @@ export default function OpenPackPage() {
                     usedServerApi = true;
                     result = apiData;
                     const cbPts = Number(apiData.memberCashbackPPoints || 0) + Number(apiData.totalEarlyBirdPPoints || 0);
-                    setSessionCashbackPPoints((prev) => prev + cbPts);
+                    setCashbackPPoints(cbPts);
+                    setSessionCashbackPPoints((prev) => (wasTrialMode ? cbPts : prev + cbPts));
                     if (!(await revealMatchesCommitment(committedHash, apiData.fairness))) {
                         toast({
                             variant: 'destructive',
@@ -1157,15 +1184,20 @@ export default function OpenPackPage() {
             }
 
             if (result && result.drawn) {
+                // 若是從試抽模式切換為正式抽卡，立即關閉試抽旗標並清空假試抽戰利品，避免真假獎混放
+                if (wasTrialMode) {
+                    setIsTrialMode(false);
+                }
                 // 多抽自動以「由小獎到大獎」壓軸排序，將金包 / SP 黑包 / 最後賞留作最終壓軸
                 const orderedDrawn = sortPrizesForSuspense(result.drawn);
                 setDrawnPrizes(orderedDrawn);
-                setSessionPrizes(prev => [...prev, ...orderedDrawn]);
+                setSessionPrizes(prev => (wasTrialMode ? orderedDrawn : [...prev, ...orderedDrawn]));
                 setRevealedIndex(0);
                 setRevealPercent(0);
                 setIsSqueezing(false);
                 setShowCelebration('none');
                 setLandingVFX('none');
+                setSummoningNumbers(numbersToDraw && numbersToDraw.length > 0 ? numbersToDraw : []);
                 setStep('summoning');
                 setSelectedNumbers([]);
                 setTargetPickCount(1);
@@ -1235,8 +1267,9 @@ export default function OpenPackPage() {
             }
         } finally {
             isDrawingRef.current = false;
+            setIsSubmittingDraw(false);
         }
-    }, [poolId, firestore, user, cardPool, isUsingTicket, isUsingEventTicket, toast, allCardsMap, selectedNumbers, paymentCurrency]);
+    }, [poolId, firestore, user, cardPool, isTrialMode, isUsingTicket, isUsingEventTicket, toast, allCardsMap, selectedNumbers, paymentCurrency]);
 
     const handleSqueezeStart = (e: React.PointerEvent) => {
         if (step !== 'ready-to-reveal' || isChanging) return;
@@ -1411,11 +1444,16 @@ export default function OpenPackPage() {
     if (step === 'waiting-to-start' && cardPool) {
         const levelNames = userLevels.map(l => l.level);
         const currentUserLevel = String(userProfile?.userLevel || (userProfile as any)?.level || '新手收藏家').trim();
-        const userLevelIdx = userProfile ? levelNames.indexOf(currentUserLevel) : -1;
-        const minLevelIdx = cardPool.minLevel ? levelNames.indexOf(cardPool.minLevel) : 0;
+        const rawLevelIdx = levelNames.indexOf(currentUserLevel);
+        // 舊會員等級若未對應清單（如「普通會員」），安全降級為 0 級（新手收藏家），且無等級限制卡池在讀取會員資料時不誤擋
+        const userLevelIdx = user ? (rawLevelIdx >= 0 ? rawLevelIdx : 0) : -1;
+        const rawMinIdx = cardPool.minLevel ? levelNames.indexOf(cardPool.minLevel) : 0;
+        const minLevelIdx = rawMinIdx >= 0 ? rawMinIdx : 0;
         const isLevelMet = (cardPool as any).isVipOnly
-            ? currentUserLevel === String(cardPool.minLevel || '進階收藏家').trim()
-            : userLevelIdx >= minLevelIdx;
+            ? (!isLoadingUserProfile && Boolean(user) && currentUserLevel === String(cardPool.minLevel || '進階收藏家').trim())
+            : minLevelIdx === 0
+            ? Boolean(user) || isTrialMode
+            : !isLoadingUserProfile && userLevelIdx >= minLevelIdx;
         
         return (
             <div 
@@ -1496,7 +1534,7 @@ export default function OpenPackPage() {
                             ? ((cardPool?.currency === 'p-point' || (cardPool?.currency === 'both' && paymentCurrency === 'p-point')) ? (userProfile.bonusPoints || 0) : (userProfile.points || 0))
                             : 0
                     }
-                    isDrawing={false}
+                    isDrawing={isSubmittingDraw}
                     onSelectNumbersOnly={(chosenNumbers) => {
                         setSelectedNumbers(chosenNumbers);
                         setIsPickNumberOpen(false);
@@ -1661,7 +1699,7 @@ export default function OpenPackPage() {
                 drawCount={drawnPrizes.length}
                 poolName={cardPool?.name || '頂級卡包'}
                 backgroundUrl={activeBackgroundUrl}
-                selectedNumbers={selectedNumbers.length > 0 ? selectedNumbers : undefined}
+                selectedNumbers={summoningNumbers.length > 0 ? summoningNumbers : undefined}
                 hybridTier={topHybridTier}
                 packBreakdown={packBreakdown}
                 onAnimationComplete={() => {
@@ -1848,12 +1886,6 @@ export default function OpenPackPage() {
                             rotate: [0, -2, 2, 0], 
                             opacity: 1 
                         } : { y: 0, opacity: 1, scale: 1, rotate: 0 }}
-                        onAnimationComplete={() => {
-                            if (topRarityCelebration !== 'none' && landingVFX === 'none') {
-                                setLandingVFX(topRarityCelebration);
-                                setTimeout(() => setLandingVFX('none'), 1800);
-                            }
-                        }}
                         transition={isLegendaryRevealed ? {
                             duration: 0.55,
                             ease: "easeOut",
@@ -2083,7 +2115,7 @@ export default function OpenPackPage() {
                             "flex flex-row gap-3 sm:gap-4 py-2 px-2 overflow-x-auto scrollbar-hide items-center min-h-0 touch-pan-x [&_img]:select-none [&_img]:pointer-events-none",
                             isDraggingPrizeShelf ? "cursor-grabbing scroll-auto" : "snap-x snap-mandatory scroll-smooth",
                             !isDraggingPrizeShelf && sessionPrizes.length > 1 && "cursor-grab",
-                            sessionPrizes.length <= 3 && "justify-center"
+                            sessionPrizes.length === 1 ? "justify-center" : sessionPrizes.length <= 3 && "sm:justify-center"
                         )}
                     >
                         {sessionPrizes.map((p, i) => (
@@ -2310,7 +2342,7 @@ export default function OpenPackPage() {
                         ? ((cardPool?.currency === 'p-point' || (cardPool?.currency === 'both' && paymentCurrency === 'p-point')) ? (userProfile.bonusPoints || 0) : (userProfile.points || 0))
                         : 0
                 }
-                isDrawing={false}
+                isDrawing={isSubmittingDraw}
                 onSelectNumbersOnly={(chosenNumbers) => {
                     setSelectedNumbers(chosenNumbers);
                     setIsPickNumberOpen(false);
@@ -2359,6 +2391,9 @@ export default function OpenPackPage() {
                     ? 'P+ 紅利'
                     : '鑽石';
                 const curBalance = effCur === 'p-point' ? (userProfile?.bonusPoints || 0) : (userProfile?.points || 0);
+                const insufficientBalance = cost > 0 && curBalance < cost;
+                const insufficientStock = (cardPool.remainingPacks ?? 0) < cnt;
+                const cannotRedraw = insufficientBalance || insufficientStock || isSubmittingDraw;
                 return (
                     <div
                         onClick={() => setPendingRedrawConfirm(null)}
@@ -2388,9 +2423,19 @@ export default function OpenPackPage() {
                                     </span>
                                 </div>
                                 {cost > 0 && (
-                                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                                    <div className={cn("flex items-center justify-between text-[11px]", insufficientBalance ? "text-rose-400 font-bold" : "text-slate-400")}>
                                         <span>目前餘額</span>
                                         <span>{curBalance.toLocaleString()} {effCur === 'p-point' ? 'P+' : '鑽'}</span>
+                                    </div>
+                                )}
+                                {insufficientStock && (
+                                    <div className="text-[11px] font-bold text-rose-400 pt-1">
+                                        卡池剩餘張數不足（僅剩 {cardPool.remainingPacks ?? 0} 抽）
+                                    </div>
+                                )}
+                                {insufficientBalance && !insufficientStock && (
+                                    <div className="text-[11px] font-bold text-rose-400 pt-1">
+                                        {curLabel}餘額不足，請先儲值或減少抽數
                                     </div>
                                 )}
                             </div>
@@ -2404,14 +2449,15 @@ export default function OpenPackPage() {
                                 </button>
                                 <button
                                     type="button"
+                                    disabled={cannotRedraw}
                                     onClick={() => {
                                         const req = pendingRedrawConfirm;
                                         setPendingRedrawConfirm(null);
                                         performDraw(req.count, req.forceTicket, req.forceEventTicket, undefined);
                                     }}
-                                    className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-black text-[#120d02] hover:brightness-105 cursor-pointer"
+                                    className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-black text-[#120d02] hover:brightness-105 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                                 >
-                                    確認開抽
+                                    {insufficientStock ? '庫存不足' : insufficientBalance ? '餘額不足' : '確認開抽'}
                                 </button>
                             </div>
                         </div>

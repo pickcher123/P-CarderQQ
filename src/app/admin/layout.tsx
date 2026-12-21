@@ -51,7 +51,8 @@ import {
   UploadCloud,
   LogIn,
   Wrench,
-  Sparkles
+  Sparkles,
+  Handshake
 } from 'lucide-react';
 import type { SystemConfig } from '@/types/system';
 import { usePathname } from 'next/navigation';
@@ -94,8 +95,8 @@ const sidebarNavItems: NavSection[] = [
       { href: '/admin/cards', label: '卡片總管', icon: CreditCard, permission: 'cards', desc: '卡牌資產庫與批次上傳' },
       { href: '/admin/cards/scanner', label: '上傳卡片', icon: UploadCloud, permission: 'cards', desc: '卡片上傳、邊框偵測與正反面裁切' },
       { href: '/admin/card-pools', label: '抽卡管理', icon: Package, permission: 'card-pools', desc: '抽卡機率與卡池設定' },
-      { href: '/admin/wish-pack', label: '許願卡包', icon: Sparkles, permission: 'card-pools', desc: 'A 賞卡庫、分檔共用池與能量負債' },
-      { href: '/admin/betting', label: '拼卡管理', icon: Swords, permission: 'betting', desc: '拼卡項目與選號管理' },
+      { href: '/admin/wish-pack', label: '許願卡包', icon: Sparkles, permission: 'card-pools', desc: 'A 賞卡庫、分檔共用池與機率參數' },
+      { href: '/admin/consignment', label: '寄售管理', icon: Handshake, permission: 'cards', desc: '卡主寄售雙軌分潤與對帳中心' },
     ]
   },
   { 

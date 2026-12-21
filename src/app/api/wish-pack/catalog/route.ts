@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
 import { getTaiwanDateString } from '@/lib/daily-wheel';
-import { computeStandardBuybackDiamonds, getDailyFreeLockQuota, normalizeWishPackRtp } from '@/lib/wish-pack-math';
+import { computeDisplayCardValue, computeStandardBuybackDiamonds, getDailyFreeLockQuota, normalizeWishPackRtp } from '@/lib/wish-pack-math';
 import { fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
 import type { WishCatalogCard, WishSharedPoolItem, WishUserEnergyState } from '@/types/wish-pack';
 
@@ -95,6 +95,8 @@ export async function GET(req: Request) {
           'isActive',
           'isPoints',
           'points',
+          'reservedUntil',
+          'reservedByUid',
           'createdAt',
           'updatedAt'
         )
@@ -124,7 +126,8 @@ export async function GET(req: Request) {
         const resMs = resIso ? new Date(resIso).getTime() : null;
         const isActivelyReserved = Boolean(resMs && resMs > nowMsForReserve && d.reservedByUid);
 
-        const resolvedValue = live ? live.value : Number(d.value || 0);
+        const rawCostValue = live ? live.value : Number(d.value || 0);
+        const displayValue = computeDisplayCardValue(rawCostValue);
         const rawDocStock = d.stock === undefined || d.stock === null ? 1 : Number(d.stock);
         const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Math.max(0, rawDocStock)) : Math.max(0, rawDocStock);
 
@@ -139,9 +142,9 @@ export async function GET(req: Request) {
           backImageUrl: sourceCardId
             ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=back`
             : undefined,
-          value: resolvedValue,
+          value: displayValue,
           stock: resolvedStock,
-          buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(resolvedValue, 'A') : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(resolvedValue, 'A')),
+          buybackDiamonds: computeStandardBuybackDiamonds(rawCostValue, 'A'),
           isActive: Boolean(d.isActive),
           reservedUntil: isActivelyReserved ? resIso : null,
           reservedByMe: Boolean(isActivelyReserved && currentUid && d.reservedByUid === currentUid),
@@ -158,7 +161,9 @@ export async function GET(req: Request) {
         const d = doc.data() || {};
         const sourceCardId = String(d.sourceCardId || '').trim();
         const live = sourceCardId ? liveAllCardsMap.get(sourceCardId) : undefined;
-        const resolvedValue = live ? live.value : Number(d.value || 0);
+        const rawCostValue = live ? live.value : Number(d.value || 0);
+        const isPointsItem = Boolean(d.isPoints);
+        const displayValue = isPointsItem ? rawCostValue : computeDisplayCardValue(rawCostValue);
         const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Number(d.stock ?? 1)) : Number(d.stock ?? -1);
         const resIso = toIso(d.reservedUntil);
         const isActivelyReserved = Boolean(resIso && new Date(resIso).getTime() > Date.now());
@@ -176,8 +181,8 @@ export async function GET(req: Request) {
           backImageUrl: sourceCardId
             ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=back`
             : undefined,
-          value: resolvedValue,
-          buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(resolvedValue, d.rewardTier) : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(resolvedValue, d.rewardTier)),
+          value: displayValue,
+          buybackDiamonds: isPointsItem ? rawCostValue : computeStandardBuybackDiamonds(rawCostValue, d.rewardTier),
           stock: resolvedStock,
           isActive: Boolean(d.isActive),
           isPoints: Boolean(d.isPoints),

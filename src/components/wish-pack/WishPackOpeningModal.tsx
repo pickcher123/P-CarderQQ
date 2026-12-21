@@ -31,6 +31,7 @@ export interface WishDrawResponseData {
   totalCost: number;
   totalEnergyGained: number;
   wishEnergy: number;
+  stoppedEarlyReason?: string | null;
 }
 
 interface WishPackOpeningModalProps {
@@ -43,13 +44,15 @@ interface WishPackOpeningModalProps {
   probAPct: number;
   tierLabel?: string;
   singleDrawOnly?: boolean;
+  energyPerMiss?: number;
+  energyRatePct?: number;
   selectedCardProbs?: WishCardProbability[];
   selectedCards?: WishCatalogCard[];
   initialDrawCount: 1 | 3 | 10;
   userPoints: number | null;
   userBonusPoints?: number | null;
   onExecuteDraw: (count: 1 | 3 | 10) => Promise<WishDrawResponseData | null>;
-  onGoTopUp?: () => void;
+  onGoTopUp?: (shortfall?: number) => void;
 }
 
 type Stage = 'confirm' | 'tear' | 'reveal' | 'summary';
@@ -66,6 +69,8 @@ export function WishPackOpeningModal({
   probAPct,
   tierLabel = 'A 賞',
   singleDrawOnly = false,
+  energyPerMiss,
+  energyRatePct = 10,
   selectedCardProbs = [],
   selectedCards = [],
   initialDrawCount,
@@ -93,12 +98,14 @@ export function WishPackOpeningModal({
   const [previewCard, setPreviewCard] = useState<any | null>(null);
   const squeezeRef = useRef<HTMLDivElement | null>(null);
   const squeezeStartRef = useRef<{ x: number; y: number; corner: PeelCorner; lockedDir: boolean } | null>(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (open) {
       setStage('confirm');
       setDrawCount(singleDrawOnly ? 1 : initialDrawCount);
       setSubmitting(false);
+      submittingRef.current = false;
       setResult(null);
       setCumulativeOutcomes([]);
       setCumulativeEnergyGained(0);
@@ -107,9 +114,12 @@ export function WishPackOpeningModal({
       setPeelCorner('bottom');
       setShowCelebration('none');
       setIsSqueezing(false);
+      setIsChanging(false);
       setPreviewCard(null);
+      setPendingRedrawCount(null);
+      setShowLegalTerms(false);
     }
-  }, [open, initialDrawCount]);
+  }, [open, initialDrawCount, singleDrawOnly]);
 
   const mapOutcomesToPrizes = (outcomes: WishDrawOutcomeItem[]) =>
     outcomes.map((o) => {
@@ -120,7 +130,12 @@ export function WishPackOpeningModal({
           : o.tier === 'B' || o.tier === 'C'
           ? 'rare'
           : 'common';
-      const isPoints = o.tier === 'D' && !o.imageUrl;
+      const rawIsPoints = (o as any).isPoints;
+      const isPoints =
+        typeof rawIsPoints === 'boolean'
+          ? rawIsPoints
+          : o.tier === 'D' && !o.imageUrl && (o.value === 10 || o.value === 40);
+      const rawPoints = Number((o as any).points || 0);
       return {
         id: o.userCardId,
         name: o.title,
@@ -130,7 +145,7 @@ export function WishPackOpeningModal({
         tier: o.tier,
         type: isPoints ? 'points' : 'card',
         isPoints,
-        points: isPoints ? (o.value >= 40 ? 40 : 10) : 0,
+        points: isPoints ? (rawPoints > 0 ? rawPoints : o.value >= 40 ? 40 : 10) : 0,
         value: o.value,
       };
     });
@@ -179,6 +194,8 @@ export function WishPackOpeningModal({
   };
 
   const handleConfirmDraw = async (countToDraw: 1 | 3 | 10 = drawCount) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setDrawCount(countToDraw);
     setSubmitting(true);
     try {
@@ -194,6 +211,7 @@ export function WishPackOpeningModal({
         setStage('tear');
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -429,14 +447,14 @@ export function WishPackOpeningModal({
                     )}
                   </span>
                 </div>
-                {!singleDrawOnly && (
+                {!singleDrawOnly && (energyPerMiss ?? Math.round(singlePrice * (energyRatePct / 100))) > 0 && (
                   <div className="flex items-center justify-between border-t border-white/[0.06] pt-1 text-[11px]">
                     <span className="inline-flex items-center gap-1 text-emerald-300/90 font-semibold">
                       <Zap className="h-3 w-3 text-amber-300" />
-                      <span>未中大獎保底回饋 10% P+ 紅利</span>
+                      <span>未中大獎保底回饋 {Math.round(energyRatePct)}% P+ 紅利</span>
                     </span>
                     <span className="font-bold text-[#FDE68A]">
-                      +{Math.round(singlePrice * 0.1).toLocaleString()} P+ / 抽
+                      +{(energyPerMiss ?? Math.round(singlePrice * (energyRatePct / 100))).toLocaleString()} P+ / 抽
                     </span>
                   </div>
                 )}
@@ -445,7 +463,7 @@ export function WishPackOpeningModal({
               {userPoints !== null && userPoints < totalCost ? (
                 <button
                   type="button"
-                  onClick={() => onGoTopUp?.()}
+                  onClick={() => onGoTopUp?.(Math.max(0, totalCost - userPoints))}
                   className="w-full rounded-xl border border-rose-400/50 bg-gradient-to-r from-rose-500/90 via-rose-500 to-amber-500/90 py-2.5 sm:py-3 text-xs sm:text-sm font-black text-white shadow-[0_8px_24px_rgba(244,63,94,0.3)] hover:brightness-110 flex items-center justify-center gap-2 cursor-pointer transition"
                 >
                   <Gem className="h-4 w-4 text-white" />
@@ -536,9 +554,12 @@ export function WishPackOpeningModal({
   const hybridTier: HybridTierCode = hasA ? 'A' : hasB ? 'B' : hasC ? 'C' : 'D';
   const isRevealed = revealPercent >= 100;
 
+  const allTargetWon = result?.stoppedEarlyReason === 'ALL_TARGET_WON';
+  const disableRedraw = singleDrawOnly || allTargetWon;
+
   return (
     <div
-      className="fixed inset-0 z-[100] flex flex-col justify-between items-center h-[100dvh] max-h-[100dvh] w-screen p-2 sm:p-4 overflow-hidden overscroll-none touch-none select-none text-white"
+      className={`fixed inset-0 z-[100] flex flex-col justify-between items-center h-[100dvh] max-h-[100dvh] w-screen p-2 sm:p-4 overflow-hidden overscroll-none ${stage === 'reveal' ? 'touch-none' : 'touch-pan-x'} select-none text-white`}
       style={{
         backgroundImage: `url("${DRAW_STAGE_BG}")`,
         backgroundSize: 'cover',
@@ -581,7 +602,10 @@ export function WishPackOpeningModal({
             {stage !== 'summary' && (
               <button
                 type="button"
-                onClick={() => setStage('summary')}
+                onClick={() => {
+                  setShowCelebration('none');
+                  setStage('summary');
+                }}
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-xs font-black shadow-[0_4px_18px_rgba(251,191,36,0.35)] hover:brightness-105 transition cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5 fill-[#120d02]" />
@@ -723,8 +747,8 @@ export function WishPackOpeningModal({
               </button>
             ) : (
               <>
-                {/* 第一排：一般場顯示 1/3/10 連抽；高級單抽限定場因已抽走實卡，直接引導返回重配 */}
-                {!singleDrawOnly && (
+                {/* 第一排：一般場顯示 1/3/10 連抽；高級單抽限定場或目標大獎全數抱走時直接引導返回重配 */}
+                {!disableRedraw && (
                   <div className="grid grid-cols-3 gap-2">
                     {([1, 3, 10] as const).map((cnt) => {
                       const isTen = cnt === 10;
@@ -738,7 +762,7 @@ export function WishPackOpeningModal({
                           disabled={submitting}
                           onClick={() => {
                             if (insufficient) {
-                              onGoTopUp?.();
+                              onGoTopUp?.(userPoints !== null ? Math.max(0, discounted - userPoints) : discounted);
                               return;
                             }
                             setPendingRedrawCount(cnt);
@@ -781,17 +805,20 @@ export function WishPackOpeningModal({
                     type="button"
                     onClick={onClose}
                     className={`rounded-xl py-2.5 text-xs font-bold cursor-pointer ${
-                      singleDrawOnly
+                      disableRedraw
                         ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-md'
                         : 'border border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]'
                     }`}
                   >
-                    {singleDrawOnly ? '返回重新組包' : '返回許願池'}
+                    {disableRedraw ? '返回重新組包' : '返回許願池'}
                   </button>
                   {stage === 'reveal' ? (
                     <button
                       type="button"
-                      onClick={() => setStage('summary')}
+                      onClick={() => {
+                        setShowCelebration('none');
+                        setStage('summary');
+                      }}
                       className="rounded-xl border border-amber-300/35 bg-amber-400/10 py-2.5 text-xs font-bold text-[#FDE68A] hover:bg-amber-400/20 cursor-pointer"
                     >
                       查看本次總結
@@ -859,12 +886,13 @@ export function WishPackOpeningModal({
                 </button>
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() => {
                     const cnt = pendingRedrawCount;
                     setPendingRedrawCount(null);
                     handleConfirmDraw(cnt);
                   }}
-                  className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-black text-[#120d02] hover:brightness-105 cursor-pointer"
+                  className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-black text-[#120d02] hover:brightness-105 disabled:opacity-50 cursor-pointer"
                 >
                   確認開抽
                 </button>
@@ -888,7 +916,9 @@ export function WishPackOpeningModal({
             )}
             <div className="text-sm font-bold text-white">{previewCard.name}</div>
             <div className="text-xs font-bold text-amber-200 tabular-nums">
-              NT${Number(previewCard.value || 0).toLocaleString()}
+              {previewCard.isPoints
+                ? `${Number(previewCard.points || previewCard.value || 10).toLocaleString()} 鑽（普/特卡點數）`
+                : `NT$${Number(previewCard.value || 0).toLocaleString()}`}
             </div>
           </div>
         </div>

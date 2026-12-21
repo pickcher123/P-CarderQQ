@@ -108,6 +108,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     const router = useRouter();
     const { toast } = useToast();
     const [isPurchaseDialogOpen, setIsPurchaseDialogOpen] = useState(false);
+    const [purchaseShortfall, setPurchaseShortfall] = useState<number>(0);
     const { isFavorite, toggleFavorite } = useFavoritePools(userProfile?.favoritePoolIds);
     const isPoolTracked = isFavorite(pool.id);
 
@@ -858,6 +859,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             description: `本次 ${draws} 抽需要 ${requiredPrice.toLocaleString()} 💎，尚缺 ${shortfall.toLocaleString()} 💎（可切換改用 P+ 紅利支付或立即儲值）！`,
                         });
                         setIsFreeTicketConfirmOpen(false);
+                        setPurchaseShortfall(shortfall);
                         setIsPurchaseDialogOpen(true);
                         return;
                     }
@@ -883,6 +885,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         description: `本次 ${draws} 抽需要 ${requiredPrice.toLocaleString()} 💎，尚缺 ${shortfall.toLocaleString()} 💎，已為您開啟快速儲值！`,
                     });
                     setIsFreeTicketConfirmOpen(false);
+                    setPurchaseShortfall(shortfall);
                     setIsPurchaseDialogOpen(true);
                     return;
                 }
@@ -931,7 +934,11 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
         <div className="relative font-sans text-slate-100">
             <PurchasePointsDialog
                 open={isPurchaseDialogOpen}
-                onOpenChange={setIsPurchaseDialogOpen}
+                requiredShortfall={purchaseShortfall}
+                onOpenChange={(open) => {
+                    setIsPurchaseDialogOpen(open);
+                    if (!open) setPurchaseShortfall(0);
+                }}
             />
             <PromoRedeemModal 
                 open={isPromoModalOpen} 
@@ -1012,12 +1019,12 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                 onClick={() => handlePayWithCurrency(1)}
                                 className="w-full h-10 sm:h-11 text-xs font-black rounded-xl border-slate-700 bg-slate-900/80 text-slate-200 hover:bg-slate-800 hover:text-white active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1.5"
                             >
-                                {pool.currency === 'p-point' ? (
+                                {(pool.currency === 'p-point' || (pool.currency === 'both' && selectedCurrency === 'p-point')) ? (
                                     <PPlusIcon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                                 ) : (
                                     <DiamondIcon className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                                 )}
-                                <span>保留免費券，以 {pool.price?.toLocaleString()} {pool.currency === 'p-point' ? 'P點' : '鑽石'} 抽卡</span>
+                                <span>保留免費券，以 {pool.price?.toLocaleString()} {(pool.currency === 'p-point' || (pool.currency === 'both' && selectedCurrency === 'p-point')) ? 'P+ 紅利' : '鑽石'} 抽卡</span>
                             </Button>
 
                             <Button

@@ -230,12 +230,8 @@ export default function ReportsPage() {
     }, [firestore]);
     const { data: cardPools } = useCollection<CardPoolItem>(cardPoolsQuery);
 
-    // 福袋集合 query
-    const luckBagsQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
-        return query(collection(firestore, 'luckBags'));
-    }, [firestore]);
-    const { data: luckBags } = useCollection<LuckBagItem>(luckBagsQuery);
+    // 已停用福袋集合查詢，避免無謂的 Firestore 讀取負擔
+    const luckBags: LuckBagItem[] = [];
 
     // 全站交易 Query
     const transactionsQuery = useMemoFirebase(() => {
@@ -256,12 +252,9 @@ export default function ReportsPage() {
     }, [firestore]);
     const { data: rawDrawLogs, isLoading: isLoadingDraws } = useRequest<DrawLog[]>(drawLogsQuery);
 
-    // 福袋購買 Group Query（改用單次查詢 useRequest + 上限 2000 筆）
-    const purchasesQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
-        return query(collectionGroup(firestore, 'luckBagPurchases'), limit(2000));
-    }, [firestore]);
-    const { data: rawPurchases, isLoading: isLoadingPurchases } = useRequest<LuckBagPurchase[]>(purchasesQuery);
+    // 已停用福袋購買紀錄查詢
+    const rawPurchases: LuckBagPurchase[] = [];
+    const isLoadingPurchases = false;
 
     const isLoading = isLoadingTx || isLoadingDraws || isLoadingPurchases;
 
@@ -343,11 +336,11 @@ export default function ReportsPage() {
                     totalIncome += amt;
                     dailyIncome[txDate.getDate().toString()] += amt;
                 }
-                if (tx.amount < 0 && ['draw', 'lucky-bag', 'betting', 'arena', 'group-break', 'shipping'].includes(tx.section || '')) {
+                if (tx.amount < 0 && ['draw', 'wish-pack', 'wish-pack-lock', 'lucky-bag', 'betting', 'arena', 'group-break', 'shipping'].includes(tx.section || '')) {
                     totalConsumption += Math.abs(tx.amount);
                 }
                 totalIssuedValue += (tx.issuedValue || 0);
-                if (['draw', 'lucky-bag', 'betting', 'arena', 'group-break'].includes(tx.section || '')) {
+                if (['draw', 'wish-pack', 'wish-pack-lock', 'lucky-bag', 'betting', 'arena', 'group-break'].includes(tx.section || '')) {
                     activePlayerIds.add(tx.userId);
                 }
             });
@@ -527,7 +520,7 @@ export default function ReportsPage() {
                             )}
                         </div>
                         <p className="text-xs text-slate-500 font-bold mt-0.5">
-                            {isSalesOnly ? '即時檢視旗下卡池與福袋銷售績效、收益與活躍玩家狀況。' : '全站儲值總收入、消費消耗與各業務業績分析。'}
+                            {isSalesOnly ? '即時檢視旗下抽卡與許願卡池銷售績效、收益與活躍玩家狀況。' : '全站儲值總收入、消費消耗與各業務業績分析。'}
                         </p>
                     </div>
                 </div>
@@ -681,7 +674,7 @@ export default function ReportsPage() {
                         <CardTitle className="text-base font-black flex items-center gap-2">
                             <Briefcase className="h-5 w-5 text-slate-700" /> 各業務當月營業績效排行
                         </CardTitle>
-                        <CardDescription className="text-xs font-bold text-slate-500">此表格列出全站各業務旗下卡池與福袋當月的總銷售與抽數統計。</CardDescription>
+                        <CardDescription className="text-xs font-bold text-slate-500">此表格列出全站各業務旗下抽卡池當月的總銷售與抽數統計。</CardDescription>
                     </CardHeader>
                     <CardContent className="p-0 overflow-x-auto">
                         <Table>

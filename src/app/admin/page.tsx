@@ -34,7 +34,8 @@ import {
   Wrench,
   ShieldAlert,
   Lock,
-  Calendar
+  Calendar,
+  Handshake
 } from 'lucide-react';
 import { useRequest, useFirestore, useMemoFirebase, useDoc, useUser } from "@/firebase";
 import { collection, doc, updateDoc, query, where, getDocs, writeBatch, setDoc } from "@/lib/audited-firestore";
@@ -96,7 +97,8 @@ const CORE_MODULES = [
     items: [
       { label: '卡片總管', desc: '全站卡牌資產管理', href: '/admin/cards', icon: Archive },
       { label: '抽卡管理', desc: '轉蛋卡池機率配置', href: '/admin/card-pools', icon: Package },
-      { label: '拼卡管理', desc: '選號競猜項目', href: '/admin/betting', icon: Swords },
+      { label: '許願卡包', desc: 'Wish Pack A 賞與共用池管理', href: '/admin/wish-pack', icon: Sparkles },
+      { label: '寄售管理', desc: '卡主寄售雙軌分潤與對帳', href: '/admin/consignment', icon: Handshake },
     ]
   },
   {
@@ -340,7 +342,7 @@ export default function AdminDashboardPage() {
     totalCards: 0,
     cardsInStock: 0,
     pendingCount: 0,
-    luckBagsCount: 0,
+    wishCardsCount: 0,
   });
   const [isLoadingCounts, setIsLoadingCounts] = useState(true);
 
@@ -355,9 +357,9 @@ export default function AdminDashboardPage() {
       getCountFromServer(collection(firestore, 'allCards')),
       getCountFromServer(query(collection(firestore, 'allCards'), where('isSold', '==', false))),
       getCountFromServer(query(collection(firestore, 'shippingOrders'), where('status', '==', 'pending'))),
-      getCountFromServer(collection(firestore, 'luckBags')),
+      getCountFromServer(query(collection(firestore, 'wish_catalog'), where('isActive', '==', true))),
     ])
-      .then(([uAll, uAdm, cAll, cStock, sPend, lbAll]) => {
+      .then(([uAll, uAdm, cAll, cStock, sPend, wishAll]) => {
         if (cancelled) return;
         setDashboardCounts({
           totalUsers: uAll.data().count,
@@ -365,7 +367,7 @@ export default function AdminDashboardPage() {
           totalCards: cAll.data().count,
           cardsInStock: cStock.data().count,
           pendingCount: sPend.data().count,
-          luckBagsCount: lbAll.data().count,
+          wishCardsCount: wishAll.data().count,
         });
       })
       .catch((err) => {
@@ -380,7 +382,7 @@ export default function AdminDashboardPage() {
   }, [firestore]);
 
   const isLoadingUsers = isLoadingCounts;
-  const isLoadingLuckBags = isLoadingCounts;
+  const isLoadingWishCards = isLoadingCounts;
   const isLoadingCards = isLoadingCounts;
   const isLoadingOrders = isLoadingCounts;
 
@@ -517,7 +519,7 @@ export default function AdminDashboardPage() {
   const totalCards = dashboardCounts.totalCards;
   const cardsInStock = dashboardCounts.cardsInStock;
   const pendingCount = dashboardCounts.pendingCount;
-  const luckBagsCount = dashboardCounts.luckBagsCount;
+  const wishCardsCount = dashboardCounts.wishCardsCount;
 
   const activePoolsCount = useMemo(() => {
     if (!cardPools) return 0;
@@ -738,17 +740,17 @@ export default function AdminDashboardPage() {
               </div>
             </CardHeader>
             <CardContent className="p-4 pt-0">
-              {isLoadingCardPools || isLoadingLuckBags ? (
+              {isLoadingCardPools || isLoadingWishCards ? (
                 <Skeleton className="h-7 w-20 my-1" />
               ) : (
                 <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
-                  {activePoolsCount + luckBagsCount}
+                  {activePoolsCount}
                 </div>
               )}
               <div className="text-xs text-slate-500 mt-1 flex items-center gap-1.5 tabular-nums">
                 <span>{activePoolsCount} 個抽卡池</span>
                 <span aria-hidden="true">·</span>
-                <span>{luckBagsCount} 個福袋</span>
+                <span>{wishCardsCount} 張許願 A 賞</span>
               </div>
             </CardContent>
           </Card>
@@ -1084,11 +1086,10 @@ export default function AdminDashboardPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {[
                   { label: '抽卡轉蛋池', flag: 'isDrawEnabled', desc: '控制全站轉蛋抽卡', defaultVal: true },
-                  { label: '競猜拼卡', flag: 'isBettingEnabled', desc: '控制拼卡選號專區', defaultVal: true },
+                  { label: 'Wish Pack 許願包', flag: 'isWishPackEnabled', desc: '自選大獎許願卡包專區', defaultVal: true },
                   { label: '卡展行事曆', flag: 'isExhibitionsEnabled', desc: '線下卡展行程資訊', defaultVal: true },
                   { label: '中獎跑馬燈廣播', flag: 'isMarqueeEnabled', desc: '首頁中獎輪播通知', defaultVal: true },
                   { label: '活動代碼公開展示', flag: 'showPromoHints', desc: '前台顯示優惠碼提示', defaultVal: false },
-                  { label: 'Wish Pack 許願包', flag: 'isWishPackEnabled', desc: '自選大獎許願卡包專區', defaultVal: true },
                 ].map((feat) => {
                   const isChecked = systemConfig?.featureFlags?.[feat.flag as keyof NonNullable<SystemConfig['featureFlags']>] ?? feat.defaultVal;
                   return (
@@ -1151,7 +1152,7 @@ export default function AdminDashboardPage() {
                 <span className="text-[11px] text-slate-400 font-medium">常用範本快捷填入：</span>
                 {[
                   { text: '【系統維護】伺服器將於本週三凌晨 03:00~05:00 進行例行升級優化。', label: '系統維護' },
-                  { text: '【新品上架】全新限定特典抽卡池與限量幸運福袋現已全面開放！', label: '新品上架' },
+                  { text: '【新品上架】全新限定特典抽卡池與 Wish Pack 許願卡池現已全面開放！', label: '新品上架' },
                   { text: '【物流公告】連假期間實體卡片出貨可能順延 1~2 個工作天，敬請見諒。', label: '出貨通知' },
                 ].map((tpl) => (
                   <button

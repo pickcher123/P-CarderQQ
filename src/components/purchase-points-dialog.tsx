@@ -13,8 +13,9 @@ import {
 import { useUser, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, ArrowRight, ShieldCheck, Check, Sparkles, ExternalLink, CheckCircle2, CreditCard, Trash2 } from 'lucide-react';
+import { Loader2, ArrowRight, ShieldCheck, Check, Sparkles, ExternalLink, CreditCard, Trash2, Crown, Zap, Lock } from 'lucide-react';
 import { DiamondIcon } from '@/components/icons';
+import { userLevels } from '@/components/member-level-crown';
 import { cn } from '@/lib/utils';
 import type { UserProfile } from '@/types/user-profile';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
@@ -108,10 +109,12 @@ export function PurchasePointsDialog({
   children,
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
+  requiredShortfall,
 }: {
   children?: React.ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  requiredShortfall?: number;
 }) {
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
@@ -149,9 +152,9 @@ export function PurchasePointsDialog({
   );
   const { data: pendingTxDoc } = useDoc<any>(pendingTxRef);
 
-  // 彈窗開啟時載入 VIP 寶箱可用的「儲值 +% 加碼券」
+  // 彈窗開啟時載入 VIP 寶箱可用的「儲值 +% 加碼券」（修正使用 isOpen，確保非受控模式如頂部 + 號也能載入）
   useEffect(() => {
-    if (!open || !user) return;
+    if (!isOpen || !user) return;
     let cancelled = false;
     (async () => {
       try {
@@ -171,7 +174,7 @@ export function PurchasePointsDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, user]);
+  }, [isOpen, user]);
 
   // 監聽付款結果小視窗回傳的 postMessage
   useEffect(() => {
@@ -251,7 +254,53 @@ export function PurchasePointsDialog({
     };
   });
 
+  const maxBonusPct = effectivePackages.reduce((max, p) => Math.max(max, p.bonus || 0), 0);
+  const safeShortfall =
+    typeof requiredShortfall === 'number' && Number.isFinite(requiredShortfall) && requiredShortfall > 0
+      ? Math.ceil(requiredShortfall)
+      : 0;
+  const recommendedPkgPrice =
+    safeShortfall > 0
+      ? (effectivePackages.find((p) => p.points >= safeShortfall) || effectivePackages[effectivePackages.length - 1]).price
+      : null;
+
+  // 當由「餘額不足」帶入缺口開啟彈窗時，自動預選最剛好足夠開抽的儲值方案
+  useEffect(() => {
+    if (!isOpen || !recommendedPkgPrice) return;
+    const match = pointPackages.find((p) => p.price === recommendedPkgPrice);
+    if (match) {
+      setSelectedPackage(match);
+    }
+  }, [isOpen, recommendedPkgPrice]);
+
   const currentSelectedPkg = effectivePackages.find(p => p.price === selectedPackage.price) || selectedPackage;
+
+  // 計算 VIP 等級升級進度與 VIP 儲值加碼（與後端 notify/route.ts 同步）
+  const currentUserLevel = String(userProfile?.userLevel || '新手收藏家').trim();
+  const currentTotalSpent = Math.max(0, Number(userProfile?.totalSpent || 0));
+  const nextVipLevel = userLevels.find((l) => l.threshold > currentTotalSpent) || null;
+  const currentVipIdx = Math.max(0, userLevels.findIndex((l) => l.level === currentUserLevel));
+  const prevThreshold = nextVipLevel
+    ? (userLevels[Math.max(0, userLevels.indexOf(nextVipLevel) - 1)]?.threshold ?? 0)
+    : userLevels[userLevels.length - 1].threshold;
+  const customBenefit = Array.isArray(systemConfig?.levelBenefits)
+    ? systemConfig.levelBenefits.find((b: any) => b?.level === currentUserLevel)
+    : null;
+  const vipDepositBonusRate =
+    typeof customBenefit?.depositBonus === 'number' && Number.isFinite(customBenefit.depositBonus) && customBenefit.depositBonus > 0
+      ? customBenefit.depositBonus
+      : 0;
+  const vipExtraDiamonds = vipDepositBonusRate > 0 ? Math.floor(currentSelectedPkg.price * (vipDepositBonusRate / 100)) : 0;
+  const activeSelectedCoupon = selectedCouponId
+    ? activeCoupons.find((c) => c.id === selectedCouponId) || null
+    : null;
+  const couponExtraDiamonds = activeSelectedCoupon
+    ? Math.min(
+        Math.floor((currentSelectedPkg.price * activeSelectedCoupon.bonusRate) / 100),
+        activeSelectedCoupon.maxBonus > 0 ? activeSelectedCoupon.maxBonus : Number.MAX_SAFE_INTEGER
+      )
+    : 0;
+  const totalReceiveDiamonds = currentSelectedPkg.points + vipExtraDiamonds + couponExtraDiamonds;
   const savedCard = (userProfile as any)?.savedPayUniCard as
     | {
         card6No?: string;
@@ -337,7 +386,7 @@ export function PurchasePointsDialog({
           handledTradeRef.current = null;
           setPendingOrder({
             merTradeNo: paymentData.merTradeNo,
-            expectedPoints: currentSelectedPkg.points,
+            expectedPoints: totalReceiveDiamonds,
             price: currentSelectedPkg.price,
             initialBalance: Number(userProfile?.points ?? 0),
           });
@@ -373,7 +422,7 @@ export function PurchasePointsDialog({
         <span className="absolute bottom-2 right-2 w-3 h-3 border-b border-r border-amber-300/35 rounded-br-[3px] pointer-events-none z-30" aria-hidden="true" />
 
         {/* 1. 頂部標題與餘額艙 */}
-        <div className="relative px-5 pt-5 pb-4 border-b border-amber-300/15 overflow-hidden">
+        <div className="relative px-4 sm:px-5 pt-4 pb-3 border-b border-amber-300/15 overflow-hidden shrink-0">
           <div className="absolute -top-14 -left-10 w-64 h-32 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
           <DialogHeader className="relative z-10 space-y-3 text-left pr-9">
             <div className="flex items-center gap-3">
@@ -391,7 +440,7 @@ export function PurchasePointsDialog({
                   即時入帳 · {isBonusActive && bonusMultiplier > 1 ? (
                     <span className="text-[#FDE68A] font-bold">限時狂歡 {bonusMultiplier}X 加贈中</span>
                   ) : (
-                    <>高額方案享最高 <span className="text-[#FDE68A] font-bold">10%</span> 加贈</>
+                    <>高額方案享最高 <span className="text-[#FDE68A] font-bold tabular-nums">{maxBonusPct}%</span> 加贈</>
                   )}
                 </DialogDescription>
               </div>
@@ -412,13 +461,24 @@ export function PurchasePointsDialog({
               </div>
             </div>
           )}
+
+          {safeShortfall > 0 && (
+            <div className="relative z-10 mt-2.5 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-400/[0.14] via-amber-400/[0.06] to-transparent border border-amber-300/40 flex items-center justify-between gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 font-bold text-[#FDE68A] tabular-nums">
+                <Zap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>還差 {safeShortfall.toLocaleString()} 鑽即可開抽</span>
+              </span>
+              <span className="text-[10px] font-semibold text-amber-200/80 whitespace-nowrap">已自動推薦方案</span>
+            </div>
+          )}
         </div>
 
-        {/* 2. 方案選擇艙 (3 Columns with generous vertical spacing) */}
-        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-5 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]">
-          <div className="grid grid-cols-3 gap-x-2.5 gap-y-4">
+        {/* 2. 方案選擇艙 (3 Columns with balanced spacing) */}
+        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-3.5 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]">
+          <div className="grid grid-cols-3 gap-x-2.5 gap-y-3.5 pt-1">
             {effectivePackages.map((pkg) => {
               const isSelected = selectedPackage.price === pkg.price;
+              const isRecommended = recommendedPkgPrice === pkg.price;
               return (
                 <button
                   key={pkg.price}
@@ -428,19 +488,27 @@ export function PurchasePointsDialog({
                     'group relative flex flex-col items-center justify-between px-2.5 pt-4 pb-3 rounded-xl border transition-all duration-200 text-center outline-none cursor-pointer',
                     isSelected
                       ? 'bg-gradient-to-b from-amber-400/[0.14] via-[#11192d] to-[#0a0f1c] border-amber-300/70 shadow-[inset_0_1px_0_rgba(253,230,138,0.3),0_10px_24px_rgba(245,158,11,0.16)]'
+                      : isRecommended
+                      ? 'bg-amber-400/[0.06] border-amber-300/45 hover:border-amber-300/65'
                       : 'bg-white/[0.03] border-white/[0.08] hover:border-amber-300/35 hover:bg-white/[0.05]'
                   )}
                 >
-                  {/* Bonus Tag */}
-                  {pkg.bonus ? (
+                  {/* Bonus / Recommended Tag */}
+                  {(pkg.bonus || isRecommended) ? (
                     <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-10">
                       <div className={cn(
-                        'text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-md border whitespace-nowrap tracking-wide leading-tight',
+                        'text-[10px] font-black px-2 py-0.5 rounded-full shadow-md border whitespace-nowrap tracking-wide leading-tight',
                         pkg.isDoubleEvent 
                           ? 'bg-gradient-to-r from-amber-400 to-rose-500 text-white border-amber-200/60 animate-pulse' 
                           : 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200/80'
                       )}>
-                        {pkg.isDoubleEvent ? `+${pkg.bonus}% (${bonusMultiplier}X)` : `+${pkg.bonus}%`}
+                        {isRecommended
+                          ? (pkg.bonus ? `推薦 +${pkg.bonus}%` : '剛好夠抽')
+                          : pkg.isDoubleEvent
+                          ? `+${pkg.bonus}% (${bonusMultiplier}X)`
+                          : (pkg as any).isHot
+                          ? `🔥 +${pkg.bonus}%`
+                          : `+${pkg.bonus}%`}
                       </div>
                     </div>
                   ) : null}
@@ -470,16 +538,16 @@ export function PurchasePointsDialog({
                   </div>
 
                   {/* Bonus Subtext */}
-                  <div className="h-4 flex items-center justify-center mt-1">
+                  <div className="h-4 flex items-center justify-center mt-1 w-full">
                     {pkg.bonusPoints > 0 ? (
                       <span className={cn(
-                        'text-[10px] font-semibold tabular-nums',
+                        'text-[10px] font-semibold tabular-nums whitespace-nowrap',
                         isSelected ? 'text-[#FDE68A]' : 'text-amber-300/80'
                       )}>
-                        {(pkg as any).isHot ? '🔥 熱門 · ' : ''}含贈 {pkg.bonusPoints.toLocaleString()} 鑽
+                        含贈 {pkg.bonusPoints.toLocaleString()} 鑽
                       </span>
                     ) : (
-                      <span className="text-[10px] text-slate-500 font-medium">標準方案</span>
+                      <span className="text-[10px] text-slate-500 font-medium whitespace-nowrap">標準方案</span>
                     )}
                   </div>
 
@@ -501,21 +569,21 @@ export function PurchasePointsDialog({
         </div>
 
         {/* 3. 底部結帳摘要與支付艙 */}
-        <div className="relative z-10 bg-black/40 border-t border-white/[0.08] px-5 py-4 space-y-3">
+        <div className="relative z-10 bg-black/40 border-t border-white/[0.08] px-4 sm:px-5 py-3 space-y-2.5 shrink-0">
           {/* Selected Summary Row */}
           <div className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-1.5 text-slate-400">
+            <div className="flex items-center gap-1.5 text-slate-400 min-w-0">
               <Sparkles className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
-              <span>本次實得</span>
-              {currentSelectedPkg.bonusPoints > 0 && (
-                <span className="text-[11px] text-amber-200/90 font-medium tabular-nums">
-                  ({currentSelectedPkg.basePoints.toLocaleString()} + {currentSelectedPkg.bonusPoints.toLocaleString()} 贈)
+              <span className="shrink-0">本次實得</span>
+              {(currentSelectedPkg.bonusPoints + vipExtraDiamonds + couponExtraDiamonds) > 0 && (
+                <span className="text-[10.5px] text-amber-200/90 font-medium tabular-nums truncate">
+                  (含贈 {(currentSelectedPkg.bonusPoints + vipExtraDiamonds + couponExtraDiamonds).toLocaleString()} 鑽)
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               <RefinedPoints
-                value={currentSelectedPkg.points}
+                value={totalReceiveDiamonds}
                 currency="diamond"
                 size="lg"
                 animate
@@ -524,6 +592,49 @@ export function PurchasePointsDialog({
               <DiamondIcon className="w-4 h-4 shrink-0" />
             </div>
           </div>
+
+          {/* VIP 等級升級距離預覽進度條 */}
+          {user && nextVipLevel && (() => {
+            const span = Math.max(1, nextVipLevel.threshold - prevThreshold);
+            const curPct = Math.min(100, Math.max(0, Math.round(((currentTotalSpent - prevThreshold) / span) * 100)));
+            const projectedSpent = currentTotalSpent + totalReceiveDiamonds;
+            const projPct = Math.min(100, Math.max(curPct, Math.round(((projectedSpent - prevThreshold) / span) * 100)));
+            const willUnlockNext = projectedSpent >= nextVipLevel.threshold;
+            const remainingToNext = Math.max(0, nextVipLevel.threshold - currentTotalSpent);
+            return (
+              <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] px-3 py-2 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                  <span className="inline-flex items-center gap-1 font-bold text-slate-200 truncate">
+                    <Crown className="w-3 h-3 text-[#FDE68A] shrink-0" />
+                    {willUnlockNext ? (
+                      <span className="text-[#FDE68A]">
+                        儲值並投入抽卡可晉升【{nextVipLevel.level}】
+                      </span>
+                    ) : (
+                      <span className="tabular-nums">
+                        距【{nextVipLevel.level}】還差 {remainingToNext.toLocaleString()} 消費
+                      </span>
+                    )}
+                  </span>
+                  <span className="shrink-0 text-[10px] font-bold text-amber-200/80 tabular-nums">
+                    {willUnlockNext ? `享 ${nextVipLevel.rebateRate}% 回饋` : `${curPct}% → ${projPct}%`}
+                  </span>
+                </div>
+                <div className="relative h-1.5 w-full rounded-full bg-black/60 overflow-hidden">
+                  {/* 預覽本次方案推進進度 */}
+                  <div
+                    className="absolute inset-y-0 left-0 rounded-full bg-amber-300/35 transition-all duration-300"
+                    style={{ width: `${projPct}%` }}
+                  />
+                  {/* 目前實際累計進度 */}
+                  <div
+                    className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-500 transition-all duration-300"
+                    style={{ width: `${curPct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })()}
 
           {pendingOrder && (
             <div className="rounded-xl bg-amber-400/[0.08] border border-amber-300/40 px-3.5 py-2.5 flex items-center justify-between gap-2.5">
@@ -690,9 +801,26 @@ export function PurchasePointsDialog({
             )}
           </Button>
 
-          <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>獨立小視窗安全結帳不離開本頁 · 付款完成即時入鑽</span>
+          <div className="space-y-2 pt-0.5">
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {['信用卡一鍵快付', 'Apple Pay', 'ATM 轉帳', 'PAYUNi 統一金流'].map((method) => (
+                <span
+                  key={method}
+                  className="inline-flex items-center gap-1 rounded-full bg-white/[0.03] border border-white/[0.08] px-2 py-0.5 text-[10px] font-medium text-slate-300"
+                >
+                  {method === 'PAYUNi 統一金流' && <Lock className="w-2.5 h-2.5 text-emerald-400" />}
+                  {method}
+                </span>
+              ))}
+            </div>
+            <div className="flex items-center justify-center gap-1.5 text-[10.5px] text-slate-400">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>
+                {savedCard?.card4No
+                  ? '已啟用記憶卡號快付 · 付款完自動關閉並 3 秒內即時入鑽'
+                  : '安全結帳不離開本頁 · 付款完成自動即時入鑽'}
+              </span>
+            </div>
           </div>
         </div>
       </DialogContent>

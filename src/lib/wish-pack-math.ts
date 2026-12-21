@@ -22,7 +22,7 @@ import type {
 export const WISH_PACK_CONFIG = {
   MIN_CARDS: 1,
   MAX_CARDS: 10,
-  MAX_TOTAL_VALUE: 150_000,
+  MAX_TOTAL_VALUE: 165_000, // 對應原始成本 NT$150,000 × 1.10 對外顯示價上限
   MIN_PRICE: 99,
   MAX_PRICE: 30_000,
   MAX_EQUIVALENT_DRAWS: 300,
@@ -34,11 +34,13 @@ export const WISH_PACK_CONFIG = {
   PROB_C: 0.08,
   MAX_PROB_A: 0.25, // 中級單抽 A 賞總機率安全上限
   MAX_PROB_BEGINNER_B: 0.30, // 初級單抽自選 B 賞機率安全上限
-  MAX_PROB_ADVANCED_A: 0.80, // 高級單抽單張卡片最高機率上限 80%（合計 100% 必中）
-  ADVANCED_CUSTOM_RTP: 0.85, // 高級場 100% 必中實卡固定返獎率 85%（牌面毛利 15%，本場不另發 P+ 紅利）
-  ADVANCED_MIN_CARDS: 2, // 高級場最少需選 2 張卡（合計 100%，單張最高 80%）
+  FRONTEND_PRICE_MARKUP: 1.10, // 前台對外顯示卡價 = 後台原始成本價 +10%
+  BUYBACK_RATE: 0.85, // 站內買回折數 = 後台原始成本價 × 85%
+  MAX_PROB_ADVANCED_A: 0.90, // 高級單抽單張卡片最高機率上限 90%（合計 100% 必中）
+  ADVANCED_CUSTOM_RTP: 0.95, // 高級場 100% 必中實卡牌面返獎率 95%（搭配 +10% 牌面價，真實毛利 ~13.6%，不另發 P+ 紅利）
+  ADVANCED_MIN_CARDS: 2, // 高級場最少需選 2 張卡（合計 100%，單張最高 90%）
   ADVANCED_MIN_SINGLE_PROB_PCT: 1, // 高級場單張最低 1%
-  ADVANCED_MAX_SINGLE_PROB_PCT: 80, // 高級場單張最高 80%
+  ADVANCED_MAX_SINGLE_PROB_PCT: 90, // 高級場單張最高 90%
   ADVANCED_LAMBDA_A: 0.75, // 舊版相容常數
   ADVANCED_LAMBDA_D: 0.03,
   MAX_PROB_B: 0.25, // 單抽 B 賞機率安全上限
@@ -570,16 +572,25 @@ export function getDailyFreeLockQuota(userLevel?: string | null): number {
 }
 
 /**
+ * 計算前台對外顯示卡價（後台原始成本價 +10%）
+ */
+export function computeDisplayCardValue(rawCostValue: number): number {
+  const safeVal = Number(rawCostValue);
+  if (!Number.isFinite(safeVal) || safeVal <= 0) return 0;
+  return Math.round(safeVal * WISH_PACK_CONFIG.FRONTEND_PRICE_MARKUP);
+}
+
+/**
  * 全站統一標準站內買回鑽石公式（與 /api/collection/recycle 一致）：
- * - A / B / C / D 全賞別實體卡統一：估值 9 折（0.9）
+ * - 許願卡池 A / B / C / D 全賞別實體卡統一：原始成本價 85 折（0.85）
  */
 export function computeStandardBuybackDiamonds(
-  value: number,
+  rawCostValue: number,
   _tier?: 'A' | 'B' | 'C' | 'D' | string
 ): number {
-  const safeVal = Number(value);
+  const safeVal = Number(rawCostValue);
   if (!Number.isFinite(safeVal) || safeVal <= 0) return 0;
-  return Math.round(safeVal * 0.9);
+  return Math.round(safeVal * WISH_PACK_CONFIG.BUYBACK_RATE);
 }
 
 /**

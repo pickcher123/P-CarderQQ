@@ -122,16 +122,21 @@ export function useCardTemplatesByIdsWithState(
     setIsLoading(true);
     missingIds.forEach((id) => inFlightCardIds.add(id));
 
+    // 優先走輕量後端 API（fieldMask 不下載 Base64，圖片走快取代理），單批可載入 120 張；僅在 503 時降級前端 SDK
     const chunks: string[][] = [];
-    for (let i = 0; i < missingIds.length; i += 30) {
-      chunks.push(missingIds.slice(i, i + 30));
+    for (let i = 0; i < missingIds.length; i += 120) {
+      chunks.push(missingIds.slice(i, i + 120));
     }
 
-    Promise.all(
-      chunks.map(async (chunk) => {
-        try {
+    const fetchChunkViaClientSdk = async (ids: string[]) => {
+      const subChunks: string[][] = [];
+      for (let i = 0; i < ids.length; i += 30) {
+        subChunks.push(ids.slice(i, i + 30));
+      }
+      await Promise.all(
+        subChunks.map(async (sub) => {
           const snap = await getDocs(
-            query(collection(firestore, 'allCards'), where(documentId(), 'in', chunk))
+            query(collection(firestore, 'allCards'), where(documentId(), 'in', sub))
           );
           snap.forEach((d) => {
             const data = d.data() as Record<string, any>;
@@ -143,6 +148,38 @@ export function useCardTemplatesByIdsWithState(
               imageHint: data.imageHint ?? '',
             });
           });
+        })
+      );
+    };
+
+    Promise.all(
+      chunks.map(async (chunk) => {
+        try {
+          const res = await fetch('/api/draw/pool-cards', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cardIds: chunk }),
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json?.success && Array.isArray(json.cards)) {
+              for (const card of json.cards) {
+                if (card?.id) {
+                  sharedCardsCache.set(card.id, {
+                    ...card,
+                    id: card.id,
+                    name: card.name ?? '',
+                    imageUrl: card.imageUrl ?? '',
+                    imageHint: card.imageHint ?? '',
+                  });
+                }
+              }
+            } else {
+              await fetchChunkViaClientSdk(chunk);
+            }
+          } else {
+            await fetchChunkViaClientSdk(chunk);
+          }
           chunk.forEach((id) => {
             fetchedCardIds.add(id);
             settledCardIds.add(id);
@@ -151,11 +188,20 @@ export function useCardTemplatesByIdsWithState(
           // 每完成一批立即通知 UI 更新（第一批 A 賞卡秒出，不必等後面 B/C/D 賞批次）
           notifyCacheListeners();
         } catch {
-          // 單批失敗不影響其他批次，仍標記為已結案避免 UI 永久轉圈
-          chunk.forEach((id) => {
-            settledCardIds.add(id);
-            inFlightCardIds.delete(id);
-          });
+          try {
+            await fetchChunkViaClientSdk(chunk);
+            chunk.forEach((id) => {
+              fetchedCardIds.add(id);
+              settledCardIds.add(id);
+              inFlightCardIds.delete(id);
+            });
+          } catch {
+            // 單批失敗不影響其他批次，仍標記為已結案避免 UI 永久轉圈
+            chunk.forEach((id) => {
+              settledCardIds.add(id);
+              inFlightCardIds.delete(id);
+            });
+          }
           notifyCacheListeners();
         }
       })

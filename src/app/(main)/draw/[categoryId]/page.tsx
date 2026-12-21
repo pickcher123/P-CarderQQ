@@ -61,6 +61,8 @@ export default function DrawCategoryPage() {
     const categoryId = params.categoryId as string;
     const { user } = useUser();
     const { data: userProfile } = useDoc<any>(useMemoFirebase(() => (firestore && user?.uid ? doc(firestore, 'users', user.uid) : null), [user?.uid, firestore]));
+    const { data: systemConfig } = useDoc<any>(useMemoFirebase(() => (firestore ? doc(firestore, 'systemConfig', 'main') : null), [firestore]));
+    const isDrawMaintenance = systemConfig?.featureFlags?.isDrawEnabled === false;
     
     const [searchTerm, setSearchTerm] = useState('');
     const [sortOption, setSortOption] = useState<'default' | 'latest' | 'remaining-asc' | 'price-high' | 'price-low'>('default');
@@ -77,6 +79,12 @@ export default function DrawCategoryPage() {
     // 獲取所有分類（用於下拉切換與取得當前分類名稱，省去重複 useDoc 監聽）
     const allCategoriesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drawCategories') : null, [firestore]);
     const { data: allCategories, isLoading: isLoadingCategory } = useCollection<DrawCategory>(allCategoriesQuery);
+    const activeDropdownCategories = useMemo(() => {
+        if (!allCategories) return [];
+        return allCategories
+            .filter((c: any) => c?.isActive !== false && !c?.linkUrl)
+            .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+    }, [allCategories]);
     const categoryData = useMemo(
         () => allCategories?.find((c) => c.id === decodedCategoryId) ?? null,
         [allCategories, decodedCategoryId]
@@ -109,13 +117,16 @@ export default function DrawCategoryPage() {
     const filteredPools = useMemo(() => {
         if (!rawPools) return [];
         const now = Math.floor(Date.now() / 1000);
-        let pools = rawPools.filter((p) => isPoolPubliclyVisible(p, now));
+        let pools = rawPools.filter((p: any) => isPoolPubliclyVisible(p, now) && !p.isVipOnly);
 
         if (searchTerm.trim()) {
             const term = searchTerm.trim().toLowerCase();
-            pools = pools.filter((p) => {
+            pools = pools.filter((p: any) => {
                 if (p.name.toLowerCase().includes(term)) return true;
-                return (((p as any).cards || []) as any[]).some((entry: any) => {
+                return ((p.cards || []) as any[]).some((entry: any) => {
+                    const tier = p.cardTiers?.[entry.cardId] || entry.tierCode;
+                    const isHiddenSp = tier === 'SP' && (!p.spRevealed || Number(entry.quantity ?? 0) > 0);
+                    if (isHiddenSp) return false;
                     const cardDoc = allCardsMap.get(entry.cardId);
                     const cardName = String(cardDoc?.name || entry.name || '').toLowerCase();
                     return cardName.includes(term);
@@ -143,6 +154,23 @@ export default function DrawCategoryPage() {
     }, [rawPools, allCardsMap, searchTerm, sortOption]);
 
     const isLoading = isLoadingPools && (!rawPools || rawPools.length === 0);
+
+    if (isDrawMaintenance) {
+        return (
+            <div className="container py-20 text-center space-y-4">
+                <h1 className="text-2xl font-black text-[#FDE68A]">抽卡專區維護調整中</h1>
+                <p className="text-sm text-slate-400">目前轉蛋抽卡池暫時關閉維護，請稍後再回來或先逛逛 Wish Pack 許願卡池。</p>
+                <div className="flex items-center justify-center gap-3 pt-2">
+                    <Button asChild className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black">
+                        <Link href="/wish-pack">前往許願卡池</Link>
+                    </Button>
+                    <Button asChild variant="outline" className="rounded-xl border-white/15 bg-white/[0.04] text-slate-200">
+                        <Link href="/">返回首頁</Link>
+                    </Button>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="container pt-6 sm:pt-10 md:pt-14 pb-36 sm:pb-40 md:pb-24 relative px-3 sm:px-4 md:px-8">
@@ -234,15 +262,15 @@ export default function DrawCategoryPage() {
                     </div>
 
                     <div className="flex items-center gap-2">
-                        {allCategories && allCategories.length > 0 && (
+                        {activeDropdownCategories.length > 0 && (
                             <div className="relative flex-1 sm:flex-initial">
                                 <select
                                     className="w-full sm:w-auto appearance-none bg-black/45 text-xs font-bold text-slate-200 pl-3 pr-8 h-9 rounded-xl border border-white/[0.1] hover:border-amber-300/45 focus:border-amber-300/65 focus:outline-none transition-colors cursor-pointer"
                                     value={decodeURIComponent(categoryId)}
                                     onChange={(e) => router.push(`/draw/${encodeURIComponent(e.target.value)}`)}
                                 >
-                                    {allCategories.map(cat => (
-                                        <option key={cat.id} value={cat.id}>
+                                    {activeDropdownCategories.map(cat => (
+                                        <option key={cat.id} value={cat.id} className="bg-[#0a0f1c] text-slate-200">
                                             {cat.name}
                                         </option>
                                     ))}

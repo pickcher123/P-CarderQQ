@@ -101,7 +101,7 @@ export function WishDifficultySelector({ onSelect }: WishDifficultySelectorProps
       topLineCls: 'via-rose-400/85',
       icon: Flame,
       iconCls: 'border-rose-400/40 bg-rose-500/15 text-rose-300',
-      chips: ['單張最高 80%', '自訂配比合計 100%', '僅限單抽'],
+      chips: ['單張最高 90%', '自訂配比合計 100%', '僅限單抽'],
       ctaLabel: '挑戰高級場',
       ctaCls:
         'border border-rose-400/40 bg-rose-500/15 text-rose-200 group-hover:bg-gradient-to-r group-hover:from-amber-400 group-hover:to-rose-500 group-hover:text-white group-hover:border-transparent',
@@ -109,9 +109,9 @@ export function WishDifficultySelector({ onSelect }: WishDifficultySelectorProps
   ];
 
   return (
-    <div className="min-h-0 md:min-h-[calc(100vh-150px)] flex flex-col justify-start md:justify-center pt-5 pb-0 sm:py-8 px-0 sm:px-4 max-w-6xl mx-auto">
+    <div className="min-h-[calc(100dvh-160px)] md:min-h-[calc(100vh-150px)] flex flex-col justify-center pt-12 pb-6 sm:py-10 px-0 sm:px-4 max-w-6xl mx-auto">
       {/* 頂部置中標題 */}
-      <div className="relative flex flex-col items-center text-center mb-6 sm:mb-10 gap-1 px-4">
+      <div className="relative flex flex-col items-center text-center mb-7 sm:mb-10 gap-1.5 px-4">
         <p className="text-[11px] font-bold tracking-[0.26em] uppercase text-amber-300/80">
           WISH PACK · SELECT DIFFICULTY
         </p>

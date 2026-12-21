@@ -275,7 +275,7 @@ export default function DrawPage() {
         if (Array.isArray(p.cards)) {
           for (const c of p.cards) {
             if (!c?.cardId) continue;
-            if ((p as any).cardTiers?.[c.cardId] === 'SP' && !(p as any).spRevealed) continue;
+            if ((p as any).cardTiers?.[c.cardId] === 'SP' && (!(p as any).spRevealed || Number(c.quantity ?? 0) > 0)) continue;
             const cardData = allCardsMap.get(c.cardId);
             if (cardData?.name?.toLowerCase().includes(q)) return true;
           }
@@ -400,7 +400,15 @@ export default function DrawPage() {
                 <OpeningKobeDmBanner
                     compactOnMobile
                     className="mx-0 mt-0 mb-0"
-                    onSelectPool={(pid) => setFocusedPoolId(pid)}
+                    onSelectPool={(pid) => {
+                        const target = allPools.find((p) => p.id === pid);
+                        if (target && (target as any).isVipOnly) {
+                            setSelectedCategoryTab('vip');
+                        }
+                        setViewMode('stage');
+                        setFocusedPoolId(pid);
+                        showcaseRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
                 />
 
                 {/* 下方一體化精品展櫃（透明背景，讓後方星空與流星直接穿透） */}
@@ -627,10 +635,10 @@ export default function DrawPage() {
 
                 {/* 內嵌卡池展示艙 */}
                 <div className="relative z-10 p-2.5 sm:p-3.5 space-y-3 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.04),transparent_70%)]">
-                {displayPools.length > 0 ? (
+                {displayPools.length > 0 || focusedPoolId ? (
                     (() => {
-                        const focusedPool = focusedPoolId ? displayPools.find((p) => p.id === focusedPoolId) : null;
-                        if (viewMode === 'stage' && focusedPool) {
+                        const focusedPool = focusedPoolId ? (displayPools.find((p) => p.id === focusedPoolId) || allPools.find((p) => p.id === focusedPoolId)) : null;
+                        if (focusedPool) {
                             return (
                                 <div className="max-w-lg lg:max-w-4xl mx-auto space-y-2.5 animate-fade-in-up">
                                     <div className="flex items-center justify-between gap-2">

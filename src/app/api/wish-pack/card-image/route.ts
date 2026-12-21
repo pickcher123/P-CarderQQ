@@ -21,16 +21,21 @@ export async function GET(req: Request) {
       return new NextResponse('Service Unavailable', { status: 503 });
     }
 
-    const snap = await db.collection(col).doc(id).get();
-    if (!snap.exists) {
+    const docRef = db.collection(col).doc(id);
+    const [snap] = await db.getAll(docRef, {
+      fieldMask: col === 'allCards' ? [side] : [side, 'sourceCardId'],
+    });
+    if (!snap || !snap.exists) {
       return new NextResponse('Not Found', { status: 404 });
     }
 
     const data = snap.data() || {};
     let rawUrl = typeof data[side] === 'string' ? data[side].trim() : '';
     if (!rawUrl && col !== 'allCards' && typeof data.sourceCardId === 'string' && data.sourceCardId.trim()) {
-      const srcSnap = await db.collection('allCards').doc(data.sourceCardId.trim()).get();
-      if (srcSnap.exists) {
+      const [srcSnap] = await db.getAll(db.collection('allCards').doc(data.sourceCardId.trim()), {
+        fieldMask: [side],
+      });
+      if (srcSnap && srcSnap.exists) {
         const srcData = srcSnap.data() || {};
         rawUrl = typeof srcData[side] === 'string' ? srcData[side].trim() : '';
       }
@@ -39,9 +44,15 @@ export async function GET(req: Request) {
       return new NextResponse('Not Found', { status: 404 });
     }
 
-    // 若為外部圖片網址，直接重導向
+    // 若為外部圖片網址，直接重導向並加上長效快取標頭，減少重複轉址與 Firestore 讀取
     if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
-      return NextResponse.redirect(rawUrl, 302);
+      return new NextResponse(null, {
+        status: 302,
+        headers: {
+          Location: rawUrl,
+          'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
+        },
+      });
     }
 
     // 若為 Base64 data URI，解碼為二進位圖片並加上長效快取

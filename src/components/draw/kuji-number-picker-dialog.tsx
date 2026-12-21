@@ -122,8 +122,11 @@ export function KujiNumberPickerDialog({
     if (count === 3 && cardPool?.price3Draws) {
       return cardPool.price3Draws;
     }
+    if (count === 10 && (cardPool as any)?.price10Draws) {
+      return (cardPool as any).price10Draws;
+    }
     return pricePerDraw * count;
-  }, [count, pricePerDraw, cardPool?.price3Draws]);
+  }, [count, pricePerDraw, cardPool]);
 
   const hasEnoughBalance = userBalance >= totalPrice;
 

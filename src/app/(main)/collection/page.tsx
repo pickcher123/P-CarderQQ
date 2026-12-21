@@ -451,8 +451,17 @@ export default function CollectionPage() {
     const basePrice = card.sellPrice || 10;
     const rebateRatePct = memberLevelInfo.rebateRate || 0;
     const mult = bonusMultiplier || 1;
-    const isGodPack = Boolean(card.isHybridBlindSpMode || card.tierCode);
+    const isWishPack = card.source === 'wish-pack' || card.source === 'wish-pack-redeem';
+    const isGodPack = !isWishPack && Boolean(card.isHybridBlindSpMode || card.tierCode);
     const isBetting = card.source === 'betting' || card.source === 'bet' || card.source === 'direct-buy';
+
+    if (isWishPack) {
+      return {
+        diamonds: Math.round(basePrice * 0.85),
+        pPoints: 0,
+        rebateRatePct: 0,
+      };
+    }
 
     if (isGodPack) {
       const rate = 0.9;

@@ -103,7 +103,7 @@ function resolvePackTheme(categoryName?: string, poolName?: string, isFeatured?:
   };
 }
 
-/** 找出卡池中最具代表性的「最大獎卡片」圖片與名稱 */
+/** 找出卡池中最具代表性的「最大獎卡片」圖片與名稱（嚴格排除未開出的隱藏 SP 卡，防止劇透） */
 function resolveTopPrizeCard(pool: any, allCardsMap: Map<string, any>): {
   imageUrl: string;
   cardName: string;
@@ -111,8 +111,15 @@ function resolveTopPrizeCard(pool: any, allCardsMap: Map<string, any>): {
 } {
   const entries = Array.isArray(pool?.cards) ? pool.cards : [];
   let bestCard: { imageUrl: string; cardName: string; price: number } | null = null;
+  const isHiddenSpEntry = (entry: any) => {
+    const tier = pool?.cardTiers?.[entry?.cardId] || entry?.tierCode;
+    if (tier !== 'SP') return false;
+    const qty = Number(entry?.quantity ?? 0);
+    return !pool?.spRevealed || qty > 0;
+  };
 
   for (const entry of entries) {
+    if (isHiddenSpEntry(entry)) continue;
     const qty = Number(entry?.quantity ?? 0);
     if (qty <= 0) continue;
     const cardDoc = entry?.cardId ? allCardsMap.get(entry.cardId) : null;
@@ -127,6 +134,7 @@ function resolveTopPrizeCard(pool: any, allCardsMap: Map<string, any>): {
 
   if (!bestCard) {
     for (const entry of entries) {
+      if (isHiddenSpEntry(entry)) continue;
       const cardDoc = entry?.cardId ? allCardsMap.get(entry.cardId) : null;
       const img = String(cardDoc?.imageUrl || entry?.imageUrl || '').trim();
       if (!img) continue;
@@ -224,7 +232,8 @@ export function DrawRevolvingStage({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pools.length]);
 
   const poolPrizeMap = useMemo(() => {
     const map = new Map<string, { imageUrl: string; cardName: string; price: number }>();
@@ -325,9 +334,17 @@ export function DrawRevolvingStage({
             const zIndex = offset === 0 ? 30 : absOffset === 1 ? 20 : 10;
 
             return (
-              <button
+              <div
                 key={pool.id}
-                type="button"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (isCenter) onOpenPool(pool);
+                    else setActiveIndex(idx);
+                  }
+                }}
                 onClick={() => {
                   if (isCenter) {
                     onOpenPool(pool);
@@ -604,7 +621,7 @@ export function DrawRevolvingStage({
                   {/* 5. 底部鋸齒鋁箔邊 */}
                   <FoilZigzagEdge position="bottom" fill={theme.crimpBg} />
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
