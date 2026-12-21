@@ -503,7 +503,7 @@ export default function DrawPage() {
 
                             {/* 運動 / 主題分類 */}
                             {!isCarouselLoading && categoriesWithCounts.length > 0 && (
-                                <div className="inline-flex items-center flex-wrap gap-0.5 sm:gap-1">
+                                <div className="inline-flex items-center flex-nowrap sm:flex-wrap gap-0.5 sm:gap-1">
                                     {categoriesWithCounts
                                         .filter((cat) => Boolean(cat.linkUrl) || cat.poolCount === undefined || cat.poolCount > 0 || selectedCategoryTab === cat.id)
                                         .map((cat) => {

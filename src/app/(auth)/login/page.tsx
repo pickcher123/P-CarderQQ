@@ -138,55 +138,26 @@ function LoginContent() {
     }
   };
 
-  // 記錄玩家登入歷史歷程
+  // 記錄玩家登入歷史歷程（全面改由後端 /api/auth/record-login 驗簽以 Admin SDK 安全存證）
   const recordUserLoginEvent = async (userId: string, email?: string | null, username?: string | null, photoURL?: string | null, method: 'google' | 'email' | 'register' = 'email') => {
     try {
-      // 1. 呼叫後端 API 取得真實 IP 與解析設備
-      const res = await fetch('/api/auth/record-login', {
+      const idToken = await auth?.currentUser?.getIdToken().catch(() => null);
+      await fetch('/api/auth/record-login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        },
         body: JSON.stringify({
+          persist: true,
           userId,
           email: email || '',
           username: username || '',
           photoURL: photoURL || '',
           loginMethod: method,
+          routePath: '/login',
         }),
       });
-      const data = await res.json().catch(() => null);
-
-      // 2. 客戶端直寫 Firestore userLoginLogs 作為雙重保障
-      if (firestore) {
-        const { addDoc, collection, serverTimestamp, doc: firestoreDoc, setDoc: firestoreSetDoc } = await import('firebase/firestore');
-        const nowIso = new Date().toISOString();
-        let methodName = '帳號密碼登入';
-        if (method === 'google') methodName = 'Google 快捷登入';
-        else if (method === 'register') methodName = '新會員註冊登入';
-
-        await addDoc(collection(firestore, 'userLoginLogs'), {
-          userId,
-          email: email || '',
-          username: username || (email ? email.split('@')[0] : '會員'),
-          photoURL: photoURL || null,
-          loginMethod: method,
-          loginMethodName: methodName,
-          ip: data?.logData?.ip || '連線偵測中',
-          device: data?.logData?.device || (window.innerWidth < 768 ? 'mobile' : 'desktop'),
-          browser: data?.logData?.browser || '瀏覽器訪問',
-          os: data?.logData?.os || '連線裝置',
-          userAgent: navigator.userAgent,
-          status: 'success',
-          createdAt: serverTimestamp(),
-          loginTime: nowIso,
-        }).catch(() => {});
-
-        // 同步更新 users 文件中的最近登入時間與方式
-        await firestoreSetDoc(firestoreDoc(firestore, 'users', userId), {
-          lastLoginAt: serverTimestamp(),
-          lastLoginTime: nowIso,
-          lastLoginMethod: method,
-        }, { merge: true }).catch(() => {});
-      }
     } catch (err) {
       console.warn('Record login log silently failed:', err);
     }
@@ -391,6 +362,7 @@ function LoginContent() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     if (registerUsername.length > 20) {
         toast({
             variant: "destructive",
@@ -398,24 +370,6 @@ function LoginContent() {
             description: "會員名稱長度不得超過 20 個字。",
         });
         return;
-    }
-    
-    // 透過後端 API 檢查名稱是否重複（避免未登入時直讀 users 集合觸發 Firestore permission-denied）
-    if (registerUsername.trim()) {
-      try {
-        const checkRes = await fetch(`/api/auth/check-username?username=${encodeURIComponent(registerUsername.trim())}`);
-        const checkData = await checkRes.json().catch(() => ({ available: true }));
-        if (checkData && checkData.available === false) {
-          toast({
-            variant: "destructive",
-            title: "註冊失敗",
-            description: "此會員名稱已被使用。",
-          });
-          return;
-        }
-      } catch {
-        // 檢查服務暫時異常時不阻斷註冊流程
-      }
     }
 
     if (registerPassword !== registerConfirmPassword) {
@@ -428,6 +382,25 @@ function LoginContent() {
     }
 
     setIsLoading(true);
+    // 透過後端 API 檢查名稱是否重複（避免未登入時直讀 users 集合觸發 Firestore permission-denied）
+    if (registerUsername.trim()) {
+      try {
+        const checkRes = await fetch(`/api/auth/check-username?username=${encodeURIComponent(registerUsername.trim())}`);
+        const checkData = await checkRes.json().catch(() => ({ available: true }));
+        if (checkData && checkData.available === false) {
+          toast({
+            variant: "destructive",
+            title: "註冊失敗",
+            description: "此會員名稱已被使用。",
+          });
+          setIsLoading(false);
+          return;
+        }
+      } catch {
+        // 檢查服務暫時異常時不阻斷註冊流程
+      }
+    }
+
     const humanOk = await verifyHumanBeforeAuth('register');
     if (!humanOk) {
       setIsLoading(false);

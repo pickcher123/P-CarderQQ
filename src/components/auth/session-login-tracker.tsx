@@ -69,7 +69,8 @@ export function SessionLoginTracker() {
             routePath: pathname,
           }),
         });
-        if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (res.ok && json?.ok) {
           try {
             window.sessionStorage.setItem(sessionKey, '1');
             window.localStorage.setItem(lastPingKey, String(now));

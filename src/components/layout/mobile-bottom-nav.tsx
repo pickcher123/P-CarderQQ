@@ -242,7 +242,8 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
                       href={link.href!}
                       prefetch={true}
                       onClick={() => {
-                        if (link.href && !pathname.startsWith(link.href)) {
+                        const baseHref = link.href ? link.href.split('?')[0] : '';
+                        if (link.href && baseHref && !pathname.startsWith(baseHref)) {
                           setPendingHref(link.href);
                         }
                       }}

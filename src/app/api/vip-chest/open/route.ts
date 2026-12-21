@@ -214,8 +214,9 @@ export async function POST(req: NextRequest) {
           const freshCard = freshCardSnap.data() || {};
           if (freshCardSnap.exists && freshCard.isSold !== true && freshCard.status !== 'sold') {
             cardAwarded = true;
-            const sellPrice = Number(freshCard.sellPrice || freshCard.value || picked.fallbackDiamonds || 500);
-            const userCardRef = userRef.collection('cards').doc();
+            const sellPrice = Math.max(100, Math.round(Number(freshCard.sellPrice || freshCard.price || freshCard.value || picked.fallbackDiamonds || 500)));
+            const buybackPoints = Math.round(sellPrice * 0.9);
+            const userCardRef = userRef.collection('userCards').doc();
 
             t.update(cardRef, {
               isSold: true,
@@ -226,16 +227,25 @@ export async function POST(req: NextRequest) {
             });
 
             t.set(userCardRef, {
+              cardId: candidateCardDoc.id,
+              sourceCardId: candidateCardDoc.id,
+              userId: uid,
               name: freshCard.name || '實體球員卡',
               imageUrl: freshCard.imageUrl || freshCard.frontImageUrl || '',
               backImageUrl: freshCard.backImageUrl || '',
               rarity: freshCard.rewardTier ? `${freshCard.rewardTier}賞` : 'B賞',
               tierCode: freshCard.rewardTier || picked.cardTier || 'B',
+              category: freshCard.category || 'all',
+              sellPrice,
               value: sellPrice,
-              buybackPrice: Math.floor(sellPrice * 0.9),
+              buybackPoints,
+              buybackPrice: buybackPoints,
+              isPoints: false,
+              isFoil: true,
               source: 'vip_chest',
-              sourceCardId: candidateCardDoc.id,
               inventoryCode: freshCard.inventoryCode || '',
+              createdAt: admin.firestore.FieldValue.serverTimestamp(),
+              acquiredAt: admin.firestore.FieldValue.serverTimestamp(),
               obtainedAt: admin.firestore.FieldValue.serverTimestamp(),
               status: 'in_collection',
             });

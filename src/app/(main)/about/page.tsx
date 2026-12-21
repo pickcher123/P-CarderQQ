@@ -128,8 +128,8 @@ export default function AboutPage() {
     },
     {
       icon: Truck,
-      title: "實體寄送與全賞別 90% 即時買回",
-      desc: "支援防震宅配到府；不留的卡片可一鍵即時買回換鑽石，A / B / C / D 全賞別統一享 90% 高額買回，免等待快速週轉。",
+      title: "實體寄送與最高 90% 即時買回",
+      desc: "支援防震宅配到府；不留的卡片可一鍵即時買回換鑽石（GodPack 一番賞享 90% 高額買回、Wish Pack 許願卡包享原始卡價 85 折即時買回），免等待快速週轉。",
       color: "text-emerald-400 bg-emerald-400/10 border-emerald-400/30"
     },
     {
@@ -271,6 +271,7 @@ export default function AboutPage() {
                           src={originImageUrl} 
                           alt="P+CARDER Origin" 
                           fill
+                          sizes="(max-width: 768px) 100vw, 42vw"
                           className="object-cover transition-transform duration-700 group-hover:scale-105"
                           priority
                         />

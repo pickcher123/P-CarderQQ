@@ -215,6 +215,7 @@ export default function OpenPackPage() {
     const squeezeRafRef = useRef<number | null>(null);
     const pendingRevealPctRef = useRef<number>(0);
     const lastCommittedRevealPctRef = useRef<number>(0);
+    const lastRevealAtRef = useRef<number>(0);
     const cancelSqueezeRaf = useCallback(() => {
         if (squeezeRafRef.current !== null) {
             cancelAnimationFrame(squeezeRafRef.current);
@@ -705,8 +706,8 @@ export default function OpenPackPage() {
             return;
         }
         const wasTrialMode = isTrialMode;
-        setIsSubmittingDraw(true);
         if (!poolId) return;
+        setIsSubmittingDraw(true);
 
         if (useTicketMode && user?.uid && firestore) {
             try {
@@ -1365,6 +1366,7 @@ export default function OpenPackPage() {
     };
 
     const completeReveal = () => {
+        lastRevealAtRef.current = Date.now();
         cancelSqueezeRaf();
         clearNextPrizeTimers();
         pendingRevealPctRef.current = 100;
@@ -1732,7 +1734,7 @@ export default function OpenPackPage() {
                 <Button 
                     variant="ghost" 
                     size="sm"
-                    onClick={() => router.back()} 
+                    onClick={() => router.push(poolId ? `/draw?mode=god-pack&poolId=${encodeURIComponent(poolId)}` : '/draw?mode=god-pack')} 
                     className="justify-self-start font-bold text-white/65 hover:text-white hover:bg-white/10 text-xs h-8 px-2.5 rounded-xl transition-colors"
                 >
                     <ArrowLeft className="mr-1 h-3.5 w-3.5" /> 返回
@@ -1972,11 +1974,19 @@ export default function OpenPackPage() {
                                         onPointerUp={handleSqueezeEnd} 
                                         onPointerCancel={handleSqueezeEnd}
                                     >
-                                        <div className={cn(
-                                            "relative w-full h-full z-10 flex items-center justify-center select-none transition-opacity duration-200",
-                                            step === 'revealing' && revealPercent >= 100 ? "pointer-events-auto" : "pointer-events-none",
-                                            isChanging ? "opacity-0" : "opacity-100"
-                                        )}>
+                                        <div
+                                            onClickCapture={(e) => {
+                                                if (Date.now() - lastRevealAtRef.current < 320) {
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                }
+                                            }}
+                                            className={cn(
+                                                "relative w-full h-full z-10 flex items-center justify-center select-none transition-opacity duration-200",
+                                                step === 'revealing' && revealPercent >= 100 ? "pointer-events-auto" : "pointer-events-none",
+                                                isChanging ? "opacity-0" : "opacity-100"
+                                            )}
+                                        >
                                             {currentPrize && (
                                                 (currentPrize.type === 'card' || currentPrize.type === 'last-prize') ? (
                                                     <div className="relative w-full h-full rounded-xl overflow-hidden shadow-[0_0_30px_rgba(0,0,0,0.5)]">
@@ -2218,7 +2228,7 @@ export default function OpenPackPage() {
                                     onClick={nextPrize} 
                                     className="w-full h-11 sm:h-12 font-black bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] rounded-xl shadow-[0_8px_24px_rgba(251,191,36,0.28)] text-xs sm:text-sm hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer tabular-nums"
                                 >
-                                    {drawnPrizes[revealedIndex+1]?.type === 'last-prize' ? '揭曉最後賞限定！' : `揭曉下一項 (${revealedIndex+1}/${drawnPrizes.length})`}
+                                    {drawnPrizes[revealedIndex+1]?.type === 'last-prize' ? '揭曉最後賞限定！' : `揭曉下一項 (${revealedIndex+2}/${drawnPrizes.length})`}
                                 </Button>
                                 <Button 
                                     variant="outline"

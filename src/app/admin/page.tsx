@@ -76,8 +76,8 @@ const QUICK_ACTIONS = [
     accent: 'border-amber-200 text-amber-600 bg-amber-50/50 hover:bg-amber-50' 
   },
   { 
-    label: '發布首頁公告', 
-    desc: '更新首頁公告與跑馬燈', 
+    label: '雙向站內信箱', 
+    desc: '查看玩家回報與派發通知', 
     href: '/admin/announcements', 
     icon: Megaphone, 
     accent: 'border-purple-200 text-purple-600 bg-purple-50/50 hover:bg-purple-50' 

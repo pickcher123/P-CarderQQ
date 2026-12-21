@@ -80,10 +80,12 @@ export async function POST(req: Request) {
         }
         verifiedCards.push({
           cardId: c.cardId || snap.id,
+          ...(c.sourceCardId ? { sourceCardId: c.sourceCardId } : {}),
           name: c.name || '典藏球員卡',
           imageUrl: c.imageUrl || '',
           backImageUrl: c.backImageUrl || '',
           sellPrice: Number(c.sellPrice || 0),
+          ...(typeof c.buybackPoints === 'number' ? { buybackPoints: c.buybackPoints } : {}),
           rarity: c.rarity || 'common',
           category: c.category || 'all',
           isFoil: Boolean(c.isFoil),

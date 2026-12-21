@@ -61,11 +61,11 @@ export function replacePlaceholders(text: string, data: {
     .replace(/\{\{level\}\}/g, fmt(data.userLevel || '一般會員'))
     .replace(/\{\{userLevel\}\}/g, fmt(data.userLevel || '一般會員'))
     .replace(/\{\{date\}\}/g, fmt(dateStr))
-    .replace(/\{\{siteUrl\}\}/g, fmt(data.siteUrl || 'https://card-platform.app'));
+    .replace(/\{\{siteUrl\}\}/g, fmt(data.siteUrl || 'https://p-carder.com'));
 }
 
 export function generateMarketingEmailHtml(options: EmailTemplateOptions): string {
-  const safeSiteUrl = sanitizeEmailUrl(options.siteUrl, 'https://card-platform.app');
+  const safeSiteUrl = sanitizeEmailUrl(options.siteUrl, 'https://p-carder.com');
   const userData = options.userData || { username: '親愛的會員', points: 0, userLevel: 'VIP' };
 
   const safeSubject = escapeHtml(replacePlaceholders(options.subject || '', userData));

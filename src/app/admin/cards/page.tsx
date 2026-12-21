@@ -44,36 +44,6 @@ const AREAS = [
         badge: '轉蛋玩法',
         badgeColor: 'bg-cyan-100 text-cyan-800'
     },
-    { 
-        id: 'betting', 
-        name: '拼卡區域資產', 
-        icon: Swords, 
-        desc: '出現在拼卡競猜專區中的卡片獎品資產', 
-        color: 'text-pink-700', 
-        bg: 'bg-pink-50',
-        badge: '拼卡玩法',
-        badgeColor: 'bg-pink-100 text-pink-800'
-    },
-    { 
-        id: 'lucky-bag', 
-        name: '福袋區域資產', 
-        icon: Ticket, 
-        desc: '配置為福袋專案的頭獎、貳獎或普獎卡片', 
-        color: 'text-amber-700', 
-        bg: 'bg-amber-50',
-        badge: '福袋專案',
-        badgeColor: 'bg-amber-100 text-amber-800'
-    },
-    { 
-        id: 'group-break', 
-        name: '直播團拆資產', 
-        icon: Users2, 
-        desc: '專供直播開盒與團拆分配的獨立卡片庫存', 
-        color: 'text-emerald-700', 
-        bg: 'bg-emerald-50',
-        badge: '團拆項目',
-        badgeColor: 'bg-emerald-100 text-emerald-800'
-    },
 ];
 
 const PRIVATE_VAULT_PIN = '2242';

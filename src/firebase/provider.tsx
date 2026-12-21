@@ -1,13 +1,13 @@
 'use client';
 
-import React, { DependencyList, createContext, useContext, ReactNode, useMemo, useState, useEffect } from 'react';
+import React, { DependencyList, createContext, useContext, ReactNode, useMemo, useState, useEffect, useRef } from 'react';
 import { FirebaseApp } from 'firebase/app';
 import { Firestore } from 'firebase/firestore';
 import { Auth, User, onAuthStateChanged } from 'firebase/auth';
 import { FirebaseStorage } from 'firebase/storage';
-import { FirebaseErrorListener } from '@/components/FirebaseErrorListener'
-import { PublicProfileSync } from '@/components/PublicProfileSync'
-import { SessionLoginTracker } from '@/components/auth/session-login-tracker'
+import { FirebaseErrorListener } from '@/components/FirebaseErrorListener';
+import { SessionLoginTracker } from '@/components/auth/session-login-tracker';
+import { clearFirestoreQueryCache } from '@/firebase/firestore/query-cache';
 
 interface FirebaseProviderProps {
   children: ReactNode;
@@ -83,9 +83,15 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
 
     setUserAuthState({ user: null, isUserLoading: true, userError: null }); // Reset on auth instance change
 
+    const prevUidRef = { current: undefined as string | null | undefined };
     const unsubscribe = onAuthStateChanged(
       auth,
       (firebaseUser) => { // Auth state determined
+        const nextUid = firebaseUser?.uid ?? null;
+        if (prevUidRef.current !== undefined && prevUidRef.current !== nextUid) {
+          clearFirestoreQueryCache();
+        }
+        prevUidRef.current = nextUid;
         setUserAuthState({ user: firebaseUser, isUserLoading: false, userError: null });
       },
       (error) => { // Auth listener error
@@ -114,7 +120,6 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
   return (
     <FirebaseContext.Provider value={contextValue}>
       <FirebaseErrorListener />
-      <PublicProfileSync />
       <SessionLoginTracker />
       {children}
     </FirebaseContext.Provider>

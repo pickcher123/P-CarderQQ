@@ -2,8 +2,8 @@
 
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { useCollection, useFirestore, useUser, useDoc, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy, doc, setDoc, serverTimestamp, getDoc, addDoc } from '@/lib/audited-firestore';
+import { useCollection, useRequest, useFirestore, useUser, useDoc, useMemoFirebase } from '@/firebase';
+import { collection, query, orderBy, limit, doc, setDoc, serverTimestamp, getDoc, addDoc } from '@/lib/audited-firestore';
 import { adminFetch } from '@/lib/admin-audit';
 import type { UserProfile } from '@/types/user-profile';
 import { userLevels } from '@/components/member-level-crown';
@@ -169,7 +169,7 @@ const PRESET_TEMPLATES = [
 </ul>
 <p>活動時間僅限本週末，名額有限，立即前往平台參與狂歡！</p>`,
     buttonText: '立即前往狂歡抽卡',
-    buttonUrl: 'https://card-platform.app/draw',
+    buttonUrl: 'https://p-carder.com/wish-pack',
     promoCode: 'SUMMER2026',
     customFooterNote: '※ 活動優惠受條款約束，P+ 官方保留最終解釋與變更之權利。',
   },
@@ -192,7 +192,7 @@ const PRESET_TEMPLATES = [
 </ul>
 <p>卡包數量有限，售完即止，快來試試您的好手氣！</p>`,
     buttonText: '前往搶抽限定卡池',
-    buttonUrl: 'https://card-platform.app/draw',
+    buttonUrl: 'https://p-carder.com/wish-pack',
     promoCode: 'NEWPOOLVIP',
     customFooterNote: '※ 卡池剩餘卡包數量以線上即時庫存為準。',
   },
@@ -210,7 +210,7 @@ const PRESET_TEMPLATES = [
 <p>您只需登入平台，前往「會員中心」輸入下方兌換序號，即可立即獲得免費抽卡券，並在標有「支援免費券」的指定卡池體驗 0 成本開獎！</p>
 <p>好運不等人，快使用專屬兌換券開啟您的幸運卡盒吧！</p>`,
     buttonText: '登入會員中心領取',
-    buttonUrl: 'https://card-platform.app/profile',
+    buttonUrl: 'https://p-carder.com/profile',
     promoCode: 'FREEPACK888',
     customFooterNote: '※ 免費抽卡券每組帳號限兌換一次，有效期限以兌換說明為準。',
   },
@@ -232,7 +232,7 @@ const PRESET_TEMPLATES = [
 </ul>
 <p>準備好您的幸運號碼，我們今晚直播間不見不散！</p>`,
     buttonText: '查看團拆與賽事活動',
-    buttonUrl: 'https://card-platform.app/group-break',
+    buttonUrl: 'https://p-carder.com/draw',
     promoCode: 'LIVE2026',
     customFooterNote: '※ 團拆位置數量有限，額滿即截止登記。',
   },
@@ -241,12 +241,12 @@ const PRESET_TEMPLATES = [
 const MEMBER_LEVELS = userLevels.map(l => ({ id: l.level, label: l.level }));
 
 const QUICK_URL_PRESETS = [
-  { label: '🎴 抽卡大廳', text: '立即前往狂歡抽卡', url: 'https://card-platform.app/draw' },
-  { label: '🎁 幸運福袋', text: '前往搶購限定福袋', url: 'https://card-platform.app/lucky-bags' },
-  { label: '🏆 直播團拆', text: '參與官方團拆直播', url: 'https://card-platform.app/group-break' },
-  { label: '💎 儲值中心', text: '前往儲值加碼享回饋', url: 'https://card-platform.app/wallet' },
-  { label: '👤 會員中心', text: '立即登入會員中心', url: 'https://card-platform.app/profile' },
-  { label: '🎟️ 序號兌換', text: '前往兌換專屬序號', url: 'https://card-platform.app/profile?tab=redeem' },
+  { label: '✨ 許願卡包', text: '立即組建專屬許願卡包', url: 'https://p-carder.com/wish-pack' },
+  { label: '🎴 一番賞池', text: '前往搶抽限量一番賞', url: 'https://p-carder.com/draw?mode=god-pack' },
+  { label: '📅 卡展日曆', text: '查看最新全球卡展資訊', url: 'https://p-carder.com/exhibitions' },
+  { label: '📦 我的卡庫', text: '前往查看專屬實體卡庫', url: 'https://p-carder.com/collection' },
+  { label: '👤 會員中心', text: '立即登入會員中心', url: 'https://p-carder.com/profile' },
+  { label: '🎟️ 序號兌換', text: '前往兌換專屬序號', url: 'https://p-carder.com/profile?tab=redeem' },
 ];
 
 const QUICK_PROMO_PRESETS = [
@@ -287,7 +287,7 @@ function MarketingEmailsContent() {
 
   const [isCtaButtonEnabled, setIsCtaButtonEnabled] = useState(true);
   const [buttonText, setButtonText] = useState('立即前往狂歡抽卡');
-  const [buttonUrl, setButtonUrl] = useState('https://card-platform.app/draw');
+  const [buttonUrl, setButtonUrl] = useState('https://p-carder.com/wish-pack');
 
   const [customFooterNote, setCustomFooterNote] = useState('※ 活動優惠受條款約束，P+ 官方保留最終解釋與變更之權利。');
   const [currentTemplateId, setCurrentTemplateId] = useState<string>('carnival');
@@ -330,18 +330,18 @@ function MarketingEmailsContent() {
   // History Details Modal
   const [viewingLog, setViewingLog] = useState<any>(null);
 
-  // Query all users for audience selection
+  // Query users (single bounded read instead of unbounded live listener)
   const usersQuery = useMemoFirebase(() => {
     if (!firestore) return null;
-    return query(collection(firestore, 'users'));
+    return query(collection(firestore, 'users'), limit(1500));
   }, [firestore]);
-  const { data: rawUsers, isLoading: isLoadingUsers } = useCollection<UserProfile>(usersQuery);
+  const { data: rawUsers, isLoading: isLoadingUsers } = useRequest<UserProfile[]>(usersQuery);
   const allUsers = useMemo(() => (Array.isArray(rawUsers) ? rawUsers : []), [rawUsers]);
 
-  // Query Marketing Email Logs for history
+  // Query Marketing Email Logs for history (bounded to recent 100 sends)
   const logsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
-    return query(collection(firestore, 'marketingEmailLogs'), orderBy('createdAt', 'desc'));
+    return query(collection(firestore, 'marketingEmailLogs'), orderBy('createdAt', 'desc'), limit(100));
   }, [firestore]);
   const { data: rawLogs, isLoading: isLoadingLogs } = useCollection<any>(logsQuery);
   const emailLogs = useMemo(() => (Array.isArray(rawLogs) ? rawLogs : []), [rawLogs]);

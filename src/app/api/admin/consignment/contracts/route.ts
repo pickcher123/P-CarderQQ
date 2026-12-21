@@ -198,6 +198,7 @@ export async function POST(req: Request) {
     const returnShippingPayer = body?.returnShippingPayer === 'negotiated' ? 'negotiated' : 'owner';
     const jurisdictionCourt = String(body?.jurisdictionCourt || '臺中').trim() || '臺中';
 
+    const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000); // 簽約連結有效期限 72 小時
     const docRef = db.collection(CONTRACTS_COL).doc(signToken);
     await docRef.set(
       cleanFirestoreData({
@@ -206,6 +207,7 @@ export async function POST(req: Request) {
         agentId,
         agentName,
         status: 'pending',
+        expiresAt,
         payoutCycle,
         transferFeePayer,
         returnShippingPayer,

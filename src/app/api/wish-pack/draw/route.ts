@@ -350,6 +350,11 @@ export async function POST(req: Request) {
       if (difficulty !== 'advanced' && requestedPrice % WISH_PRICE_STEP !== 0) {
         throw new Error(`單抽金額須為 ${WISH_PRICE_STEP} 鑽的倍數。`);
       }
+      if (difficulty === 'advanced' && requestedPrice > 0 && Math.abs(requestedPrice - calc.singlePrice) > 1) {
+        throw new Error(
+          `卡片最新行情已調整（目前單抽 ${calc.singlePrice.toLocaleString()} 鑽），請確認最新金額後再點擊開抽。`
+        );
+      }
 
       const totalCost = getWishDrawTotalCost(calc.singlePrice, drawCount);
       const currentPoints = Number(userData.points || 0);
@@ -608,6 +613,15 @@ export async function POST(req: Request) {
           }
           const sd = snap.data() || {};
           const curStock = Number(sd.stock ?? 0);
+          const sharedResUntilMs =
+            sd.reservedUntil && typeof sd.reservedUntil.toMillis === 'function'
+              ? sd.reservedUntil.toMillis()
+              : sd.reservedUntil && typeof sd.reservedUntil.toDate === 'function'
+              ? sd.reservedUntil.toDate().getTime()
+              : null;
+          if (sharedResUntilMs && sharedResUntilMs > Date.now() && sd.reservedByUid && sd.reservedByUid !== uid) {
+            throw new Error('部分限量副獎剛被其他藏家衝刺鎖定中，請重新點擊開抽！');
+          }
           if (!sd.isActive || (curStock !== -1 && curStock < dec)) {
             throw new Error('部分限量副獎剛被其他藏家抽走，請重新點擊開抽！');
           }
@@ -627,6 +641,11 @@ export async function POST(req: Request) {
             }
           });
         }
+      }
+
+      // 6.1 若本輪抽完後所有目標卡庫存皆已歸零（包含單抽或最後一抽中 1 張庫存目標卡），亦標記 ALL_TARGET_WON 避免前端再抽報 400
+      if (!isBudgetBcdMode && selectedCards.length > 0 && selectedCards.every((c) => (stockMap.get(c.id) || 0) <= 0)) {
+        stoppedEarlyReason = 'ALL_TARGET_WON';
       }
 
       // 依實際執行抽數計算最終扣款（若提前抱走全部大獎，未執行抽數絕不扣款）

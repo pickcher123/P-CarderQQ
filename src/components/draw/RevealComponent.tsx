@@ -122,6 +122,7 @@ export function RevealComponent({
                                 {(currentPrize.type === 'card' || currentPrize.type === 'last-prize') && !currentPrize.name?.includes('隨機球員') && !currentPrize.isPoints ? (
                                     <div className="relative w-full h-full rounded-xl overflow-hidden shadow-[0_0_30px_rgba(0,0,0,0.5)]">
                                         <CardItem 
+                                            key={currentPrize.id || currentPrize.name}
                                             name={currentPrize.name} 
                                             imageUrl={currentPrize.imageUrl} 
                                             backImageUrl={currentPrize.backImageUrl} 

@@ -1,6 +1,6 @@
 'use client';
 import { useRequest, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, query, where, limit } from 'firebase/firestore';
+import { collection, query, where, orderBy, Timestamp, limit } from 'firebase/firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format, startOfMonth, endOfMonth, getYear, getMonth } from 'date-fns';
@@ -44,14 +44,20 @@ export default function ConversionsAdminPage() {
   const [currentMonth, setCurrentMonth] = useState(getMonth(new Date()).toString());
   const [searchTerm, setSearchTerm] = useState('');
 
+  // 僅查詢所選年月的交易並篩選 QuickSell（單欄位 transactionDate 索引，避免無 orderBy 隨機截斷最新紀錄）
   const conversionsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
+    const selectedDate = new Date(parseInt(currentYear, 10), parseInt(currentMonth, 10));
+    const monthStart = startOfMonth(selectedDate);
+    const monthEnd = endOfMonth(selectedDate);
     return query(
-        collection(firestore, 'transactions'), 
-        where('transactionType', '==', 'QuickSell'),
-        limit(1000)
+        collection(firestore, 'transactions'),
+        where('transactionDate', '>=', Timestamp.fromDate(monthStart)),
+        where('transactionDate', '<=', Timestamp.fromDate(monthEnd)),
+        orderBy('transactionDate', 'desc'),
+        limit(2000)
     );
-  }, [firestore]);
+  }, [firestore, currentYear, currentMonth]);
 
   const { data: transactions, isLoading: isLoadingTx } = useRequest<Transaction[]>(conversionsQuery);
 
@@ -71,10 +77,19 @@ export default function ConversionsAdminPage() {
       const monthStart = startOfMonth(selectedDate);
       const monthEnd = endOfMonth(selectedDate);
       
+      const toSafeDate = (val: any): Date | null => {
+          if (!val) return null;
+          if (typeof val?.toDate === 'function') return val.toDate();
+          if (typeof val?.seconds === 'number' && Number.isFinite(val.seconds)) return new Date(val.seconds * 1000);
+          const d = new Date(val);
+          return Number.isNaN(d.getTime()) ? null : d;
+      };
+
       return transactions
         .filter(tx => {
-            if (typeof tx.transactionDate?.seconds !== 'number' || !Number.isFinite(tx.transactionDate.seconds)) return false;
-            const txDate = new Date(tx.transactionDate.seconds * 1000);
+            if (tx.transactionType !== 'QuickSell') return false;
+            const txDate = toSafeDate(tx.transactionDate);
+            if (!txDate) return false;
             const inDateRange = txDate >= monthStart && txDate <= monthEnd;
             if (!inDateRange) return false;
 
@@ -87,7 +102,7 @@ export default function ConversionsAdminPage() {
             }
             return true;
         })
-        .sort((a, b) => (b.transactionDate?.seconds || 0) - (a.transactionDate?.seconds || 0));
+        .sort((a, b) => (toSafeDate(b.transactionDate)?.getTime() || 0) - (toSafeDate(a.transactionDate)?.getTime() || 0));
   }, [transactions, currentYear, currentMonth, searchTerm, userMap]);
 
   const stats = useMemo(() => {

@@ -702,7 +702,7 @@ export function PurchasePointsDialog({
                   </div>
                   <div className="text-[10.5px] text-slate-300 tabular-nums mt-0.5">
                     {selectedCouponId
-                      ? `本次儲值額外加贈 +${estBonus.toLocaleString()} 鑽（上限 ${activeCoupon.maxBonus.toLocaleString()} 鑽）`
+                      ? `本次儲值額外加贈 +${estBonus.toLocaleString()} 鑽${activeCoupon.maxBonus > 0 ? `（上限 ${activeCoupon.maxBonus.toLocaleString()} 鑽）` : '（無上限）'}`
                       : '已暫停使用加碼券'}
                   </div>
                 </div>

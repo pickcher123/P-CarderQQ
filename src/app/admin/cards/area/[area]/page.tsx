@@ -1337,14 +1337,18 @@ export default function CardAreaManagementPage() {
         }
         
         const nowIso = new Date().toISOString();
+        const isProxyImg = (u?: string) => typeof u === 'string' && u.trim().startsWith('/api/wish-pack/card-image');
+        const shouldSaveFrontImage = !isEditMode || Boolean(selectedFile) || (Boolean(imageUrl) && !isProxyImg(imageUrl));
+        const shouldSaveBackImage = !isEditMode || Boolean(selectedBackFile) || (!isProxyImg(backImageUrl) && backImageUrl !== undefined);
+
         const cardData: any = { 
             inventoryCode: currentCard.inventoryCode?.trim() || null,
             orientation: currentCard.orientation || 'portrait',
             name: currentCard.name, 
             category: currentCard.category, 
             sellPrice: currentCard.sellPrice || 0, 
-            imageUrl, 
-            backImageUrl, 
+            ...(shouldSaveFrontImage ? { imageUrl } : {}),
+            ...(shouldSaveBackImage ? { backImageUrl } : {}),
             isSold: currentCard.isSold || false, 
             isRecycled: currentCard.isRecycled || false,
             dailyLimit: Number(currentCard.dailyLimit || 0), 
@@ -1373,7 +1377,7 @@ export default function CardAreaManagementPage() {
                       consignmentStatus: null,
                       consignmentNote: null,
                   }),
-            createdAt: currentCard.createdAt || nowIso
+            ...(!isEditMode ? { createdAt: currentCard.createdAt || nowIso } : {}),
         };
         
         if (!isEditMode && area === 'group-break') { cardData.source = 'group-break'; cardData.isSold = true; }

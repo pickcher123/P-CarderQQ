@@ -765,11 +765,16 @@ export async function POST(req: Request) {
         return NextResponse.json({ success: false, error: '卡片估值須介於 1 ～ 150,000' }, { status: 400 });
       }
 
+      const incomingImg = String(body.imageUrl || '').trim();
+      const incomingBackImg = String(body.backImageUrl || '').trim();
+      const shouldWriteImg = !id || (Boolean(incomingImg) && !incomingImg.startsWith('/api/wish-pack/card-image'));
+      const shouldWriteBackImg = !id || (Boolean(incomingBackImg) && !incomingBackImg.startsWith('/api/wish-pack/card-image'));
+
       const payload = cleanFirestoreData({
         title,
         sport: String(body.sport || 'basketball'),
-        imageUrl: String(body.imageUrl || '').trim(),
-        backImageUrl: String(body.backImageUrl || '').trim(),
+        ...(shouldWriteImg ? { imageUrl: incomingImg } : {}),
+        ...(shouldWriteBackImg ? { backImageUrl: incomingBackImg } : {}),
         value,
         stock,
         buybackDiamonds: Math.max(0, Math.round(Number(body.buybackDiamonds ?? computeStandardBuybackDiamonds(value, 'A')))),
@@ -795,13 +800,18 @@ export async function POST(req: Request) {
       const stock = Number.isFinite(Number(body.stock)) ? Math.floor(Number(body.stock)) : -1;
       if (!title) return NextResponse.json({ success: false, error: '請輸入獎項名稱' }, { status: 400 });
 
+      const incomingImg = String(body.imageUrl || '').trim();
+      const incomingBackImg = String(body.backImageUrl || '').trim();
+      const shouldWriteImg = !id || (Boolean(incomingImg) && !incomingImg.startsWith('/api/wish-pack/card-image'));
+      const shouldWriteBackImg = !id || (Boolean(incomingBackImg) && !incomingBackImg.startsWith('/api/wish-pack/card-image'));
+
       const payload = cleanFirestoreData({
         title,
         priceTier,
         rewardTier,
         sport: String(body.sport || 'basketball'),
-        imageUrl: String(body.imageUrl || '').trim(),
-        backImageUrl: String(body.backImageUrl || '').trim(),
+        ...(shouldWriteImg ? { imageUrl: incomingImg } : {}),
+        ...(shouldWriteBackImg ? { backImageUrl: incomingBackImg } : {}),
         value,
         buybackDiamonds: Math.max(0, Math.round(Number(body.buybackDiamonds ?? computeStandardBuybackDiamonds(value, rewardTier)))),
         stock,

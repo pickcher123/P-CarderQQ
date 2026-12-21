@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
+import { verifyCronOrAdminRequest } from '@/lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,13 +12,8 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(req: Request) {
   try {
-    const cronSecret = process.env.CRON_SECRET;
-    if (cronSecret) {
-      const authHeader = req.headers.get('authorization') || '';
-      if (authHeader !== `Bearer ${cronSecret}`) {
-        return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-      }
-    }
+    const denied = await verifyCronOrAdminRequest(req);
+    if (denied) return denied;
 
     const db = getAdminDb();
     if (!db) {
@@ -80,7 +76,7 @@ export async function GET(req: Request) {
           senderName: 'P+Carder 系統通知',
           direction: 'admin_to_user',
           title: `您的 ${energy.toLocaleString()} 許願能量將於 ${daysLeft} 天後到期`,
-          content: `提醒您，帳戶內目前持有 ${energy.toLocaleString()} 許願能量，將於 ${daysLeft} 天後到期歸零。只要在期限內於「許願自組卡包」進行任一筆抽卡（最低 99 鑽），全部能量將自動再展延 90 天！`,
+          content: `提醒您，帳戶內目前持有 ${energy.toLocaleString()} 許願能量，將於 ${daysLeft} 天後到期歸零。只要在期限內於「許願卡包」進行任一筆抽卡（最低 100 鑽），全部能量將自動再展延 90 天！`,
           isRead: false,
           createdAt: FieldValue.serverTimestamp(),
         });

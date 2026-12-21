@@ -33,7 +33,6 @@ const OPTIMIZED_REMOTE_HOSTS = new Set([
   'i.ytimg.com',
   'img.youtube.com',
   'p-carder.com',
-  'card-platform.app',
 ]);
 
 function isConfiguredRemoteHost(source: string): boolean {

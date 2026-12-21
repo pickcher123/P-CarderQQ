@@ -589,12 +589,13 @@ export default function UserLoginLogsPage() {
     });
   }, [unifiedLogs, roleScope, searchTerm, methodFilter, deviceFilter, dateFilter]);
 
-  // 分頁計算
+  // 分頁計算（自動夾緊至有效頁碼，避免篩選縮減後停留在空白頁）
   const totalPages = Math.ceil(filteredLogs.length / pageSize) || 1;
+  const safeCurrentPage = Math.min(currentPage, totalPages);
   const paginatedLogs = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
+    const start = (safeCurrentPage - 1) * pageSize;
     return filteredLogs.slice(start, start + pageSize);
-  }, [filteredLogs, currentPage, pageSize]);
+  }, [filteredLogs, safeCurrentPage, pageSize]);
 
   // 匯出 CSV 功能
   const handleExportCsv = () => {
@@ -833,6 +834,7 @@ export default function UserLoginLogsPage() {
                   onClick={() => {
                     if (isSelected) {
                       setSearchTerm('');
+                      setCurrentPage(1);
                     } else {
                       setSearchTerm(filterToken);
                       setRoleScope('all');
@@ -964,7 +966,10 @@ export default function UserLoginLogsPage() {
               {searchTerm && (
                 <button
                   type="button"
-                  onClick={() => setSearchTerm('')}
+                  onClick={() => {
+                    setSearchTerm('');
+                    setCurrentPage(1);
+                  }}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   <X className="w-4 h-4" />

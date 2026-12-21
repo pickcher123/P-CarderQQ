@@ -67,7 +67,14 @@ export default function DrawCategoryPage() {
     const [searchTerm, setSearchTerm] = useState('');
     const [sortOption, setSortOption] = useState<'default' | 'latest' | 'remaining-asc' | 'price-high' | 'price-low'>('default');
 
-    const decodedCategoryId = categoryId ? decodeURIComponent(categoryId) : '';
+    const decodedCategoryId = useMemo(() => {
+        if (!categoryId) return '';
+        try {
+            return decodeURIComponent(categoryId);
+        } catch {
+            return categoryId;
+        }
+    }, [categoryId]);
 
     // 頁面層級統一同步一次免費券
     useEffect(() => {

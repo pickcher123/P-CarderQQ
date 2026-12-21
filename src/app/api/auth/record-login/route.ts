@@ -6,6 +6,8 @@ import { verifyUserRequest } from '@/lib/server-auth';
 export const dynamic = 'force-dynamic';
 
 const AUTO_SESSION_COOLDOWN_MS = 30 * 60 * 1000; // 30 分鐘去重，避免重整 F5 洗版，同時精準捕捉每次真實回訪
+const MANUAL_LOGIN_COOLDOWN_MS = 10 * 1000; // 10 秒防連點重複寫入
+const ALLOWED_LOGIN_METHODS = new Set(['email', 'google', 'register', 'auto-session', 'line', 'apple', 'admin']);
 
 function extractClientIp(req: NextRequest): string {
   const cfIp = req.headers.get('cf-connecting-ip');
@@ -20,7 +22,7 @@ function extractClientIp(req: NextRequest): string {
   const realIp = req.headers.get('x-real-ip');
   if (realIp) return realIp.trim();
 
-  return '127.0.0.1';
+  return 'unknown';
 }
 
 function parseUserAgentInfo(ua: string): {
@@ -89,77 +91,83 @@ export async function POST(req: NextRequest) {
     const ua = req.headers.get('user-agent') || '';
     const ip = extractClientIp(req);
     const { device, os, browser } = parseUserAgentInfo(ua);
-    const loginMethod = String(body?.loginMethod || 'email');
+    const rawMethod = String(body?.loginMethod || 'email').trim().toLowerCase();
+    const loginMethod = ALLOWED_LOGIN_METHODS.has(rawMethod) ? rawMethod : 'email';
     const routePath = typeof body?.routePath === 'string' ? body.routePath.slice(0, 160) : '/';
 
     let persisted = false;
     let skippedReason: string | null = null;
 
-    // 若帶有使用者認證 Token 且要求後端直接存證（含自動保持登入回訪偵測），以 Admin SDK 精準寫入並防重複洗版
+    // 若帶有使用者認證 Token 且要求後端直接存證（含自動保持登入回訪偵測），以 Admin SDK Transaction 精準寫入並防多開分頁併發重複洗版
     if (body?.persist === true && req.headers.get('authorization')?.startsWith('Bearer ')) {
       const auth = await verifyUserRequest(req);
       const db = getAdminDb();
       if (auth.ok && db) {
         const uid = auth.user.uid;
         const userRef = db.collection('users').doc(uid);
-        const userSnap = await userRef.get().catch(() => null);
-        const userData = (userSnap?.exists ? userSnap.data() : {}) as Record<string, any>;
-
-        const nowMs = Date.now();
-        const lastLogMs = Math.max(
-          toMs(userData.lastSessionLoggedAt),
-          toMs(userData.lastLoginAt)
-        );
         const isAutoSession = loginMethod === 'auto-session';
-        const withinCooldown = isAutoSession && lastLogMs > 0 && nowMs - lastLogMs < AUTO_SESSION_COOLDOWN_MS;
+        const cooldownMs = isAutoSession ? AUTO_SESSION_COOLDOWN_MS : MANUAL_LOGIN_COOLDOWN_MS;
+        const nowMs = Date.now();
+        const loginTimeIso = new Date(nowMs).toISOString();
 
-        if (withinCooldown) {
-          skippedReason = 'cooldown';
-          // 即使在冷卻期內，仍輕量更新最後活躍時間方便觀察真實上線狀態
-          await userRef.set(
-            { lastActiveAt: FieldValue.serverTimestamp(), lastLoginIp: ip },
-            { merge: true }
-          ).catch(() => {});
-        } else {
+        const txResult = await db.runTransaction(async (tx) => {
+          const userSnap = await tx.get(userRef);
+          const userData = (userSnap.exists ? userSnap.data() : {}) as Record<string, any>;
+          const lastLogMs = Math.max(
+            toMs(userData.lastSessionLoggedAt),
+            toMs(userData.lastLoginAt)
+          );
+          if (lastLogMs > 0 && nowMs - lastLogMs < cooldownMs) {
+            tx.set(
+              userRef,
+              { lastActiveAt: FieldValue.serverTimestamp(), lastLoginIp: ip },
+              { merge: true }
+            );
+            return { persisted: false, skippedReason: 'cooldown' };
+          }
+
           const username = String(
             userData.username || auth.user.token?.name || auth.user.email?.split('@')[0] || '會員'
           ).trim();
           const email = String(userData.email || auth.user.email || '').trim();
           const photoURL = userData.photoURL || auth.user.token?.picture || null;
-          const loginTimeIso = new Date(nowMs).toISOString();
 
-          await Promise.all([
-            db.collection('userLoginLogs').add({
-              userId: uid,
-              email,
-              username,
-              photoURL,
-              loginMethod,
-              loginMethodName: isAutoSession ? '自動保持登入（回訪）' : loginMethod,
-              routePath,
-              ip,
-              device,
-              os,
-              browser,
-              userAgent: ua.slice(0, 300),
-              status: 'success',
-              loginTime: loginTimeIso,
-              createdAt: FieldValue.serverTimestamp(),
-            }),
-            userRef.set(
-              {
-                lastLoginAt: FieldValue.serverTimestamp(),
-                lastSessionLoggedAt: FieldValue.serverTimestamp(),
-                lastActiveAt: FieldValue.serverTimestamp(),
-                lastLoginIp: ip,
-                lastLoginDevice: `${device} / ${os} / ${browser}`,
-                lastLoginMethod: loginMethod,
-              },
-              { merge: true }
-            ),
-          ]);
-          persisted = true;
-        }
+          tx.set(db.collection('userLoginLogs').doc(), {
+            userId: uid,
+            email,
+            username,
+            photoURL,
+            loginMethod,
+            loginMethodName: isAutoSession ? '自動保持登入（回訪）' : loginMethod,
+            routePath,
+            ip,
+            device,
+            os,
+            browser,
+            userAgent: ua.slice(0, 300),
+            status: 'success',
+            loginTime: loginTimeIso,
+            createdAt: FieldValue.serverTimestamp(),
+          });
+
+          tx.set(
+            userRef,
+            {
+              lastLoginAt: FieldValue.serverTimestamp(),
+              lastSessionLoggedAt: FieldValue.serverTimestamp(),
+              lastActiveAt: FieldValue.serverTimestamp(),
+              lastLoginIp: ip,
+              lastLoginDevice: `${device} / ${os} / ${browser}`,
+              lastLoginMethod: loginMethod,
+            },
+            { merge: true }
+          );
+
+          return { persisted: true, skippedReason: null };
+        });
+
+        persisted = txResult.persisted;
+        skippedReason = txResult.skippedReason;
       }
     }
 

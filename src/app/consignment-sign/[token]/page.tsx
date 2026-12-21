@@ -196,10 +196,10 @@ export default function ConsignmentSignPage() {
         <h1 className="text-lg font-black text-white">無法開啟電子合約</h1>
         <p className="text-sm text-slate-400 max-w-md">{error || '合約不存在或連結已失效。'}</p>
         <Link
-          href="/admin/consignment"
+          href="/"
           className="rounded-xl border border-amber-300/40 bg-amber-400/15 px-4 py-2 text-xs font-bold text-[#FDE68A]"
         >
-          返回寄售管理中心
+          返回 P+Carder 首頁
         </Link>
       </div>
     );
@@ -218,11 +218,11 @@ export default function ConsignmentSignPage() {
       <div className="max-w-4xl mx-auto mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
         <div className="flex items-center gap-2">
           <Link
-            href="/admin/consignment"
+            href="/"
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/[0.12]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            返回寄售管理
+            返回首頁
           </Link>
           <span className="rounded-full border border-amber-300/40 bg-amber-400/15 px-3 py-1 text-xs font-black text-[#FDE68A] tabular-nums">
             合約編號：{contract.contractNo}
@@ -282,9 +282,11 @@ export default function ConsignmentSignPage() {
               <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
               <span>本電子合約已完成簽署並自動綁定至業務【{contract.agentName}】，受 SHA-256 指紋存證保護。</span>
             </div>
-            <span className="font-mono text-[10px] text-emerald-700 break-all">
-              SHA-256: {contract.contentSha256.slice(0, 24)}...
-            </span>
+            {contract.contentSha256 && (
+              <span className="font-mono text-[10px] text-emerald-700 break-all">
+                SHA-256: {contract.contentSha256.slice(0, 24)}...
+              </span>
+            )}
           </div>
         )}
 

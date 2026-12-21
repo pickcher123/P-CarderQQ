@@ -145,7 +145,7 @@ export async function POST(req: Request) {
       tx.set(
         userCardRef,
         cleanFirestoreData({
-          cardId: sourceCardId || cardId,
+          cardId,
           sourceCardId: sourceCardId || undefined,
           name: liveTitle,
           imageUrl: liveImageUrl,

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import './globals.css';
 
 export default function GlobalError({
   error,
@@ -15,6 +16,11 @@ export default function GlobalError({
 
   return (
     <html lang="zh-Hant" className="bg-[#070b14] text-slate-100">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>系統發生非預期錯誤｜P+Carder</title>
+      </head>
       <body className="min-h-[100dvh] w-full m-0 p-4 flex items-center justify-center bg-[#070b14] font-sans antialiased">
         <div className="w-full max-w-md rounded-2xl bg-[#0a0f1c] border border-white/10 border-t-amber-300/65 shadow-[0_24px_64px_rgba(0,0,0,0.85)] p-7 sm:p-8 text-center space-y-5">
           <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-400/10 border border-amber-300/35 flex items-center justify-center text-[#FDE68A] text-2xl font-black">

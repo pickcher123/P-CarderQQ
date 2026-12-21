@@ -1105,7 +1105,6 @@ function TransactionsTab({ transactions, isLoading }: { transactions: Transactio
                         {[
                             { id: 'all', label: '全部' },
                             { id: 'draw', label: '抽卡' },
-                            { id: 'betting', label: '拼卡' },
                             { id: 'recycle', label: '轉點收入' },
                             { id: 'reward', label: '儲值 / 獎勵' },
                             { id: 'other', label: '出貨 / 其他' },
@@ -1760,7 +1759,7 @@ export default function UnifiedMemberCenterPage() {
                                                     <UserIcon className="h-4 w-4 sm:h-5 sm:w-5 text-[#FDE68A]" /> 個人資料與收件設定
                                                 </h2>
                                                 <p className="text-slate-400 text-xs mt-0.5">
-                                                    填妥預設收件資訊，於收藏庫或獎品拼卡申請出貨時將自動帶入。
+                                                    填妥預設收件資訊，於我的卡庫申請實體出貨時將自動帶入。
                                                 </p>
                                             </div>
                                         </div>

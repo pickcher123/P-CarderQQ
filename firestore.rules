@@ -69,7 +69,14 @@ service cloud.firestore {
              incoming().get('totalBonusEarned', 0) == 0 &&
              !incoming().keys().hasAny([
                'permissions', 'diamondBalance', 'level', 'claimedPromoCodes',
-               'claimedWelcomeTicket', 'claimedCommunityTicket', 'claimedAchievements'
+               'claimedWelcomeTicket', 'claimedCommunityTicket', 'claimedAchievements',
+               'lastDailyWheelDate', 'lastDailyWheelPrize', 'dailyWheelSpins',
+               'lastVipChestDate', 'lastVipChestReward', 'checkInStreak',
+               'wishLockFreeDate', 'wishLockFreeUsedToday', 'wishReservedCardId',
+               'wishReservedUntil', 'wishReserveCooldowns', 'wishEnergy',
+               'wishEnergyExpiresAt', 'wishEnergyExpiryNotifiedAt', 'savedPayUniCard',
+               'lastLoginAt', 'lastLoginTime', 'lastSessionLoggedAt', 'lastActiveAt',
+               'lastLoginIp', 'lastLoginDevice', 'lastLoginMethod'
              ]);
     }
 
@@ -77,14 +84,21 @@ service cloud.firestore {
       return isOwner(userId) &&
              incoming().get('role', 'user') == existing().get('role', 'user') &&
              incoming().get('id', userId) == existing().get('id', userId) &&
-             // 🚨 資產與權限防禦鐵壁：前端用戶絕對不可修改任何點數、紅利、票券、鑽石、等級、領獎紀錄或管理員權限
+             // 🚨 資產與權限防禦鐵壁：前端用戶絕對不可修改任何點數、紅利、票券、鑽石、等級、領獎／冷卻紀錄或管理員權限
              !incoming().diff(existing()).affectedKeys().hasAny([
                'isAdmin', 'is_admin', 'points', 'bonusPoints', 'freeDrawTickets',
                'eventPoolTickets', 'totalSpent', 'userLevel', 'level', 'referralCount',
                'inviteCount', 'claimedPromoCodes', 'claimedWelcomeTicket',
                'claimedCommunityTicket', 'claimedAchievements', 'invitedBy',
                'referredBy', 'totalBonusEarned', 'achievementPoints',
-               'lastCheckInDate', 'permissions', 'diamondBalance'
+               'lastCheckInDate', 'permissions', 'diamondBalance',
+               'lastDailyWheelDate', 'lastDailyWheelPrize', 'dailyWheelSpins',
+               'lastVipChestDate', 'lastVipChestReward', 'checkInStreak',
+               'wishLockFreeDate', 'wishLockFreeUsedToday', 'wishReservedCardId',
+               'wishReservedUntil', 'wishReserveCooldowns', 'wishEnergy',
+               'wishEnergyExpiresAt', 'wishEnergyExpiryNotifiedAt', 'savedPayUniCard',
+               'lastLoginAt', 'lastLoginTime', 'lastSessionLoggedAt', 'lastActiveAt',
+               'lastLoginIp', 'lastLoginDevice', 'lastLoginMethod'
              ]) &&
              // 防無限次改名繞過：禁止將 hasChangedUsername 從 true 改回 false
              (!existing().get('hasChangedUsername', false) || incoming().get('hasChangedUsername', false) == true) &&
@@ -238,11 +252,10 @@ service cloud.firestore {
       allow read, write: if isVerifiedAdmin();
     }
 
-    // --- 玩家登入紀錄集合 ---
+    // --- 玩家登入紀錄集合（改由後端 /api/auth/record-login 以 Admin SDK 驗簽寫入，防止前端偽造） ---
     match /userLoginLogs/{logId} {
       allow read: if isVerifiedAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
-      allow create: if (isSignedIn() && request.resource.data.userId == request.auth.uid) || isVerifiedAdmin();
-      allow update, delete: if isVerifiedAdmin();
+      allow create, update, delete: if isVerifiedAdmin();
     }
 
     // --- 行銷郵件紀錄集合 ---

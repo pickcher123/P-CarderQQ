@@ -5,7 +5,6 @@ import { Toaster } from "@/components/ui/toaster";
 import { cn } from "@/lib/utils";
 import { FirebaseClientProvider } from '@/firebase/client-provider';
 import { SystemConfigProvider } from '@/components/providers/system-config-provider';
-import Script from 'next/script';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,9 +20,6 @@ export const metadata: Metadata = {
   description: 'P+Carder 玩卡人是專業領先的球員卡數位收藏平台，提供線上 Wish Pack 許願自組卡包、God Pack 一番賞、每日幸運轉盤與全球卡展資訊。SHA-256 公開透明機率驗證，讓您安心收藏心愛的球星卡。',
   keywords: '球員卡, P+Carder, 抽卡, Wish Pack, 許願卡包, GodPack, 一番賞, 籃球卡, 棒球卡, 足球卡, 寶可夢, 數位收藏, 玩卡人',
   metadataBase: new URL('https://p-carder.com'),
-  alternates: {
-    canonical: '/',
-  },
   openGraph: {
     type: 'website',
     url: 'https://p-carder.com/',
@@ -119,10 +115,9 @@ export default function RootLayout({
           </SystemConfigProvider>
         </FirebaseClientProvider>
         <Toaster />
-        <Script
+        <script
           id="structured-data"
           type="application/ld+json"
-          strategy="afterInteractive"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </body>

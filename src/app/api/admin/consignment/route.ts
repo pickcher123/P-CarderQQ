@@ -220,19 +220,25 @@ export async function POST(req: Request) {
           ? Math.round(Number(cur.consignmentAgreedValue))
           : curLiveVal;
 
+      const isFreshOrChangedPartner = !cur.consignmentPlan || String(cur.agentId || '') !== agentId;
       await ref.update({
         agentId,
         agentName,
         consignmentPlan: planType,
         consignmentAgreedValue: lockedAgreedValue,
         consignmentRentCurrency: planType === 'flagship_rent' ? rentCurrency : null,
-        consignmentStatus: cur.consignmentStatus || 'active',
-        consignmentRecycleCount: Number.isFinite(Number(cur.consignmentRecycleCount))
+        consignmentStatus: isFreshOrChangedPartner ? 'active' : (cur.consignmentStatus || 'active'),
+        consignmentRecycleCount: isFreshOrChangedPartner
+          ? 0
+          : Number.isFinite(Number(cur.consignmentRecycleCount))
           ? Number(cur.consignmentRecycleCount)
           : 0,
-        consignmentRentMonths: Number.isFinite(Number(cur.consignmentRentMonths))
+        consignmentRentMonths: isFreshOrChangedPartner
+          ? 0
+          : Number.isFinite(Number(cur.consignmentRentMonths))
           ? Number(cur.consignmentRentMonths)
           : 0,
+        ...(isFreshOrChangedPartner ? { consignmentSettledAt: null, lastConsignmentRecycledAt: null } : {}),
         consignmentNote: String(body?.note ?? cur.consignmentNote ?? '').trim(),
         updatedAt: FieldValue.serverTimestamp(),
       });
@@ -242,11 +248,16 @@ export async function POST(req: Request) {
 
     if (action === 'increment_recycle') {
       const delta = Number(body?.delta) === -1 ? -1 : 1;
-      const nextCount = Math.max(0, Math.round(Number(cur.consignmentRecycleCount || 0)) + delta);
-      await ref.update({
-        consignmentRecycleCount: nextCount,
-        ...(delta > 0 ? { lastConsignmentRecycledAt: FieldValue.serverTimestamp() } : {}),
-        updatedAt: FieldValue.serverTimestamp(),
+      const nextCount = await db.runTransaction(async (tx) => {
+        const latest = await tx.get(ref);
+        const latestData = (latest.data() || {}) as Record<string, any>;
+        const updated = Math.max(0, Math.round(Number(latestData.consignmentRecycleCount || 0)) + delta);
+        tx.update(ref, {
+          consignmentRecycleCount: updated,
+          ...(delta > 0 ? { lastConsignmentRecycledAt: FieldValue.serverTimestamp() } : {}),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return updated;
       });
       return NextResponse.json({ success: true, recycleCount: nextCount });
     }
@@ -254,10 +265,15 @@ export async function POST(req: Request) {
     if (action === 'increment_rent_month') {
       const maxMonths = CONSIGNMENT_PLANS.flagship_rent.maxRentMonths;
       const delta = Number(body?.delta) === -1 ? -1 : 1;
-      const nextMonths = Math.min(maxMonths, Math.max(0, Math.round(Number(cur.consignmentRentMonths || 0)) + delta));
-      await ref.update({
-        consignmentRentMonths: nextMonths,
-        updatedAt: FieldValue.serverTimestamp(),
+      const nextMonths = await db.runTransaction(async (tx) => {
+        const latest = await tx.get(ref);
+        const latestData = (latest.data() || {}) as Record<string, any>;
+        const updated = Math.min(maxMonths, Math.max(0, Math.round(Number(latestData.consignmentRentMonths || 0)) + delta));
+        tx.update(ref, {
+          consignmentRentMonths: updated,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return updated;
       });
       return NextResponse.json({ success: true, rentMonthsAccrued: nextMonths });
     }
@@ -276,13 +292,17 @@ export async function POST(req: Request) {
     }
 
     if (action === 'unbind' || action === 'delete') {
-      // 僅解除寄售標記，絕不刪除卡片總管的卡片資產
+      // 僅解除寄售標記並重置計數器，絕不刪除卡片總管的卡片資產
       await ref.update({
         consignmentPlan: null,
         consignmentAgreedValue: null,
         consignmentRentCurrency: null,
         consignmentStatus: null,
         consignmentNote: null,
+        consignmentRecycleCount: 0,
+        consignmentRentMonths: 0,
+        consignmentSettledAt: null,
+        lastConsignmentRecycledAt: null,
         updatedAt: FieldValue.serverTimestamp(),
       });
       return NextResponse.json({ success: true });

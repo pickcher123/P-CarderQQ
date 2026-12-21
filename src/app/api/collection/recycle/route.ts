@@ -181,7 +181,7 @@ export async function POST(req: Request) {
         let cardPPoints = 0;
         const rawPoints = Number(uc.points);
 
-        if (Boolean(uc.isPoints) && Number.isFinite(rawPoints) && rawPoints > 50) {
+        if (Boolean(uc.isPoints) && Number.isFinite(rawPoints) && rawPoints >= 50) {
           cardDiamonds = Math.max(0, Math.round(rawPoints));
           cardPPoints = 0;
         } else if (isRandom) {
@@ -191,14 +191,17 @@ export async function POST(req: Request) {
               : 40;
           cardPPoints = 0;
         } else {
-          const masterPrice = Number(master?.sellPrice);
-          const ucPrice = Number(uc.sellPrice);
+          const masterRawPrice = Number(master?.sellPrice ?? master?.price ?? master?.value ?? master?.marketValue);
+          const ucRawPrice = Number(uc.sellPrice ?? uc.value);
           const basePrice =
-            Number.isFinite(masterPrice) && masterPrice >= 0
-              ? masterPrice
-              : Number.isFinite(ucPrice) && ucPrice >= 0
-                ? ucPrice
-                : 10;
+            Number.isFinite(masterRawPrice) && masterRawPrice > 0
+              ? masterRawPrice
+              : Number.isFinite(ucRawPrice) && ucRawPrice > 0
+                ? ucRawPrice
+                : 0;
+          if (basePrice <= 0) {
+            throw new Error('卡片估值資料缺失（0 元），已中止轉點以保障資產安全，請聯繫客服。');
+          }
           const isWishPack = uc.source === 'wish-pack' || uc.source === 'wish-pack-redeem';
           const isGodPack = !isWishPack && Boolean(uc.isHybridBlindSpMode || uc.tierCode);
           const isBetting = typeof uc.source === 'string' && BETTING_SOURCES.has(uc.source);
@@ -429,41 +432,48 @@ export async function POST(req: Request) {
           if (Array.isArray(b.allCardIds)) b.allCardIds.forEach((cid: any) => { const s = String(cid || ''); if (s && !soldSet.has(s)) occupiedInOtherPools.add(s); });
         });
 
-        const relistBatch = db.batch();
-        let relistOps = 0;
+        const handledSourceIds = new Set<string>();
 
-        // 1) 許願池抽出的卡賣回 -> 直接恢復該許願池卡片庫存與上架狀態，並同步釋放 allCards
+        // 1) 許願池抽出的卡賣回 -> 以單張 Transaction 驗證 allCards 未被同時抽走後，安全恢復庫存（防並發雙賣）
         for (const item of result.wishRelistRefs) {
           const ref = db.collection(item.col).doc(item.docId);
-          const snap = await ref.get();
-          if (!snap.exists) continue;
-          const d = snap.data() || {};
-          const sid = typeof d.sourceCardId === 'string' ? d.sourceCardId.trim() : '';
-          if (sid && occupiedInOtherPools.has(sid)) continue;
+          await db.runTransaction(async (rtx) => {
+            const snap = await rtx.get(ref);
+            if (!snap.exists) return;
+            const d = snap.data() || {};
+            const sid = typeof d.sourceCardId === 'string' ? d.sourceCardId.trim() : '';
+            if (sid && occupiedInOtherPools.has(sid)) return;
 
-          const curStock = Number(d.stock ?? 0);
-          relistBatch.update(ref, {
-            stock: curStock === -1 ? -1 : Math.max(1, curStock + 1),
-            isActive: true,
-            updatedAt: FieldValue.serverTimestamp(),
-          });
-          relistOps++;
+            if (sid) {
+              const allRef = db.collection('allCards').doc(sid);
+              const allSnap = await rtx.get(allRef);
+              if (allSnap.exists && allSnap.data()?.isSold === true) {
+                // 主交易釋放後極短時間內已被他人搶先抽走，不可覆寫回可售狀態
+                return;
+              }
+              handledSourceIds.add(sid);
+              rtx.update(allRef, {
+                isSold: false,
+                isRecycled: false,
+                status: 'available',
+                soldVia: FieldValue.delete(),
+                lastBuybackSource: 'wish-pack-relist',
+              });
+            }
 
-          if (sid) {
-            // buybackCount 已於主 Transaction 內完成 +1，此處僅重置可售狀態，不重複累加
-            relistBatch.update(db.collection('allCards').doc(sid), {
-              isSold: false,
-              isRecycled: false,
-              status: 'available',
-              soldVia: FieldValue.delete(),
-              lastBuybackSource: 'wish-pack-relist',
+            const curStock = Number(d.stock ?? 0);
+            rtx.update(ref, {
+              stock: curStock === -1 ? -1 : Math.max(1, curStock + 1),
+              isActive: true,
+              updatedAt: FieldValue.serverTimestamp(),
             });
-            relistOps++;
-          }
+          });
         }
 
-        // 2) 非許願池（如一番賞）抽出的卡賣回並釋放回 allCards -> 若未被他池佔用，自動重新上架／歸類進許願池 A/B/C/D 賞
-        const uniqueReleased = Array.from(new Set(result.releasedAllCardIds)).filter((cid) => !occupiedInOtherPools.has(cid));
+        // 2) 非許願池（如一番賞）抽出的卡賣回並釋放回 allCards -> 排除迴圈 1 已處理項目，並以 Transaction 防止雙賣或覆寫 stock: -1
+        const uniqueReleased = Array.from(new Set(result.releasedAllCardIds)).filter(
+          (cid) => !occupiedInOtherPools.has(cid) && !handledSourceIds.has(cid)
+        );
         if (uniqueReleased.length > 0) {
           const mapSport = (cat: string) => {
             const s = cat.toLowerCase();
@@ -485,31 +495,31 @@ export async function POST(req: Request) {
               db.collection('wish_catalog').where('sourceCardId', '==', cid).limit(1).get(),
               db.collection('wish_shared_pools').where('sourceCardId', '==', cid).limit(1).get(),
             ]);
-            if (!catQ.empty) {
-              relistBatch.update(catQ.docs[0].ref, {
-                stock: 1,
-                isActive: true,
-                updatedAt: FieldValue.serverTimestamp(),
-              });
-              relistOps++;
-            } else if (!shQ.empty) {
-              relistBatch.update(shQ.docs[0].ref, {
-                stock: 1,
-                isActive: true,
-                updatedAt: FieldValue.serverTimestamp(),
-              });
-              relistOps++;
-            } else {
-              const cardSnap = await db.collection('allCards').doc(cid).get();
-              if (!cardSnap.exists) continue;
-              const d = cardSnap.data() || {};
+            const targetRef = !catQ.empty ? catQ.docs[0].ref : !shQ.empty ? shQ.docs[0].ref : null;
+            await db.runTransaction(async (rtx) => {
+              const allSnap = await rtx.get(db.collection('allCards').doc(cid));
+              if (!allSnap.exists || allSnap.data()?.isSold === true) return;
+
+              if (targetRef) {
+                const targetSnap = await rtx.get(targetRef);
+                if (!targetSnap.exists) return;
+                const curStock = Number(targetSnap.data()?.stock ?? 0);
+                rtx.update(targetRef, {
+                  stock: curStock === -1 ? -1 : Math.max(1, curStock + 1),
+                  isActive: true,
+                  updatedAt: FieldValue.serverTimestamp(),
+                });
+                return;
+              }
+
+              const d = allSnap.data() || {};
               const rawNum = Number(String(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0).replace(/[^0-9.]/g, ''));
               const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 0;
-              if (value <= 0 || value > 150000) continue;
+              if (value <= 0 || value > 150000) return;
               const sport = mapSport(String(d.category || d.sport || ''));
               const tier: 'A' | 'B' | 'C' | 'D' = value >= 8000 ? 'A' : value >= 3000 ? 'B' : value >= 600 ? 'C' : 'D';
               if (tier === 'A') {
-                relistBatch.set(db.collection('wish_catalog').doc(), {
+                rtx.set(db.collection('wish_catalog').doc(), {
                   sourceCardId: cid,
                   title: String(d.name || d.title || '未命名卡片'),
                   sport,
@@ -523,7 +533,7 @@ export async function POST(req: Request) {
                   updatedAt: FieldValue.serverTimestamp(),
                 });
               } else {
-                relistBatch.set(db.collection('wish_shared_pools').doc(), {
+                rtx.set(db.collection('wish_shared_pools').doc(), {
                   sourceCardId: cid,
                   priceTier: 'mid',
                   rewardTier: tier,
@@ -541,13 +551,8 @@ export async function POST(req: Request) {
                   updatedAt: FieldValue.serverTimestamp(),
                 });
               }
-              relistOps++;
-            }
+            });
           }
-        }
-
-        if (relistOps > 0) {
-          await relistBatch.commit();
         }
       } catch (relistErr) {
         console.warn('[API /api/collection/recycle] 許願池自動重上架發生非致命錯誤:', relistErr);

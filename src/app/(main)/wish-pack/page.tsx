@@ -481,7 +481,7 @@ export default function WishPackPage() {
       const rawMaxPct = (isBeginner ? maxCalc.probB : maxCalc.probA) * 100;
       const maxPct = Math.min(
         fallbackMax,
-        Math.max(0.1, Number(rawMaxPct.toFixed(1)))
+        Math.max(0.1, Math.floor(rawMaxPct * 10 + 1e-9) / 10)
       );
       const minPct =
         maxPct <= 1
@@ -760,6 +760,7 @@ export default function WishPackPage() {
       }
       // 為了避免在「確認開抽」讀取瞬間提前把中獎卡片移出清單造成破梗，
       // 延後至關閉開卡視窗（onClose）時才移除全難度已抽完庫存的目標卡片並刷新最新庫存
+      let anyTargetDepleted = false;
       if (Array.isArray(json.outcomes) && json.outcomes.length > 0) {
         const hitCounts = new Map<string, number>();
         json.outcomes.forEach((o: any) => {
@@ -770,15 +771,18 @@ export default function WishPackPage() {
           const hits = hitCounts.get(cardObj.id) || 0;
           if (hits > 0 && cardObj.stock - hits <= 0) {
             pendingRemoveIdsRef.current.push(cardObj.id);
+            anyTargetDepleted = true;
           }
         });
       }
+      const effectiveStoppedReason =
+        json.stoppedEarlyReason || (anyTargetDepleted ? 'ALL_TARGET_WON' : null);
       return {
         outcomes: json.outcomes || [],
         totalCost: json.totalCost || calculation.singlePrice * effectiveCount,
         totalEnergyGained: json.totalEnergyGained || 0,
         wishEnergy: json.wishEnergy ?? 0,
-        stoppedEarlyReason: json.stoppedEarlyReason || null,
+        stoppedEarlyReason: effectiveStoppedReason,
       };
     } catch (e: any) {
       showToast('error', e?.message || '開抽失敗，請稍後再試');

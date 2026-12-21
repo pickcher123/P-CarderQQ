@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useCollection, useFirestore, useMemoFirebase, useUser, useRequest } from '@/firebase';
-import { collection, collectionGroup, query, addDoc, doc, deleteDoc, limit } from '@/lib/audited-firestore';
+import { collection, query, where, orderBy, Timestamp, addDoc, doc, deleteDoc, limit } from '@/lib/audited-firestore';
 import { isSuperAdminEmail } from '@/hooks/use-is-admin';
 import { format, startOfMonth, endOfMonth, getYear, getMonth } from 'date-fns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -72,11 +72,20 @@ export default function AgentsAdminPage() {
   );
   const { data: agents, isLoading: isLoadingAgents } = useCollection<AgentDoc>(agentsQuery);
 
-  // 僅在切到「業務名單與業績」分頁時才查詢抽卡 Log，避免進入寄售頁造成多餘讀取
-  const drawLogsQuery = useMemoFirebase(
-    () => (firestore && activeMainTab === 'agents' ? query(collectionGroup(firestore, 'drawnCardLogs'), limit(1500)) : null),
-    [firestore, activeMainTab]
-  );
+  // 僅在切到「業務名單與業績」分頁時才查詢所選月份的抽卡 Log（使用單欄位 drawnAt 索引，精準不截斷）
+  const drawLogsQuery = useMemoFirebase(() => {
+    if (!firestore || activeMainTab !== 'agents') return null;
+    const selectedDate = new Date(parseInt(currentYear, 10), parseInt(currentMonth, 10));
+    const monthStart = startOfMonth(selectedDate);
+    const monthEnd = endOfMonth(selectedDate);
+    return query(
+      collection(firestore, 'drawnCardLogs'),
+      where('drawnAt', '>=', Timestamp.fromDate(monthStart)),
+      where('drawnAt', '<=', Timestamp.fromDate(monthEnd)),
+      orderBy('drawnAt', 'desc'),
+      limit(3000)
+    );
+  }, [firestore, activeMainTab, currentYear, currentMonth]);
   const { data: drawLogs, isLoading: isLoadingLogs } = useRequest<DrawLog[]>(drawLogsQuery);
 
   const agentStats = useMemo(() => {

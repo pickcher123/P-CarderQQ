@@ -59,6 +59,7 @@ export function CardItem({
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    setIsFlipped(false);
     setImgError(false);
     setIsZoomActive(false);
     setZoomPos(null);

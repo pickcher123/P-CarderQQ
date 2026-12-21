@@ -96,9 +96,9 @@ export default function OrdersAdminPage() {
   const [searchTerm, setSearchTerm] = useState('');
 
 
-  // 僅查詢所選年月的交易紀錄（搭配單欄位 transactionDate 索引與上限 500 筆，大幅節省 Firestore Reads）
+  // 僅查詢所選年月的交易紀錄；切到轉點分頁時暫停監聽避免重複消耗 Firestore Reads
   const transactionsQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
+    if (!firestore || viewMode !== 'orders') return null;
     const selectedDate = new Date(parseInt(currentYear, 10), parseInt(currentMonth, 10));
     const monthStart = startOfMonth(selectedDate);
     const monthEnd = endOfMonth(selectedDate);
@@ -107,9 +107,9 @@ export default function OrdersAdminPage() {
       where('transactionDate', '>=', Timestamp.fromDate(monthStart)),
       where('transactionDate', '<=', Timestamp.fromDate(monthEnd)),
       orderBy('transactionDate', 'desc'),
-      limit(500)
+      limit(1000)
     );
-  }, [firestore, currentYear, currentMonth]);
+  }, [firestore, viewMode, currentYear, currentMonth]);
 
   const { data: transactions, isLoading } = useCollection<Transaction>(transactionsQuery);
 
@@ -144,8 +144,13 @@ export default function OrdersAdminPage() {
             const isInMonth = txDate >= monthStart && txDate <= monthEnd;
             if (!isInMonth) return false;
 
-            const gameSections = ['wish-pack', 'draw', 'lucky-bag', 'betting', 'group-break'];
-            const matchesTab = activeTab === 'all' ? gameSections.includes(tx.section || '') : tx.section === activeTab;
+            const gameSections = ['wish-pack', 'wish-pack-lock', 'draw', 'lucky-bag', 'betting', 'group-break'];
+            const sec = String(tx.section || '');
+            const matchesTab = activeTab === 'all'
+              ? gameSections.includes(sec)
+              : activeTab === 'wish-pack'
+              ? sec === 'wish-pack' || sec === 'wish-pack-lock'
+              : sec === activeTab;
             if (!matchesTab) return false;
 
             if (searchTerm.trim()) {
@@ -173,7 +178,7 @@ export default function OrdersAdminPage() {
   }, [filteredTransactions]);
 
   return (
-    <div className="container mx-auto p-6 md:p-8 space-y-6">
+    <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
             <h1 className="font-headline text-3xl font-black tracking-tight text-slate-900">交易紀錄中心</h1>
@@ -267,7 +272,7 @@ export default function OrdersAdminPage() {
       </div>
       
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as any)}>
-        <TabsList className="bg-slate-200/50 p-1 rounded-2xl h-14 w-full md:w-fit grid grid-cols-5 md:flex border border-slate-200 shadow-inner">
+        <TabsList className="bg-slate-200/50 p-1 rounded-2xl h-14 w-full md:w-fit grid grid-cols-3 md:flex border border-slate-200 shadow-inner">
           {sectionTabs.map(tab => (
             <TabsTrigger key={tab.value} value={tab.value} className="rounded-xl px-6 font-black text-xs data-[state=active]:bg-white data-[state=active]:shadow-md transition-all">
                 {tab.label}

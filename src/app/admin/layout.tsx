@@ -654,11 +654,28 @@ export default function AdminLayout({
     );
   }
 
-  const pagePermission = sidebarNavItems
-    .flatMap(s => s.items)
-    .filter(i => i.href !== '/admin')
-    .find(i => pathname === i.href || pathname.startsWith(i.href + '/'))
-    ?.permission;
+  const EXTRA_ROUTE_PERMISSIONS: Array<{ prefix: string; permission: string }> = [
+    { prefix: '/admin/consignment', permission: 'agents' },
+    { prefix: '/admin/conversions', permission: 'orders' },
+    { prefix: '/admin/daily-wheel', permission: 'rewards' },
+    { prefix: '/admin/coupons', permission: 'rewards' },
+    { prefix: '/admin/betting', permission: 'card-pools' },
+    { prefix: '/admin/lucky-bags', permission: 'card-pools' },
+    { prefix: '/admin/group-break', permission: 'card-pools' },
+    { prefix: '/admin/materials', permission: 'alerts' },
+  ];
+
+  const allPermissionMatchers = [
+    ...sidebarNavItems
+      .flatMap(s => s.items)
+      .filter(i => i.href !== '/admin' && i.permission)
+      .map(i => ({ prefix: i.href, permission: i.permission! })),
+    ...EXTRA_ROUTE_PERMISSIONS,
+  ].sort((a, b) => b.prefix.length - a.prefix.length);
+
+  const pagePermission = allPermissionMatchers.find(
+    m => pathname === m.prefix || pathname.startsWith(m.prefix + '/')
+  )?.permission;
 
   const isDenied = Boolean(
     pagePermission && 

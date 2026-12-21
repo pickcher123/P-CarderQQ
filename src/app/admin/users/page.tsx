@@ -44,27 +44,22 @@ import { PPlusIcon } from '@/components/icons';
 import { EventTicketDispatchDialog, EventTicketDispatchLogs } from '@/components/admin/event-ticket-manager';
 
 const PERMISSION_ITEMS = [
-    { id: 'reports', label: '營業報表', category: '數據中心' },
-    { id: 'orders', label: '交易紀錄', category: '數據中心' },
-    { id: 'deposits', label: '儲值管理', category: '數據中心' },
-    { id: 'conversions', label: '轉點紀錄', category: '數據中心' },
-    { id: 'agents', label: '業務專區', category: '數據中心' },
-    { id: 'cards', label: '卡片總管', category: '遊戲管理' },
-    { id: 'card-pools', label: '抽卡與許願池管理', category: '遊戲管理' },
-    { id: 'referrals', label: '推薦碼管理', category: '行銷管理' },
-    { id: 'users', label: '會員資訊', category: '會員管理' },
-    { id: 'login-logs', label: '玩家登入紀錄', category: '會員管理' },
-    { id: 'rewards', label: '會員回饋', category: '會員管理' },
-    { id: 'marketing-emails', label: '行銷郵件', category: '行銷管理' },
-    { id: 'news', label: '消息管理', category: '行銷管理' },
-    { id: 'announcements', label: '站內公告', category: '行銷管理' },
-    { id: 'coupons', label: '優惠券管理', category: '行銷管理' },
-    { id: 'card-exhibitions', label: '卡展行事曆', category: '行銷管理' },
-    { id: 'shipping', label: '出貨管理', category: '營運操作' },
-    { id: 'partners', label: '合作夥伴', category: '營運操作' },
-    { id: 'materials', label: '品牌素材管理', category: '系統配置' },
-    { id: 'alerts', label: '異常預警', category: '系統配置' },
-    { id: 'activity-logs', label: '操作日誌', category: '系統配置' },
+    { id: 'reports', label: '營業報表', category: '數據與財務' },
+    { id: 'orders', label: '交易與轉點紀錄', category: '數據與財務' },
+    { id: 'deposits', label: '儲值管理', category: '數據與財務' },
+    { id: 'agents', label: '業務專區與寄售', category: '數據與財務' },
+    { id: 'cards', label: '上傳與卡片總管', category: '遊戲與卡池' },
+    { id: 'card-pools', label: '抽卡與許願卡包', category: '遊戲與卡池' },
+    { id: 'users', label: '會員資訊', category: '會員與行銷' },
+    { id: 'rewards', label: '會員回饋（轉盤／優惠券）', category: '會員與行銷' },
+    { id: 'news', label: '消息管理', category: '會員與行銷' },
+    { id: 'announcements', label: '站內信箱', category: '會員與行銷' },
+    { id: 'marketing-emails', label: '行銷郵件', category: '會員與行銷' },
+    { id: 'card-exhibitions', label: '卡展行事曆', category: '會員與行銷' },
+    { id: 'shipping', label: '出貨管理', category: '會員與行銷' },
+    { id: 'login-logs', label: '登入紀錄', category: '系統與安全' },
+    { id: 'alerts', label: '異常預警', category: '系統與安全' },
+    { id: 'activity-logs', label: '操作日誌', category: '系統與安全' },
 ];
 
 import { isSuperAdminEmail } from '@/hooks/use-is-admin';
@@ -1541,7 +1536,7 @@ export default function UsersAdminPage() {
       }
       toast({
         title: '✅ 全體管理員權限已修復同步',
-        description: `已為全系統 ${count} 位管理員補齊全部 25 個後台模組授權並同步至安全清冊！`
+        description: `已為全系統 ${count} 位管理員補齊全部 ${PERMISSION_ITEMS.length} 個後台模組授權並同步至安全清冊！`
       });
       forceRefetch?.();
     } catch (err: any) {

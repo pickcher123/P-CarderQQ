@@ -82,7 +82,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const hostOrigin = req.nextUrl.origin || 'https://card-platform.app';
+    const hostOrigin =
+      (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/$/, '') ||
+      (req.nextUrl.origin && !req.nextUrl.origin.includes('0.0.0.0') ? req.nextUrl.origin : 'https://p-carder.com');
     const db = getAdminDb();
 
     // 2. Resolve Recipients

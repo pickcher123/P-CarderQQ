@@ -1,9 +1,11 @@
 // src/app/api/payuni/route.ts
 import { NextResponse, type NextRequest } from 'next/server';
 import crypto from 'crypto';
-import { getAdminDb } from '@/firebase/admin';
+import { getAdminDb } from '@/lib/firebase-admin';
 import admin from 'firebase-admin';
 import { verifyUserRequest } from '@/lib/server-auth';
+
+export const dynamic = 'force-dynamic';
 import {
   createPayUniQueryString,
   encryptPayUni,
@@ -18,7 +20,10 @@ export async function POST(req: NextRequest) {
     const hashIV = process.env.PAYUNI_HASH_IV;
     const merchantId = process.env.PAYUNI_MERCHANT_ID;
     const apiUrl = process.env.PAYUNI_API_URL;
-    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl?.origin || '').trim().replace(/\/$/, '');
+    const rawOrigin =
+      process.env.NEXT_PUBLIC_APP_URL ||
+      (req.nextUrl?.origin && !req.nextUrl.origin.includes('0.0.0.0') ? req.nextUrl.origin : 'https://p-carder.com');
+    const appUrl = rawOrigin.trim().replace(/\/$/, '');
 
     if (!hashKey || !hashIV || !merchantId || !apiUrl) {
         throw new Error('Missing required PAYUNi environment variables.');
@@ -32,14 +37,16 @@ export async function POST(req: NextRequest) {
 
     const amt = Number(orderDetails?.amt);
     const rememberCard = orderDetails?.rememberCard !== false;
-    const couponId = typeof orderDetails?.couponId === 'string' && orderDetails.couponId.trim()
-      ? orderDetails.couponId.trim()
-      : null;
+    const rawCouponId = typeof orderDetails?.couponId === 'string' ? orderDetails.couponId.trim() : '';
+    if (rawCouponId && !/^[a-zA-Z0-9_-]{1,128}$/.test(rawCouponId)) {
+      return NextResponse.json({ error: 'Invalid couponId format' }, { status: 400 });
+    }
+    const couponId = rawCouponId || null;
     if (!orderDetails || !Number.isInteger(amt) || amt < 100 || amt > 500000 || !orderDetails.prodDesc || !orderDetails.email) {
       return NextResponse.json({ error: 'Invalid or missing order details' }, { status: 400 });
     }
     
-    const returnUrl = process.env.PAYUNI_RETURN_URL || `${appUrl}/payment/result`;
+    const returnUrl = process.env.PAYUNI_RETURN_URL || `${appUrl}/api/payuni/return`;
     const notifyUrl = process.env.PAYUNI_NOTIFY_URL || `${appUrl}/api/payuni/notify`;
     if (!/^https?:\/\//i.test(returnUrl) || !/^https?:\/\//i.test(notifyUrl)) {
       console.error('PAYUNi Create Order: Invalid ReturnURL or NotifyURL', { returnUrl, notifyUrl });
@@ -104,7 +111,6 @@ export async function POST(req: NextRequest) {
     
   } catch (error) {
     console.error('PAYUNi API Error:', error);
-    const message = error instanceof Error ? error.message : 'Failed to create payment request';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: '建立付款請求失敗，請稍後再試' }, { status: 500 });
   }
 }

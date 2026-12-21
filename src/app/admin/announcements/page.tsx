@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
+import { useUser, useFirestore, useRequest, useMemoFirebase } from '@/firebase';
+import { collection, query, limit } from 'firebase/firestore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -88,10 +88,10 @@ export default function AdminSiteMessagesPage() {
   const [isSending, setIsSending] = useState(false);
 
   const usersQuery = useMemoFirebase(
-    () => (firestore ? collection(firestore, 'users') : null),
+    () => (firestore ? query(collection(firestore, 'users'), limit(1000)) : null),
     [firestore]
   );
-  const { data: allUsers } = useCollection<SimpleUser>(usersQuery);
+  const { data: allUsers } = useRequest<SimpleUser[]>(usersQuery);
 
   const fetchMessages = useCallback(async () => {
     if (!user) return;

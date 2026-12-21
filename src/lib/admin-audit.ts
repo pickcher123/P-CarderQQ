@@ -139,21 +139,32 @@ export async function ensureAdminClientInfo(): Promise<{ ip: string; userAgent: 
     return { ip: '', userAgent: '' };
   }
   if (!clientInfoPromise) {
-    clientInfoPromise = fetch('/api/admin/client-info', { method: 'GET', cache: 'no-store' })
-      .then(async (res) => {
-        if (!res.ok) throw new Error('Failed');
-        const data = await res.json();
-        const ip = data.ip || '';
-        const ua = data.userAgent || navigator.userAgent || '';
-        currentOperator.ipAddress = ip;
-        currentOperator.userAgent = ua;
-        return { ip, userAgent: ua };
-      })
-      .catch(() => {
-        const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
-        currentOperator.userAgent = ua;
-        return { ip: '', userAgent: ua };
+    clientInfoPromise = (async () => {
+      const headers: Record<string, string> = {};
+      try {
+        const token = await getAuth().currentUser?.getIdToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
+      } catch {
+        // ignore auth not ready
+      }
+      const res = await fetch('/api/admin/client-info', {
+        method: 'GET',
+        cache: 'no-store',
+        headers,
       });
+      if (!res.ok) throw new Error('Failed');
+      const data = await res.json();
+      const ip = data.ip || '';
+      const ua = data.userAgent || navigator.userAgent || '';
+      currentOperator.ipAddress = ip;
+      currentOperator.userAgent = ua;
+      return { ip, userAgent: ua };
+    })().catch(() => {
+      clientInfoPromise = null;
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+      currentOperator.userAgent = ua;
+      return { ip: '', userAgent: ua };
+    });
   }
   return clientInfoPromise;
 }

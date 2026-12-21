@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
+import { setDoc } from '@/lib/audited-firestore';
 import { useFirestore } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -186,7 +187,7 @@ export default function AdminDailyWheelPage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 pb-12">
+    <div className="space-y-6 pb-8">
       {/* 標題列 */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#0a0f1c] border border-white/[0.08] border-t-amber-300/60 rounded-2xl p-5">
         <div className="flex items-center gap-3">

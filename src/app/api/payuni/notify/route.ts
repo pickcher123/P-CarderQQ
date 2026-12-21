@@ -61,7 +61,12 @@ export async function POST(req: NextRequest) {
     const decryptedString = decrypt(encryptInfo, hashKey, ivBuffer);
     const result = querystring.parse(decryptedString);
 
-    const { TradeAmt, MerTradeNo, TradeNo } = result;
+    const { TradeAmt, MerTradeNo, TradeNo, MerID } = result;
+    const expectedMerchantId = process.env.PAYUNI_MERCHANT_ID?.trim();
+    if (expectedMerchantId && MerID && String(MerID) !== expectedMerchantId) {
+      console.error('PAYUNi Notify: MerID mismatch');
+      return NextResponse.json({ status: 'error', message: 'Invalid merchant' }, { status: 403 });
+    }
     const amount = Number(TradeAmt);
     const ourTradeId = MerTradeNo as string;
     const payuniTradeId = TradeNo as string;
@@ -142,7 +147,8 @@ export async function POST(req: NextRequest) {
         // 核銷 VIP 每日寶箱「儲值 +% 加碼券」（若有指定且未過期、未使用）
         let couponBonus = 0;
         let couponRateApplied = 0;
-        const couponId = typeof txData?.couponId === 'string' ? txData.couponId.trim() : '';
+        const rawCouponId = typeof txData?.couponId === 'string' ? txData.couponId.trim() : '';
+        const couponId = /^[a-zA-Z0-9_-]{1,128}$/.test(rawCouponId) ? rawCouponId : '';
         if (couponId) {
           const couponRef = userRef.collection('coupons').doc(couponId);
           const couponSnap = await t.get(couponRef);

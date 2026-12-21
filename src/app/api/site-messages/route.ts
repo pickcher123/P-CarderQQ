@@ -235,8 +235,14 @@ export async function POST(req: Request) {
       const data = snap.data() || {};
       if (data.recipientId === 'ALL') {
         await ref.update({ readBy: FieldValue.arrayUnion(uid) });
-      } else if (data.recipientId === uid || data.direction === 'user_to_admin') {
+      } else if (data.recipientId === uid) {
         await ref.update({ isRead: true });
+      } else if (data.direction === 'user_to_admin') {
+        const adminAuth = await verifyAdminRequest(req);
+        if (!adminAuth.ok) return adminAuth.response;
+        await ref.update({ isRead: true });
+      } else {
+        return NextResponse.json({ success: false, error: '無權操作此訊息' }, { status: 403 });
       }
       return NextResponse.json({ success: true });
     }

@@ -1,10 +1,13 @@
 import * as admin from 'firebase-admin';
 
-function getFirebaseAdminApp() {
+export function getFirebaseAdminApp() {
   if (typeof window !== 'undefined') return null;
   if (!admin.apps.length) {
     try {
-      const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'studio-8439816843-ca6d5';
+      const projectId =
+        process.env.FIREBASE_PROJECT_ID ||
+        process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
+        'studio-8439816843-ca6d5';
       const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
       const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
 
@@ -23,9 +26,7 @@ function getFirebaseAdminApp() {
         projectId,
       });
     } catch (error) {
-      if (process.env.NODE_ENV !== 'production') {
-        console.warn('Firebase Admin initialization deferred:', error);
-      }
+      console.error('[Firebase Admin] Initialization failed:', error instanceof Error ? error.message : error);
       return null;
     }
   }
@@ -63,7 +64,7 @@ export const adminDb = new Proxy({} as any, {
       return val.bind(db);
     }
     return val;
-  }
+  },
 });
 
 export const adminAuth = new Proxy({} as any, {
@@ -75,6 +76,5 @@ export const adminAuth = new Proxy({} as any, {
       return val.bind(auth);
     }
     return val;
-  }
+  },
 });
-

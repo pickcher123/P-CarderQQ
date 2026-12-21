@@ -559,8 +559,15 @@ export default function CollectionPage() {
 
   // Keep randomSellQty and randomShipQty within bounds
   useEffect(() => {
+    if (activeRandomSellCards.length > 0) {
+      setRandomSellQty(prev => Math.min(Math.max(1, prev), activeRandomSellCards.length));
+    } else {
+      setRandomSellQty(0);
+    }
+  }, [activeRandomSellCards.length]);
+
+  useEffect(() => {
     if (randomPlayerCards.length > 0) {
-      setRandomSellQty(prev => Math.min(Math.max(1, prev), randomPlayerCards.length));
       setRandomShipQty(prev => Math.min(Math.max(1, prev), randomPlayerCards.length));
     }
   }, [randomPlayerCards.length]);
@@ -1702,18 +1709,18 @@ export default function CollectionPage() {
                               <Input 
                                 type="number" 
                                 min={1} 
-                                max={randomPlayerCards.length} 
+                                max={Math.max(1, activeRandomSellCards.length)} 
                                 value={randomSellQty} 
                                 onChange={(e) => {
                                   const val = parseInt(e.target.value) || 1;
-                                  setRandomSellQty(Math.min(Math.max(1, val), randomPlayerCards.length));
+                                  setRandomSellQty(Math.min(Math.max(1, val), activeRandomSellCards.length));
                                 }}
                                 className="h-9 text-center font-code font-black text-sm bg-slate-950 border-white/20 text-white rounded-lg"
                               />
                               <Button 
                                 variant="outline" 
                                 size="sm"
-                                onClick={() => setRandomSellQty(q => Math.min(randomPlayerCards.length, q + 1))}
+                                onClick={() => setRandomSellQty(q => Math.min(activeRandomSellCards.length, q + 1))}
                                 className="h-9 w-9 rounded-lg bg-slate-800 border-white/10 text-white font-bold cursor-pointer"
                               >
                                 +1
@@ -1723,18 +1730,18 @@ export default function CollectionPage() {
                             {/* Percentage Quick Select Buttons */}
                             <div className="grid grid-cols-4 gap-1.5 pt-1">
                               {[
-                                { label: '25%', qty: Math.max(1, Math.round(randomPlayerCards.length * 0.25)) },
-                                { label: '50%', qty: Math.max(1, Math.round(randomPlayerCards.length * 0.5)) },
-                                { label: '75%', qty: Math.max(1, Math.round(randomPlayerCards.length * 0.75)) },
-                                { label: `全部 (${randomPlayerCards.length})`, qty: randomPlayerCards.length }
+                                { label: '25%', qty: Math.max(1, Math.round(activeRandomSellCards.length * 0.25)) },
+                                { label: '50%', qty: Math.max(1, Math.round(activeRandomSellCards.length * 0.5)) },
+                                { label: '75%', qty: Math.max(1, Math.round(activeRandomSellCards.length * 0.75)) },
+                                { label: `全部 (${activeRandomSellCards.length})`, qty: activeRandomSellCards.length }
                               ].map((item, idx) => (
                                 <button
                                   key={idx}
                                   type="button"
-                                  onClick={() => setRandomSellQty(Math.min(item.qty, randomPlayerCards.length))}
+                                  onClick={() => setRandomSellQty(Math.min(item.qty, activeRandomSellCards.length))}
                                   className={cn(
                                     "py-1.5 rounded-lg text-xs font-bold font-code transition-all border cursor-pointer",
-                                    randomSellQty === Math.min(item.qty, randomPlayerCards.length)
+                                    randomSellQty === Math.min(item.qty, activeRandomSellCards.length)
                                       ? "bg-amber-500/25 border-amber-400 text-amber-300 font-black shadow-sm"
                                       : "bg-white/5 border-white/10 text-slate-400 hover:text-white"
                                   )}
@@ -2028,18 +2035,18 @@ export default function CollectionPage() {
                   典藏庫目前尚無藏品
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-md mx-auto mb-7 leading-relaxed">
-                  立即前往【God Pack 抽卡】或【自選拼卡】，將您的首張限量評級球星卡納入專屬收藏庫！
+                  立即前往【許願卡包】或【一番賞池】，將您的首張限量評級球星卡納入專屬收藏庫！
                 </p>
 
                 <div className="flex flex-wrap items-center justify-center gap-3">
                   <Button asChild className="h-11 px-6 rounded-xl font-black text-xs bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-[0_10px_28px_rgba(245,158,11,0.28)] transition-[filter,transform] active:scale-[0.98]">
-                    <Link href="/draw">
-                      前往抽卡專區 <ChevronRight className="w-4 h-4 ml-1" />
+                    <Link href="/wish-pack">
+                      前往許願卡包 <ChevronRight className="w-4 h-4 ml-1" />
                     </Link>
                   </Button>
                   <Button asChild variant="outline" className="h-11 px-6 rounded-xl font-bold text-xs bg-white/[0.04] border-amber-300/25 hover:bg-amber-400/10 hover:border-amber-300/50 text-amber-100">
-                    <Link href="/bet">
-                      前往拼卡專區
+                    <Link href="/draw?mode=god-pack">
+                      前往一番賞池
                     </Link>
                   </Button>
                 </div>

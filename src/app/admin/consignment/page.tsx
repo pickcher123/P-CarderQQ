@@ -522,7 +522,7 @@ export default function AdminConsignmentPage() {
   }, [selectedCardValue, planType, rentCurrency]);
 
   return (
-    <div className="min-h-screen bg-[#060912] text-slate-100 p-4 sm:p-6 space-y-5">
+    <div className="bg-[#060912] text-slate-100 p-4 sm:p-6 space-y-5 rounded-2xl">
       {/* 頂部標題列 */}
       <div className="rounded-2xl border border-amber-300/25 border-t-2 border-t-amber-300/65 bg-[#0a0f1c] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.85)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-start gap-3">

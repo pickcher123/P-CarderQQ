@@ -251,11 +251,17 @@ export default function ReportsPage() {
     }, [firestore, monthStart, monthEnd]);
     const { data: allTransactions, isLoading: isLoadingTx } = useRequest<Transaction[]>(transactionsQuery);
 
-    // 抽卡 Log Group Query（改用單次查詢 useRequest + 上限 2000 筆避免無限全庫掃描）
+    // 僅查詢所選月份的抽卡 Log（使用單欄位 drawnAt 索引，精準不截斷）
     const drawLogsQuery = useMemoFirebase(() => {
         if (!firestore) return null;
-        return query(collectionGroup(firestore, 'drawnCardLogs'), limit(2000));
-    }, [firestore]);
+        return query(
+            collection(firestore, 'drawnCardLogs'),
+            where('drawnAt', '>=', Timestamp.fromDate(monthStart)),
+            where('drawnAt', '<=', Timestamp.fromDate(monthEnd)),
+            orderBy('drawnAt', 'desc'),
+            limit(5000)
+        );
+    }, [firestore, monthStart, monthEnd]);
     const { data: rawDrawLogs, isLoading: isLoadingDraws } = useRequest<DrawLog[]>(drawLogsQuery);
 
     // 已停用福袋購買紀錄查詢
@@ -496,7 +502,11 @@ export default function ReportsPage() {
                 `銷售: ${p.salesCount} 包`
             ]);
         
-        const csvContent = [header, ...rows].map(row => row.join(',')).join('\n');
+        const escapeCsvCell = (val: unknown) => {
+            const s = String(val ?? '');
+            return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        };
+        const csvContent = '\uFEFF' + [header, ...rows].map(row => row.map(escapeCsvCell).join(',')).join('\n');
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');

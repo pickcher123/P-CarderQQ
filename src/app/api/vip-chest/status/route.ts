@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdminAuth, getAdminDb } from '@/firebase/admin';
+import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
+
+export const dynamic = 'force-dynamic';
 import {
   VIP_CHEST_WINDOW_DAYS,
   getTaipeiDateKey,

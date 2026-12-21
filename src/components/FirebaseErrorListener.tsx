@@ -10,7 +10,11 @@ export function FirebaseErrorListener() {
   useEffect(() => {
     const handleError = (err: FirestorePermissionError) => {
       setErrorMessage(err?.message || 'Firestore Permission Error');
-      console.warn("Firestore Permission Notice:", err?.message);
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn('Firestore Permission Notice:', err?.message);
+      } else {
+        console.warn('Firestore Permission Notice');
+      }
     };
 
     errorEmitter.on('permission-error', handleError);
