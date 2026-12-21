@@ -32,6 +32,7 @@ import {
 import {
   DEFAULT_WISH_PACK_RTP,
   WISH_PACK_CONFIG,
+  WISH_PRICE_STEP,
   buildEvenCustomProbs,
   calculateAdvancedCustomPack,
   calculateWishPackByPrice,
@@ -42,6 +43,7 @@ import {
   computeStandardBuybackDiamonds,
   getLegalPriceRange,
   rebalanceCustomProbs,
+  snapToPriceStep,
   type WishPackRtpConfig,
 } from '@/lib/wish-pack-math';
 import { WishPackFoilCard } from '@/components/wish-pack/WishPackFoilCard';
@@ -123,8 +125,8 @@ export default function WishPackPage() {
   }, []);
 
   const selectDifficulty = (next: WishDifficulty) => {
-    const defaultPrice = next === 'beginner' ? 199 : next === 'advanced' ? 5000 : 1000;
-    const defaultProb = next === 'advanced' ? 15 : next === 'beginner' ? 5 : 1.5;
+    const defaultPrice = next === 'beginner' ? 200 : next === 'advanced' ? 5000 : 1000;
+    const defaultProb = next === 'advanced' ? 15 : next === 'beginner' ? 5 : 2;
     setDifficulty(next);
     setSelectedIds([]);
     setMobileStep(1);
@@ -196,8 +198,8 @@ export default function WishPackPage() {
   const [mode, setMode] = useState<'price' | 'prob'>('price');
   const [singlePrice, setSinglePrice] = useState<number>(1000);
   const [singlePriceInput, setSinglePriceInput] = useState<string>('1000');
-  const [targetProbPct, setTargetProbPct] = useState<number>(1.5);
-  const [targetProbInput, setTargetProbInput] = useState<string>('1.5');
+  const [targetProbPct, setTargetProbPct] = useState<number>(2);
+  const [targetProbInput, setTargetProbInput] = useState<string>('2');
 
   // 手機版步驟切換
   const [mobileStep, setMobileStep] = useState<1 | 2>(1);
@@ -414,7 +416,7 @@ export default function WishPackPage() {
   const legalRange = useMemo(() => {
     if (selectedCards.length === 0) {
       return {
-        minPrice: 99,
+        minPrice: WISH_PACK_CONFIG.MIN_PRICE,
         maxPrice: isBeginner ? 10000 : 30000,
         harmonicMean: 0,
       };
@@ -422,13 +424,13 @@ export default function WishPackPage() {
     return getLegalPriceRange(selectedCards, activeDifficulty, rtpConfig);
   }, [selectedCards, activeDifficulty, rtpConfig, isBeginner]);
 
-  // 切換選卡時自動修正單抽價至合法區間
+  // 切換選卡時自動修正單抽價至合法區間（對齊 50 倍數）
   useEffect(() => {
     if (selectedCards.length === 0) return;
-    const clamped = Math.max(legalRange.minPrice, Math.min(legalRange.maxPrice, singlePrice));
-    if (clamped !== singlePrice) {
-      setSinglePrice(clamped);
-      setSinglePriceInput(String(clamped));
+    const snapped = snapToPriceStep(singlePrice, legalRange.minPrice, legalRange.maxPrice);
+    if (snapped !== singlePrice) {
+      setSinglePrice(snapped);
+      setSinglePriceInput(String(snapped));
     }
   }, [legalRange.minPrice, legalRange.maxPrice, selectedCards.length, singlePrice]);
 
@@ -451,6 +453,96 @@ export default function WishPackPage() {
     () => computeSharedPoolAverages(sportFilteredSharedPools),
     [sportFilteredSharedPools]
   );
+
+  // 依目前所選卡片與合法單抽金額上下限，精準計算定率模式真實可達的最低／最高機率（避免拉桿上限高於實際上限造成誤會）
+  const probRangeInfo = useMemo(() => {
+    const fallbackMax = maxTargetProbPct;
+    if (selectedCards.length === 0 || isAdvanced) {
+      const ticks: number[] = [];
+      for (let p = 1; p <= fallbackMax; p += 1) ticks.push(p);
+      return { minPct: 1, maxPct: fallbackMax, ticks };
+    }
+    try {
+      const minCalc = calculateWishPackByPrice(
+        selectedCards,
+        legalRange.minPrice,
+        sharedAvg,
+        rtpConfig,
+        activeDifficulty
+      );
+      const maxCalc = calculateWishPackByPrice(
+        selectedCards,
+        legalRange.maxPrice,
+        sharedAvg,
+        rtpConfig,
+        activeDifficulty
+      );
+      const rawMinPct = (isBeginner ? minCalc.probB : minCalc.probA) * 100;
+      const rawMaxPct = (isBeginner ? maxCalc.probB : maxCalc.probA) * 100;
+      const maxPct = Math.min(
+        fallbackMax,
+        Math.max(0.1, Number(rawMaxPct.toFixed(1)))
+      );
+      const minPct =
+        maxPct <= 1
+          ? maxPct
+          : rawMinPct > 1
+          ? Math.min(maxPct, Number(rawMinPct.toFixed(1)))
+          : 1;
+
+      const ticks: number[] = [minPct];
+      const firstInt = Math.floor(minPct) + 1;
+      const lastInt = Math.floor(maxPct);
+      for (let p = firstInt; p <= lastInt; p += 1) {
+        if (p > minPct && p < maxPct) {
+          ticks.push(p);
+        }
+      }
+      if (maxPct > ticks[ticks.length - 1]) {
+        ticks.push(maxPct);
+      }
+      return { minPct, maxPct, ticks };
+    } catch {
+      const ticks: number[] = [];
+      for (let p = 1; p <= fallbackMax; p += 1) ticks.push(p);
+      return { minPct: 1, maxPct: fallbackMax, ticks };
+    }
+  }, [
+    selectedCards,
+    isAdvanced,
+    legalRange.minPrice,
+    legalRange.maxPrice,
+    sharedAvg,
+    rtpConfig,
+    activeDifficulty,
+    isBeginner,
+    maxTargetProbPct,
+  ]);
+
+  const activeProbTickIndex = useMemo(() => {
+    const ticks = probRangeInfo.ticks;
+    if (ticks.length <= 1) return 0;
+    let bestIdx = 0;
+    let bestDiff = Math.abs(ticks[0] - targetProbPct);
+    for (let i = 1; i < ticks.length; i += 1) {
+      const diff = Math.abs(ticks[i] - targetProbPct);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }, [probRangeInfo.ticks, targetProbPct]);
+
+  // 切換或增減卡片時，自動將定率目標機率收斂至該組合真實可達區間
+  useEffect(() => {
+    if (selectedCards.length === 0 || isAdvanced) return;
+    if (targetProbPct < probRangeInfo.minPct || targetProbPct > probRangeInfo.maxPct) {
+      const clamped = Math.max(probRangeInfo.minPct, Math.min(probRangeInfo.maxPct, targetProbPct));
+      setTargetProbPct(clamped);
+      setTargetProbInput(String(clamped));
+    }
+  }, [probRangeInfo.minPct, probRangeInfo.maxPct, selectedCards.length, isAdvanced, targetProbPct]);
 
   // 高級場：當所選卡片集合變動時，自動初始化／重新均分 100% 自訂機率表
   const liveSelectedIdsKey = liveSelectedIds.join(',');
@@ -842,10 +934,13 @@ export default function WishPackPage() {
         setShowFavoritesOnly(false);
         const priceParam = Number(params.get('price'));
         if (Number.isFinite(priceParam) && priceParam >= WISH_PACK_CONFIG.MIN_PRICE) {
-          const rounded = Math.round(priceParam);
+          const snapped = Math.max(
+            WISH_PACK_CONFIG.MIN_PRICE,
+            Math.round(priceParam / WISH_PRICE_STEP) * WISH_PRICE_STEP
+          );
           setMode('price');
-          setSinglePrice(rounded);
-          setSinglePriceInput(String(rounded));
+          setSinglePrice(snapped);
+          setSinglePriceInput(String(snapped));
         }
         const sharedName = params.get('name');
         showToast(
@@ -967,12 +1062,16 @@ export default function WishPackPage() {
     setSportFilter(validCards[0].sport);
     setShowFavoritesOnly(false);
     setMode(preset.mode || 'price');
-    const nextPrice = preset.singlePrice || 1000;
+    const nextPrice = Math.max(
+      WISH_PACK_CONFIG.MIN_PRICE,
+      Math.round((preset.singlePrice || 1000) / WISH_PRICE_STEP) * WISH_PRICE_STEP
+    );
     setSinglePrice(nextPrice);
     setSinglePriceInput(String(nextPrice));
     if (preset.targetProbPct) {
-      setTargetProbPct(preset.targetProbPct);
-      setTargetProbInput(String(preset.targetProbPct));
+      const nextProb = Math.max(1, Math.round(preset.targetProbPct));
+      setTargetProbPct(nextProb);
+      setTargetProbInput(String(nextProb));
     }
     showToast('success', `已套用組合「${preset.name}」（${validCards.length} 張）`);
   };
@@ -1950,7 +2049,18 @@ export default function WishPackPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-black/40 p-1 border border-white/[0.08]">
                     <button
-                      onClick={() => setMode('price')}
+                      onClick={() => {
+                        if (calculation?.singlePrice) {
+                          const synced = snapToPriceStep(
+                            calculation.singlePrice,
+                            calculation.minPrice,
+                            calculation.maxPrice
+                          );
+                          setSinglePrice(synced);
+                          setSinglePriceInput(String(synced));
+                        }
+                        setMode('price');
+                      }}
                       className={`rounded-lg py-1 text-[11px] font-semibold transition cursor-pointer ${
                         mode === 'price'
                           ? 'bg-amber-400/20 text-amber-200 border border-amber-300/40'
@@ -1960,7 +2070,23 @@ export default function WishPackPage() {
                       定價模式（自訂單抽價）
                     </button>
                     <button
-                      onClick={() => setMode('prob')}
+                      onClick={() => {
+                        const rawCurrentPct = (isBeginner ? calculation?.probB || 0 : calculation?.probA || 0) * 100;
+                        let syncedProb: number;
+                        if (rawCurrentPct >= probRangeInfo.maxPct - 0.05) {
+                          syncedProb = probRangeInfo.maxPct;
+                        } else if (rawCurrentPct <= probRangeInfo.minPct + 0.05) {
+                          syncedProb = probRangeInfo.minPct;
+                        } else {
+                          syncedProb = Math.max(
+                            probRangeInfo.minPct,
+                            Math.min(probRangeInfo.maxPct, Math.round(rawCurrentPct))
+                          );
+                        }
+                        setTargetProbPct(syncedProb);
+                        setTargetProbInput(String(syncedProb));
+                        setMode('prob');
+                      }}
                       className={`rounded-lg py-1 text-[11px] font-semibold transition cursor-pointer ${
                         mode === 'prob'
                           ? 'bg-amber-400/20 text-amber-200 border border-amber-300/40'
@@ -1975,34 +2101,38 @@ export default function WishPackPage() {
                   {mode === 'price' ? (
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-[11px] text-slate-400">單抽金額（拖動或輸入）</span>
+                        <span className="text-[11px] text-slate-400">單抽金額（每 {WISH_PRICE_STEP} 鑽一階）</span>
                         <div className="flex items-center gap-1 tabular-nums">
                           <Gem className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
                           <input
                             type="number"
                             inputMode="numeric"
-                            min={legalRange.minPrice}
-                            max={legalRange.maxPrice}
+                            min={calculation.minPrice}
+                            max={calculation.maxPrice}
+                            step={WISH_PRICE_STEP}
                             value={singlePriceInput}
                             onChange={(e) => {
                               const raw = e.target.value;
                               setSinglePriceInput(raw);
                               const num = Number(raw);
-                              if (raw !== '' && Number.isFinite(num) && num > 0) {
-                                setSinglePrice(num);
+                              if (
+                                raw !== '' &&
+                                Number.isFinite(num) &&
+                                num >= calculation.minPrice &&
+                                num % WISH_PRICE_STEP === 0
+                              ) {
+                                setSinglePrice(Math.min(calculation.maxPrice, num));
                               }
                             }}
                             onBlur={() => {
                               const parsed = Number(singlePriceInput);
-                              const clamped = Math.max(
+                              const snapped = snapToPriceStep(
+                                Number.isFinite(parsed) && parsed > 0 ? parsed : calculation.minPrice,
                                 calculation.minPrice,
-                                Math.min(
-                                  calculation.maxPrice,
-                                  Math.round(Number.isFinite(parsed) && parsed > 0 ? parsed : calculation.minPrice)
-                                )
+                                calculation.maxPrice
                               );
-                              setSinglePrice(clamped);
-                              setSinglePriceInput(String(clamped));
+                              setSinglePrice(snapped);
+                              setSinglePriceInput(String(snapped));
                             }}
                             className="w-24 sm:w-20 rounded-lg border border-amber-300/35 bg-black/50 px-2 py-0.5 text-right text-base sm:text-xs font-black text-amber-200 tabular-nums outline-none focus:border-amber-300"
                           />
@@ -2013,10 +2143,14 @@ export default function WishPackPage() {
                         type="range"
                         min={calculation.minPrice}
                         max={calculation.maxPrice}
-                        step={1}
-                        value={Math.max(calculation.minPrice, Math.min(calculation.maxPrice, singlePrice))}
+                        step={WISH_PRICE_STEP}
+                        value={snapToPriceStep(singlePrice, calculation.minPrice, calculation.maxPrice)}
                         onChange={(e) => {
-                          const v = Number(e.target.value);
+                          const v = snapToPriceStep(
+                            Number(e.target.value),
+                            calculation.minPrice,
+                            calculation.maxPrice
+                          );
                           setSinglePrice(v);
                           setSinglePriceInput(String(v));
                         }}
@@ -2032,37 +2166,50 @@ export default function WishPackPage() {
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="text-[11px] text-slate-400">
                           {isBeginner
-                            ? `目標 B 賞機率（最高 ${maxTargetProbPct}%）`
+                            ? `目標 B 賞機率（本組合上限 ${probRangeInfo.maxPct}%）`
                             : isAdvanced
-                            ? `目標 A 賞總機率（最高 ${maxTargetProbPct}%）`
+                            ? `目標 A 賞總機率（最高 ${probRangeInfo.maxPct}%）`
                             : selectedCards.length === 0
                             ? '目標 B 賞機率（最高 25%）'
-                            : '目標 A 賞總機率'}
+                            : `目標 A 賞總機率（本組合上限 ${probRangeInfo.maxPct}%）`}
                         </span>
                         <div className="flex items-center gap-1 tabular-nums">
                           <input
                             type="number"
                             inputMode="decimal"
-                            min={0.5}
-                            max={maxTargetProbPct}
-                            step={0.1}
+                            min={probRangeInfo.minPct}
+                            max={probRangeInfo.maxPct}
+                            step={1}
                             value={targetProbInput}
                             onChange={(e) => {
                               const raw = e.target.value;
                               setTargetProbInput(raw);
                               const num = Number(raw);
                               if (raw !== '' && Number.isFinite(num) && num > 0) {
-                                setTargetProbPct(num);
+                                if (num >= probRangeInfo.maxPct) {
+                                  setTargetProbPct(probRangeInfo.maxPct);
+                                } else if (num <= probRangeInfo.minPct) {
+                                  setTargetProbPct(probRangeInfo.minPct);
+                                } else {
+                                  setTargetProbPct(Math.round(num));
+                                }
                               }
                             }}
                             onBlur={() => {
                               const parsed = Number(targetProbInput);
-                              const clamped = Math.max(
-                                0.5,
-                                Math.min(maxTargetProbPct, Number.isFinite(parsed) && parsed > 0 ? parsed : 0.5)
-                              );
-                              setTargetProbPct(clamped);
-                              setTargetProbInput(String(clamped));
+                              let snapped: number;
+                              if (!Number.isFinite(parsed) || parsed <= probRangeInfo.minPct) {
+                                snapped = probRangeInfo.minPct;
+                              } else if (parsed >= probRangeInfo.maxPct) {
+                                snapped = probRangeInfo.maxPct;
+                              } else {
+                                snapped = Math.max(
+                                  probRangeInfo.minPct,
+                                  Math.min(probRangeInfo.maxPct, Math.round(parsed))
+                                );
+                              }
+                              setTargetProbPct(snapped);
+                              setTargetProbInput(String(snapped));
                             }}
                             className="w-20 sm:w-16 rounded-lg border border-amber-300/35 bg-black/50 px-2 py-0.5 text-right text-base sm:text-xs font-black text-amber-200 tabular-nums outline-none focus:border-amber-300"
                           />
@@ -2071,23 +2218,25 @@ export default function WishPackPage() {
                       </div>
                       <input
                         type="range"
-                        min={0.5}
-                        max={maxTargetProbPct}
-                        step={0.1}
-                        value={Math.min(maxTargetProbPct, targetProbPct)}
+                        min={0}
+                        max={Math.max(0, probRangeInfo.ticks.length - 1)}
+                        step={1}
+                        disabled={probRangeInfo.ticks.length <= 1}
+                        value={activeProbTickIndex}
                         onChange={(e) => {
-                          const v = Number(e.target.value);
+                          const idx = Number(e.target.value);
+                          const v = probRangeInfo.ticks[idx] ?? probRangeInfo.minPct;
                           setTargetProbPct(v);
                           setTargetProbInput(String(v));
                         }}
                         className="w-full accent-amber-300"
                       />
                       <div className="flex justify-between text-[10px] text-slate-500 tabular-nums">
-                        <span>0.5%</span>
+                        <span>{probRangeInfo.minPct}%</span>
                         <span className="text-xs font-black text-[#FDE68A] tabular-nums">
                           試算單抽：{calculation.singlePrice.toLocaleString()} 鑽
                         </span>
-                        <span>{maxTargetProbPct}%</span>
+                        <span>上限 {probRangeInfo.maxPct}%</span>
                       </div>
                     </div>
                   )}

@@ -23,7 +23,8 @@ export const WISH_PACK_CONFIG = {
   MIN_CARDS: 1,
   MAX_CARDS: 10,
   MAX_TOTAL_VALUE: 165_000, // 對應原始成本 NT$150,000 × 1.10 對外顯示價上限
-  MIN_PRICE: 99,
+  MIN_PRICE: 100,
+  PRICE_STEP: 50,
   MAX_PRICE: 30_000,
   MAX_EQUIVALENT_DRAWS: 300,
   LAMBDA_A: 0.25,
@@ -52,11 +53,36 @@ export const WISH_PACK_CONFIG = {
   DEFAULT_AVG_C: 1500,
   ENERGY_EXPIRE_DAYS: 90,
   PRICE_TIERS: {
-    light: { label: '輕量檔', min: 99, max: 499 },
+    light: { label: '輕量檔', min: 100, max: 499 },
     mid: { label: '進階檔', min: 500, max: 2999 },
     high: { label: '頂級檔', min: 3000, max: 10000 },
   },
 } as const;
+
+export const WISH_PRICE_STEP = WISH_PACK_CONFIG.PRICE_STEP;
+
+export function ceilToPriceStep(value: number, step: number = WISH_PRICE_STEP): number {
+  if (!Number.isFinite(value) || value <= 0) return step;
+  return Math.ceil(value / step) * step;
+}
+
+export function floorToPriceStep(value: number, step: number = WISH_PRICE_STEP): number {
+  if (!Number.isFinite(value) || value <= 0) return step;
+  return Math.max(step, Math.floor(value / step) * step);
+}
+
+export function snapToPriceStep(
+  value: number,
+  minPrice: number,
+  maxPrice: number,
+  step: number = WISH_PRICE_STEP
+): number {
+  const safeMin = ceilToPriceStep(minPrice, step);
+  const safeMax = Math.max(safeMin, floorToPriceStep(maxPrice, step));
+  const base = Number.isFinite(value) && value > 0 ? value : safeMin;
+  const snapped = Math.round(base / step) * step;
+  return Math.max(safeMin, Math.min(safeMax, snapped));
+}
 
 export interface WishMathCardInput {
   id: string;
@@ -148,8 +174,8 @@ export function getLegalPriceRange(
     const lambdaA = WISH_PACK_CONFIG.ADVANCED_LAMBDA_A;
     const minByDraws = Math.ceil(harmonicMean / (WISH_PACK_CONFIG.MAX_EQUIVALENT_DRAWS * lambdaA));
     const maxByProb = Math.floor((WISH_PACK_CONFIG.MAX_PROB_ADVANCED_A * harmonicMean) / lambdaA);
-    const minPrice = Math.max(WISH_PACK_CONFIG.MIN_PRICE, minByDraws);
-    const maxPrice = Math.max(minPrice, maxByProb);
+    const minPrice = ceilToPriceStep(Math.max(WISH_PACK_CONFIG.MIN_PRICE, minByDraws));
+    const maxPrice = Math.max(minPrice, floorToPriceStep(maxByProb));
     return { minPrice, maxPrice, harmonicMean };
   }
 
@@ -157,8 +183,8 @@ export function getLegalPriceRange(
     const lambdaB = Math.max(0.05, rtp.lambdaA + rtp.lambdaB);
     const minByDraws = Math.ceil(harmonicMean / (WISH_PACK_CONFIG.MAX_EQUIVALENT_DRAWS * lambdaB));
     const maxByProb = Math.floor((WISH_PACK_CONFIG.MAX_PROB_BEGINNER_B * harmonicMean) / lambdaB);
-    const minPrice = Math.min(10_000, Math.max(WISH_PACK_CONFIG.MIN_PRICE, minByDraws));
-    const maxPrice = Math.max(minPrice, Math.min(10_000, maxByProb));
+    const minPrice = Math.min(10_000, ceilToPriceStep(Math.max(WISH_PACK_CONFIG.MIN_PRICE, minByDraws)));
+    const maxPrice = Math.max(minPrice, floorToPriceStep(Math.min(10_000, maxByProb)));
     return { minPrice, maxPrice, harmonicMean };
   }
 
@@ -171,11 +197,11 @@ export function getLegalPriceRange(
 
   const minPrice = Math.min(
     WISH_PACK_CONFIG.MAX_PRICE,
-    Math.max(WISH_PACK_CONFIG.MIN_PRICE, minByDraws)
+    ceilToPriceStep(Math.max(WISH_PACK_CONFIG.MIN_PRICE, minByDraws))
   );
   const maxPrice = Math.max(
     minPrice,
-    Math.min(WISH_PACK_CONFIG.MAX_PRICE, maxByProb)
+    floorToPriceStep(Math.min(WISH_PACK_CONFIG.MAX_PRICE, maxByProb))
   );
 
   return { minPrice, maxPrice, harmonicMean };
@@ -302,13 +328,13 @@ export function calculateWishPackByPrice(
   const rtp = normalizeWishPackRtp(rawRtp);
   const { minPrice: baseMinPrice, maxPrice: baseMaxPrice, harmonicMean } = getLegalPriceRange(cards, difficulty, rtp);
   const avgD = Math.max(50, Number(sharedAvg?.avgDValue) || 250);
-  const noFillerFloor = rtp.enableRandomFillerCards === false ? Math.ceil(avgD / 0.7) : WISH_PACK_CONFIG.MIN_PRICE;
+  const noFillerFloor =
+    rtp.enableRandomFillerCards === false
+      ? ceilToPriceStep(Math.ceil(avgD / 0.7))
+      : WISH_PACK_CONFIG.MIN_PRICE;
   const minPrice = Math.max(baseMinPrice, noFillerFloor);
   const maxPrice = Math.max(minPrice, baseMaxPrice);
-  const singlePrice = Math.max(
-    minPrice,
-    Math.min(maxPrice, Math.round(Number(rawSinglePrice) || minPrice))
-  );
+  const singlePrice = snapToPriceStep(Number(rawSinglePrice) || minPrice, minPrice, maxPrice);
 
   const avgB = Math.max(100, Number(sharedAvg?.avgBValue) || WISH_PACK_CONFIG.DEFAULT_AVG_B);
   const avgC = Math.max(50, Number(sharedAvg?.avgCValue) || WISH_PACK_CONFIG.DEFAULT_AVG_C);
@@ -427,9 +453,9 @@ export function calculateWishPackByProb(
       ? Math.max(0.05, rtp.lambdaA + rtp.lambdaB)
       : Math.max(0.01, rtp.lambdaA);
 
-  const clampedProb = Math.max(0.001, Math.min(maxProb, Number(targetProb) || 0.01));
-  const rawPrice = Math.round((clampedProb * harmonicMean) / lambdaTarget);
-  const finalPrice = Math.max(minPrice, Math.min(maxPrice, rawPrice));
+  const clampedProb = Math.max(0.0001, Math.min(maxProb, Number(targetProb) || 0.01));
+  const rawPrice = (clampedProb * harmonicMean) / lambdaTarget;
+  const finalPrice = snapToPriceStep(rawPrice, minPrice, maxPrice);
   return calculateWishPackByPrice(cards, finalPrice, sharedAvg, rtp, difficulty);
 }
 
@@ -455,13 +481,10 @@ export function calculateBudgetBcdPack(
   const minPrice = WISH_PACK_CONFIG.MIN_PRICE;
   const maxPrice = Math.max(
     minPrice,
-    Math.min(WISH_PACK_CONFIG.MAX_PRICE, Math.max(maxPriceByB, maxPriceByC))
+    floorToPriceStep(Math.min(WISH_PACK_CONFIG.MAX_PRICE, Math.max(maxPriceByB, maxPriceByC)))
   );
 
-  const singlePrice = Math.max(
-    minPrice,
-    Math.min(maxPrice, Math.round(Number(rawSinglePrice) || minPrice))
-  );
+  const singlePrice = snapToPriceStep(Number(rawSinglePrice) || minPrice, minPrice, maxPrice);
 
   let probB = Math.min(WISH_PACK_CONFIG.MAX_PROB_B, (boostedLambdaB * singlePrice) / avgB);
   let probC = Math.min(WISH_PACK_CONFIG.MAX_PROB_C, (boostedLambdaC * singlePrice) / avgC);

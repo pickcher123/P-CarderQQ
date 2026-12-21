@@ -9,6 +9,7 @@ import { calculateMemberCashbackPPoints } from '@/lib/member-cashback';
 import { extractAllCardFields, fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
 import {
   WISH_PACK_CONFIG,
+  WISH_PRICE_STEP,
   calculateAdvancedCustomPack,
   calculateBudgetBcdPack,
   calculateWishPackByPrice,
@@ -345,6 +346,9 @@ export async function POST(req: Request) {
         throw new Error(
           `此組合的合法單抽金額為 NT$${calc.minPrice.toLocaleString()} ～ NT$${calc.maxPrice.toLocaleString()}。`
         );
+      }
+      if (difficulty !== 'advanced' && requestedPrice % WISH_PRICE_STEP !== 0) {
+        throw new Error(`單抽金額須為 ${WISH_PRICE_STEP} 鑽的倍數。`);
       }
 
       const totalCost = getWishDrawTotalCost(calc.singlePrice, drawCount);
