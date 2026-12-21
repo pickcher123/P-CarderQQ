@@ -346,40 +346,38 @@ export default function AdminDashboardPage() {
   });
   const [isLoadingCounts, setIsLoadingCounts] = useState(true);
 
-  // 使用 Firestore 聚合計數 getCountFromServer()，免下載整庫文件即可即時取得儀表板 KPI（大幅降低讀取量）
+  // 透過後端 Admin SDK 聚合 API 取得儀表板 KPI（避免前端 Auth 尚未就緒或 Firestore Rules 導致歸 0）
   useEffect(() => {
-    if (!firestore) return;
+    if (!currentUser) return;
     let cancelled = false;
     setIsLoadingCounts(true);
-    Promise.all([
-      getCountFromServer(collection(firestore, 'users')),
-      getCountFromServer(query(collection(firestore, 'users'), where('role', '==', 'admin'))),
-      getCountFromServer(collection(firestore, 'allCards')),
-      getCountFromServer(query(collection(firestore, 'allCards'), where('isSold', '==', false))),
-      getCountFromServer(query(collection(firestore, 'shippingOrders'), where('status', '==', 'pending'))),
-      getCountFromServer(query(collection(firestore, 'wish_catalog'), where('isActive', '==', true))),
-    ])
-      .then(([uAll, uAdm, cAll, cStock, sPend, wishAll]) => {
-        if (cancelled) return;
-        setDashboardCounts({
-          totalUsers: uAll.data().count,
-          adminUsers: uAdm.data().count,
-          totalCards: cAll.data().count,
-          cardsInStock: cStock.data().count,
-          pendingCount: sPend.data().count,
-          wishCardsCount: wishAll.data().count,
+    (async () => {
+      try {
+        const token = await currentUser.getIdToken();
+        const res = await fetch('/api/admin/dashboard-stats', {
+          headers: { Authorization: `Bearer ${token}` },
         });
-      })
-      .catch((err) => {
+        const json = await res.json();
+        if (!cancelled && json?.success && json.stats) {
+          setDashboardCounts({
+            totalUsers: Number(json.stats.totalUsers || 0),
+            adminUsers: Number(json.stats.adminUsers || 0),
+            totalCards: Number(json.stats.totalCards || 0),
+            cardsInStock: Number(json.stats.cardsInStock || 0),
+            pendingCount: Number(json.stats.pendingCount || 0),
+            wishCardsCount: Number(json.stats.wishCardsCount || 0),
+          });
+        }
+      } catch (err) {
         console.error('Failed to fetch dashboard counts:', err);
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setIsLoadingCounts(false);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [firestore]);
+  }, [currentUser]);
 
   const isLoadingUsers = isLoadingCounts;
   const isLoadingWishCards = isLoadingCounts;
