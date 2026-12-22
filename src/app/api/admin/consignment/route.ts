@@ -55,7 +55,9 @@ export async function GET(req: Request) {
           'soldAt',
           'consignmentPlan',
           'consignmentAgreedValue',
+          'consignmentPayoutRate',
           'consignmentRentCurrency',
+          'consignmentMonthlyRentRate',
           'consignmentStatus',
           'consignmentRecycleCount',
           'consignmentRentMonths',
@@ -71,10 +73,18 @@ export async function GET(req: Request) {
 
     const agents = agentsSnap.docs.map((doc) => {
       const d = (doc.data() || {}) as Record<string, any>;
+      const rawDefRate = Number(d.defaultConsignmentRate);
+      const defaultConsignmentRate =
+        Number.isFinite(rawDefRate) && rawDefRate > 0 && rawDefRate <= 1
+          ? rawDefRate
+          : Number.isFinite(rawDefRate) && rawDefRate > 1 && rawDefRate <= 100
+          ? Math.round(rawDefRate * 100) / 10000
+          : 0.9;
       return {
         id: doc.id,
         name: String(d.name || doc.id).trim(),
         contact: String(d.contact || d.phone || d.lineId || '').trim(),
+        defaultConsignmentRate,
       };
     });
     const agentMap = new Map(agents.map((a) => [a.id, a]));
@@ -125,17 +135,27 @@ export async function GET(req: Request) {
           ownerContact,
           planType,
           agreedValue: agreedVal,
-          payoutRate: 0.9,
+          payoutRate: (() => {
+            const rawCardRate = Number(d.consignmentPayoutRate);
+            if (Number.isFinite(rawCardRate) && rawCardRate > 0 && rawCardRate <= 1) return rawCardRate;
+            if (Number.isFinite(rawCardRate) && rawCardRate > 1 && rawCardRate <= 100) {
+              return Math.round(rawCardRate * 100) / 10000;
+            }
+            return agentObj?.defaultConsignmentRate ?? 0.9;
+          })(),
           recycleBonusRate: CONSIGNMENT_PLANS.standard_cycle.recycleBonusRate,
           recycleBonusCapRate: CONSIGNMENT_PLANS.standard_cycle.recycleBonusCapRate,
           recycleCount: Math.max(0, Math.round(Number(d.consignmentRecycleCount ?? 0))),
           rentCurrency,
-          monthlyRentRate:
-            planType === 'flagship_rent'
-              ? rentCurrency === 'diamonds'
-                ? CONSIGNMENT_PLANS.flagship_rent.diamondMonthlyRate
-                : CONSIGNMENT_PLANS.flagship_rent.cashMonthlyRate
-              : 0,
+          monthlyRentRate: (() => {
+            if (planType !== 'flagship_rent') return 0;
+            const rawRent = Number(d.consignmentMonthlyRentRate);
+            if (Number.isFinite(rawRent) && rawRent >= 0 && rawRent <= 1) return rawRent;
+            if (Number.isFinite(rawRent) && rawRent > 1 && rawRent <= 100) return Math.round(rawRent * 100) / 10000;
+            return rentCurrency === 'diamonds'
+              ? CONSIGNMENT_PLANS.flagship_rent.diamondMonthlyRate
+              : CONSIGNMENT_PLANS.flagship_rent.cashMonthlyRate;
+          })(),
           maxRentMonths: CONSIGNMENT_PLANS.flagship_rent.maxRentMonths,
           rentMonthsAccrued: Math.max(0, Math.round(Number(d.consignmentRentMonths ?? 0))),
           status,
@@ -208,9 +228,23 @@ export async function POST(req: Request) {
       }
 
       const agentSnap = await db.collection('agents').doc(agentId).get();
+      const agentData = agentSnap.exists ? ((agentSnap.data() || {}) as Record<string, any>) : {};
       const agentName = agentSnap.exists
-        ? String((agentSnap.data() as any)?.name || agentId).trim()
+        ? String(agentData.name || agentId).trim()
         : String(body?.agentName || agentId).trim();
+
+      const normalizePayoutRate = (v: unknown): number | null => {
+        const n = Number(v);
+        if (!Number.isFinite(n) || n <= 0) return null;
+        if (n <= 1) return Math.round(n * 10000) / 10000;
+        if (n <= 100) return Math.round(n * 100) / 10000;
+        return null;
+      };
+      const resolvedPayoutRate =
+        normalizePayoutRate(body?.payoutRate) ??
+        normalizePayoutRate(cur.consignmentPayoutRate) ??
+        normalizePayoutRate(agentData.defaultConsignmentRate) ??
+        0.9;
 
       const curLiveVal = Math.max(0, Math.round(Number(cur.sellPrice ?? cur.price ?? cur.value ?? 0)));
       const lockedAgreedValue =
@@ -220,13 +254,34 @@ export async function POST(req: Request) {
           ? Math.round(Number(cur.consignmentAgreedValue))
           : curLiveVal;
 
+      const defaultRentRate =
+        rentCurrency === 'diamonds'
+          ? CONSIGNMENT_PLANS.flagship_rent.diamondMonthlyRate
+          : CONSIGNMENT_PLANS.flagship_rent.cashMonthlyRate;
+      const normalizeRentRate = (v: unknown): number | null => {
+        if (v === undefined || v === null || v === '') return null;
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < 0) return null;
+        if (n <= 1) return Math.round(n * 10000) / 10000;
+        if (n <= 100) return Math.round(n * 100) / 10000;
+        return null;
+      };
+      const resolvedMonthlyRentRate =
+        planType === 'flagship_rent'
+          ? normalizeRentRate(body?.monthlyRentRate) ??
+            normalizeRentRate(cur.consignmentMonthlyRentRate) ??
+            defaultRentRate
+          : null;
+
       const isFreshOrChangedPartner = !cur.consignmentPlan || String(cur.agentId || '') !== agentId;
       await ref.update({
         agentId,
         agentName,
         consignmentPlan: planType,
         consignmentAgreedValue: lockedAgreedValue,
+        consignmentPayoutRate: resolvedPayoutRate,
         consignmentRentCurrency: planType === 'flagship_rent' ? rentCurrency : null,
+        consignmentMonthlyRentRate: resolvedMonthlyRentRate,
         consignmentStatus: isFreshOrChangedPartner ? 'active' : (cur.consignmentStatus || 'active'),
         consignmentRecycleCount: isFreshOrChangedPartner
           ? 0
@@ -291,12 +346,57 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, status });
     }
 
+    if (action === 'update_payout_rate') {
+      const raw = Number(body?.payoutRate);
+      let nextRate: number | null = null;
+      if (Number.isFinite(raw) && raw > 0 && raw <= 1) {
+        nextRate = Math.round(raw * 10000) / 10000;
+      } else if (Number.isFinite(raw) && raw > 1 && raw <= 100) {
+        nextRate = Math.round(raw * 100) / 10000;
+      }
+      if (!nextRate) {
+        return NextResponse.json({ success: false, error: '請輸入有效比例（1% ～ 100%）' }, { status: 400 });
+      }
+      await ref.update({
+        consignmentPayoutRate: nextRate,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return NextResponse.json({ success: true, payoutRate: nextRate });
+    }
+
+    if (action === 'update_rent_rate') {
+      const raw = Number(body?.monthlyRentRate);
+      let nextRate: number | null = null;
+      if (Number.isFinite(raw) && raw >= 0 && raw <= 1) {
+        nextRate = Math.round(raw * 10000) / 10000;
+      } else if (Number.isFinite(raw) && raw > 1 && raw <= 100) {
+        nextRate = Math.round(raw * 100) / 10000;
+      }
+      if (nextRate === null) {
+        return NextResponse.json({ success: false, error: '請輸入有效月租比例（0% ～ 100%）' }, { status: 400 });
+      }
+      const nextCurrency: FlagshipRentCurrency | undefined =
+        body?.rentCurrency === 'diamonds'
+          ? 'diamonds'
+          : body?.rentCurrency === 'cash'
+          ? 'cash'
+          : undefined;
+      await ref.update({
+        consignmentMonthlyRentRate: nextRate,
+        ...(nextCurrency ? { consignmentRentCurrency: nextCurrency } : {}),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return NextResponse.json({ success: true, monthlyRentRate: nextRate });
+    }
+
     if (action === 'unbind' || action === 'delete') {
       // 僅解除寄售標記並重置計數器，絕不刪除卡片總管的卡片資產
       await ref.update({
         consignmentPlan: null,
         consignmentAgreedValue: null,
+        consignmentPayoutRate: null,
         consignmentRentCurrency: null,
+        consignmentMonthlyRentRate: null,
         consignmentStatus: null,
         consignmentNote: null,
         consignmentRecycleCount: 0,

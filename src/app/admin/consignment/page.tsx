@@ -43,6 +43,7 @@ interface AgentOption {
   id: string;
   name: string;
   contact?: string;
+  defaultConsignmentRate?: number;
 }
 
 interface ContractSummary {
@@ -122,8 +123,10 @@ export default function AdminConsignmentPage() {
   const [selectedCardValue, setSelectedCardValue] = useState(0);
   const [selectedCardTitle, setSelectedCardTitle] = useState('');
   const [selectedAgentId, setSelectedAgentId] = useState('');
+  const [payoutRatePct, setPayoutRatePct] = useState('90');
   const [planType, setPlanType] = useState<ConsignmentPlanType>('standard_cycle');
   const [rentCurrency, setRentCurrency] = useState<FlagshipRentCurrency>('cash');
+  const [monthlyRentPct, setMonthlyRentPct] = useState('1.5');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -203,8 +206,10 @@ export default function AdminConsignmentPage() {
     setSelectedCardTitle('');
     setSelectedCardValue(0);
     setSelectedAgentId('');
+    setPayoutRatePct('90');
     setPlanType('standard_cycle');
     setRentCurrency('cash');
+    setMonthlyRentPct('1.5');
     setNote('');
   };
 
@@ -222,6 +227,8 @@ export default function AdminConsignmentPage() {
     try {
       const token = await getToken();
       const agentObj = agents.find((a) => a.id === selectedAgentId);
+      const parsedPct = Math.min(100, Math.max(1, Number(payoutRatePct) || 90));
+      const parsedRentPct = Math.min(100, Math.max(0, Number(monthlyRentPct) || 0));
       const res = await fetch('/api/admin/consignment', {
         method: 'POST',
         headers: {
@@ -233,8 +240,12 @@ export default function AdminConsignmentPage() {
           id: selectedSourceCardId,
           agentId: selectedAgentId,
           agentName: agentObj?.name || '',
+          payoutRate: Math.round(parsedPct * 100) / 10000,
           planType,
           rentCurrency,
+          ...(planType === 'flagship_rent'
+            ? { monthlyRentRate: Math.round(parsedRentPct * 100) / 10000 }
+            : {}),
           note: note.trim(),
         }),
       });
@@ -509,17 +520,20 @@ export default function AdminConsignmentPage() {
   const previewFin = useMemo(() => {
     const tier: 'A' | 'B' | 'C' | 'D' =
       selectedCardValue >= 8000 ? 'A' : selectedCardValue >= 3000 ? 'B' : selectedCardValue >= 600 ? 'C' : 'D';
+    const safePct = Math.min(100, Math.max(1, Number(payoutRatePct) || 90));
+    const safeRentPct = Math.min(100, Math.max(0, Number(monthlyRentPct) || 0));
     return computeConsignmentFinancials({
       agreedValue: selectedCardValue,
-      payoutRate: 0.9,
+      payoutRate: safePct / 100,
       planType,
       rewardTier: tier,
       recycleCount: 1,
       rentCurrency,
+      monthlyRentRate: safeRentPct / 100,
       rentMonthsAccrued: 1,
       maxRentMonths: CONSIGNMENT_PLANS.flagship_rent.maxRentMonths,
     });
-  }, [selectedCardValue, planType, rentCurrency]);
+  }, [selectedCardValue, payoutRatePct, monthlyRentPct, planType, rentCurrency]);
 
   return (
     <div className="bg-[#060912] text-slate-100 p-4 sm:p-6 space-y-5 rounded-2xl">
@@ -768,9 +782,63 @@ export default function AdminConsignmentPage() {
                             }`}
                           >
                             {isFlagship
-                              ? `方案 B・招牌月租 (${item.rentCurrency === 'diamonds' ? '2% 鑽' : '1.5% 現'})`
-                              : '方案 A・標準循環 90%'}
+                              ? `方案 B・招牌月租 (${Math.round((item.monthlyRentRate || 0) * 10000) / 100}% ${item.rentCurrency === 'diamonds' ? '鑽' : '現'})`
+                              : `方案 A・標準循環 ${Math.round((item.payoutRate ?? 0.9) * 1000) / 10}%`}
                           </span>
+                          <button
+                            type="button"
+                            disabled={busyId === item.id}
+                            onClick={() => {
+                              const curPct = Math.round((item.payoutRate ?? 0.9) * 1000) / 10;
+                              const input = window.prompt(
+                                `單獨調整「${item.cardTitle}」的寄售實領比例（%），範圍 1～100：`,
+                                String(curPct)
+                              );
+                              if (input === null) return;
+                              const nextPct = Number(input);
+                              if (!Number.isFinite(nextPct) || nextPct < 1 || nextPct > 100) {
+                                setError('請輸入 1 到 100 之間的有效比例');
+                                return;
+                              }
+                              runAction(
+                                item.id,
+                                { action: 'update_payout_rate', payoutRate: Math.round(nextPct * 100) / 10000 },
+                                `已將此卡寄售實領比例調整為 ${nextPct}%`
+                              );
+                            }}
+                            className="rounded-full border border-amber-300/45 bg-amber-400/15 hover:bg-amber-400/25 px-2 py-0.5 text-[10px] font-black text-[#FDE68A] cursor-pointer transition tabular-nums"
+                            title="點擊單獨修改這張卡的寄售實領 % 數"
+                          >
+                            實領 {Math.round((item.payoutRate ?? 0.9) * 1000) / 10}% ✎
+                          </button>
+                          {isFlagship && (
+                            <button
+                              type="button"
+                              disabled={busyId === item.id}
+                              onClick={() => {
+                                const curRentPct = Math.round((item.monthlyRentRate || 0) * 10000) / 100;
+                                const input = window.prompt(
+                                  `單獨調整「${item.cardTitle}」的每月${item.rentCurrency === 'diamonds' ? '鑽石' : '現金'}月租比例（%），範圍 0～100：`,
+                                  String(curRentPct)
+                                );
+                                if (input === null) return;
+                                const nextRentPct = Number(input);
+                                if (!Number.isFinite(nextRentPct) || nextRentPct < 0 || nextRentPct > 100) {
+                                  setError('請輸入 0 到 100 之間的有效月租比例');
+                                  return;
+                                }
+                                runAction(
+                                  item.id,
+                                  { action: 'update_rent_rate', monthlyRentRate: Math.round(nextRentPct * 100) / 10000 },
+                                  `已將此卡每月月租比例調整為 ${nextRentPct}%`
+                                );
+                              }}
+                              className="rounded-full border border-cyan-300/45 bg-cyan-400/15 hover:bg-cyan-400/25 px-2 py-0.5 text-[10px] font-black text-cyan-200 cursor-pointer transition tabular-nums"
+                              title="點擊單獨修改這張卡的每月月租 % 數"
+                            >
+                              月租 {Math.round((item.monthlyRentRate || 0) * 10000) / 100}% ✎
+                            </button>
+                          )}
                           {item.isSevenDayEligible ? (
                             <span className="rounded-full border border-amber-300/70 bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-2.5 py-0.5 text-[10px] font-black text-[#120d02]">
                               已抽走滿 {item.daysSinceSold} 天・視同成交可撥款
@@ -794,7 +862,9 @@ export default function AdminConsignmentPage() {
                               <span className="ml-1 text-slate-500">（目前總管價 NT${item.liveAllCardValue.toLocaleString()}）</span>
                             )}
                           </span>
-                          <span>成交底價(90%)：NT${f.basePayoutCash.toLocaleString()}</span>
+                          <span>
+                            成交底價({Math.round((item.payoutRate ?? 0.9) * 1000) / 10}%)：NT${f.basePayoutCash.toLocaleString()}
+                          </span>
                         </div>
                         {item.note && (
                           <div className="text-[11px] text-slate-500 truncate">備註：{item.note}</div>
@@ -1385,21 +1455,45 @@ export default function AdminConsignmentPage() {
                 </div>
               </div>
 
-              {/* 2. 選既有業務 */}
-              <div>
-                <label className="block text-xs font-bold text-[#FDE68A] mb-1.5">2. 綁定對帳業務（從現有業務清單選擇）</label>
-                <select
-                  value={selectedAgentId}
-                  onChange={(e) => setSelectedAgentId(e.target.value)}
-                  className="w-full rounded-xl border border-white/[0.12] bg-black/50 px-3 py-2.5 text-xs font-bold text-white outline-none focus:border-amber-300/60"
-                >
-                  <option value="" className="bg-[#0a0f1c]">請選擇指定業務...</option>
-                  {agents.map((a) => (
-                    <option key={a.id} value={a.id} className="bg-[#0a0f1c]">
-                      👤 {a.name}
-                    </option>
-                  ))}
-                </select>
+              {/* 2. 選既有業務 ＋ 單卡實領比例 */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-[#FDE68A] mb-1.5">2. 綁定對帳業務（從現有業務清單選擇）</label>
+                  <select
+                    value={selectedAgentId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setSelectedAgentId(nextId);
+                      const found = agents.find((a) => a.id === nextId);
+                      if (found && Number(found.defaultConsignmentRate) > 0) {
+                        setPayoutRatePct(String(Math.round(found.defaultConsignmentRate! * 1000) / 10));
+                      }
+                    }}
+                    className="w-full rounded-xl border border-white/[0.12] bg-black/50 px-3 py-2.5 text-xs font-bold text-white outline-none focus:border-amber-300/60"
+                  >
+                    <option value="" className="bg-[#0a0f1c]">請選擇指定業務...</option>
+                    {agents.map((a) => (
+                      <option key={a.id} value={a.id} className="bg-[#0a0f1c]">
+                        👤 {a.name}（預設 {Math.round(((a.defaultConsignmentRate ?? 0.9) * 100) * 10) / 10}%）
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#FDE68A] mb-1.5">單卡寄售實領 (%)</label>
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      step={0.5}
+                      value={payoutRatePct}
+                      onChange={(e) => setPayoutRatePct(e.target.value)}
+                      className="w-full rounded-xl border border-amber-300/40 bg-black/50 px-3 py-2.5 text-xs font-mono font-black text-[#FDE68A] outline-none focus:border-amber-300 text-right tabular-nums"
+                    />
+                    <span className="text-xs font-black text-amber-200">%</span>
+                  </div>
+                </div>
               </div>
 
               {/* 3. 選寄售方案 */}
@@ -1437,30 +1531,51 @@ export default function AdminConsignmentPage() {
                 </div>
 
                 {planType === 'flagship_rent' && (
-                  <div className="flex items-center gap-2 pt-1">
-                    <span className="text-[11px] text-slate-400">月租發放方式：</span>
-                    <button
-                      type="button"
-                      onClick={() => setRentCurrency('cash')}
-                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                        rentCurrency === 'cash'
-                          ? 'border-amber-300/60 bg-amber-400/15 text-[#FDE68A]'
-                          : 'border-white/10 text-slate-400'
-                      }`}
-                    >
-                      現金 1.5% / 月
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRentCurrency('diamonds')}
-                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                        rentCurrency === 'diamonds'
-                          ? 'border-cyan-300/60 bg-cyan-400/15 text-cyan-200'
-                          : 'border-white/10 text-slate-400'
-                      }`}
-                    >
-                      站內鑽石 2% / 月
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 rounded-xl border border-white/[0.08] bg-black/35 px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] text-slate-400">月租發放方式：</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRentCurrency('cash');
+                          setMonthlyRentPct('1.5');
+                        }}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                          rentCurrency === 'cash'
+                            ? 'border-amber-300/60 bg-amber-400/15 text-[#FDE68A]'
+                            : 'border-white/10 text-slate-400'
+                        }`}
+                      >
+                        現金
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRentCurrency('diamonds');
+                          setMonthlyRentPct('2');
+                        }}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                          rentCurrency === 'diamonds'
+                            ? 'border-cyan-300/60 bg-cyan-400/15 text-cyan-200'
+                            : 'border-white/10 text-slate-400'
+                        }`}
+                      >
+                        站內鑽石
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] text-slate-400">月租比例</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.1}
+                        value={monthlyRentPct}
+                        onChange={(e) => setMonthlyRentPct(e.target.value)}
+                        className="w-18 rounded-lg border border-amber-300/40 bg-black/60 px-2 py-1 text-xs font-mono font-black text-[#FDE68A] text-right outline-none focus:border-amber-300 tabular-nums"
+                      />
+                      <span className="text-[11px] font-bold text-amber-200">% / 月</span>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1470,7 +1585,7 @@ export default function AdminConsignmentPage() {
                 <div className="rounded-xl border border-amber-300/25 bg-black/45 p-3 text-xs space-y-1 tabular-nums">
                   <div className="text-[11px] text-slate-400 truncate">已選：{selectedCardTitle}</div>
                   <div className="flex items-center justify-between text-slate-300">
-                    <span>出貨底價實付（90%）</span>
+                    <span>出貨底價實付（{Math.min(100, Math.max(1, Number(payoutRatePct) || 90))}%）</span>
                     <span className="font-black text-[#FDE68A]">NT${previewFin.basePayoutCash.toLocaleString()}</span>
                   </div>
                   {planType === 'standard_cycle' ? (
@@ -1479,7 +1594,7 @@ export default function AdminConsignmentPage() {
                       <span>
                         {previewFin.recycleBonusCash > 0
                           ? `+NT$${previewFin.recycleBonusCash.toLocaleString()} / 次（上限 NT$${previewFin.recycleBonusCapCash.toLocaleString()}）`
-                          : '未滿 NT$8,000，採純寄售 90%'}
+                          : `未滿 NT$8,000，採純寄售 ${Math.min(100, Math.max(1, Number(payoutRatePct) || 90))}%`}
                       </span>
                     </div>
                   ) : (

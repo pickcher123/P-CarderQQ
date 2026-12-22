@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useCollection, useFirestore, useMemoFirebase, useUser, useRequest } from '@/firebase';
-import { collection, query, where, orderBy, Timestamp, addDoc, doc, deleteDoc, limit } from '@/lib/audited-firestore';
+import { collection, query, where, orderBy, Timestamp, addDoc, doc, deleteDoc, updateDoc, limit } from '@/lib/audited-firestore';
 import { isSuperAdminEmail } from '@/hooks/use-is-admin';
 import { format, startOfMonth, endOfMonth, getYear, getMonth } from 'date-fns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -32,6 +32,7 @@ interface AgentDoc {
   id: string;
   name: string;
   contact?: string;
+  defaultConsignmentRate?: number; // 預設寄售實領比例（0.01~1.0，例如 0.9 = 90%）
   contractStatus?: string;
   latestContractNo?: string;
   createdAt?: any;
@@ -64,6 +65,7 @@ export default function AgentsAdminPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newAgentName, setNewAgentName] = useState('');
   const [newAgentContact, setNewAgentContact] = useState('');
+  const [newAgentRatePct, setNewAgentRatePct] = useState('90');
   const [isSavingAgent, setIsSavingAgent] = useState(false);
 
   const agentsQuery = useMemoFirebase(
@@ -125,19 +127,42 @@ export default function AgentsAdminPage() {
     }
     setIsSavingAgent(true);
     try {
+      const parsedPct = Math.min(100, Math.max(1, Number(newAgentRatePct) || 90));
       await addDoc(collection(firestore, 'agents'), {
         name: newAgentName.trim(),
         contact: newAgentContact.trim(),
+        defaultConsignmentRate: Math.round(parsedPct * 100) / 10000,
         createdAt: new Date().toISOString(),
       });
       setNewAgentName('');
       setNewAgentContact('');
+      setNewAgentRatePct('90');
       setIsAddOpen(false);
-      toast({ title: '已新增業務', description: `業務「${newAgentName.trim()}」已建立，可在卡片總管與寄售簽約中直接選取。` });
+      toast({ title: '已新增業務', description: `業務「${newAgentName.trim()}」（預設寄售 ${parsedPct}%）已建立。` });
     } catch (e: any) {
       toast({ variant: 'destructive', title: '新增失敗', description: e?.message || '請稍後再試' });
     } finally {
       setIsSavingAgent(false);
+    }
+  };
+
+  const handleUpdateAgentRate = async (agent: AgentDoc) => {
+    if (!firestore) return;
+    const curPct = Math.round(((agent.defaultConsignmentRate ?? 0.9) * 100) * 10) / 10;
+    const raw = window.prompt(`設定「${agent.name}」的預設寄售實領比例（%），範圍 1～100：\n（之後每張卡仍可單獨覆寫）`, String(curPct));
+    if (raw === null) return;
+    const pct = Number(raw);
+    if (!Number.isFinite(pct) || pct < 1 || pct > 100) {
+      toast({ variant: 'destructive', title: '比例格式錯誤', description: '請輸入 1 到 100 之間的數字。' });
+      return;
+    }
+    try {
+      await updateDoc(doc(firestore, 'agents', agent.id), {
+        defaultConsignmentRate: Math.round(pct * 100) / 10000,
+      });
+      toast({ title: '已更新預設寄售比例', description: `「${agent.name}」預設寄售比例已更新為 ${pct}%` });
+    } catch (e: any) {
+      toast({ variant: 'destructive', title: '更新失敗', description: e?.message || '請稍後再試' });
     }
   };
 
@@ -249,6 +274,19 @@ export default function AgentsAdminPage() {
                       className="h-11 rounded-xl"
                     />
                   </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-bold text-slate-600">預設寄售實領比例（%，每張卡日後仍可單獨調整）</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={100}
+                      step={0.5}
+                      value={newAgentRatePct}
+                      onChange={(e) => setNewAgentRatePct(e.target.value)}
+                      placeholder="例如：90、85、80"
+                      className="h-11 rounded-xl font-mono font-bold"
+                    />
+                  </div>
                   <Button
                     onClick={handleAddAgent}
                     disabled={isSavingAgent}
@@ -277,6 +315,7 @@ export default function AgentsAdminPage() {
                   <TableRow>
                     <TableHead className="pl-6 font-bold">業務名稱</TableHead>
                     <TableHead className="font-bold">聯絡方式</TableHead>
+                    <TableHead className="font-bold">預設寄售 %</TableHead>
                     <TableHead className="font-bold">電子合約狀態</TableHead>
                     <TableHead className="text-right font-bold">當月抽數</TableHead>
                     <TableHead className="text-right font-bold">活躍玩家</TableHead>
@@ -288,14 +327,14 @@ export default function AgentsAdminPage() {
                   {isLoadingAgents || isLoadingLogs ? (
                     Array.from({ length: 3 }).map((_, i) => (
                       <TableRow key={i}>
-                        <TableCell colSpan={7} className="p-4">
+                        <TableCell colSpan={8} className="p-4">
                           <Skeleton className="h-8 w-full rounded-lg" />
                         </TableCell>
                       </TableRow>
                     ))
                   ) : !agents || agents.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="py-12 text-center text-xs text-slate-400">
+                      <TableCell colSpan={8} className="py-12 text-center text-xs text-slate-400">
                         尚未建立任何業務，請點擊右上角「新增業務」。
                       </TableCell>
                     </TableRow>
@@ -306,6 +345,16 @@ export default function AgentsAdminPage() {
                         <TableRow key={agent.id} className="hover:bg-slate-50/70">
                           <TableCell className="pl-6 font-bold text-slate-900">👤 {agent.name}</TableCell>
                           <TableCell className="text-xs text-slate-500">{agent.contact || '—'}</TableCell>
+                          <TableCell>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateAgentRate(agent)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2.5 py-1 text-xs font-mono font-black text-amber-800 cursor-pointer transition tabular-nums"
+                              title="點擊修改此業務的預設寄售實領比例"
+                            >
+                              {Math.round(((agent.defaultConsignmentRate ?? 0.9) * 100) * 10) / 10}% ✎
+                            </button>
+                          </TableCell>
                           <TableCell>
                             {agent.contractStatus === 'signed' ? (
                               <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px]">

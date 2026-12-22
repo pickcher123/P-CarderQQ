@@ -81,7 +81,9 @@ interface CardData {
     agentName?: string;
     consignmentPlan?: 'none' | 'standard_cycle' | 'flagship_rent' | null;
     consignmentAgreedValue?: number;
+    consignmentPayoutRate?: number;
     consignmentRentCurrency?: 'cash' | 'diamonds';
+    consignmentMonthlyRentRate?: number;
     consignmentStatus?: 'active' | 'shipped_pending_payout' | 'settled' | 'returned';
     consignmentRecycleCount?: number;
     consignmentRentMonths?: number;
@@ -735,14 +737,23 @@ export default function CardAreaManagementPage() {
   const [dispatchTargetType, setDispatchTargetType] = useState<'pool' | 'betting'>('pool');
   const [dispatchTargetId, setDispatchTargetId] = useState<string>('');
   const [isDispatching, setIsDispatching] = useState(false);
-  const [agentsList, setAgentsList] = useState<{ id: string; name: string }[]>([]);
+  const [agentsList, setAgentsList] = useState<{ id: string; name: string; defaultConsignmentRate: number }[]>([]);
 
   useEffect(() => {
     if (!firestore) return;
     getDocs(collection(firestore, 'agents'))
       .then((snap) => {
         const list = snap.docs
-          .map((d) => ({ id: d.id, name: String((d.data() as any)?.name || d.id) }))
+          .map((d) => {
+            const raw = (d.data() as any) || {};
+            const r = Number(raw.defaultConsignmentRate);
+            const rate = Number.isFinite(r) && r > 0 && r <= 1 ? r : Number.isFinite(r) && r > 1 && r <= 100 ? r / 100 : 0.9;
+            return {
+              id: d.id,
+              name: String(raw.name || d.id),
+              defaultConsignmentRate: rate,
+            };
+          })
           .sort((a, b) => a.name.localeCompare(b.name));
         setAgentsList(list);
       })
@@ -1363,17 +1374,34 @@ export default function CardAreaManagementPage() {
                 currentCard.consignmentPlan === 'flagship_rent'
                     ? (currentCard.consignmentRentCurrency === 'diamonds' ? 'diamonds' : 'cash')
                     : null,
+            consignmentMonthlyRentRate:
+                currentCard.consignmentPlan === 'flagship_rent'
+                    ? (() => {
+                          const r = Number(currentCard.consignmentMonthlyRentRate);
+                          if (Number.isFinite(r) && r >= 0 && r <= 1) return Math.round(r * 10000) / 10000;
+                          if (Number.isFinite(r) && r > 1 && r <= 100) return Math.round(r * 100) / 10000;
+                          return currentCard.consignmentRentCurrency === 'diamonds' ? 0.02 : 0.015;
+                      })()
+                    : null,
             ...(currentCard.consignmentPlan === 'standard_cycle' || currentCard.consignmentPlan === 'flagship_rent'
                 ? {
                       consignmentAgreedValue:
                           Number(currentCard.consignmentAgreedValue) > 0
                               ? Math.round(Number(currentCard.consignmentAgreedValue))
                               : Math.round(Number(currentCard.sellPrice || 0)),
+                      consignmentPayoutRate: (() => {
+                          const r = Number(currentCard.consignmentPayoutRate);
+                          if (Number.isFinite(r) && r > 0 && r <= 1) return Math.round(r * 10000) / 10000;
+                          if (Number.isFinite(r) && r > 1 && r <= 100) return Math.round(r * 100) / 10000;
+                          const matchedAgent = agentsList.find((a) => a.id === currentCard.agentId);
+                          return matchedAgent?.defaultConsignmentRate ?? 0.9;
+                      })(),
                       consignmentStatus: currentCard.consignmentStatus || 'active',
                       consignmentNote: currentCard.consignmentNote?.trim() || '',
                   }
                 : {
                       consignmentAgreedValue: null,
+                      consignmentPayoutRate: null,
                       consignmentStatus: null,
                       consignmentNote: null,
                   }),
@@ -2674,6 +2702,9 @@ export default function CardAreaManagementPage() {
                                             ...prev,
                                             agentId: v,
                                             agentName: found?.name || '',
+                                            ...(prev.consignmentPlan === 'standard_cycle' || prev.consignmentPlan === 'flagship_rent'
+                                                ? { consignmentPayoutRate: prev.consignmentPayoutRate || found?.defaultConsignmentRate || 0.9 }
+                                                : {}),
                                         }));
                                     }
                                 }}
@@ -2699,11 +2730,19 @@ export default function CardAreaManagementPage() {
                                 <Label className="text-[10px] font-black uppercase text-amber-800 tracking-[0.18em]">
                                     合作寄售分潤方案（自動綁定上方業務對帳）
                                 </Label>
-                                {(currentCard.consignmentPlan === 'standard_cycle' || currentCard.consignmentPlan === 'flagship_rent') && (
-                                    <span className="text-[10px] font-black text-amber-700 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full tabular-nums">
-                                        成交實領 90%：NT${Math.round(Number(currentCard.consignmentAgreedValue || currentCard.sellPrice || 0) * 0.9).toLocaleString()}
-                                    </span>
-                                )}
+                                {(currentCard.consignmentPlan === 'standard_cycle' || currentCard.consignmentPlan === 'flagship_rent') && (() => {
+                                    const matchedAgent = agentsList.find((a) => a.id === currentCard.agentId);
+                                    const effRate =
+                                        Number(currentCard.consignmentPayoutRate) > 0 && Number(currentCard.consignmentPayoutRate) <= 1
+                                            ? Number(currentCard.consignmentPayoutRate)
+                                            : matchedAgent?.defaultConsignmentRate ?? 0.9;
+                                    const effPct = Math.round(effRate * 1000) / 10;
+                                    return (
+                                        <span className="text-[10px] font-black text-amber-700 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full tabular-nums">
+                                            成交實領 {effPct}%：NT${Math.round(Number(currentCard.consignmentAgreedValue || currentCard.sellPrice || 0) * effRate).toLocaleString()}
+                                        </span>
+                                    );
+                                })()}
                             </div>
                             <Select
                                 value={currentCard.consignmentPlan || 'none'}
@@ -2713,13 +2752,16 @@ export default function CardAreaManagementPage() {
                                             ...prev,
                                             consignmentPlan: null,
                                             consignmentAgreedValue: undefined,
+                                            consignmentPayoutRate: undefined,
                                             consignmentStatus: undefined,
                                         }));
                                     } else {
+                                        const matchedAgent = agentsList.find((a) => a.id === currentCard.agentId);
                                         setCurrentCard((prev) => ({
                                             ...prev,
                                             consignmentPlan: v as 'standard_cycle' | 'flagship_rent',
                                             consignmentAgreedValue: prev.consignmentAgreedValue || prev.sellPrice || 0,
+                                            consignmentPayoutRate: prev.consignmentPayoutRate || matchedAgent?.defaultConsignmentRate || 0.9,
                                             consignmentRentCurrency: prev.consignmentRentCurrency || 'cash',
                                             consignmentStatus: prev.consignmentStatus || 'active',
                                         }));
@@ -2749,47 +2791,129 @@ export default function CardAreaManagementPage() {
                                             ⚠️ 請在上方「綁定業務」選擇對應業務，寄售中心將自動把此卡歸入該業務對帳！
                                         </p>
                                     )}
-                                    <div className="flex items-center justify-between gap-2 bg-white border border-amber-200 rounded-xl px-3 py-2">
-                                        <div className="min-w-0">
-                                            <div className="text-[11px] font-black text-slate-800">鎖定約定基準價 (NT$)</div>
-                                            <div className="text-[10px] text-slate-500">日後調整上方售價時，不影響跟卡主談好的 90% 底價</div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div className="flex items-center justify-between gap-2 bg-white border border-amber-200 rounded-xl px-3 py-2">
+                                            <div className="min-w-0">
+                                                <div className="text-[11px] font-black text-slate-800">鎖定約定基準價 (NT$)</div>
+                                                <div className="text-[10px] text-slate-500">日後調整上方售價不影響底價</div>
+                                            </div>
+                                            <Input
+                                                type="number"
+                                                value={currentCard.consignmentAgreedValue ?? currentCard.sellPrice ?? 0}
+                                                onChange={(e) => setCurrentCard((prev) => ({ ...prev, consignmentAgreedValue: Number(e.target.value) }))}
+                                                className="w-24 h-9 border-amber-200 rounded-lg font-code font-black text-right text-sm text-amber-900 bg-amber-50/40"
+                                            />
                                         </div>
-                                        <Input
-                                            type="number"
-                                            value={currentCard.consignmentAgreedValue ?? currentCard.sellPrice ?? 0}
-                                            onChange={(e) => setCurrentCard((prev) => ({ ...prev, consignmentAgreedValue: Number(e.target.value) }))}
-                                            className="w-28 h-9 border-amber-200 rounded-lg font-code font-black text-right text-sm text-amber-900 bg-amber-50/40"
-                                        />
+                                        <div className="flex items-center justify-between gap-2 bg-white border border-amber-200 rounded-xl px-3 py-2">
+                                            <div className="min-w-0">
+                                                <div className="text-[11px] font-black text-slate-800">單卡寄售實領 (%)</div>
+                                                <div className="text-[10px] text-slate-500">依業務合約單獨調整（1~100%）</div>
+                                            </div>
+                                            <div className="flex items-center gap-1 shrink-0">
+                                                <Input
+                                                    type="number"
+                                                    min={1}
+                                                    max={100}
+                                                    step={0.5}
+                                                    value={Math.round(((currentCard.consignmentPayoutRate ?? 0.9) * 100) * 10) / 10}
+                                                    onChange={(e) => {
+                                                        const pct = Number(e.target.value);
+                                                        if (Number.isFinite(pct) && pct >= 0 && pct <= 100) {
+                                                            setCurrentCard((prev) => ({
+                                                                ...prev,
+                                                                consignmentPayoutRate: Math.round(pct * 100) / 10000,
+                                                            }));
+                                                        }
+                                                    }}
+                                                    className="w-20 h-9 border-amber-200 rounded-lg font-code font-black text-right text-sm text-amber-900 bg-amber-50/40"
+                                                />
+                                                <span className="text-xs font-black text-amber-800">%</span>
+                                            </div>
+                                        </div>
                                     </div>
-                                    {currentCard.consignmentPlan === 'flagship_rent' && (
-                                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                                            <span className="font-bold text-slate-600 text-[11px]">招牌月租方式：</span>
-                                            <button
-                                                type="button"
-                                                onClick={() => setCurrentCard((prev) => ({ ...prev, consignmentRentCurrency: 'cash' }))}
-                                                className={cn(
-                                                    "px-2.5 py-1 rounded-lg text-[11px] font-black border cursor-pointer transition",
-                                                    (currentCard.consignmentRentCurrency || 'cash') === 'cash'
-                                                        ? "bg-amber-600 text-white border-amber-600"
-                                                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-                                                )}
-                                            >
-                                                現金 1.5%/月 (NT${Math.round(Number(currentCard.consignmentAgreedValue || currentCard.sellPrice || 0) * 0.015).toLocaleString()})
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setCurrentCard((prev) => ({ ...prev, consignmentRentCurrency: 'diamonds' }))}
-                                                className={cn(
-                                                    "px-2.5 py-1 rounded-lg text-[11px] font-black border cursor-pointer transition",
-                                                    currentCard.consignmentRentCurrency === 'diamonds'
-                                                        ? "bg-cyan-600 text-white border-cyan-600"
-                                                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-                                                )}
-                                            >
-                                                站內鑽石 2%/月 ({Math.round(Number(currentCard.consignmentAgreedValue || currentCard.sellPrice || 0) * 0.02).toLocaleString()} 鑽)
-                                            </button>
-                                        </div>
-                                    )}
+                                    {currentCard.consignmentPlan === 'flagship_rent' && (() => {
+                                        const rentCur = currentCard.consignmentRentCurrency || 'cash';
+                                        const effRentRate =
+                                            typeof currentCard.consignmentMonthlyRentRate === 'number' && Number.isFinite(currentCard.consignmentMonthlyRentRate)
+                                                ? currentCard.consignmentMonthlyRentRate
+                                                : rentCur === 'diamonds'
+                                                ? 0.02
+                                                : 0.015;
+                                        const effRentPct = Math.round(effRentRate * 10000) / 100;
+                                        const baseVal = Number(currentCard.consignmentAgreedValue || currentCard.sellPrice || 0);
+                                        const monthlyAmt = Math.round(baseVal * effRentRate);
+                                        return (
+                                            <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-amber-200 rounded-xl px-3 py-2 text-xs">
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <span className="font-bold text-slate-600 text-[11px]">招牌月租：</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setCurrentCard((prev) => ({
+                                                                ...prev,
+                                                                consignmentRentCurrency: 'cash',
+                                                                consignmentMonthlyRentRate:
+                                                                    prev.consignmentRentCurrency === 'cash' && prev.consignmentMonthlyRentRate !== undefined
+                                                                        ? prev.consignmentMonthlyRentRate
+                                                                        : 0.015,
+                                                            }))
+                                                        }
+                                                        className={cn(
+                                                            "px-2.5 py-1 rounded-lg text-[11px] font-black border cursor-pointer transition",
+                                                            rentCur === 'cash'
+                                                                ? "bg-amber-600 text-white border-amber-600"
+                                                                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                                                        )}
+                                                    >
+                                                        現金
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setCurrentCard((prev) => ({
+                                                                ...prev,
+                                                                consignmentRentCurrency: 'diamonds',
+                                                                consignmentMonthlyRentRate:
+                                                                    prev.consignmentRentCurrency === 'diamonds' && prev.consignmentMonthlyRentRate !== undefined
+                                                                        ? prev.consignmentMonthlyRentRate
+                                                                        : 0.02,
+                                                            }))
+                                                        }
+                                                        className={cn(
+                                                            "px-2.5 py-1 rounded-lg text-[11px] font-black border cursor-pointer transition",
+                                                            rentCur === 'diamonds'
+                                                                ? "bg-cyan-600 text-white border-cyan-600"
+                                                                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                                                        )}
+                                                    >
+                                                        站內鑽石
+                                                    </button>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <Input
+                                                        type="number"
+                                                        min={0}
+                                                        max={100}
+                                                        step={0.1}
+                                                        value={effRentPct}
+                                                        onChange={(e) => {
+                                                            const pct = Number(e.target.value);
+                                                            if (Number.isFinite(pct) && pct >= 0 && pct <= 100) {
+                                                                setCurrentCard((prev) => ({
+                                                                    ...prev,
+                                                                    consignmentMonthlyRentRate: Math.round(pct * 100) / 10000,
+                                                                }));
+                                                            }
+                                                        }}
+                                                        className="w-20 h-8 border-amber-200 rounded-lg font-code font-black text-right text-xs text-amber-900 bg-amber-50/40"
+                                                    />
+                                                    <span className="text-[11px] font-black text-amber-800 whitespace-nowrap tabular-nums">
+                                                        %/月（{rentCur === 'diamonds' ? `${monthlyAmt.toLocaleString()} 鑽` : `NT$${monthlyAmt.toLocaleString()}`}）
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
                                     {currentCard.consignmentPlan === 'standard_cycle' && (
                                         <p className="text-[11px] font-semibold text-amber-800/90 tabular-nums">
                                             {Number(currentCard.consignmentAgreedValue || currentCard.sellPrice || 0) >= 8000
