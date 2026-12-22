@@ -254,9 +254,9 @@ export default function Home() {
             </div>
             
             <p className="text-sm sm:text-lg md:text-xl text-slate-200 max-w-3xl mx-auto font-semibold tracking-wider leading-relaxed px-2">
-              <span className="whitespace-nowrap">線上抽卡</span>
+              <span className="whitespace-nowrap">創新玩法</span>
               <span className="text-amber-300/60 mx-1.5 sm:mx-2">×</span>
-              <span className="whitespace-nowrap">自選許願</span>
+              <span className="whitespace-nowrap">紅利保底</span>
               <span className="text-amber-300/60 mx-1.5 sm:mx-2">×</span>
               <span className="whitespace-nowrap text-[#FDE68A]">公鏈存證</span>
             </p>
