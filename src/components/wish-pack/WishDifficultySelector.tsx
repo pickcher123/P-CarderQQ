@@ -64,7 +64,7 @@ export function WishDifficultySelector({ onSelect }: WishDifficultySelectorProps
       id: 'beginner',
       levelTag: 'LV.1 BEGINNER',
       title: '初級・小資場',
-      subtitle: '無 A 賞・自選 1 張 B 賞 ＋ C / D 賞',
+      subtitle: '自選 1 張 B 賞 ＋ C/D 賞 · 回饋 10% 紅利',
       badge: '小資首選',
       badgeCls: 'border-cyan-300/40 bg-cyan-400/15 text-cyan-200',
       borderCls: 'border-cyan-300/25 hover:border-cyan-300/60',
@@ -83,7 +83,7 @@ export function WishDifficultySelector({ onSelect }: WishDifficultySelectorProps
       id: 'intermediate',
       levelTag: 'LV.2 CLASSIC',
       title: '中級・經典場',
-      subtitle: '自選 1～10 張 A 賞 ＋ B / C / D 全賞',
+      subtitle: '自選 1～10 張 A 賞 ＋ 全賞 · 回饋 10% 紅利',
       badge: '人氣推薦',
       badgeCls: 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_2px_6px_rgba(0,0,0,0.4)]',
       borderCls: 'border-amber-300/55 hover:border-amber-300/90',
@@ -102,7 +102,7 @@ export function WishDifficultySelector({ onSelect }: WishDifficultySelectorProps
       id: 'advanced',
       levelTag: 'LV.3 HIGH ROLLER',
       title: '高級・決戰場',
-      subtitle: 'A ＋ B 賞自由混搭・100% 必中實卡（無 D 賞）',
+      subtitle: 'A＋B 賞自由配比 · 100% 必中實卡',
       badge: '100% 必中實卡',
       badgeCls: 'bg-gradient-to-r from-amber-400 to-rose-500 text-white border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_2px_6px_rgba(0,0,0,0.4)]',
       borderCls: 'border-rose-400/40 hover:border-rose-400/80',
@@ -150,7 +150,7 @@ export function WishDifficultySelector({ onSelect }: WishDifficultySelectorProps
               key={tier.id}
               type="button"
               onClick={() => onSelect(tier.id)}
-              className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border ${tier.surfaceCls} backdrop-blur-2xl p-4 sm:p-6 text-left transition-all duration-200 ease-out hover:-translate-y-1.5 active:translate-y-[4px] cursor-pointer min-h-[210px] sm:min-h-[270px] w-[78vw] max-w-[300px] md:w-auto md:max-w-none shrink-0 snap-center mb-2 ${tier.borderCls} ${tier.embossCls}`}
+              className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border ${tier.surfaceCls} backdrop-blur-2xl p-5 sm:p-6 text-left transition-all duration-200 ease-out hover:-translate-y-1.5 active:translate-y-[4px] cursor-pointer min-h-[190px] sm:min-h-[225px] w-[78vw] max-w-[300px] md:w-auto md:max-w-none shrink-0 snap-center mb-2 ${tier.borderCls} ${tier.embossCls}`}
             >
               {/* 頂部立體斜切光線邊條 */}
               <div
@@ -161,7 +161,7 @@ export function WishDifficultySelector({ onSelect }: WishDifficultySelectorProps
               {/* 頂部柔和反光斜坡（金屬立體感） */}
               <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-white/[0.05] to-transparent" />
 
-              <div className="relative z-10 space-y-3.5">
+              <div className="relative z-10 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div
                     className={`flex h-11 w-11 items-center justify-center rounded-xl border ${tier.iconCls}`}
@@ -176,37 +176,16 @@ export function WishDifficultySelector({ onSelect }: WishDifficultySelectorProps
                 </div>
 
                 <div>
-                  <div className="text-[10px] font-bold tracking-[0.2em] text-slate-400">
-                    {tier.levelTag}
-                  </div>
-                  <h2 className="mt-0.5 text-xl sm:text-2xl font-black font-headline text-white">
+                  <h2 className="text-xl sm:text-2xl font-black font-headline text-white">
                     {tier.title}
                   </h2>
-                  <p className="mt-1 text-xs font-bold text-amber-200/90">
+                  <p className="mt-1.5 text-xs sm:text-[13px] font-bold text-amber-200/90 leading-relaxed">
                     {tier.subtitle}
                   </p>
                 </div>
-
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {tier.chips.map((chip) => (
-                    <span
-                      key={chip}
-                      className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-200"
-                    >
-                      {tier.id === 'advanced' ? (
-                        <Flame className="h-2.5 w-2.5 text-rose-400" />
-                      ) : tier.id === 'beginner' ? (
-                        <Zap className="h-2.5 w-2.5 text-cyan-300" />
-                      ) : (
-                        <ShieldCheck className="h-2.5 w-2.5 text-amber-300" />
-                      )}
-                      {chip}
-                    </span>
-                  ))}
-                </div>
               </div>
 
-              <div className="relative z-10 mt-5 pt-3.5 border-t border-white/[0.08] flex items-center justify-between">
+              <div className="relative z-10 mt-6 pt-3.5 border-t border-white/[0.08] flex items-center justify-between">
                 <span className="text-xs font-black text-slate-200 group-hover:text-[#FDE68A] transition-colors">
                   {tier.ctaLabel}
                 </span>

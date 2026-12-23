@@ -17,6 +17,7 @@ import {
 export const userLevels = [
     { 
         level: '新手收藏家', 
+        shortCode: 'P+1',
         threshold: 0, 
         rebateRate: 0, 
         color: 'text-slate-300', 
@@ -28,6 +29,7 @@ export const userLevels = [
     },
     { 
         level: '進階收藏家', 
+        shortCode: 'P+2',
         threshold: 15000, 
         rebateRate: 1, 
         color: 'text-slate-100', 
@@ -39,6 +41,7 @@ export const userLevels = [
     },
     { 
         level: '資深收藏家', 
+        shortCode: 'P+3',
         threshold: 50000, 
         rebateRate: 1.5, 
         color: 'text-amber-300', 
@@ -50,6 +53,7 @@ export const userLevels = [
     },
     { 
         level: '卡牌大師', 
+        shortCode: 'P+4',
         threshold: 100000, 
         rebateRate: 2, 
         color: 'text-yellow-300', 
@@ -61,6 +65,7 @@ export const userLevels = [
     },
     { 
         level: '殿堂級玩家', 
+        shortCode: 'P+5',
         threshold: 500000, 
         rebateRate: 4, 
         color: 'text-rose-300', 
@@ -72,6 +77,7 @@ export const userLevels = [
     },
     { 
         level: '傳奇收藏家', 
+        shortCode: 'P+6',
         threshold: 1000000, 
         rebateRate: 5, 
         color: 'text-purple-300', 
@@ -83,6 +89,7 @@ export const userLevels = [
     },
     { 
         level: 'P+卡神', 
+        shortCode: 'P+7',
         threshold: 2000000, 
         rebateRate: 10, 
         color: 'text-cyan-300', 
@@ -115,11 +122,11 @@ export function MemberLevelCrown({ level, showLabel = false, className, size = '
     return (
         <div className={cn("flex flex-col items-center gap-3", className)}>
             <div className={cn(
-                "relative flex items-center justify-center rounded-full overflow-hidden transition-transform duration-300",
+                "relative flex items-center justify-center overflow-visible transition-transform duration-300",
                 sizeClasses[size]
             )}>
                 <IconComponent className={cn(
-                    "w-full h-full object-cover scale-[1.08]",
+                    "w-full h-full",
                     levelInfo.animate
                 )} />
             </div>

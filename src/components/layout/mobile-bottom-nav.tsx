@@ -97,7 +97,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
     { 
       id: 'wish-pack',
       href: '/wish-pack', 
-      label: '許願', 
+      label: '許願池', 
       icon: Sparkles, 
       activeColor: "text-[#FDE68A]", 
       activeBg: "bg-white/[0.08] border-amber-300/30 text-white",

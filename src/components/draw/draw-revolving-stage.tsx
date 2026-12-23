@@ -258,7 +258,7 @@ export function DrawRevolvingStage({
     <div className="relative flex flex-col items-center select-none">
       {/* 3D 旋轉門舞台（卡包放大為全頁主角，單抽金額與剩餘抽數直接整合於卡包底部） */}
       <div
-        className="relative w-full h-[375px] sm:h-[480px] py-4 flex items-center justify-center overflow-x-clip overflow-y-visible"
+        className="relative w-full h-[310px] sm:h-[480px] py-1.5 sm:py-4 flex items-center justify-center overflow-x-clip overflow-y-visible"
         style={{ perspective: '1300px' }}
         onTouchStart={(e) => {
           touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -382,7 +382,7 @@ export function DrawRevolvingStage({
                 {/* 實體鋁箔卡包本體（頂部鋸齒 + 金屬壓封 + 枕頭立體膨脹 + 底部鋸齒） */}
                 <div
                   className={cn(
-                    'relative flex flex-col transition-transform duration-300 shadow-2xl',
+                    'relative flex flex-col transition-transform duration-300 shadow-2xl scale-[0.84] sm:scale-100 origin-center',
                     isCenter && 'sm:group-hover:-translate-y-1.5 sm:group-hover:scale-[1.02]',
                     pool.isFeatured
                       ? '[filter:drop-shadow(0_0_26px_rgba(253,230,138,0.42))_drop-shadow(0_16px_28px_rgba(0,0,0,0.8))]'
@@ -564,27 +564,27 @@ export function DrawRevolvingStage({
                     </div>
 
                     {/* 卡包底部：單抽金額（左）＋ 剩餘抽數與進度條（右） */}
-                    <div className="relative z-10 px-3 pb-3.5 pt-1 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1 shrink-0">
+                    <div className="relative z-10 px-2.5 sm:px-3 pb-3 sm:pb-3.5 pt-1 flex items-center justify-between gap-1.5 sm:gap-2">
+                      <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                         {poolIsBoth ? (
                           <span className="inline-flex items-center gap-0.5 shrink-0">
-                            <DiamondIcon className="w-3.5 h-3.5 text-cyan-300" />
-                            <span className="text-[10px] font-bold text-slate-400">/</span>
-                            <PPlusIcon className="w-3.5 h-3.5 text-[#FDE68A]" />
+                            <DiamondIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-300" />
+                            <span className="text-[8.5px] sm:text-[10px] font-bold text-slate-400">/</span>
+                            <PPlusIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FDE68A]" />
                           </span>
                         ) : poolIsPPoint ? (
-                          <PPlusIcon className="w-4 h-4 text-[#FDE68A] shrink-0" />
+                          <PPlusIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FDE68A] shrink-0" />
                         ) : (
-                          <DiamondIcon className="w-4 h-4 text-cyan-300 shrink-0" />
+                          <DiamondIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300 shrink-0" />
                         )}
-                        <span className="text-lg sm:text-xl font-black text-[#FDE68A] tabular-nums tracking-tight leading-none">
+                        <span className="text-sm sm:text-xl font-black text-[#FDE68A] tabular-nums tracking-tight leading-none">
                           {Number(pool.price || 0).toLocaleString()}
                         </span>
-                        <span className="text-[10px] font-bold text-slate-400 self-end">/抽</span>
+                        <span className="text-[8.5px] sm:text-[10px] font-bold text-slate-400 self-end">/抽</span>
                       </div>
 
-                      <div className="flex flex-col items-end min-w-0 flex-1 max-w-[116px] sm:max-w-[132px]">
-                        <div className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-slate-200 tabular-nums whitespace-nowrap">
+                      <div className="flex flex-col items-end min-w-0 flex-1 max-w-[100px] sm:max-w-[132px]">
+                        <div className="flex items-center gap-0.5 sm:gap-1 text-[9px] sm:text-[11px] font-bold text-slate-200 tabular-nums whitespace-nowrap">
                           <span className="text-slate-400">剩</span>
                           <span className={cn('font-black', poolLowStock ? 'text-rose-400' : 'text-white')}>
                             {poolRemaining.toLocaleString()}
@@ -629,7 +629,7 @@ export function DrawRevolvingStage({
 
       {/* 輪播指示點 */}
       {pools.length > 1 && (
-        <div className="flex items-center justify-center gap-1.5 mt-4 pb-3">
+        <div className="flex items-center justify-center gap-1.5 mt-1 sm:mt-4 pb-2.5 sm:pb-3">
           {pools.slice(0, 15).map((p, i) => (
             <button
               key={p.id}

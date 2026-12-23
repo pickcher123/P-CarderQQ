@@ -367,31 +367,32 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                       className="relative flex items-center justify-center [@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-[0.97] transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none group ml-0.5 sm:ml-1 cursor-pointer"
                     >
                       <div className="relative flex items-center justify-center transition-all duration-150 group-hover:brightness-110">
-                        {/* 頭像／等級徽章主體（透明底、無黑框） */}
+                        {/* 頭像／等級徽章主體 */}
                         {userProfile?.photoURL ? (
-                          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden relative bg-transparent">
-                            <SafeImage 
-                              src={userProfile.photoURL} 
-                              alt={userProfile?.username || user?.displayName || 'User'} 
-                              fill
-                              sizes="40px"
-                              className="object-cover" 
-                            />
-                          </div>
+                          <>
+                            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden relative bg-transparent">
+                              <SafeImage 
+                                src={userProfile.photoURL} 
+                                alt={userProfile?.username || user?.displayName || 'User'} 
+                                fill
+                                sizes="40px"
+                                className="object-cover" 
+                              />
+                            </div>
+                            {/* 自訂頭像時保留右下角等級微型皇冠角標 */}
+                            <div className="absolute -bottom-0.5 -right-0.5 flex items-center justify-center w-3.5 h-3.5 rounded-full bg-transparent">
+                              <Crown className={cn(
+                                "w-2.5 h-2.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]",
+                                isHighTier ? "text-amber-400 fill-amber-400/40" : "text-slate-300"
+                              )} />
+                            </div>
+                          </>
                         ) : (
                           <LevelIcon className={cn(
-                            "w-9 h-9 sm:w-10 sm:h-10 bg-transparent mix-blend-lighten",
+                            "w-9 h-9 sm:w-10 sm:h-10 drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)]",
                             levelInfo.animate
                           )} />
                         )}
-
-                        {/* 右下角等級微型皇冠角標（透明底） */}
-                        <div className="absolute -bottom-0.5 -right-0.5 flex items-center justify-center w-3.5 h-3.5 rounded-full bg-transparent">
-                          <Crown className={cn(
-                            "w-2.5 h-2.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]",
-                            isHighTier ? "text-amber-400 fill-amber-400/40" : "text-slate-300"
-                          )} />
-                        </div>
                       </div>
                     </button>
                     </DropdownMenuTrigger>

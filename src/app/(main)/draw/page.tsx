@@ -17,7 +17,6 @@ import { cn } from '@/lib/utils';
 import { PoolCard } from '@/components/pool-card';
 import { DrawRevolvingStage } from '@/components/draw/draw-revolving-stage';
 import { DrawHubSelector, DrawModeSwitcher } from '@/components/draw/DrawModeSwitcher';
-import { OpeningKobeDmBanner } from '@/components/news/OpeningKobeDmBanner';
 import { SportCategoryIcon, resolveSportCategoryKey, type SportCategoryKey } from '@/components/icons';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { useFeatureFlags } from '@/hooks/use-feature-flags';
@@ -369,9 +368,9 @@ export default function DrawPage() {
                 </div>
             </div>
         ) : (
-            <div className="space-y-6 sm:space-y-8 animate-fade-in-up">
+            <div className="space-y-3.5 sm:space-y-8 animate-fade-in-up">
                 {/* 品牌級主題標題區（手機版與電腦版皆置中對齊） */}
-                <div className="relative flex flex-col items-center justify-center text-center gap-1.5 sm:gap-2 px-1 pt-2 sm:pt-4">
+                <div className="relative flex flex-col items-center justify-center text-center gap-1.5 sm:gap-2 px-1 pt-1 sm:pt-4">
                     <h1 className="text-2xl sm:text-4xl font-black font-headline tracking-wide flex items-center justify-center gap-2 leading-tight">
                         <span className="text-white">GodPack</span>
                         <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
@@ -395,21 +394,6 @@ export default function DrawPage() {
                         </span>
                     </div>
                 </div>
-
-                {/* 獨立精選活動主視覺橫幅（與下方展櫃分開，電腦版完整展示、手機版精簡收合） */}
-                <OpeningKobeDmBanner
-                    compactOnMobile
-                    className="mx-0 mt-0 mb-0"
-                    onSelectPool={(pid) => {
-                        const target = allPools.find((p) => p.id === pid);
-                        if (target && (target as any).isVipOnly) {
-                            setSelectedCategoryTab('vip');
-                        }
-                        setViewMode('stage');
-                        setFocusedPoolId(pid);
-                        showcaseRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }}
-                />
 
                 {/* 下方一體化精品展櫃（透明背景，讓後方星空與流星直接穿透） */}
                 <div ref={showcaseRef} className="relative rounded-2xl border border-amber-300/25 bg-transparent backdrop-blur-[1px] shadow-[0_24px_64px_rgba(0,0,0,0.4)] overflow-hidden">
