@@ -842,10 +842,31 @@ export async function POST(req: Request) {
         })
       );
 
+      const cardProbRecord: Record<string, number> = {};
+      if (difficulty === 'advanced') {
+        selectedCards.forEach((c) => {
+          const pct = Number(customProbMap[c.id] || 0);
+          if (pct > 0) cardProbRecord[c.id] = pct / 100;
+        });
+      } else if (Array.isArray(calc.cards)) {
+        calc.cards.forEach((cp) => {
+          if (cp.cardId && cp.probability > 0) cardProbRecord[cp.cardId] = cp.probability;
+        });
+      }
+
+      const winnerName =
+        String(userData.username || userData.displayName || '').trim() || '神秘藏家';
+
       return {
         drawId: drawRef.id,
         outcomes,
         pendingImageHydrations,
+        winnerName,
+        singlePrice: calc.singlePrice,
+        difficultyLabel,
+        probA: calc.probA,
+        probB: calc.probB,
+        cardProbRecord,
         totalCost: actualTotalCost,
         actualDrawCount,
         stoppedEarlyReason,
@@ -859,7 +880,16 @@ export async function POST(req: Request) {
     });
 
     // 針對抽中但圖片存在 allCards 的實體 B/C/D 賞卡片，即時補齊圖片並同步寫回收藏庫 userCards
-    const { pendingImageHydrations, ...publicResult } = txResult;
+    const {
+      pendingImageHydrations,
+      winnerName,
+      singlePrice: finalSinglePrice,
+      difficultyLabel: finalDifficultyLabel,
+      probA: finalProbA,
+      probB: finalProbB,
+      cardProbRecord,
+      ...publicResult
+    } = txResult;
     if (pendingImageHydrations.length > 0) {
       try {
         const uniqueSrcIds = Array.from(new Set(pendingImageHydrations.map((h) => h.sourceCardId)));
@@ -893,6 +923,55 @@ export async function POST(req: Request) {
       } catch (hydrateErr) {
         console.warn('[POST /api/wish-pack/draw] 補齊抽中卡片圖片失敗:', hydrateErr);
       }
+    }
+
+    // 非同步發布許願池大獎爆擊公告至榮耀榜（記錄命中機率與賠率倍數）
+    try {
+      const qualifyingWins = publicResult.outcomes.filter((o) => {
+        if (!o || !o.title || !o.value || o.value <= 0) return false;
+        if (difficulty === 'advanced') {
+          return o.value >= finalSinglePrice * 1.3;
+        }
+        if (difficulty === 'beginner') {
+          return o.tier === 'B';
+        }
+        // 中級場：中 A 賞必登榜；中實體 B 賞且倍率 >= 2x 亦登榜
+        return o.tier === 'A' || (o.tier === 'B' && o.value >= finalSinglePrice * 2);
+      });
+
+      if (qualifyingWins.length > 0) {
+        await Promise.allSettled(
+          qualifyingWins.map((hit) => {
+            const rawProb =
+              (hit.cardId && cardProbRecord[hit.cardId]) ||
+              (hit.tier === 'A' ? finalProbA : finalProbB);
+            const hitProbPct = Number(Math.max(0.01, Math.min(99.99, rawProb * 100)).toFixed(2));
+            const multiplier = Number((hit.value / Math.max(1, finalSinglePrice)).toFixed(1));
+            return db.collection('announcements').add(
+              cleanFirestoreData({
+                username: winnerName,
+                action: '許願爆擊',
+                prize: hit.title,
+                prizeImageUrl: hit.imageUrl || '',
+                rarity: hit.tier === 'A' ? 'legendary' : 'rare',
+                tierCode: hit.tier,
+                section: 'wish-pack',
+                difficulty,
+                difficultyLabel: finalDifficultyLabel,
+                singlePrice: finalSinglePrice,
+                cardValue: hit.value,
+                hitProbPct,
+                multiplier,
+                poolName: `許願池・${finalDifficultyLabel}`,
+                fairnessHash: publicResult.provablyFair?.serverHash || '',
+                timestamp: FieldValue.serverTimestamp(),
+              })
+            );
+          })
+        );
+      }
+    } catch (announceErr) {
+      console.warn('[POST /api/wish-pack/draw] 發布許願大獎公告失敗:', announceErr);
     }
 
     return NextResponse.json({

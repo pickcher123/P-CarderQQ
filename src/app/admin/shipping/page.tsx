@@ -33,6 +33,8 @@ type OrderStatus = 'pending' | 'processing' | 'shipped' | 'cancelled';
 
 interface ShippedCard {
     cardId: string;
+    sourceCardId?: string;
+    inventoryCode?: string;
     name?: string;
     imageUrl?: string;
     serialNumber?: string;
@@ -104,6 +106,7 @@ interface CardData {
     name: string;
     imageUrl: string;
     backImageUrl?: string;
+    inventoryCode?: string | null;
 }
 
 const statusTabs = [
@@ -120,6 +123,71 @@ function OrderDetailsDialog({ order, cardMap, isOpen, onOpenChange }: {
     isOpen: boolean,
     onOpenChange: (_open: boolean) => void 
 }) {
+    const firestore = useFirestore();
+    const [resolvedCodes, setResolvedCodes] = useState<Record<string, string>>({});
+
+    // 若卡片來自許願池（cardId 為 wish_catalog / wish_shared_pools 文件 ID 且無 sourceCardId），自動反查 allCards 補齊貨號
+    useEffect(() => {
+        if (!isOpen || !order?.cardIds?.length || !firestore) return;
+        let cancelled = false;
+
+        const unresolved = order.cardIds.filter((c) => {
+            const directCode =
+                (c.inventoryCode || '').trim() ||
+                (c.sourceCardId ? (cardMap.get(c.sourceCardId)?.inventoryCode || '').trim() : '') ||
+                (cardMap.get(c.cardId)?.inventoryCode || '').trim();
+            return !directCode && Boolean(c.cardId);
+        });
+
+        if (unresolved.length === 0) return;
+
+        (async () => {
+            const nextMap: Record<string, string> = {};
+            for (const c of unresolved) {
+                if (cancelled) return;
+                try {
+                    // 先試 wish_catalog，再試 wish_shared_pools
+                    let srcId = c.sourceCardId || '';
+                    let code = '';
+                    if (!srcId) {
+                        const catSnap = await getDoc(doc(firestore, 'wish_catalog', c.cardId));
+                        if (catSnap.exists()) {
+                            const d = catSnap.data() as any;
+                            code = String(d?.inventoryCode || '').trim();
+                            srcId = String(d?.sourceCardId || '').trim();
+                        }
+                    }
+                    if (!code && !srcId) {
+                        const sharedSnap = await getDoc(doc(firestore, 'wish_shared_pools', c.cardId));
+                        if (sharedSnap.exists()) {
+                            const d = sharedSnap.data() as any;
+                            code = String(d?.inventoryCode || '').trim();
+                            srcId = String(d?.sourceCardId || '').trim();
+                        }
+                    }
+                    if (!code && srcId) {
+                        const allSnap = await getDoc(doc(firestore, 'allCards', srcId));
+                        if (allSnap.exists()) {
+                            code = String((allSnap.data() as any)?.inventoryCode || '').trim();
+                        }
+                    }
+                    if (code) {
+                        nextMap[c.cardId] = code;
+                    }
+                } catch {
+                    // ignore
+                }
+            }
+            if (!cancelled && Object.keys(nextMap).length > 0) {
+                setResolvedCodes((prev) => ({ ...prev, ...nextMap }));
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen, order, cardMap, firestore]);
+
     if (!order) return null;
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
@@ -140,19 +208,32 @@ function OrderDetailsDialog({ order, cardMap, isOpen, onOpenChange }: {
                     ) : (
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
                             {order.cardIds?.map((c, i) => {
-                                const cardInfo = cardMap.get(c.cardId);
+                                const cardInfo =
+                                    (c.sourceCardId ? cardMap.get(c.sourceCardId) : undefined) ||
+                                    cardMap.get(c.cardId);
                                 const displayName = cardInfo?.name || c.name || '未知卡片';
                                 const displayImage = cardInfo?.imageUrl || c.imageUrl || '';
+                                const inventoryCode = (
+                                    c.inventoryCode ||
+                                    cardInfo?.inventoryCode ||
+                                    resolvedCodes[c.cardId] ||
+                                    ''
+                                ).trim();
                                 return (
                                     <div key={i} className="space-y-2">
                                         <div className="relative aspect-[2.5/3.5] rounded-xl border border-slate-100 bg-slate-50 overflow-hidden shadow-sm">
                                             {displayImage ? <SafeImage src={displayImage} alt={displayName} fill className="object-cover" /> : <ImageIcon className="absolute inset-0 m-auto text-slate-200" />}
                                         </div>
-                                        <p className="text-[10px] font-bold text-slate-900 truncate" title={displayName}>{displayName}</p>
-                                        <div className="flex items-center gap-1 flex-wrap">
-                                            <Badge className="text-[8px] h-4 uppercase font-bold" variant="outline">{c.rarity}</Badge>
-                                            {c.serialNumber && (
-                                                <Badge className="text-[8px] h-4 font-mono font-bold" variant="secondary">#{c.serialNumber}</Badge>
+                                        <p className="text-xs font-bold text-slate-900 truncate" title={displayName}>{displayName}</p>
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                            {inventoryCode ? (
+                                                <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-xs font-mono font-black text-indigo-900 select-all">
+                                                    貨號：{inventoryCode}
+                                                </span>
+                                            ) : (
+                                                <span className="inline-flex items-center rounded-lg bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                                                    未設定貨號
+                                                </span>
                                             )}
                                         </div>
                                     </div>
@@ -237,6 +318,7 @@ export default function ShippingAdminPage() {
     allOrders.forEach(order => {
       order.cardIds?.forEach(c => {
         if (c?.cardId) ids.add(c.cardId);
+        if (c?.sourceCardId) ids.add(c.sourceCardId);
       });
     });
     return Array.from(ids);

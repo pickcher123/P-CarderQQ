@@ -81,6 +81,7 @@ export async function POST(req: Request) {
         verifiedCards.push({
           cardId: c.cardId || snap.id,
           ...(c.sourceCardId ? { sourceCardId: c.sourceCardId } : {}),
+          ...(c.inventoryCode ? { inventoryCode: c.inventoryCode } : {}),
           name: c.name || '典藏球員卡',
           imageUrl: c.imageUrl || '',
           backImageUrl: c.backImageUrl || '',

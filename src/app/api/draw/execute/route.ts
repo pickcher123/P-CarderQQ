@@ -751,20 +751,24 @@ export async function POST(req: Request) {
                 hasProtection: poolData.hasProtection !== false,
                 isBlindBoxMode: Boolean(poolData.isBlindBoxMode),
                 poolName: poolData.name || '',
+                poolPrice: Number(poolData.price || 0),
                 winnerName: userData?.username || decodedToken.name || '神秘藏家',
                 fairness: pfRound,
             };
         });
 
-        // 非同步發布中獎榮譽榜公告（盲盒模式不播報）
-        if (!txResult.isBlindBoxMode) {
+        // 非同步發布中獎榮譽榜公告（進行中卡池由前台 API 自動封印為神秘金包防劇透，完售後自動解封卡面）
+        {
             const bigHits = txResult.drawn.filter(
                 (p: any) => (p.type === 'card' || p.type === 'last-prize') && (p.rarity === 'legendary' || p.rarity === 'rare')
             );
             if (bigHits.length > 0) {
                 Promise.allSettled(
-                    bigHits.map((hit: any) =>
-                        adminDb.collection('announcements').add(
+                    bigHits.map((hit: any) => {
+                        const cardVal = Number(hit.sellPrice || hit.value || 0);
+                        const singleP = Number(txResult.poolPrice || 0);
+                        const mult = singleP > 0 && cardVal > 0 ? Number((cardVal / singleP).toFixed(1)) : undefined;
+                        return adminDb.collection('announcements').add(
                             cleanFirestoreData({
                                 username: txResult.winnerName,
                                 action: hit.type === 'last-prize' ? '抱走了最後賞' : '抽中了',
@@ -772,11 +776,15 @@ export async function POST(req: Request) {
                                 prizeImageUrl: hit.imageUrl || '',
                                 rarity: hit.rarity || 'legendary',
                                 section: 'draw',
+                                poolId,
                                 poolName: txResult.poolName,
+                                singlePrice: singleP > 0 ? singleP : undefined,
+                                cardValue: cardVal > 0 ? cardVal : undefined,
+                                multiplier: mult,
                                 timestamp: FieldValue.serverTimestamp(),
                             })
-                        )
-                    )
+                        );
+                    })
                 ).catch(() => {});
             }
         }

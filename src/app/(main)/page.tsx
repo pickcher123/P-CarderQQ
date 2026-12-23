@@ -33,6 +33,7 @@ const FloatingCardsBackground = dynamic(() => import('@/components/floating-card
 const PoolCard = dynamic(() => import('@/components/pool-card').then(m => m.PoolCard), { ssr: false });
 const PromoRedeemModal = dynamic(() => import('@/components/events/PromoRedeemModal').then(m => m.PromoRedeemModal), { ssr: false });
 const WhyChooseBentoGrid = dynamic(() => import('@/components/home/WhyChooseBentoGrid').then(m => m.WhyChooseBentoGrid), { ssr: false });
+const HomeBigWinsShowcase = dynamic(() => import('@/components/home/HomeBigWinsShowcase').then(m => m.HomeBigWinsShowcase), { ssr: false });
 const GetYourPackModal = dynamic(() => import('@/components/home/GetYourPackModal').then(m => m.GetYourPackModal), { ssr: false });
 
 interface NewsItem {
@@ -347,6 +348,9 @@ export default function Home() {
         isCommunityClaimed={isCommunityClaimed}
         isClaimingCommunity={isClaimingCommunity}
       />
+
+      {/* 實戰大獎榮耀榜（許願池爆擊機率與賠率專區 × GodPack 一番賞大獎） */}
+      <HomeBigWinsShowcase />
 
       {/* 最新消息 */}
       <section className="relative py-10 sm:py-16 bg-[#060912]/80 border-y border-white/[0.06] overflow-hidden">

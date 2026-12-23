@@ -28,7 +28,7 @@ import {
     Disc3,
     Crown
 } from 'lucide-react';
-import { DailyWheelTab } from './DailyWheelTab';
+import { DailyBingoPanel } from './DailyBingoPanel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -754,10 +754,17 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
     const showCommunityCard = !isCommunityClaimed;
     const areAllRegularRewardsClaimed = !showStarterCard && !showCommunityCard;
 
+    const isRedeemMode = initialTab === 'redeem' || initialTab === 'history';
+
     return (
         <>
             <Dialog open={open} onOpenChange={onOpenChange}>
-                <DialogContent className="w-[calc(100vw-20px)] sm:w-full sm:max-w-lg h-auto max-h-[88vh] flex flex-col p-0 gap-0 overflow-hidden bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] border border-amber-300/25 rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.9)] text-slate-100">
+                <DialogContent
+                    className={cn(
+                        "w-[calc(100vw-16px)] sm:w-full h-auto max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] border border-amber-300/25 rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.9)] text-slate-100",
+                        isRedeemMode ? "sm:max-w-lg" : "sm:max-w-2xl"
+                    )}
+                >
                     {/* 頂部香檳金光線邊條與四角精雕角標 */}
                     <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-30" />
                     <div className="absolute inset-x-8 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-30" />
@@ -767,73 +774,41 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                     <span className="absolute bottom-2 right-2 w-3 h-3 border-b border-r border-amber-300/35 rounded-br-[3px] pointer-events-none z-30" aria-hidden="true" />
 
                     {/* 1. 頂部標題艙 */}
-                    <DialogHeader className="relative px-4 sm:px-5 pt-4 sm:pt-5 pb-3.5 border-b border-amber-300/15 shrink-0 pr-12 text-left overflow-hidden">
+                    <DialogHeader className="relative px-4 sm:px-5 pt-4 pb-3 border-b border-amber-300/15 shrink-0 pr-12 text-left overflow-hidden">
                         <div className="absolute -top-12 -left-8 w-64 h-28 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
                         <div className="relative z-10 flex items-center gap-3">
                             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/40 shadow-[inset_0_1px_0_rgba(253,230,138,0.3)] flex items-center justify-center shrink-0">
-                                <Ticket className="w-5 h-5 text-[#FDE68A]" />
+                                {isRedeemMode ? (
+                                    <KeyRound className="w-5 h-5 text-[#FDE68A]" />
+                                ) : (
+                                    <Ticket className="w-5 h-5 text-[#FDE68A]" />
+                                )}
                             </div>
                             <div className="min-w-0">
-                                <DialogTitle className="text-base sm:text-lg font-black tracking-wide flex items-center gap-1.5">
+                                <DialogTitle className="text-base sm:text-lg font-black tracking-wide flex items-center gap-2">
                                     <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
-                                        每日轉盤
+                                        {isRedeemMode ? '兌換碼中心' : '每日 Bingo'}
                                     </span>
+                                    {!isRedeemMode && (
+                                        <span className="rounded-full border border-amber-300/40 bg-amber-400/15 px-2 py-0.5 text-[10px] font-black text-[#FDE68A]">
+                                            免費抽鑽石
+                                        </span>
+                                    )}
                                 </DialogTitle>
                                 <DialogDescription className="sr-only">
-                                    每日轉盤與兌換碼中心
+                                    {isRedeemMode ? '活動優惠代碼兌換中心' : '每日免費選 1 號，每晚 21:00 開獎送鑽石'}
                                 </DialogDescription>
                             </div>
                         </div>
                     </DialogHeader>
 
-                    {/* 2. 內嵌分頁導覽列 */}
-                    <div className="relative z-10 shrink-0 bg-black/40 border-b border-white/[0.07] px-4 sm:px-5 py-2.5">
-                        <div className="grid grid-cols-2 gap-1 bg-black/45 p-1 rounded-xl border border-white/[0.07]">
-                            <button
-                                type="button"
-                                onClick={() => setSelectedTab('wheel')}
-                                className={cn(
-                                    "py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
-                                    selectedTab === 'wheel'
-                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm"
-                                        : "text-slate-400 hover:text-white"
-                                )}
-                            >
-                                <Disc3 className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate">每日轉盤</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setSelectedTab('redeem')}
-                                className={cn(
-                                    "py-1.5 px-1 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
-                                    selectedTab === 'redeem'
-                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm"
-                                        : "text-slate-400 hover:text-white"
-                                )}
-                            >
-                                <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate">兌換碼</span>
-                            </button>
-                        </div>
-                    </div>
+                    {/* 2. 內容展艙 */}
+                    <div className="flex-1 p-3.5 sm:p-5 space-y-4 overflow-y-auto overscroll-contain bg-[radial-gradient(ellipse_75%_35%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]">
+                        {/* 1. 每日 Bingo */}
+                        {!isRedeemMode && <DailyBingoPanel />}
 
-                    {/* 3. 內容展艙（每日轉盤固定一屏不出現捲軸，避免旋轉時跑版） */}
-                    <div
-                        className={cn(
-                            "flex-1 p-4 sm:p-5 space-y-4 bg-[radial-gradient(ellipse_75%_35%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]",
-                            selectedTab === 'wheel'
-                                ? "overflow-hidden flex flex-col justify-center"
-                                : "overflow-y-auto overscroll-contain"
-                        )}
-                    >
-                        {/* 1. 每日轉盤 */}
-                        {selectedTab === 'wheel' && (
-                            <DailyWheelTab userProfile={userProfile} />
-                        )}
-
-                        {/* 2. 兌換碼 */}
-                        {selectedTab === 'redeem' && (
+                        {/* 2. 兌換碼（已移至會員中心開啟） */}
+                        {isRedeemMode && selectedTab === 'redeem' && (
                             <div className="space-y-4">
                                 {/* 一體化福利清單盒 */}
                                 {areAllRegularRewardsClaimed ? (
@@ -1131,22 +1106,23 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
 
                     <DialogFooter className="p-3 sm:p-4 border-t border-slate-800/80 shrink-0 bg-[#0c101a] !flex-row flex-row items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-[11px] text-slate-500 truncate">
-                                {selectedTab === 'wheel' ? '每日免費 1 次・00:00 重置' : '每個代碼限領取乙次'}
+                            <span className="text-[11px] text-slate-400 truncate">
+                                {!isRedeemMode ? '每日免費選 1 號・每晚 21:00 開獎' : '每個代碼限領取乙次'}
                             </span>
-                            {selectedTab === 'wheel' && (() => {
+                            {!isRedeemMode && (() => {
                                 const twToday = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
-                                const spunToday = (userProfile as any)?.lastDailyWheelDate === twToday;
+                                const pickedToday = (userProfile as any)?.lastDailyBingoDate === twToday;
+                                const myNum = (userProfile as any)?.lastDailyBingoNumber;
                                 return (
                                     <span
                                         className={cn(
-                                            'text-[10px] font-black px-2 py-0.5 rounded-full border shrink-0',
-                                            spunToday
+                                            'text-[10px] font-black px-2 py-0.5 rounded-full border shrink-0 tabular-nums',
+                                            pickedToday
                                                 ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
                                                 : 'bg-amber-400/15 border-amber-300/40 text-[#FDE68A]'
                                         )}
                                     >
-                                        {spunToday ? '今日已領取' : '今日可抽'}
+                                        {pickedToday ? (myNum ? `已選 #${myNum}` : '今日已選號') : '今日可選號'}
                                     </span>
                                 );
                             })()}

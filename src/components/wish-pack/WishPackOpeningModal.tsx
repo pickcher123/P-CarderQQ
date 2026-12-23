@@ -319,28 +319,26 @@ export function WishPackOpeningModal({
 
           <div className="overflow-y-auto p-3 sm:p-4 flex flex-col items-center gap-2.5 sm:gap-3">
             <div className={`w-full flex flex-row items-stretch gap-2.5 sm:gap-3.5 ${selectedCardProbs.length === 0 ? 'justify-center' : ''}`}>
-              {/* 有自選卡片時，手機版隱藏左側卡包，把完整寬度留給目標大獎卡片展示 */}
-              <div
-                className={`shrink-0 items-center justify-center ${
-                  selectedCardProbs.length > 0 ? 'hidden sm:flex' : 'flex'
-                }`}
-              >
-                <div className="w-[152px] shrink-0">
-                  <WishPackFoilCard
-                    sport={sport}
-                    topCard={topCard}
-                    selectedCount={selectedCount}
-                    singlePrice={singlePrice}
-                    probAPct={probAPct}
-                    tierLabel={tierLabel}
-                    clickable={false}
-                    compact
-                  />
+              {/* 有自選卡片時，全裝置皆隱藏左側卡包，把完整寬度留給目標大獎卡片展示 */}
+              {selectedCardProbs.length === 0 && (
+                <div className="shrink-0 flex items-center justify-center">
+                  <div className="w-[152px] shrink-0">
+                    <WishPackFoilCard
+                      sport={sport}
+                      topCard={topCard}
+                      selectedCount={selectedCount}
+                      singlePrice={singlePrice}
+                      probAPct={probAPct}
+                      tierLabel={tierLabel}
+                      clickable={false}
+                      compact
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               {selectedCardProbs.length > 0 && (
-                <div className="flex-1 min-w-0 flex flex-col rounded-xl border border-white/[0.08] bg-white/[0.03] p-2.5">
+                <div className="flex-1 min-w-0 flex flex-col rounded-xl border border-white/[0.08] bg-white/[0.03] p-2.5 sm:p-3">
                   <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-white/[0.08] text-xs gap-1">
                     <span className="font-bold text-amber-200 truncate">
                       目標大獎（{selectedCardProbs.length}張）
@@ -350,12 +348,14 @@ export function WishPackOpeningModal({
                     </span>
                   </div>
                   <div
-                    className={`flex-1 max-h-[250px] sm:max-h-[225px] overflow-y-auto grid gap-2 pr-0.5 content-start ${
+                    className={`flex-1 max-h-[260px] sm:max-h-[280px] overflow-y-auto grid gap-2 pr-0.5 content-start ${
                       selectedCardProbs.length === 1
-                        ? 'grid-cols-1 sm:grid-cols-2'
+                        ? 'grid-cols-1'
                         : selectedCardProbs.length === 2
-                        ? 'grid-cols-2'
-                        : 'grid-cols-3 sm:grid-cols-2'
+                        ? 'grid-cols-2 max-w-[340px] mx-auto w-full'
+                        : selectedCardProbs.length === 3
+                        ? 'grid-cols-3'
+                        : 'grid-cols-3 sm:grid-cols-4'
                     }`}
                   >
                     {selectedCardProbs.map((item) => {
@@ -365,7 +365,7 @@ export function WishPackOpeningModal({
                         <div
                           key={item.cardId}
                           className={`flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-black/40 p-1.5 ${
-                            selectedCardProbs.length === 1 ? 'w-[150px] mx-auto sm:w-full sm:mx-0' : ''
+                            selectedCardProbs.length === 1 ? 'w-[156px] mx-auto' : ''
                           }`}
                         >
                           <div className="aspect-[3/4] w-full rounded bg-white/[0.02] flex items-center justify-center overflow-hidden">

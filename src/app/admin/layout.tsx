@@ -658,6 +658,7 @@ export default function AdminLayout({
     { prefix: '/admin/consignment', permission: 'agents' },
     { prefix: '/admin/conversions', permission: 'orders' },
     { prefix: '/admin/daily-wheel', permission: 'rewards' },
+    { prefix: '/admin/daily-bingo', permission: 'rewards' },
     { prefix: '/admin/coupons', permission: 'rewards' },
     { prefix: '/admin/betting', permission: 'card-pools' },
     { prefix: '/admin/lucky-bags', permission: 'card-pools' },

@@ -73,6 +73,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn, toSafeDate } from "@/lib/utils";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+
+const PromoRedeemModal = dynamic(
+    () => import('@/components/events/PromoRedeemModal').then((m) => m.PromoRedeemModal),
+    { ssr: false }
+);
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -1292,6 +1297,7 @@ export default function UnifiedMemberCenterPage() {
     const router = useRouter();
     const { toast } = useToast();
     const [isMounted, setIsMounted] = useState(false);
+    const [isRedeemModalOpen, setIsRedeemModalOpen] = useState(false);
     
     useEffect(() => {
         setIsMounted(true);
@@ -1623,8 +1629,20 @@ export default function UnifiedMemberCenterPage() {
                             </div>
                         </div>
 
-                        {/* 右側：榮耀排行榜入口（手機版緊湊高度） */}
-                        <div className="grid grid-cols-2 gap-1.5 w-full md:w-auto md:flex md:items-center md:gap-2 shrink-0">
+                        {/* 右側：兌換碼與榮耀排行榜入口（手機版緊湊高度） */}
+                        <div className="grid grid-cols-3 gap-1.5 w-full md:w-auto md:flex md:items-center md:gap-2 shrink-0">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setIsRedeemModalOpen(true)}
+                                className="w-full md:w-auto h-7 sm:h-9 px-2 sm:px-3 text-[10.5px] sm:text-xs font-bold text-[#FDE68A] hover:text-amber-200 bg-amber-400/[0.08] hover:bg-amber-400/[0.15] border border-amber-300/35 hover:border-amber-300/60 rounded-lg sm:rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center"
+                                title="兌換活動代碼"
+                            >
+                                <Ticket className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FDE68A] mr-1 shrink-0" />
+                                <span>兌換碼</span>
+                            </Button>
+
                             <LeaderboardDialog
                                 currentUser={leaderboardCurrentUser}
                                 currentUserAP={currentUnlockedAP}
@@ -1865,6 +1883,14 @@ export default function UnifiedMemberCenterPage() {
                     </TabsContent>
                 </Tabs>
             </div>
+
+            {isRedeemModalOpen && (
+                <PromoRedeemModal
+                    open={isRedeemModalOpen}
+                    onOpenChange={setIsRedeemModalOpen}
+                    initialTab="redeem"
+                />
+            )}
         </div>
     );
 }

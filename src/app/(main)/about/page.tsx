@@ -40,7 +40,7 @@ import { cn } from '@/lib/utils';
 
 export default function AboutPage() {
   const { toast } = useToast();
-  const originImageUrl = '/images/brand-story-origin.png';
+  const originImageUrl = '/images/about-founder-anime.jpg';
 
   const [activeTab, setActiveTab] = useState(0);
   const [slideDir, setSlideDir] = useState<1 | -1>(1);
@@ -74,7 +74,7 @@ export default function AboutPage() {
     {
       id: 'origin',
       tag: '01 品牌起源',
-      title: '那一聲清脆的撕裂，是藏家心中最純粹的悸動',
+      title: '把中間抽成還給玩家，打造能長久玩下去的收藏舞台',
       icon: Heart,
       accentColor: 'text-[#FDE68A]',
       badgeBg: 'bg-amber-400/15 border-amber-300/35 text-[#FDE68A]',
@@ -135,7 +135,7 @@ export default function AboutPage() {
     {
       icon: Zap,
       title: "Wish Pack 自選許願 × 多元會員生態",
-      desc: "主打自選目標卡的 Wish Pack（初級小資／中級經典／高級 100% 必中決戰場）、活動回饋 God Pack、VIP 每日專屬寶箱、每日轉盤與卡展行事曆。",
+      desc: "主打自選目標卡的 Wish Pack（初級小資／中級經典／高級 100% 必中決戰場）、活動回饋 God Pack、VIP 每日專屬寶箱、每日 Bingo 搶號與卡展行事曆。",
       color: "text-[#FDE68A] bg-amber-400/10 border-amber-300/30"
     }
   ];
@@ -253,14 +253,14 @@ export default function AboutPage() {
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
                   <div className="md:col-span-7 space-y-3">
                     <h2 className="text-xl sm:text-2xl font-black font-headline text-white leading-snug">
-                      那一聲清脆的撕裂，是藏家心中最純粹的悸動
+                      把中間抽成還給玩家，打造能長久玩下去的收藏舞台
                     </h2>
                     <div className="space-y-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed font-normal">
                       <p>
-                        還記得小時候，手裡緊握著累積已久的零用錢，屏息凝神撕開卡包的那一秒嗎？那一瞬間的期待與驚喜，是每一位球卡收藏家心中最難忘的熱血回憶。
+                        在創立 P+CARDER 之前，我們已深耕線上與線下球卡一番賞及福袋經營超過兩年。過去長期透過第三方平台營運，眼看著每一筆消費與創新玩法都被層層抽成，這些龐大的隱形成本最終只會壓縮到玩家的體驗與回饋。
                       </p>
                       <p>
-                        隨著時代演進，收藏形式不斷創新，但那份「期待感與珍藏價值」不該改變。P+CARDER 的誕生，正是為了在數位時代中將實體球卡體驗結合極致流暢的線上樂趣，讓每位卡友都能安心典藏屬於自己的夢幻卡款。
+                        因此我們決定親自打造專屬網站——把原本被抽走的中間費用，實實在在地回饋給每一位支持我們的藏家。我們希望這裡是能讓大家安心、長長久久玩下去的樂園，既有機會收穫實質回報，更能親手抽中那張夢寐以求的心愛卡片。
                       </p>
                     </div>
                   </div>
@@ -279,7 +279,7 @@ export default function AboutPage() {
                       <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent opacity-70" />
                       <div className="absolute bottom-2.5 left-2.5 right-2.5 p-2 rounded-xl bg-slate-950/80 backdrop-blur-md border border-white/10 text-[11px] text-slate-300 flex items-center gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                        <span className="font-bold text-white truncate">正版實品卡片嚴選認證</span>
+                        <span className="font-bold text-white truncate">兩年線上線下卡展實戰經驗 · 正版實品嚴選</span>
                       </div>
                     </div>
                   </div>

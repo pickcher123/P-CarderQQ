@@ -1672,32 +1672,10 @@ export default function WishPackPage() {
             </div>
             <div className="h-full flex flex-col justify-between rounded-2xl border border-white/[0.1] border-t-amber-300/65 bg-[#0a0f1c] p-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.85)] gap-2.5">
 
-              {/* 上半部：縮小專屬卡包（左）× 已選 A 賞清單／高級場滑桿（右）並排（手機高級場顯示機率滑桿） */}
-              <div className={`${isAdvanced ? 'flex' : 'hidden lg:flex'} flex-col sm:flex-row items-center sm:items-stretch gap-3`}>
-                <div ref={packTargetRef} className="hidden lg:block w-[168px] shrink-0">
-                  <WishPackFoilCard
-                    compact
-                    tierLabel={isAdvanced ? '必中' : isBeginner ? 'B 賞' : 'A 賞'}
-                    sport={lockedSport || sportFilter}
-                    topCard={topSelectedCard}
-                    selectedCount={selectedCards.length}
-                    singlePrice={calculation?.singlePrice ?? singlePrice}
-                    probAPct={
-                      calculation
-                        ? isAdvanced
-                          ? 100
-                          : (isBeginner ? calculation.probB : calculation.probA) * 100
-                        : 0
-                    }
-                    pulseKey={packPulseKey}
-                    clickable={Boolean(calculation)}
-                    onClick={() => openPackCeremony(1)}
-                    ctaHint={isAdvanced ? '100% 必中 · 點擊單抽' : 'STEP 3 · 點擊開卡'}
-                  />
-                </div>
-
-                {/* 右側：進度條 + 儲存/分享組合 + 已選目標清單 */}
-                <div className="flex-1 min-w-0 w-full flex flex-col gap-2">
+              {/* 上半部：已選 A 賞清單／高級場機率配置 */}
+              <div className={`${isAdvanced ? 'flex' : 'hidden lg:flex'} flex-col gap-3`}>
+                {/* 進度條 + 儲存/分享組合 + 已選目標清單 */}
+                <div ref={packTargetRef} className="flex-1 min-w-0 w-full flex flex-col gap-2">
                   <div>
                     <div className="flex items-center justify-between text-[11px] gap-1">
                       <span className="font-semibold text-white whitespace-nowrap">
@@ -2375,12 +2353,12 @@ export default function WishPackPage() {
                     </>
                   )}
 
-                  {/* 手機版 STEP 3 主 CTA 按鈕（電腦版直接點擊上方卡包開抽，避免重複） */}
+                  {/* STEP 3 主 CTA 按鈕（手機版與電腦版統一顯示） */}
                   <button
                     type="button"
                     disabled={drawing}
                     onClick={() => openPackCeremony(1)}
-                    className="lg:hidden w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-3.5 text-sm sm:text-base font-black text-[#120d02] shadow-[0_6px_20px_rgba(251,191,36,0.3)] hover:brightness-105 disabled:opacity-50 cursor-pointer transition tabular-nums"
+                    className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-3.5 text-sm sm:text-base font-black text-[#120d02] shadow-[0_6px_20px_rgba(251,191,36,0.3)] hover:brightness-105 disabled:opacity-50 cursor-pointer transition tabular-nums"
                   >
                     {isAdvanced
                       ? `100% 必中・立即單抽（${calculation.singlePrice.toLocaleString()} 鑽）→`

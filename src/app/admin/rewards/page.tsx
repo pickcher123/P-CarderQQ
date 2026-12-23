@@ -24,11 +24,11 @@ const DEFAULT_LEVELS: LevelBenefit[] = [
   { level: 'P+卡神', threshold: 2000000, freeShipping: false, depositBonus: 0, cashbackRate: 10 },
 ];
 
-const EmbeddedDailyWheelTab = dynamic(() => import('../daily-wheel/page'), {
+const EmbeddedDailyBingoTab = dynamic(() => import('../daily-bingo/page'), {
   ssr: false,
   loading: () => (
     <div className="py-16 flex items-center justify-center gap-2 text-xs text-slate-500">
-      <Loader2 className="h-4 w-4 animate-spin" /> 正在載入每日轉盤設定...
+      <Loader2 className="h-4 w-4 animate-spin" /> 正在載入每日 Bingo 設定...
     </div>
   ),
 });
@@ -71,7 +71,7 @@ export default function RewardsAdminPage() {
       <div>
         <h1 className="text-2xl sm:text-3xl font-black tracking-tight">會員回饋管理</h1>
         <p className="text-xs text-slate-500 mt-1">
-          整合會員等級權益、每日轉盤獎項設定與優惠券發放管理。
+          整合會員等級權益、每日 Bingo 獎項設定與優惠券發放管理。
         </p>
       </div>
 
@@ -83,7 +83,7 @@ export default function RewardsAdminPage() {
           </TabsTrigger>
           <TabsTrigger value="dailyWheel" className="rounded-lg px-5 font-bold text-xs flex items-center gap-1.5 cursor-pointer">
             <RefreshCw className="w-3.5 h-3.5 text-emerald-600" />
-            <span>每日轉盤</span>
+            <span>每日 Bingo</span>
           </TabsTrigger>
           <TabsTrigger value="coupons" className="rounded-lg px-5 font-bold text-xs flex items-center gap-1.5 cursor-pointer">
             <Ticket className="w-3.5 h-3.5 text-sky-600" />
@@ -194,7 +194,7 @@ export default function RewardsAdminPage() {
         </TabsContent>
 
         <TabsContent value="dailyWheel">
-          <EmbeddedDailyWheelTab />
+          <EmbeddedDailyBingoTab />
         </TabsContent>
 
         <TabsContent value="coupons">
