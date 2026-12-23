@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useMemo, memo } from 'react';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useCollection, useFirestore, useMemoFirebase, useStorage } from '@/firebase';
+import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { collection, addDoc, deleteDoc, updateDoc, doc, Timestamp, orderBy, query, writeBatch } from '@/lib/audited-firestore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,6 +41,7 @@ import {
     Tag,
     Timer,
     Copy,
+    Upload,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { adminFetch } from '@/lib/admin-audit';
@@ -141,7 +143,9 @@ const ExhibitionItemCard = memo(function ExhibitionItemCard({
     onRequestDelete,
     onToast,
 }: ExhibitionItemCardProps) {
+    const storage = useStorage();
     const [isEditing, setIsEditing] = useState(false);
+    const [isUploadingEditImg, setIsUploadingEditImg] = useState(false);
     const [editTitle, setEditTitle] = useState(exh.title || '');
     const [editLocation, setEditLocation] = useState(exh.location || '');
     const [editTime, setEditTime] = useState(exh.time || '');
@@ -243,13 +247,51 @@ const ExhibitionItemCard = memo(function ExhibitionItemCard({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                        <Label className="text-xs font-bold text-slate-300">宣傳圖片 (URL)</Label>
-                        <Input 
-                            value={editImageUrl} 
-                            onChange={(e) => setEditImageUrl(e.target.value)} 
-                            placeholder="https://..." 
-                            className="bg-slate-800 border-slate-700 text-white text-xs font-mono"
-                        />
+                        <Label className="text-xs font-bold text-slate-300">宣傳橫向圖片（貼上網址或直接上傳）</Label>
+                        <div className="flex items-center gap-1.5">
+                            <Input 
+                                value={editImageUrl} 
+                                onChange={(e) => setEditImageUrl(e.target.value)} 
+                                placeholder="https://... 官方宣傳橫圖網址" 
+                                className="bg-slate-800 border-slate-700 text-white text-xs font-mono flex-1"
+                            />
+                            <label className="inline-flex items-center gap-1 h-9 px-2.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-bold cursor-pointer shrink-0">
+                                {isUploadingEditImg ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                                <span>上傳</span>
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    disabled={isUploadingEditImg || !storage}
+                                    onChange={async (e) => {
+                                        const file = e.target.files?.[0];
+                                        if (!file || !storage) return;
+                                        setIsUploadingEditImg(true);
+                                        try {
+                                            const ext = file.name.split('.').pop() || 'jpg';
+                                            const path = `P-Carder/exhibitions/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+                                            const sRef = storageRef(storage, path);
+                                            const task = uploadBytesResumable(sRef, file);
+                                            const url = await new Promise<string>((resolve, reject) => {
+                                                task.on('state_changed', undefined, reject, () => getDownloadURL(task.snapshot.ref).then(resolve));
+                                            });
+                                            setEditImageUrl(url);
+                                            onToast({ title: '✅ 宣傳圖上傳成功', description: '請點選下方「儲存變更」套用至前台。' });
+                                        } catch (err: any) {
+                                            onToast({ variant: 'destructive', title: '上傳失敗', description: err?.message || '請改貼圖片網址或重試' });
+                                        } finally {
+                                            setIsUploadingEditImg(false);
+                                            e.target.value = '';
+                                        }
+                                    }}
+                                />
+                            </label>
+                        </div>
+                        {editImageUrl.trim() && (
+                            <div className="mt-1.5 relative aspect-[16/9] w-full max-w-[240px] rounded-lg overflow-hidden border border-slate-700 bg-black/40">
+                                <img src={editImageUrl.trim()} alt="宣傳圖預覽" className="w-full h-full object-cover" />
+                            </div>
+                        )}
                     </div>
                     <div className="space-y-1.5">
                         <Label className="text-xs font-bold text-slate-300">官方網站 / 活動頁 (URL)</Label>
@@ -393,7 +435,9 @@ const ExhibitionItemCard = memo(function ExhibitionItemCard({
 
 export default function CardExhibitionsAdmin() {
     const firestore = useFirestore();
+    const storage = useStorage();
     const { toast } = useToast();
+    const [isUploadingAddImg, setIsUploadingAddImg] = useState(false);
     const [title, setTitle] = useState('');
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
@@ -1293,8 +1337,46 @@ export default function CardExhibitionsAdmin() {
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="space-y-1.5">
-                                <Label className="text-xs font-black text-slate-700">宣傳圖片 (URL)</Label>
-                                <Input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." className="h-10 rounded-xl" />
+                                <Label className="text-xs font-black text-slate-700">宣傳橫向圖片（貼上網址或直接上傳）</Label>
+                                <div className="flex items-center gap-1.5">
+                                    <Input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://... 官方宣傳橫圖網址" className="h-10 rounded-xl flex-1" />
+                                    <label className="inline-flex items-center gap-1 h-10 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer shrink-0">
+                                        {isUploadingAddImg ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                                        <span>上傳</span>
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            className="hidden"
+                                            disabled={isUploadingAddImg || !storage}
+                                            onChange={async (e) => {
+                                                const file = e.target.files?.[0];
+                                                if (!file || !storage) return;
+                                                setIsUploadingAddImg(true);
+                                                try {
+                                                    const ext = file.name.split('.').pop() || 'jpg';
+                                                    const path = `P-Carder/exhibitions/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+                                                    const sRef = storageRef(storage, path);
+                                                    const task = uploadBytesResumable(sRef, file);
+                                                    const url = await new Promise<string>((resolve, reject) => {
+                                                        task.on('state_changed', undefined, reject, () => getDownloadURL(task.snapshot.ref).then(resolve));
+                                                    });
+                                                    setImageUrl(url);
+                                                    toast({ title: '✅ 宣傳圖上傳成功' });
+                                                } catch (err: any) {
+                                                    toast({ variant: 'destructive', title: '上傳失敗', description: err?.message || '請改貼圖片網址或重試' });
+                                                } finally {
+                                                    setIsUploadingAddImg(false);
+                                                    e.target.value = '';
+                                                }
+                                            }}
+                                        />
+                                    </label>
+                                </div>
+                                {imageUrl.trim() && (
+                                    <div className="mt-1.5 relative aspect-[16/9] w-full max-w-[240px] rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                                        <img src={imageUrl.trim()} alt="宣傳圖預覽" className="w-full h-full object-cover" />
+                                    </div>
+                                )}
                             </div>
                             <div className="space-y-1.5">
                                 <Label className="text-xs font-black text-slate-700">官方網站 / 活動頁 (URL)</Label>

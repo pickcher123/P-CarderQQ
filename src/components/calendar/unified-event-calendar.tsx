@@ -314,6 +314,16 @@ function splitExhibitionTitle(rawTitle: string): { main: string; sub: string | n
     return { main: trimmed, sub: null };
 }
 
+function buildCityPhotoUrl(ev: Pick<UnifiedCalendarExhibitionEvent, 'id' | 'location' | 'title' | 'region'>): string {
+    const cityHint = `${extractCity(ev.location)} ${ev.location || ''} ${ev.title || ''}`.trim().slice(0, 80);
+    const params = new URLSearchParams({
+        city: cityHint,
+        region: ev.region || 'taiwan',
+        seed: ev.id || ev.title || 'cardshow',
+    });
+    return `/api/exhibitions/city-photo?${params.toString()}`;
+}
+
 export function UnifiedEventCalendar({ 
     defaultRegion = 'all',
     showSpotlight = true,
@@ -793,93 +803,152 @@ export function UnifiedEventCalendar({
                             ) : (
                             <div className="grid grid-cols-1 gap-2.5 sm:gap-4">
                     
-                    {/* 卡片 1: 台灣焦點卡展（僅顯示最近期台灣焦點） */}
+                    {/* 卡片 1: 台灣焦點卡展（左側橫向宣傳圖 × 右側展訊資訊） */}
                     {spotlightTaiwanExhibition && (() => {
                         const countdown = getCountdownStatus(spotlightTaiwanExhibition.startDate, spotlightTaiwanExhibition.endDate);
+                        const hasCustomBanner = Boolean(spotlightTaiwanExhibition.imageUrl && spotlightTaiwanExhibition.imageUrl.trim());
+                        const cityLabel = extractCity(spotlightTaiwanExhibition.location);
 
                         return (
                             <div 
                                 onClick={() => setActiveModalEvent(spotlightTaiwanExhibition)}
-                                className="w-full group relative cursor-pointer overflow-hidden rounded-xl bg-gradient-to-br from-[#131e33]/95 via-[#0e1526]/95 to-[#0a0f1c]/95 border border-emerald-400/25 border-t-2 border-t-emerald-400/75 hover:border-emerald-300/55 hover:-translate-y-0.5 p-3 sm:p-5 transition-[border-color,transform] duration-200 flex flex-col justify-between gap-2 sm:gap-3.5 select-none shadow-[inset_0_1px_0_rgba(52,211,153,0.12),0_10px_28px_rgba(0,0,0,0.45)]"
+                                className="w-full group relative cursor-pointer overflow-hidden rounded-xl bg-gradient-to-br from-[#131e33]/95 via-[#0e1526]/95 to-[#0a0f1c]/95 border border-emerald-400/25 border-t-2 border-t-emerald-400/75 hover:border-emerald-300/55 hover:-translate-y-0.5 p-3 sm:p-4 md:p-5 transition-[border-color,transform] duration-200 select-none shadow-[inset_0_1px_0_rgba(52,211,153,0.12),0_10px_28px_rgba(0,0,0,0.45)]"
                             >
                                 <div className="absolute -top-12 -right-10 w-44 h-44 bg-emerald-400/12 rounded-full blur-3xl pointer-events-none" />
-                                <div className="relative z-10 space-y-2 sm:space-y-3">
-                                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                                        <div className="flex items-center gap-1.5 sm:gap-2">
-                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 rounded-full bg-emerald-400/15 border border-emerald-400/35 text-[10.5px] sm:text-xs font-bold text-emerald-200">
+
+                                <div className="relative z-10 flex flex-col md:grid md:grid-cols-12 md:items-stretch gap-3.5 sm:gap-5">
+                                    {/* 左側：卡展橫向宣傳圖區（有官方圖顯示官方圖；未設定時自動抓取對應城市風景照） */}
+                                    <div className="md:col-span-5 relative aspect-[16/9] md:aspect-auto md:min-h-[210px] w-full rounded-xl overflow-hidden border border-white/[0.1] bg-[#070b14] shrink-0">
+                                        {hasCustomBanner ? (
+                                            <>
+                                                <SafeImage
+                                                    src={spotlightTaiwanExhibition.imageUrl}
+                                                    alt={spotlightTaiwanExhibition.title}
+                                                    fill
+                                                    sizes="(max-width: 768px) 100vw, 42vw"
+                                                    className="object-cover transition-transform duration-500 group-hover:scale-105"
+                                                    priority
+                                                />
+                                                <div className="absolute inset-0 bg-gradient-to-t from-[#070b14]/75 via-transparent to-black/25 pointer-events-none" />
+                                            </>
+                                        ) : (
+                                            <>
+                                                <img
+                                                    src={buildCityPhotoUrl(spotlightTaiwanExhibition)}
+                                                    alt={`${cityLabel} 卡展城市印象`}
+                                                    loading="eager"
+                                                    onError={(e) => {
+                                                        e.currentTarget.style.display = 'none';
+                                                    }}
+                                                    className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                                />
+                                                <div className="absolute inset-0 bg-gradient-to-t from-[#070b14]/88 via-[#070b14]/25 to-black/25 pointer-events-none" />
+                                                <div className="absolute inset-x-3 bottom-3 z-10 flex items-end justify-between gap-2 pointer-events-none">
+                                                    <div className="space-y-0.5 min-w-0">
+                                                        <span className="inline-block text-[9.5px] font-black tracking-[0.2em] text-[#FDE68A]/95 uppercase drop-shadow">
+                                                            {cityLabel} · CARD SHOW
+                                                        </span>
+                                                        <div className="text-xs sm:text-sm font-black text-white truncate drop-shadow">
+                                                            {spotlightTaiwanExhibition.timeStr}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </>
+                                        )}
+
+                                        {/* 左上焦點徽章 */}
+                                        <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0a0f1c]/85 backdrop-blur-md border border-emerald-400/45 text-[10.5px] font-bold text-emerald-200 shadow">
                                                 <span>🇹🇼</span>
                                                 <span>台灣焦點</span>
                                             </span>
-                                            <span className="text-[11px] sm:text-xs text-slate-200 font-semibold">
-                                                {extractCity(spotlightTaiwanExhibition.location)}
-                                            </span>
-                                        </div>
-
-                                        <span className={cn("text-[10px] sm:text-[11px] font-bold px-2 py-0.5 sm:px-2.5 rounded-full border shrink-0 font-code tabular-nums", countdown.badgeClass)}>
-                                            {countdown.text}
-                                        </span>
-                                    </div>
-
-                                    <div className="flex items-center gap-2.5 sm:gap-3.5">
-                                        <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-xl bg-white/[0.05] border border-emerald-400/35 overflow-hidden flex flex-col items-center justify-center shrink-0">
-                                            <span className="w-full text-center text-[9px] sm:text-[10px] font-black bg-emerald-400/25 text-emerald-200 py-0.5 leading-none">
-                                                {format(spotlightTaiwanExhibition.startDate, 'M月')}
-                                            </span>
-                                            <span className="text-base sm:text-xl font-black font-mono text-white tabular-nums leading-tight mt-0.5">
-                                                {format(spotlightTaiwanExhibition.startDate, 'dd')}
-                                            </span>
-                                        </div>
-                                        <div className="min-w-0 flex-1">
-                                            {(() => {
-                                                const { main, sub } = splitExhibitionTitle(spotlightTaiwanExhibition.title);
-                                                return (
-                                                    <>
-                                                        <h3 className="text-sm sm:text-lg font-black font-headline text-white group-hover:text-emerald-200 transition-colors line-clamp-1 sm:line-clamp-2 leading-snug">
-                                                            {main}
-                                                        </h3>
-                                                        {sub && (
-                                                            <p className="text-xs sm:text-sm font-bold text-emerald-200/85 line-clamp-1 mt-0.5 leading-snug">
-                                                                {sub}
-                                                            </p>
-                                                        )}
-                                                    </>
-                                                );
-                                            })()}
+                                            {hasCustomBanner && (
+                                                <span className="px-2 py-0.5 rounded-full bg-[#0a0f1c]/80 backdrop-blur-md border border-white/15 text-[10.5px] font-bold text-slate-200">
+                                                    {cityLabel}
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
 
-                                    <div className="sm:hidden flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06] text-[11px] text-slate-300">
-                                        <span className="font-code tabular-nums text-emerald-200 font-bold shrink-0">{spotlightTaiwanExhibition.timeStr}</span>
-                                        <span className="truncate text-slate-400">{spotlightTaiwanExhibition.location}</span>
-                                    </div>
+                                    {/* 右側：完整卡展資訊與快捷入口 */}
+                                    <div className="md:col-span-7 flex flex-col justify-between gap-3 min-w-0">
+                                        <div className="space-y-2.5 sm:space-y-3">
+                                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-xs font-bold text-emerald-200">
+                                                        {cityLabel} 焦點展訊
+                                                    </span>
+                                                    <span className="text-slate-600">·</span>
+                                                    <span className="text-xs font-mono font-bold text-slate-300 tabular-nums">
+                                                        {format(spotlightTaiwanExhibition.startDate, 'yyyy')} 年
+                                                    </span>
+                                                </div>
 
-                                    <div className="hidden sm:block pt-3 border-t border-white/[0.08] space-y-1.5 text-xs text-slate-300">
-                                        <div className="flex items-center justify-between gap-3">
-                                            <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
-                                                <CalendarIcon className="w-3.5 h-3.5 text-emerald-400/80" />
-                                                展期時間
-                                            </span>
-                                            <span className="font-code text-slate-100 font-semibold tabular-nums">{spotlightTaiwanExhibition.timeStr}</span>
+                                                <span className={cn("text-[10.5px] sm:text-xs font-bold px-2.5 py-0.5 rounded-full border shrink-0 font-code tabular-nums", countdown.badgeClass)}>
+                                                    {countdown.text}
+                                                </span>
+                                            </div>
+
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-white/[0.05] border border-emerald-400/35 overflow-hidden flex flex-col items-center justify-center shrink-0">
+                                                    <span className="w-full text-center text-[9px] sm:text-[10px] font-black bg-emerald-400/25 text-emerald-200 py-0.5 leading-none">
+                                                        {format(spotlightTaiwanExhibition.startDate, 'M月')}
+                                                    </span>
+                                                    <span className="text-base sm:text-xl font-black font-mono text-white tabular-nums leading-tight mt-0.5">
+                                                        {format(spotlightTaiwanExhibition.startDate, 'dd')}
+                                                    </span>
+                                                </div>
+                                                <div className="min-w-0 flex-1">
+                                                    {(() => {
+                                                        const { main, sub } = splitExhibitionTitle(spotlightTaiwanExhibition.title);
+                                                        return (
+                                                            <>
+                                                                <h3 className="text-base sm:text-xl font-black font-headline text-white group-hover:text-emerald-200 transition-colors line-clamp-2 leading-snug">
+                                                                    {main}
+                                                                </h3>
+                                                                {sub && (
+                                                                    <p className="text-xs sm:text-sm font-bold text-emerald-200/85 line-clamp-1 mt-0.5 leading-snug">
+                                                                        {sub}
+                                                                    </p>
+                                                                )}
+                                                            </>
+                                                        );
+                                                    })()}
+                                                </div>
+                                            </div>
+
+                                            <div className="pt-2.5 border-t border-white/[0.08] space-y-1.5 text-xs text-slate-300">
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
+                                                        <CalendarIcon className="w-3.5 h-3.5 text-emerald-400/80" />
+                                                        展期時間
+                                                    </span>
+                                                    <span className="font-code text-slate-100 font-semibold tabular-nums">
+                                                        {spotlightTaiwanExhibition.timeStr}
+                                                        {spotlightTaiwanExhibition.openHours ? ` (${spotlightTaiwanExhibition.openHours})` : ''}
+                                                    </span>
+                                                </div>
+
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
+                                                        <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                                                        展覽地點
+                                                    </span>
+                                                    <span className="text-slate-200 truncate text-right">{spotlightTaiwanExhibition.location}</span>
+                                                </div>
+                                            </div>
                                         </div>
 
-                                        <div className="flex items-center justify-between gap-3">
-                                            <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
-                                                <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                                                展覽地點
+                                        <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/[0.06]">
+                                            <span className="text-[11px] sm:text-xs text-slate-500">
+                                                點擊查看場館與地圖資訊
                                             </span>
-                                            <span className="text-slate-200 truncate text-right">{spotlightTaiwanExhibition.location}</span>
+                                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300 group-hover:text-emerald-200 group-hover:translate-x-0.5 transition-transform">
+                                                <span>查看展訊</span>
+                                                <ArrowRight className="w-3.5 h-3.5" />
+                                            </span>
                                         </div>
                                     </div>
-                                </div>
-
-                                <div className="hidden sm:flex items-center justify-between gap-2 pt-2.5 border-t border-white/[0.06]">
-                                    <span className="text-xs text-slate-500">
-                                        點擊查看場館與地圖資訊
-                                    </span>
-                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300 group-hover:text-emerald-200 group-hover:translate-x-0.5 transition-transform">
-                                        <span>查看展訊</span>
-                                        <ArrowRight className="w-3.5 h-3.5" />
-                                    </span>
                                 </div>
                             </div>
                         );
@@ -1256,17 +1325,27 @@ export function UnifiedEventCalendar({
                                                     )}
                                                 </div>
 
-                                                {/* 桌機海報縮圖（若有提供圖片） */}
-                                                {ev.imageUrl && (
-                                                    <div className="w-14 h-14 rounded-xl overflow-hidden bg-black/50 border border-white/[0.08] shrink-0 relative hidden md:block">
+                                                {/* 桌機橫向縮圖（有官方圖顯示官方圖；無圖自動抓對應城市照） */}
+                                                <div className="w-24 h-14 rounded-lg overflow-hidden bg-black/50 border border-white/[0.1] shrink-0 relative hidden sm:block">
+                                                    {ev.imageUrl ? (
                                                         <SafeImage
                                                             src={ev.imageUrl}
                                                             alt={ev.title}
                                                             fill
                                                             className="object-cover group-hover:scale-105 transition-transform"
                                                         />
-                                                    </div>
-                                                )}
+                                                    ) : (
+                                                        <img
+                                                            src={buildCityPhotoUrl(ev)}
+                                                            alt={`${extractCity(ev.location)} 城市風光`}
+                                                            loading="lazy"
+                                                            onError={(e) => {
+                                                                e.currentTarget.style.display = 'none';
+                                                            }}
+                                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                                        />
+                                                    )}
+                                                </div>
 
                                                 <div className="space-y-1 min-w-0 flex-1">
                                                     <div className="flex items-center gap-2 flex-wrap">
@@ -1411,38 +1490,37 @@ export function UnifiedEventCalendar({
                                 {/* 頂部微光香檳金線條 */}
                                 <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-amber-300/80 to-transparent" />
 
-                                {/* 主視覺海報區 */}
-                                {activeModalEvent.imageUrl && (
-                                    <div className="relative w-full h-44 sm:h-60 bg-black/60 border-b border-white/[0.08]">
+                                {/* 主視覺海報區（無官方圖時自動抓取對應城市風景照） */}
+                                <div className="relative w-full h-44 sm:h-60 bg-black/60 border-b border-white/[0.08] overflow-hidden">
+                                    {activeModalEvent.imageUrl ? (
                                         <SafeImage
                                             src={activeModalEvent.imageUrl}
                                             alt={activeModalEvent.title}
                                             fill
                                             className="object-cover"
                                         />
-                                        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f1c] via-[#0a0f1c]/45 to-transparent" />
-                                        <div className="absolute top-3.5 left-4 flex items-center gap-2">
-                                            <Badge className={cn("font-bold text-xs px-2.5 py-0.5 rounded-full border backdrop-blur-md", reg.pillClass)}>
-                                                {reg.flag} {reg.label}
-                                            </Badge>
-                                            <span className={cn("text-xs font-bold px-2.5 py-0.5 rounded-full border backdrop-blur-md font-mono tabular-nums", countdown.badgeClass)}>
-                                                {countdown.text}
-                                            </span>
-                                        </div>
+                                    ) : (
+                                        <img
+                                            src={buildCityPhotoUrl(activeModalEvent)}
+                                            alt={`${extractCity(activeModalEvent.location)} 城市風光`}
+                                            onError={(e) => {
+                                                e.currentTarget.style.display = 'none';
+                                            }}
+                                            className="w-full h-full object-cover"
+                                        />
+                                    )}
+                                    <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f1c] via-[#0a0f1c]/45 to-transparent" />
+                                    <div className="absolute top-3.5 left-4 flex items-center gap-2">
+                                        <Badge className={cn("font-bold text-xs px-2.5 py-0.5 rounded-full border backdrop-blur-md", reg.pillClass)}>
+                                            {reg.flag} {reg.label}
+                                        </Badge>
+                                        <span className={cn("text-xs font-bold px-2.5 py-0.5 rounded-full border backdrop-blur-md font-mono tabular-nums", countdown.badgeClass)}>
+                                            {countdown.text}
+                                        </span>
                                     </div>
-                                )}
+                                </div>
 
                                 <div className="p-5 sm:p-6 space-y-5">
-                                    {!activeModalEvent.imageUrl && (
-                                        <div className="flex items-center gap-2 pr-8">
-                                            <Badge className={cn("font-bold text-xs px-2.5 py-0.5 rounded-full border", reg.pillClass)}>
-                                                {reg.flag} {reg.label}
-                                            </Badge>
-                                            <span className={cn("text-xs font-bold px-2.5 py-0.5 rounded-full border font-mono tabular-nums", countdown.badgeClass)}>
-                                                {countdown.text}
-                                            </span>
-                                        </div>
-                                    )}
 
                                     <DialogHeader className="p-0 text-left space-y-0">
                                         <div className="flex items-start gap-3">
