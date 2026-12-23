@@ -42,7 +42,7 @@ import { format } from 'date-fns';
 import { DailyMission, UserMissionProgress } from '@/types/missions';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { UserProfile } from '@/types/user-profile';
-import { claimCommunityFreeDraw, redeemPromoDrawCode, syncLocalPromoClaimsToFirestore } from '@/lib/promo-draw-service';
+import { claimCommunityFreeDraw, claimWelcomeFreeDraw, redeemPromoDrawCode, syncLocalPromoClaimsToFirestore } from '@/lib/promo-draw-service';
 import { generateReferralCodeClient, applyReferralCodeClient } from '@/lib/referral-service';
 import { getBonusMultiplier, isBonusEventActive } from '@/lib/bonus-event';
 
@@ -57,44 +57,8 @@ export interface PromoCodeConfig {
     expiresAt: string;
 }
 
-export const OFFICIAL_PROMO_CODES: PromoCodeConfig[] = [
-    {
-        code: 'OPEN2024',
-        label: '開幕專屬・免費首抽',
-        targetEvent: 'all',
-        freePlays: 1,
-        description: '全場活動免費 1 次試手氣機會',
-        source: 'LINE',
-        expiresAt: '2026-12-31'
-    },
-    {
-        code: 'LUCKYCARD',
-        label: '轉盤專屬・加碼券',
-        targetEvent: 'wheel',
-        freePlays: 2,
-        description: '轉盤大福袋專屬 2 次抽獎加碼',
-        source: 'DISCORD',
-        expiresAt: '2026-12-31'
-    },
-    {
-        code: 'KUJI888',
-        label: '一番賞・首抽特典',
-        targetEvent: 'kuji',
-        freePlays: 1,
-        description: '活動套一番賞免費撕籤 1 次',
-        source: 'IG',
-        expiresAt: '2026-12-31'
-    },
-    {
-        code: 'VIPGIFT',
-        label: '貴賓專屬・九宮格券',
-        targetEvent: 'punch-grid',
-        freePlays: 3,
-        description: '九宮格盲盒 3 次破箱連線挑戰',
-        source: 'VIP',
-        expiresAt: '2026-12-31'
-    }
-];
+// 所有兌換碼統一由後台 `/admin/coupons`（Firestore `coupons` 集合）管理，不再於前台硬編碼固定代碼。
+export const OFFICIAL_PROMO_CODES: PromoCodeConfig[] = [];
 
 export interface ClaimHistoryItem {
     id: string;
@@ -102,6 +66,7 @@ export interface ClaimHistoryItem {
     label: string;
     targetEvent: string;
     freePlays: number;
+    rewardSummary?: string;
     claimedAt: string;
     status: 'ACTIVE' | 'USED';
 }
@@ -125,6 +90,35 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
     const { data: userProfile } = useDoc<UserProfile>(userDocRef);
 
     const [inputCode, setInputCode] = useState('');
+    const [isRedeemingCode, setIsRedeemingCode] = useState(false);
+    const [isClaimingWelcome, setIsClaimingWelcome] = useState(false);
+    const [publicCodeHints, setPublicCodeHints] = useState<Array<{
+        code: string;
+        label: string;
+        rewardType: 'bonus' | 'diamonds' | 'ticket';
+        amount: number;
+    }>>([]);
+
+    useEffect(() => {
+        if (!open || !showPromoCodeHints) {
+            setPublicCodeHints([]);
+            return;
+        }
+        let cancelled = false;
+        fetch('/api/promo/redeem', { cache: 'no-store' })
+            .then((r) => r.json())
+            .then((data) => {
+                if (!cancelled && data?.success && Array.isArray(data.hints)) {
+                    setPublicCodeHints(data.hints);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) setPublicCodeHints([]);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [open, showPromoCodeHints]);
     const resolveSafeTab = (tab?: string): 'wheel' | 'redeem' | 'history' => {
         if (tab === 'redeem' || tab === 'history') return tab;
         return 'wheel';
@@ -468,37 +462,26 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
             return;
         }
 
-        // 匹配兌換碼
-        const matched = OFFICIAL_PROMO_CODES.find(p => p.code.toUpperCase() === targetCode);
-
-        if (!matched) {
-            // 若非官方活動代碼，自動嘗試識別是否為好友會員推薦碼
-            if (!userProfile?.referredBy) {
-                const applied = await handleApplyFriendReferral(targetCode);
-                if (applied) {
-                    setInputCode('');
-                    return;
-                }
-            } else {
-                toast({
-                    title: '代碼無效',
-                    description: '請確認代碼是否輸入正確，或該活動已結束。',
-                    variant: 'destructive'
-                });
-            }
-            return;
-        }
+        if (isRedeemingCode) return;
+        setIsRedeemingCode(true);
 
         try {
             if (!firestore) return;
             const res = await redeemPromoDrawCode(firestore, user.uid, targetCode);
 
+            const rewardSummary = res.diamondsAdded
+                ? `+${Number(res.diamondsAdded).toLocaleString()} 鑽石`
+                : res.bonusPointsAdded
+                ? `+${Number(res.bonusPointsAdded).toLocaleString()} P+ 紅利`
+                : `+${Number(res.ticketsAdded || 1)} 次 免費抽卡券`;
+
             const newClaimItem: ClaimHistoryItem = {
                 id: 'claim-' + Date.now(),
-                code: matched.code,
-                label: matched.label,
-                targetEvent: matched.targetEvent,
-                freePlays: res.ticketsAdded || matched.freePlays,
+                code: targetCode,
+                label: res.label || `優惠碼【${targetCode}】`,
+                targetEvent: 'all',
+                freePlays: Number(res.ticketsAdded || 0),
+                rewardSummary,
                 claimedAt: new Date().toLocaleDateString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
                 status: 'ACTIVE'
             };
@@ -515,8 +498,8 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                 origin: { y: 0.7 }
             });
 
-            if (onApplyReward) {
-                onApplyReward(matched.targetEvent, res.ticketsAdded || matched.freePlays);
+            if (onApplyReward && res.ticketsAdded) {
+                onApplyReward('all', res.ticketsAdded);
             }
 
             toast({
@@ -524,16 +507,63 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                 description: res.message
             });
         } catch (err: any) {
+            // 若後台無此優惠碼（404），自動嘗試識別是否為好友會員推薦碼
+            if (err?.notFound && !userProfile?.referredBy && !userProfile?.invitedBy) {
+                const applied = await handleApplyFriendReferral(targetCode);
+                if (applied) {
+                    setInputCode('');
+                    return;
+                }
+            }
             toast({
                 variant: 'destructive',
                 title: '兌換失敗',
-                description: err.message || '兌換失敗，請稍後再試'
+                description: err?.message || '此兌換碼無效或已過期，請確認代碼是否輸入正確。'
             });
+        } finally {
+            setIsRedeemingCode(false);
         }
     };
 
-    const handleOneClickLoginClaim = () => {
-        handleRedeem('OPEN2024');
+    const handleOneClickLoginClaim = async () => {
+        if (!user) {
+            toast({
+                title: '請先登入會員',
+                description: '登入會員並完成基本資料後，即可領取新手首抽禮！',
+                variant: 'destructive',
+            });
+            return;
+        }
+        if (!firestore || isClaimingWelcome) return;
+        setIsClaimingWelcome(true);
+        try {
+            const res = await claimWelcomeFreeDraw(firestore, user.uid);
+            const newClaimItem: ClaimHistoryItem = {
+                id: 'claim-welcome-' + Date.now(),
+                code: 'WELCOME_PACK',
+                label: '新手首抽禮・免費首抽',
+                targetEvent: 'all',
+                freePlays: Number(res.ticketsAdded || 1),
+                rewardSummary: `+${Number(res.ticketsAdded || 1)} 次 免費抽卡券`,
+                claimedAt: new Date().toLocaleDateString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+                status: 'ACTIVE',
+            };
+            const updatedHistory = [newClaimItem, ...claimedHistory.filter((i) => i.code !== 'WELCOME_PACK')];
+            saveClaimHistory(updatedHistory);
+            setLastClaimedReward(newClaimItem);
+            setIsSuccessDialogOpen(true);
+            confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 } });
+            if (onApplyReward) onApplyReward('all', Number(res.ticketsAdded || 1));
+            toast({ title: '🎉 領取成功！', description: res.message });
+        } catch (err: any) {
+            toast({
+                variant: 'destructive',
+                title: '無法領取新手首抽禮',
+                description: err?.message || '請先至個人中心完成基本資料後再試',
+            });
+        } finally {
+            setIsClaimingWelcome(false);
+        }
     };
 
     const handleClaimCommunityReward = async () => {
@@ -621,8 +651,10 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
     };
 
     const isStarterClaimed = Boolean(
+        userProfile?.claimedWelcomeTicket ||
+        userProfile?.claimedPromoCodes?.includes('WELCOME_PACK') ||
         userProfile?.claimedPromoCodes?.includes('OPEN2024') ||
-        claimedHistory.some(item => item.code === 'OPEN2024')
+        claimedHistory.some(item => item.code === 'WELCOME_PACK' || item.code === 'OPEN2024')
     );
     const isCommunityClaimed = Boolean(
         userProfile?.claimedCommunityTicket || 
@@ -661,13 +693,13 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
 
         // 2. 新手首抽禮
         if (isStarterClaimed) {
-            const historyItem = claimedHistory.find(item => item.code === 'OPEN2024');
+            const historyItem = claimedHistory.find(item => item.code === 'WELCOME_PACK' || item.code === 'OPEN2024');
             records.push({
                 id: 'claim-starter',
                 type: 'starter',
                 title: '新手首抽禮',
-                subtitle: '所有會員皆可直接領取開幕首抽福利',
-                code: 'OPEN2024',
+                subtitle: '完成基本資料即可領取新手首抽福利',
+                code: 'WELCOME_PACK',
                 rewardText: '+1 次 免費抽卡券',
                 rewardType: 'ticket',
                 claimedAt: historyItem?.claimedAt || '已存入帳號',
@@ -708,15 +740,15 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
 
         // 4. 其他兌換紀錄 (來自 local history 與 userProfile)
         claimedHistory.forEach(item => {
-            if (item.code !== 'OPEN2024' && item.code !== 'COMMUNITY_JOIN') {
+            if (item.code !== 'WELCOME_PACK' && item.code !== 'OPEN2024' && item.code !== 'COMMUNITY_JOIN') {
                 records.push({
                     id: item.id || `claim-code-${item.code}`,
                     type: 'code',
                     title: item.label || item.code,
                     subtitle: `專屬活動代碼：${item.code}`,
                     code: item.code,
-                    rewardText: `+${item.freePlays} 次 免費抽卡券`,
-                    rewardType: 'ticket',
+                    rewardText: item.rewardSummary || `+${item.freePlays || 1} 次 免費抽卡券`,
+                    rewardType: item.rewardSummary && !item.rewardSummary.includes('抽卡券') ? 'points' : 'ticket',
                     claimedAt: item.claimedAt || '已兌換',
                     statusBadge: '已兌換'
                 });
@@ -726,18 +758,17 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
         // 5. 若 userProfile.claimedPromoCodes 裡有但 claimedHistory 沒記錄的代碼
         if (userProfile?.claimedPromoCodes) {
             userProfile.claimedPromoCodes.forEach(code => {
-                if (code !== 'OPEN2024' && code !== 'COMMUNITY_JOIN') {
+                if (code !== 'WELCOME_PACK' && code !== 'OPEN2024' && code !== 'COMMUNITY_JOIN') {
                     const alreadyIn = records.some(r => r.code === code);
                     if (!alreadyIn) {
-                        const matched = OFFICIAL_PROMO_CODES.find(p => p.code === code);
                         records.push({
                             id: `claim-profile-${code}`,
                             type: 'code',
-                            title: matched?.label || code,
+                            title: `活動兌換碼 ${code}`,
                             subtitle: `專屬活動代碼：${code}`,
                             code: code,
-                            rewardText: `+${matched?.freePlays ?? 1} 次 免費抽卡券`,
-                            rewardType: 'ticket',
+                            rewardText: '已兌換入帳',
+                            rewardType: 'points',
                             claimedAt: '已兌換',
                             statusBadge: '已兌換'
                         });
@@ -917,10 +948,11 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                 </div>
                                                 <Button
                                                     size="sm"
+                                                    disabled={isClaimingWelcome}
                                                     onClick={handleOneClickLoginClaim}
                                                     className="h-8 px-3 rounded-lg text-xs font-bold shrink-0 transition-colors whitespace-nowrap bg-amber-400/15 hover:bg-amber-400/25 text-[#FDE68A] border border-amber-300/35 cursor-pointer active:scale-95"
                                                 >
-                                                    立即領取
+                                                    {isClaimingWelcome ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : '立即領取'}
                                                 </Button>
                                             </div>
                                         )}
@@ -971,50 +1003,59 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                     </div>
                                     <div className="flex gap-2">
                                         <Input
-                                            placeholder="請輸入活動兌換碼 (如 OPEN2024)"
+                                            placeholder="請輸入活動兌換碼或好友推薦碼"
                                             value={inputCode}
                                             onChange={(e) => setInputCode(e.target.value)}
                                             onKeyDown={(e) => e.key === 'Enter' && handleRedeem()}
                                             className="h-10 bg-black/45 border-white/[0.1] text-white font-mono uppercase tracking-wider text-xs sm:text-sm rounded-xl focus-visible:ring-1 focus-visible:ring-amber-300/40 focus-visible:border-amber-300/50 flex-1 min-w-0"
                                         />
                                         <Button
+                                            disabled={isRedeemingCode}
                                             onClick={() => handleRedeem()}
                                             className="h-10 px-4 sm:px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs shrink-0 whitespace-nowrap active:scale-95 transition-all cursor-pointer"
                                         >
-                                            兌換
+                                            {isRedeemingCode ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : '兌換'}
                                         </Button>
                                     </div>
                                 </div>
 
-                                {/* 官方可用代碼提示 (可選) */}
-                                {showPromoCodeHints && (
-                                    <div className="pt-2 border-t border-slate-800/60 space-y-2">
+                                {/* 後台公開推薦代碼快捷填入 (僅於後台開啟提示且有有效代碼時顯示) */}
+                                {showPromoCodeHints && publicCodeHints.length > 0 && (
+                                    <div className="pt-2 border-t border-white/[0.08] space-y-2">
                                         <span className="text-[11px] text-slate-400">
-                                            可用代碼快捷填入：
+                                            官方限時活動代碼快捷兌換：
                                         </span>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                            {OFFICIAL_PROMO_CODES.map((item) => {
-                                                const isClaimed = claimedHistory.some(c => c.code === item.code);
+                                            {publicCodeHints.map((item) => {
+                                                const isClaimed =
+                                                    userProfile?.claimedPromoCodes?.includes(item.code) ||
+                                                    claimedHistory.some(c => c.code === item.code);
+                                                const badgeText =
+                                                    item.rewardType === 'diamonds'
+                                                        ? `+${item.amount.toLocaleString()} 鑽`
+                                                        : item.rewardType === 'ticket'
+                                                        ? `+${item.amount} 券`
+                                                        : `+${item.amount.toLocaleString()} 紅利`;
                                                 return (
                                                     <div
                                                         key={item.code}
-                                                        onClick={() => !isClaimed && handleRedeem(item.code)}
+                                                        onClick={() => !isClaimed && !isRedeemingCode && handleRedeem(item.code)}
                                                         className={cn(
-                                                            "p-2.5 rounded-lg border text-left transition-colors flex items-center justify-between gap-2",
+                                                            "p-2.5 rounded-xl border text-left transition-colors flex items-center justify-between gap-2",
                                                             isClaimed
-                                                                ? "bg-slate-900/30 border-slate-800/40 opacity-50 cursor-not-allowed"
-                                                                : "bg-slate-900/60 border-slate-800 hover:border-slate-700 hover:bg-slate-850 cursor-pointer"
+                                                                ? "bg-white/[0.02] border-white/[0.05] opacity-50 cursor-not-allowed"
+                                                                : "bg-white/[0.03] border-white/[0.08] hover:border-amber-300/40 hover:bg-white/[0.05] cursor-pointer"
                                                         )}
                                                     >
                                                         <div className="min-w-0 flex-1 pr-1">
                                                             <div className="flex items-center gap-1.5">
-                                                                <span className="font-mono text-xs font-bold text-slate-200">{item.code}</span>
-                                                                <span className="text-[10px] text-slate-400">({item.freePlays}次)</span>
+                                                                <span className="font-mono text-xs font-bold text-[#FDE68A]">{item.code}</span>
+                                                                <span className="text-[10px] text-slate-300 tabular-nums">({badgeText})</span>
                                                             </div>
                                                             <p className="text-[11px] text-slate-400 truncate">{item.label}</p>
                                                         </div>
-                                                        <span className="text-[10px] text-slate-400 shrink-0 font-medium">
-                                                            {isClaimed ? '已領' : '填入'}
+                                                        <span className="text-[10px] text-amber-200 shrink-0 font-bold">
+                                                            {isClaimed ? '已領' : '領取'}
                                                         </span>
                                                     </div>
                                                 );
@@ -1149,14 +1190,16 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                         兌換成功
                     </DialogTitle>
                     <DialogDescription className="text-xs text-slate-400 mt-1">
-                        已成功為您增加免費體驗次數
+                        獎勵已自動入帳至您的會員帳戶
                     </DialogDescription>
 
                     {lastClaimedReward && (
-                        <div className="p-3 my-4 rounded-xl bg-slate-900 border border-slate-800 space-y-1 text-left">
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs font-bold text-white">{lastClaimedReward.label}</span>
-                                <span className="text-xs font-bold text-amber-400">+{lastClaimedReward.freePlays} 次</span>
+                        <div className="p-3 my-4 rounded-xl bg-white/[0.04] border border-amber-300/25 space-y-1 text-left">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-white truncate">{lastClaimedReward.label}</span>
+                                <span className="text-xs font-bold text-[#FDE68A] shrink-0 tabular-nums">
+                                    {lastClaimedReward.rewardSummary || `+${lastClaimedReward.freePlays} 次`}
+                                </span>
                             </div>
                             <span className="text-[11px] text-slate-400 font-mono">代碼：{lastClaimedReward.code}</span>
                         </div>

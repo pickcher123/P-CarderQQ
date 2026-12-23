@@ -21,6 +21,86 @@ function generateUserInviteCode(userId: string): string {
   return `CARD-${cleanId.slice(0, 6).padEnd(6, '8')}`;
 }
 
+function parseExpiryMs(raw: any): number {
+  if (!raw) return 0;
+  if (typeof raw?.toMillis === 'function') return raw.toMillis();
+  if (typeof raw?.seconds === 'number') return raw.seconds * 1000;
+  if (typeof raw === 'string') {
+    const rawStr = raw.trim();
+    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(rawStr)
+      ? new Date(`${rawStr}T23:59:59+08:00`)
+      : new Date(rawStr);
+    if (!Number.isNaN(parsed.getTime())) return parsed.getTime();
+  }
+  return 0;
+}
+
+/**
+ * GET /api/promo/redeem
+ * 僅當後台於「優惠券與活動代碼管理」開啟「前台活動代碼快捷推薦」時，
+ * 回傳目前有效中的公開優惠代碼清單，否則一律回傳空陣列以保護私密代碼。
+ */
+export async function GET() {
+  try {
+    const db = getAdminDb();
+    if (!db) {
+      return NextResponse.json({ success: true, hints: [] });
+    }
+
+    const cfgSnap = await db.collection('systemConfig').doc('main').get();
+    const cfg = cfgSnap.exists ? (cfgSnap.data() || {}) : {};
+    const showHints = Boolean(cfg.showPromoCodeHints || cfg.featureFlags?.showPromoHints);
+    if (!showHints) {
+      return NextResponse.json({ success: true, hints: [] });
+    }
+
+    const nowMs = Date.now();
+    const hints: Array<{
+      code: string;
+      label: string;
+      rewardType: 'bonus' | 'diamonds' | 'ticket';
+      amount: number;
+    }> = [];
+    const seen = new Set<string>();
+
+    const couponsSnap = await db.collection('coupons').limit(50).get();
+    couponsSnap.forEach((docSnap) => {
+      const c = docSnap.data() || {};
+      const code = String(c.code || '').trim().toUpperCase();
+      if (!code || seen.has(code)) return;
+      if (c.isActive === false) return;
+      const expMs = parseExpiryMs(c.expiresAt);
+      if (expMs > 0 && expMs < nowMs) return;
+      const usageLimit = Number(c.usageLimit || 0);
+      const usageCount = Number(c.usageCount || 0);
+      if (usageLimit > 0 && usageCount >= usageLimit) return;
+
+      const rewardType: 'bonus' | 'diamonds' | 'ticket' =
+        c.rewardType === 'diamonds' || c.rewardType === 'ticket' ? c.rewardType : 'bonus';
+      const amount = Math.max(1, Math.floor(Number(c.discount || 0)));
+      const defaultLabel =
+        rewardType === 'diamonds'
+          ? `贈送 ${amount.toLocaleString()} 鑽石`
+          : rewardType === 'ticket'
+          ? `贈送 ${amount} 張免費抽卡券`
+          : `贈送 ${amount.toLocaleString()} P+ 紅利`;
+
+      seen.add(code);
+      hints.push({
+        code,
+        label: String(c.label || '').trim() || defaultLabel,
+        rewardType,
+        amount,
+      });
+    });
+
+    return NextResponse.json({ success: true, hints });
+  } catch (error) {
+    console.error('[API GET /api/promo/redeem] Error:', error);
+    return NextResponse.json({ success: true, hints: [] });
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const auth = await verifyUserRequest(req);
@@ -214,10 +294,68 @@ export async function POST(req: Request) {
               throw new Error(`此優惠券需累計消費滿 ${minSpend.toLocaleString()} 鑽石才可兌換。`);
             }
 
-            const rewardPPoints = Math.max(1, Math.floor(Number(cData.discount || 0)));
+            const rewardAmount = Math.max(1, Math.floor(Number(cData.discount || 0)));
+            const rewardType: 'bonus' | 'diamonds' | 'ticket' =
+              cData.rewardType === 'diamonds' || cData.rewardType === 'ticket' ? cData.rewardType : 'bonus';
+            const customLabel = String(cData.label || '').trim();
+            const label = customLabel || `優惠券【${code}】`;
+
+            if (rewardType === 'diamonds') {
+              tx.update(db.collection('users').doc(uid), {
+                points: FieldValue.increment(rewardAmount),
+                claimedPromoCodes: FieldValue.arrayUnion(code),
+              });
+              tx.update(couponRef, {
+                usageCount: FieldValue.increment(1),
+              });
+              tx.set(db.collection('transactions').doc(), {
+                userId: uid,
+                transactionType: 'Bonus',
+                section: 'promo',
+                currency: 'points',
+                amount: rewardAmount,
+                details: `兌換優惠碼【${code}】：獲得 +${rewardAmount.toLocaleString()} 鑽石`,
+                transactionDate: FieldValue.serverTimestamp(),
+              });
+              return {
+                success: true,
+                rewardType: 'diamonds',
+                diamondsAdded: rewardAmount,
+                label,
+                message: `兌換成功！已獲得 +${rewardAmount.toLocaleString()} 鑽石！`,
+              };
+            }
+
+            if (rewardType === 'ticket') {
+              const safeTickets = Math.min(50, rewardAmount);
+              tx.update(db.collection('users').doc(uid), {
+                freeDrawTickets: FieldValue.increment(safeTickets),
+                claimedPromoCodes: FieldValue.arrayUnion(code),
+              });
+              tx.update(couponRef, {
+                usageCount: FieldValue.increment(1),
+              });
+              tx.set(db.collection('transactions').doc(), {
+                userId: uid,
+                transactionType: 'Issuance',
+                section: 'promo',
+                currency: 'ticket',
+                amount: safeTickets,
+                details: `兌換優惠碼【${code}】：獲得 +${safeTickets} 張免費抽卡券`,
+                transactionDate: FieldValue.serverTimestamp(),
+              });
+              return {
+                success: true,
+                rewardType: 'ticket',
+                ticketsAdded: safeTickets,
+                label,
+                message: `兌換成功！已獲得 ${safeTickets} 張免費抽卡券！`,
+              };
+            }
+
             tx.update(db.collection('users').doc(uid), {
-              bonusPoints: FieldValue.increment(rewardPPoints),
-              totalBonusEarned: FieldValue.increment(rewardPPoints),
+              bonusPoints: FieldValue.increment(rewardAmount),
+              totalBonusEarned: FieldValue.increment(rewardAmount),
               claimedPromoCodes: FieldValue.arrayUnion(code),
             });
             tx.update(couponRef, {
@@ -228,16 +366,17 @@ export async function POST(req: Request) {
               transactionType: 'Bonus',
               section: 'promo',
               currency: 'p-point',
-              amount: rewardPPoints,
-              details: `兌換優惠券【${code}】：獲得 +${rewardPPoints} P+ 紅利點數`,
+              amount: rewardAmount,
+              details: `兌換優惠券【${code}】：獲得 +${rewardAmount.toLocaleString()} P+ 紅利點數`,
               transactionDate: FieldValue.serverTimestamp(),
             });
 
             return {
               success: true,
-              bonusPointsAdded: rewardPPoints,
-              label: `優惠券【${code}】`,
-              message: `兌換成功！已獲得 +${rewardPPoints.toLocaleString()} P+ 紅利點數！`,
+              rewardType: 'bonus',
+              bonusPointsAdded: rewardAmount,
+              label,
+              message: `兌換成功！已獲得 +${rewardAmount.toLocaleString()} P+ 紅利點數！`,
             };
           });
 

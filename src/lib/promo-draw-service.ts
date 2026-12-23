@@ -61,7 +61,13 @@ export async function redeemPromoDrawCode(_firestore: Firestore, userId: string,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.success) {
-    throw new Error(data.error || '此兌換碼無效或已過期，請確認代碼是否輸入正確。');
+    const err = new Error(data.error || '此兌換碼無效或已過期，請確認代碼是否輸入正確。') as Error & {
+      status?: number;
+      notFound?: boolean;
+    };
+    err.status = res.status;
+    err.notFound = res.status === 404;
+    throw err;
   }
   return data;
 }

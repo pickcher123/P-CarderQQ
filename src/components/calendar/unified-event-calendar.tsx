@@ -124,155 +124,8 @@ export const REGION_CONFIGS: Record<CardExhibitionRegion, RegionConfig> = {
     },
 };
 
-// 精選備援資料庫：涵蓋 台灣、亞洲、美國 三大區域真實重大卡展
-const PRESET_FALLBACK_EXHIBITIONS: Exhibition[] = (() => {
-    const currentYear = new Date().getFullYear();
-    const nextMonth = new Date().getMonth() + 2;
-    const m1 = nextMonth > 12 ? 1 : nextMonth;
-    const m2 = (m1 % 12) + 1;
-    const m3 = (m2 % 12) + 1;
-    const pad = (n: number) => n.toString().padStart(2, '0');
-
-    const toSec = (dateStr: string) => Math.floor(new Date(dateStr).getTime() / 1000);
-
-    return [
-        // 🇹🇼 台灣卡展
-        {
-            id: 'fb-tw-1',
-            title: `${currentYear} 台灣大台北國際球員卡交易博覽會 (Taipei Card Show)`,
-            date: { seconds: toSec(`${currentYear}-${pad(m1)}-15T10:00:00`) },
-            endDate: { seconds: toSec(`${currentYear}-${pad(m1)}-16T18:00:00`) },
-            time: '10:00 - 18:00',
-            location: '台北市南港展覽館 2 館 (台北市南港區經貿二路 2 號)',
-            region: 'taiwan',
-            description: '全台規模最盛大之球卡博覽會！集結超過 100+ 知名卡店與個人賣家，現場特設 PSA / BGS 快速送評鑑定專區、球星簽名見面會、大額罕見卡交易鑑價及百人盲盒開拆秀。',
-            imageUrl: 'https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=1200&q=80',
-            officialUrl: 'https://example.com/tcce',
-        },
-        {
-            id: 'fb-tw-2',
-            title: `${currentYear} 松菸收藏卡交流市集與鑑定收件會`,
-            date: { seconds: toSec(`${currentYear}-${pad(m2)}-08T11:00:00`) },
-            endDate: { seconds: toSec(`${currentYear}-${pad(m2)}-09T19:00:00`) },
-            time: '11:00 - 19:00',
-            location: '台北市松山文創園區 4 號倉庫 (台北市信義區光復南路 133 號)',
-            region: 'taiwan',
-            description: '結合 NBA、MLB、中華職棒 CPBL 與寶可夢 TCG 稀有卡展售！現場提供卡友免費交換桌、限定卡磚周邊與封膜開箱直播，是卡迷不可錯過的聚會。',
-            imageUrl: 'https://images.unsplash.com/photo-1587280501635-68a0e82cd5ff?auto=format&fit=crop&w=1200&q=80',
-        },
-        {
-            id: 'fb-tw-3',
-            title: `${currentYear} 台中中台灣卡牌收藏博覽會 (Taichung Card Expo)`,
-            date: { seconds: toSec(`${currentYear}-${pad(m2)}-22T10:30:00`) },
-            endDate: { seconds: toSec(`${currentYear}-${pad(m2)}-23T17:30:00`) },
-            time: '10:30 - 17:30',
-            location: '台中世貿中心 2 館 (台中市西屯區天保街 60 號)',
-            region: 'taiwan',
-            description: '中部最大卡牌盛會！匯聚全台各大頂級卡商與藏家，現場舉行高階卡牌拍賣會、一元起標競標賽及球星新人卡評級講座。',
-            imageUrl: 'https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?auto=format&fit=crop&w=1200&q=80',
-        },
-        {
-            id: 'fb-tw-4',
-            title: `${currentYear} 高雄港都球員卡交流節與拆卡同樂會`,
-            date: { seconds: toSec(`${currentYear}-${pad(m3)}-12T11:00:00`) },
-            endDate: { seconds: toSec(`${currentYear}-${pad(m3)}-13T18:00:00`) },
-            time: '11:00 - 18:00',
-            location: '高雄駁二藝術特區 B6 倉庫 (高雄市鹽埕區大勇路 1 號)',
-            region: 'taiwan',
-            description: '南台灣卡友年度熱門活動！設有中華職棒啦啦隊卡專區、NBA 頂級金折卡展區與現場即時拆卡抽籤活動，熱鬧非凡。',
-            imageUrl: 'https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=1200&q=80',
-        },
-
-        // 🌏 亞洲卡展
-        {
-            id: 'fb-asia-1',
-            title: `${currentYear} 日本東京國際卡牌收藏博覽會 (Tokyo Card Show)`,
-            date: { seconds: toSec(`${currentYear}-${pad(m1)}-28T10:00:00`) },
-            endDate: { seconds: toSec(`${currentYear}-${pad(m1)}-30T18:30:00`) },
-            time: '10:00 - 18:30',
-            location: '日本東京都江東區有明 Tokyo Big Sight (國際展示場)',
-            region: 'asia',
-            description: '亞洲指標性年度卡牌嘉年華！聚焦大谷翔平 MLB/日職稀世神卡、BBM/EPOCH 日本棒球珍藏卡及國際鑑定權威展位，吸引全亞洲上千卡友跨國參與。',
-            imageUrl: 'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?auto=format&fit=crop&w=1200&q=80',
-            officialUrl: 'https://example.com/tokyo-card-show',
-        },
-        {
-            id: 'fb-asia-2',
-            title: `${currentYear} 香港大灣區國際體育球員卡展 (Hong Kong Card Expo)`,
-            date: { seconds: toSec(`${currentYear}-${pad(m2)}-18T10:30:00`) },
-            endDate: { seconds: toSec(`${currentYear}-${pad(m2)}-20T19:00:00`) },
-            time: '10:30 - 19:00',
-            location: '香港會議展覽中心 HKCEC (香港灣仔博覽道 1 號)',
-            region: 'asia',
-            description: '串聯港澳星馬之亞洲球卡重磅盛會！特設頂級現代籃球折射卡、足球天王簽名卡專門鑑定區，現場多組知名頻道聯合進行全球同步連線拆卡。',
-            imageUrl: 'https://images.unsplash.com/photo-1506970845246-18f21d533b20?auto=format&fit=crop&w=1200&q=80',
-        },
-        {
-            id: 'fb-asia-3',
-            title: `${currentYear} 韓國首爾體育收藏卡展 (Seoul Sports Card Show)`,
-            date: { seconds: toSec(`${currentYear}-${pad(m3)}-05T10:00:00`) },
-            endDate: { seconds: toSec(`${currentYear}-${pad(m3)}-06T18:00:00`) },
-            time: '10:00 - 18:00',
-            location: '韓國首爾江南區 COEX 會展中心 (COEX Hall B)',
-            region: 'asia',
-            description: '韓國最大規模球員卡交流展會！展示孫興慜、李政厚等頂尖旅美球星新人親簽卡，特設海外代評免運專案與知名卡牌藏家主題座談。',
-            imageUrl: 'https://images.unsplash.com/photo-1538485399081-7191377e8241?auto=format&fit=crop&w=1200&q=80',
-        },
-
-        // 🇺🇸 美國卡展
-        {
-            id: 'fb-usa-1',
-            title: `The ${currentYear - 1979}th National Sports Collectors Convention (NSCC 全美最大國家卡展)`,
-            date: { seconds: toSec(`${currentYear}-${pad(m2)}-29T09:30:00`) },
-            endDate: { seconds: toSec(`${currentYear}-${pad(m3)}-02T18:00:00`) },
-            time: '09:30 - 18:00',
-            location: 'Donald E. Stephens Convention Center, Rosemont / Chicago, IL',
-            region: 'usa',
-            description: '全球球卡界最至高無上之年度國家卡展！超過 600 家經銷商、近千位名人堂球星親自到場簽名，涵蓋 Vintage 百年骨董卡至現代百萬美元頂級折射卡。',
-            imageUrl: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=1200&q=80',
-            officialUrl: 'https://nsccshow.com',
-        },
-        {
-            id: 'fb-usa-2',
-            title: `Burbank Card Show ${currentYear} (加州伯班克頂級體育卡展)`,
-            date: { seconds: toSec(`${currentYear}-${pad(m1)}-20T10:00:00`) },
-            endDate: { seconds: toSec(`${currentYear}-${pad(m1)}-22T19:00:00`) },
-            time: '10:00 - 19:00',
-            location: 'Anaheim Convention Center, Anaheim / Burbank, California',
-            region: 'usa',
-            description: '西海岸公認最具潮流與影響力的卡友博覽會！PSA / BGS / CGC 現場收件即刻鑑定、破億身價卡牌當面成交，也是多位頂尖體育明星出沒之焦點。',
-            imageUrl: 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?auto=format&fit=crop&w=1200&q=80',
-        },
-        {
-            id: 'fb-usa-3',
-            title: `Dallas Card Show (德州達拉斯超級卡牌展)`,
-            date: { seconds: toSec(`${currentYear}-${pad(m3)}-20T10:00:00`) },
-            endDate: { seconds: toSec(`${currentYear}-${pad(m3)}-23T18:00:00`) },
-            time: '10:00 - 18:00',
-            location: 'Watters Creek Convention Center, Allen / Dallas, Texas',
-            region: 'usa',
-            description: '美國南部最大的常態性超大型卡展！全美知名拆卡頻道、交易商及百萬粉絲 YouTuber 齊聚，提供龐大現金交易桌與專屬封膜開盒區。',
-            imageUrl: 'https://images.unsplash.com/photo-1563089145-599997674d42?auto=format&fit=crop&w=1200&q=80',
-        },
-    ];
-})();
-
-// 官方精選補錄卡展（若 Firestore 尚未建立同名活動，自動合併顯示於卡展行事曆）
-const CURATED_OFFICIAL_EXHIBITIONS: Exhibition[] = [
-    {
-        id: 'cscs-2027-01-shenzhen',
-        title: '2027 中國超級卡秀 (CSCS) — 深圳場',
-        date: { seconds: Math.floor(new Date('2027-01-08T10:00:00+08:00').getTime() / 1000) },
-        endDate: { seconds: Math.floor(new Date('2027-01-10T18:00:00+08:00').getTime() / 1000) },
-        time: '10:00 - 18:00',
-        location: '深圳維納斯皇家酒店（深圳國際會展中心）· 廣東省深圳市寶安區沙井路 118 號',
-        region: 'asia',
-        description:
-            '由 CardVillage 卡村主辦之 2027 中國超級卡秀 (China Super Card Show) 深圳首站！集結 400+ 展商桌位、週六 Trade Night 藏家交流之夜，並有 Goldin Auctions、PSA / BGS 官方合作夥伴與 101 鑑定團進駐現場收件。',
-        imageUrl: 'https://images.unsplash.com/photo-1506970845246-18f21d533b20?auto=format&fit=crop&w=1200&q=80',
-        officialUrl: 'https://www.instagram.com/p/DfYm1xSRm5c/',
-    },
-];
+// 所有卡展資料統一由後台 `/admin/card-exhibitions`（Firestore `card_exhibitions` 集合）管理，
+// 不再於前台硬編碼預設或補錄卡展，確保前後台 100% 同步。
 
 export interface UnifiedCalendarExhibitionEvent {
     id: string;
@@ -364,30 +217,16 @@ export function UnifiedEventCalendar({
         return cachedExhibitionsList;
     }, [liveExhibitions, isLoadingExhibitions]);
 
-    // 整合資料：優先使用即時資料與記憶體快取，僅於首次冷載入完成且資料庫無資料時才套用精選備援資料
+    // 整合資料：完全以 Firestore `card_exhibitions` 即時資料為準，確保與後台 100% 一致
     const allExhibitionEvents = useMemo(() => {
         const effectiveList = rawExhibitions;
-        if (!effectiveList) {
+        if (!effectiveList || effectiveList.length === 0) {
             return [];
         }
-        const baseList: Exhibition[] = effectiveList.length > 0
-            ? effectiveList
-            : PRESET_FALLBACK_EXHIBITIONS;
-
-        // 合併官方精選補錄卡展（若資料庫已有同 ID 或同標題則以資料庫為準，避免重複）
-        const existingKeys = new Set(
-            baseList.flatMap((e) => [e.id, (e.title || '').trim().toLowerCase()].filter(Boolean))
-        );
-        const sourceList: Exhibition[] = [
-            ...baseList,
-            ...CURATED_OFFICIAL_EXHIBITIONS.filter(
-                (c) => !existingKeys.has(c.id) && !existingKeys.has(c.title.trim().toLowerCase())
-            ),
-        ];
 
         const events: UnifiedCalendarExhibitionEvent[] = [];
 
-        sourceList.forEach((exh) => {
+        effectiveList.forEach((exh) => {
             if (!exh.date?.seconds && !exh.date) return;
             const startDate = exh.date?.seconds ? new Date(exh.date.seconds * 1000) : new Date(exh.date as any);
             if (Number.isNaN(startDate.getTime())) return;

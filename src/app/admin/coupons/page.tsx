@@ -12,13 +12,15 @@ import { Switch } from '@/components/ui/switch';
 import { Plus, Ticket, Trash2, Calendar, Copy, Check, Percent, Sparkles, Loader2, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SystemConfig } from '@/types/system';
-import { OFFICIAL_PROMO_CODES } from '@/components/events/PromoRedeemModal';
 
 interface CouponDoc {
     id: string;
     code: string;
+    label?: string;
     discount: number;
+    rewardType?: 'bonus' | 'diamonds' | 'ticket';
     type?: 'fixed' | 'percent';
     minSpend?: number;
     usageLimit?: number;
@@ -32,7 +34,9 @@ export default function AdminCouponsPage() {
     const firestore = useFirestore();
     const { toast } = useToast();
     const [newCoupon, setNewCoupon] = useState({ 
-        code: '', 
+        code: '',
+        label: '',
+        rewardType: 'bonus' as 'bonus' | 'diamonds' | 'ticket',
         discount: 100, 
         type: 'fixed' as 'fixed' | 'percent',
         minSpend: 0,
@@ -96,6 +100,8 @@ export default function AdminCouponsPage() {
             }
             await addDoc(collection(firestore, 'coupons'), {
                 code: upperCode,
+                label: newCoupon.label.trim() || '',
+                rewardType: newCoupon.rewardType,
                 discount: discountVal,
                 type: newCoupon.type,
                 minSpend: minSpendVal,
@@ -105,7 +111,7 @@ export default function AdminCouponsPage() {
                 createdAt: Timestamp.now(),
                 isActive: true
             });
-            setNewCoupon({ code: '', discount: 100, type: 'fixed', minSpend: 0, usageLimit: 100, expiresAt: '' });
+            setNewCoupon({ code: '', label: '', rewardType: 'bonus', discount: 100, type: 'fixed', minSpend: 0, usageLimit: 100, expiresAt: '' });
             toast({ title: '優惠券已成功發行' });
         } catch (error) {
             console.error(error);
@@ -172,7 +178,7 @@ export default function AdminCouponsPage() {
                         </CardHeader>
                         <CardContent className="p-5 space-y-4">
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold text-slate-700">優惠券代碼 (英數大寫)</label>
+                                <label className="text-xs font-bold text-slate-700">兌換碼代碼 (英數大寫)</label>
                                 <Input 
                                     placeholder="例如：SUMMER2026, VIP888" 
                                     value={newCoupon.code} 
@@ -181,25 +187,58 @@ export default function AdminCouponsPage() {
                                 />
                             </div>
 
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-bold text-slate-700">活動名稱 / 備註說明（選填）</label>
+                                <Input 
+                                    placeholder="例如：開幕限定紅利禮、直播抽獎回饋" 
+                                    value={newCoupon.label} 
+                                    onChange={e => setNewCoupon({...newCoupon, label: e.target.value})}
+                                    className="h-10 bg-slate-50/70 border-slate-200 rounded-xl text-xs font-medium"
+                                />
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-bold text-slate-700">發放獎勵類型</label>
+                                <Select
+                                    value={newCoupon.rewardType}
+                                    onValueChange={(val: 'bonus' | 'diamonds' | 'ticket') => setNewCoupon({...newCoupon, rewardType: val})}
+                                >
+                                    <SelectTrigger className="h-10 bg-slate-50/70 border-slate-200 rounded-xl text-xs font-bold text-slate-800">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="bonus">🪙 P+ 紅利點數</SelectItem>
+                                        <SelectItem value="diamonds">💎 鑽石點數</SelectItem>
+                                        <SelectItem value="ticket">🎟️ 免費抽卡券（張）</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-1.5">
-                                    <label className="text-xs font-bold text-slate-700">折扣面額 (鑽石/點數)</label>
+                                    <label className="text-xs font-bold text-slate-700">
+                                        {newCoupon.rewardType === 'diamonds'
+                                            ? '贈送鑽石數'
+                                            : newCoupon.rewardType === 'ticket'
+                                            ? '贈送抽卡券張數'
+                                            : '贈送紅利點數'}
+                                    </label>
                                     <Input 
                                         type="number"
                                         placeholder="100" 
                                         value={newCoupon.discount} 
                                         onChange={e => setNewCoupon({...newCoupon, discount: Number(e.target.value)})}
-                                        className="h-10 bg-slate-50/70 border-slate-200 rounded-xl text-xs font-bold"
+                                        className="h-10 bg-slate-50/70 border-slate-200 rounded-xl text-xs font-bold tabular-nums"
                                     />
                                 </div>
                                 <div className="space-y-1.5">
-                                    <label className="text-xs font-bold text-slate-700">最低消費門檻</label>
+                                    <label className="text-xs font-bold text-slate-700">累計消費門檻 (鑽)</label>
                                     <Input 
                                         type="number"
                                         placeholder="0" 
                                         value={newCoupon.minSpend} 
                                         onChange={e => setNewCoupon({...newCoupon, minSpend: Number(e.target.value)})}
-                                        className="h-10 bg-slate-50/70 border-slate-200 rounded-xl text-xs font-bold"
+                                        className="h-10 bg-slate-50/70 border-slate-200 rounded-xl text-xs font-bold tabular-nums"
                                     />
                                 </div>
                             </div>
@@ -251,7 +290,7 @@ export default function AdminCouponsPage() {
                                 />
                             </div>
                             <CardDescription className="text-xs text-slate-500 font-medium mt-1">
-                                控制前台活動領券中心是否公開顯示「現場熱門官方開幕代碼」快捷按鈕。
+                                開啟後，前台「兌換碼中心」會公開列出右側所有「有效中」的代碼供玩家一鍵領取；關閉則須玩家手動輸入代碼。
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="p-5 space-y-3">
@@ -270,24 +309,12 @@ export default function AdminCouponsPage() {
                                     )}
                                 </div>
                                 <Badge variant="outline" className={isPromoHintsVisible ? "bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]" : "bg-slate-100 text-slate-600 border-slate-200 text-[10px]"}>
-                                    {isPromoHintsVisible ? "玩家可見代碼" : "需手動輸入密碼"}
+                                    {isPromoHintsVisible ? "玩家可見有效代碼" : "需手動輸入密碼"}
                                 </Badge>
                             </div>
-
-                            {/* Preset codes reference */}
-                            <div className="space-y-1.5 pt-1">
-                                <span className="text-[11px] font-bold text-slate-600 block">
-                                    官方內建活動代碼參考（共 {OFFICIAL_PROMO_CODES.length} 組）：
-                                </span>
-                                <div className="space-y-1">
-                                    {OFFICIAL_PROMO_CODES.map((item) => (
-                                        <div key={item.code} className="flex items-center justify-between text-xs p-2 rounded-lg bg-slate-100/70 border border-slate-200/60 font-mono">
-                                            <span className="font-black text-purple-700">{item.code}</span>
-                                            <span className="text-slate-500 text-[11px] font-sans truncate max-w-[140px]">{item.label}</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
+                            <p className="text-[11px] text-slate-500 leading-relaxed">
+                                所有兌換碼均由本頁統一發行、停用與刪除，已全面移除舊版程式內建寫死代碼。
+                            </p>
                         </CardContent>
                     </Card>
                 </div>
@@ -325,23 +352,38 @@ export default function AdminCouponsPage() {
                                         coupons.map((coupon) => (
                                             <TableRow key={coupon.id} className="hover:bg-slate-50/50 border-slate-100">
                                                 <TableCell className="pl-6 py-4">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="font-mono font-black text-xs text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
-                                                            {coupon.code}
-                                                        </span>
-                                                        <button 
-                                                            onClick={() => copyToClipboard(coupon.code)}
-                                                            className="p-1 text-slate-400 hover:text-slate-600 transition-colors"
-                                                            title="複製代碼"
-                                                        >
-                                                            {copiedCode === coupon.code ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                                                        </button>
+                                                    <div className="space-y-1">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="font-mono font-black text-xs text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                                                                {coupon.code}
+                                                            </span>
+                                                            <button 
+                                                                onClick={() => copyToClipboard(coupon.code)}
+                                                                className="p-1 text-slate-400 hover:text-slate-600 transition-colors"
+                                                                title="複製代碼"
+                                                            >
+                                                                {copiedCode === coupon.code ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                                                            </button>
+                                                        </div>
+                                                        {coupon.label && (
+                                                            <div className="text-[11px] text-slate-500 font-medium">{coupon.label}</div>
+                                                        )}
                                                     </div>
                                                 </TableCell>
                                                 <TableCell>
-                                                    <div className="font-bold text-xs text-emerald-600">
-                                                        折抵 {coupon.discount?.toLocaleString()} 點
-                                                    </div>
+                                                    {coupon.rewardType === 'diamonds' ? (
+                                                        <div className="font-bold text-xs text-cyan-700 tabular-nums">
+                                                            💎 贈送 {coupon.discount?.toLocaleString()} 鑽石
+                                                        </div>
+                                                    ) : coupon.rewardType === 'ticket' ? (
+                                                        <div className="font-bold text-xs text-amber-700 tabular-nums">
+                                                            🎟️ 贈送 {coupon.discount?.toLocaleString()} 張抽卡券
+                                                        </div>
+                                                    ) : (
+                                                        <div className="font-bold text-xs text-emerald-600 tabular-nums">
+                                                            🪙 贈送 {coupon.discount?.toLocaleString()} P+ 紅利
+                                                        </div>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell className="text-xs text-slate-500 font-medium">
                                                     {coupon.usageCount || 0} / {coupon.usageLimit ? `${coupon.usageLimit} 次` : '無限制'}

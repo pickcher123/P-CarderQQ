@@ -516,8 +516,8 @@ export default function CardExhibitionsAdmin() {
         if (!rawExhibitions) return [];
         const monthSet = new Set<string>();
         rawExhibitions.forEach(exh => {
-            if (exh.date?.seconds) {
-                const d = new Date(exh.date.seconds * 1000);
+            const d = parseExhDate(exh.date);
+            if (d) {
                 monthSet.add(format(d, 'yyyy-MM'));
             }
         });
@@ -539,11 +539,9 @@ export default function CardExhibitionsAdmin() {
             if (status === 'upcoming') upcoming++;
             if (status === 'ended') ended++;
 
-            if (exh.date?.seconds) {
-                const d = new Date(exh.date.seconds * 1000);
-                if (isSameMonth(d, now)) {
-                    thisMonth++;
-                }
+            const d = parseExhDate(exh.date);
+            if (d && isSameMonth(d, now)) {
+                thisMonth++;
             }
         });
 
@@ -563,22 +561,19 @@ export default function CardExhibitionsAdmin() {
 
         return rawExhibitions.filter(exh => {
             const { status } = getExhibitionStatus(exh);
+            const parsedDate = parseExhDate(exh.date);
             
             // 1. 日期分類篩選
             if (dateFilter === 'ongoing' && status !== 'ongoing') return false;
             if (dateFilter === 'upcoming' && status !== 'upcoming') return false;
             if (dateFilter === 'ended' && status !== 'ended') return false;
             if (dateFilter === 'this_month') {
-                if (!exh.date?.seconds) return false;
-                const d = new Date(exh.date.seconds * 1000);
-                if (!isSameMonth(d, now)) return false;
+                if (!parsedDate || !isSameMonth(parsedDate, now)) return false;
             }
 
             // 2. 年月份特定篩選
             if (monthFilter !== 'all') {
-                if (!exh.date?.seconds) return false;
-                const d = new Date(exh.date.seconds * 1000);
-                if (format(d, 'yyyy-MM') !== monthFilter) return false;
+                if (!parsedDate || format(parsedDate, 'yyyy-MM') !== monthFilter) return false;
             }
 
             // 3. 地區篩選
@@ -598,14 +593,14 @@ export default function CardExhibitionsAdmin() {
 
             return true;
         }).sort((a, b) => {
-            const aTime = a.date?.seconds ? a.date.seconds * 1000 : 0;
-            const bTime = b.date?.seconds ? b.date.seconds * 1000 : 0;
+            const aTime = parseExhDate(a.date)?.getTime() ?? 0;
+            const bTime = parseExhDate(b.date)?.getTime() ?? 0;
 
             if (sortOrder === 'date_asc') return aTime - bTime;
             if (sortOrder === 'date_desc') return bTime - aTime;
             if (sortOrder === 'created_desc') {
-                const aCreated = a.createdAt?.seconds ? a.createdAt.seconds * 1000 : aTime;
-                const bCreated = b.createdAt?.seconds ? b.createdAt.seconds * 1000 : bTime;
+                const aCreated = parseExhDate(a.createdAt)?.getTime() ?? aTime;
+                const bCreated = parseExhDate(b.createdAt)?.getTime() ?? bTime;
                 return bCreated - aCreated;
             }
             return 0;
@@ -616,11 +611,8 @@ export default function CardExhibitionsAdmin() {
     const groupedByMonth = useMemo(() => {
         const groups: Record<string, any[]> = {};
         filteredExhibitions.forEach(exh => {
-            let monthKey = '未定日期';
-            if (exh.date?.seconds) {
-                const d = new Date(exh.date.seconds * 1000);
-                monthKey = format(d, 'yyyy 年 MM 月');
-            }
+            const d = parseExhDate(exh.date);
+            const monthKey = d ? format(d, 'yyyy 年 MM 月') : '未定日期';
             if (!groups[monthKey]) {
                 groups[monthKey] = [];
             }
