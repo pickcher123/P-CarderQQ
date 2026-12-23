@@ -53,9 +53,14 @@ export async function POST(req: Request) {
 
       const userData = userSnap.data() || {};
       const cardData = cardSnap.data() || {};
-      if (isSharedB && cardData.rewardTier !== 'B') {
-        throw new Error('僅支援使用許願能量兌換 A 賞或 B 賞卡片。');
+      if (isSharedB && cardData.rewardTier !== 'B' && cardData.rewardTier !== 'C') {
+        throw new Error('僅支援使用紅利兌換 A 賞、B 賞或 C 賞卡片。');
       }
+      const resolvedTier: 'A' | 'B' | 'C' = isSharedB
+        ? cardData.rewardTier === 'C'
+          ? 'C'
+          : 'B'
+        : 'A';
 
       // 即時連動卡片總管 (allCards) 取得最新名稱、價格、圖片與售出狀態
       const sourceCardId = typeof cardData.sourceCardId === 'string' ? cardData.sourceCardId.trim() : '';
@@ -151,12 +156,12 @@ export async function POST(req: Request) {
           imageUrl: liveImageUrl,
           backImageUrl: liveBackImageUrl,
           sellPrice: cardValue,
-          buybackPoints: computeStandardBuybackDiamonds(cardValue, isSharedB ? 'B' : 'A'),
+          buybackPoints: computeStandardBuybackDiamonds(cardValue, resolvedTier),
           userId: uid,
           category: liveSport,
-          rarity: isSharedB ? 'rare' : 'legendary',
-          tierCode: isSharedB ? 'B' : 'A',
-          isFoil: true,
+          rarity: resolvedTier === 'A' ? 'legendary' : resolvedTier === 'B' ? 'rare' : 'uncommon',
+          tierCode: resolvedTier,
+          isFoil: resolvedTier !== 'C',
           isPoints: false,
           source: 'wish-pack-redeem',
           poolId: 'wish-pack',

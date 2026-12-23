@@ -81,22 +81,10 @@ export function HomeBigWinsShowcase() {
 
       <div className="container relative z-10 px-3 sm:px-4 max-w-6xl mx-auto">
         {/* 區塊標題列（呼應首頁其餘區塊置中風格） */}
-        <div className="flex flex-col items-center justify-center text-center gap-2.5 pb-5 mb-6 sm:mb-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-amber-300/25 text-[11px] font-bold tracking-wider text-[#FDE68A]">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
-            </span>
-            <span>即時公開開獎・真實機率與賠率紀錄</span>
-          </div>
-
+        <div className="flex flex-col items-center justify-center text-center gap-4 pb-5 mb-6 sm:mb-8">
           <h2 className="text-3xl sm:text-5xl font-black font-headline tracking-tight text-white leading-none">
             實戰<span className="text-[#FDE68A]">大獎榮耀榜</span>
           </h2>
-
-          <p className="text-xs sm:text-sm text-slate-400 max-w-xl">
-            看看藏家們在許願池用幾 % 機率爆擊神卡、創造多少倍賠率，每筆開獎皆可 SHA-256 公開驗證
-          </p>
 
           {/* 雙分頁切換器（曜石深槽 × 香檳金高亮） */}
           <div className="mt-2 inline-flex items-center rounded-full bg-black/50 p-1 border border-white/[0.1] shadow-inner">

@@ -46,6 +46,134 @@ interface ChestStatusResponse {
   activeCoupons: TopupCouponItem[];
 }
 
+function ChestTierEmblem({ tierId, unlocked }: { tierId: VipChestTierId; unlocked: boolean }) {
+  if (tierId === 'silver') {
+    return (
+      <svg viewBox="0 0 44 44" className="w-10 h-10 shrink-0" aria-hidden="true">
+        <defs>
+          <linearGradient id="chestSilverBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#1e293b" />
+            <stop offset="100%" stopColor="#090d16" />
+          </linearGradient>
+          <linearGradient id="chestSilverRim" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#f1f5f9" />
+            <stop offset="50%" stopColor="#94a3b8" />
+            <stop offset="100%" stopColor="#475569" />
+          </linearGradient>
+          <linearGradient id="chestSilverLid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#e2e8f0" />
+            <stop offset="100%" stopColor="#64748b" />
+          </linearGradient>
+        </defs>
+        <polygon
+          points="13,2 31,2 42,13 42,31 31,42 13,42 2,31 2,13"
+          fill="url(#chestSilverBg)"
+          stroke="url(#chestSilverRim)"
+          strokeWidth={unlocked ? '1.8' : '1.3'}
+        />
+        <rect x="11" y="19" width="22" height="14" rx="2.5" fill="#0f172a" stroke="#94a3b8" strokeWidth="1.2" />
+        <path d="M10 19.5 L13.5 12.5 H30.5 L34 19.5 Z" fill="url(#chestSilverLid)" opacity="0.92" />
+        <rect x="10.5" y="18.5" width="23" height="2.4" rx="1" fill="#cbd5e1" />
+        <polygon points="22,16.8 25,20.5 22,24.2 19,20.5" fill="#e2e8f0" stroke="#0f172a" strokeWidth="0.9" />
+      </svg>
+    );
+  }
+
+  if (tierId === 'gold') {
+    return (
+      <svg viewBox="0 0 44 44" className="w-10 h-10 shrink-0" aria-hidden="true">
+        <defs>
+          <linearGradient id="chestGoldBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#261b08" />
+            <stop offset="100%" stopColor="#0a0d16" />
+          </linearGradient>
+          <linearGradient id="chestGoldRim" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#FEF3C7" />
+            <stop offset="48%" stopColor="#F59E0B" />
+            <stop offset="100%" stopColor="#92400E" />
+          </linearGradient>
+          <linearGradient id="chestGoldLid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#FDE68A" />
+            <stop offset="100%" stopColor="#B45309" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M22 2.5 L39 9.5 V23.5 C39 32.8 31.8 39 22 41.8 C12.2 39 5 32.8 5 23.5 V9.5 Z"
+          fill="url(#chestGoldBg)"
+          stroke="url(#chestGoldRim)"
+          strokeWidth={unlocked ? '1.8' : '1.3'}
+        />
+        <rect x="11.5" y="20" width="21" height="13" rx="2.5" fill="#171005" stroke="#F59E0B" strokeWidth="1.2" />
+        <path d="M10.5 20.5 L14 13.5 H30 L33.5 20.5 Z" fill="url(#chestGoldLid)" />
+        <rect x="16" y="13.5" width="2.2" height="19.5" fill="#FDE68A" opacity="0.65" />
+        <rect x="25.8" y="13.5" width="2.2" height="19.5" fill="#FDE68A" opacity="0.65" />
+        <rect x="11" y="19" width="22" height="2.6" rx="1" fill="#FDE68A" />
+        <polygon points="22,16.5 25.4,20.5 22,25 18.6,20.5" fill="#FFFBEB" stroke="#92400E" strokeWidth="0.9" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 44 44" className="w-10 h-10 shrink-0" aria-hidden="true">
+      <defs>
+        <linearGradient id="chestLegendBg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#2c0d19" />
+          <stop offset="55%" stopColor="#140c18" />
+          <stop offset="100%" stopColor="#090c14" />
+        </linearGradient>
+        <linearGradient id="chestLegendRim" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FDE68A" />
+          <stop offset="50%" stopColor="#FB7185" />
+          <stop offset="100%" stopColor="#F59E0B" />
+        </linearGradient>
+        <linearGradient id="chestLegendLid" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FDE68A" />
+          <stop offset="55%" stopColor="#F43F5E" />
+          <stop offset="100%" stopColor="#9F1239" />
+        </linearGradient>
+      </defs>
+      <polygon
+        points="22,2 40,12 40,32 22,42 4,32 4,12"
+        fill="url(#chestLegendBg)"
+        stroke="url(#chestLegendRim)"
+        strokeWidth={unlocked ? '1.9' : '1.4'}
+      />
+      <rect x="11.5" y="20.5" width="21" height="12.5" rx="2.5" fill="#180810" stroke="#FDE68A" strokeWidth="1.1" />
+      <path d="M10.5 21 L14.2 13.5 H29.8 L33.5 21 Z" fill="url(#chestLegendLid)" />
+      <path d="M17.5 11.5 L20 13.5 L22 9.5 L24 13.5 L26.5 11.5" fill="none" stroke="#FDE68A" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="11" y="19.5" width="22" height="2.4" rx="1" fill="#FDE68A" />
+      <polygon points="22,16.8 25.2,21 22,25.2 18.8,21" fill="#FFFBEB" stroke="#9F1239" strokeWidth="0.9" />
+    </svg>
+  );
+}
+
+const CHEST_TIER_STYLES: Record<
+  VipChestTierId,
+  { topLine: string; border: string; hoverBorder: string; titleColor: string; prizeColor: string }
+> = {
+  silver: {
+    topLine: 'from-transparent via-slate-300/65 to-transparent',
+    border: 'border-slate-300/20',
+    hoverBorder: 'hover:border-slate-300/40',
+    titleColor: 'text-slate-100',
+    prizeColor: 'text-slate-200',
+  },
+  gold: {
+    topLine: 'from-transparent via-[#FDE68A]/80 to-transparent',
+    border: 'border-amber-300/25',
+    hoverBorder: 'hover:border-amber-300/50',
+    titleColor: 'text-[#FDE68A]',
+    prizeColor: 'text-[#FDE68A]',
+  },
+  legend: {
+    topLine: 'from-transparent via-rose-400/70 to-amber-300/75',
+    border: 'border-amber-300/30',
+    hoverBorder: 'hover:border-rose-400/50',
+    titleColor: 'text-[#FDE68A]',
+    prizeColor: 'text-amber-200',
+  },
+};
+
 export function VipDailyChestCard() {
   const { user } = useUser();
   const { toast } = useToast();
@@ -240,7 +368,9 @@ export function VipDailyChestCard() {
                     {status.activeCoupons[0].label}（共 {status.activeCoupons.length} 張）
                   </div>
                 ) : (
-                  <div className="text-xs font-bold text-slate-500 mt-0.5">尚無未使用加碼券</div>
+                  <div className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">
+                    開箱抽中儲值加碼券時自動顯示於此
+                  </div>
                 )}
               </div>
               {status?.activeCoupons && status.activeCoupons.length > 0 && (
@@ -267,34 +397,55 @@ export function VipDailyChestCard() {
           </button>
 
           {/* 三階寶箱卡片總覽（手機版預設隱藏，點擊上方展開） */}
-          <div className={`${mobileExpanded ? 'grid' : 'hidden'} md:grid grid-cols-1 sm:grid-cols-3 gap-2.5`}>
+          <div className={`${mobileExpanded ? 'grid' : 'hidden'} md:grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3`}>
             {VIP_CHEST_TIER_LIST.map((tier) => {
               const isCurrentUnlocked = status?.unlockedTier === tier.id;
+              const isNextTarget = !isCurrentUnlocked && status?.targetTier === tier.id;
+              const style = CHEST_TIER_STYLES[tier.id];
+
               return (
                 <div
                   key={tier.id}
-                  className={`rounded-xl border px-3.5 py-3 transition-all ${
+                  className={`relative overflow-hidden rounded-xl border px-3.5 py-3.5 transition-all ${
                     isCurrentUnlocked
-                      ? 'border-amber-300/60 bg-gradient-to-b from-amber-400/[0.12] to-white/[0.02]'
-                      : 'border-white/[0.08] bg-white/[0.02]'
+                      ? 'border-amber-300/65 bg-gradient-to-b from-amber-400/[0.14] via-white/[0.03] to-black/30 shadow-[0_8px_24px_rgba(251,191,36,0.12)]'
+                      : isNextTarget
+                      ? `${style.border} ${style.hoverBorder} bg-gradient-to-b from-white/[0.045] to-black/30`
+                      : `border-white/[0.08] ${style.hoverBorder} bg-white/[0.02]`
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`text-sm font-black ${isCurrentUnlocked ? 'text-[#FDE68A]' : 'text-slate-200'}`}>
-                      {tier.name}
-                    </span>
-                    {isCurrentUnlocked ? (
-                      <span className="text-[10px] font-black text-emerald-400">目前適用</span>
-                    ) : (
-                      <Lock className="w-3.5 h-3.5 text-slate-500" />
-                    )}
+                  {/* 頂部細光條 */}
+                  <div className={`absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r ${style.topLine} pointer-events-none`} />
+
+                  <div className="flex items-start gap-3">
+                    <ChestTierEmblem tierId={tier.id} unlocked={isCurrentUnlocked} />
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className={`text-sm font-black truncate ${isCurrentUnlocked ? 'text-[#FDE68A]' : style.titleColor}`}>
+                          {tier.name}
+                        </span>
+                        {isCurrentUnlocked ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 px-2 py-0.5 text-[10px] font-black text-emerald-300 shrink-0">
+                            目前適用
+                          </span>
+                        ) : isNextTarget ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/12 border border-amber-300/35 px-2 py-0.5 text-[10px] font-bold text-[#FDE68A] shrink-0">
+                            下一目標
+                          </span>
+                        ) : (
+                          <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums truncate">
+                        {tier.minVipLevelName}以上 · 5日儲滿 NT${tier.minDeposit5Days.toLocaleString()}
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
-                    {tier.minVipLevelName}以上 · 5日儲滿 NT${tier.minDeposit5Days.toLocaleString()}
-                  </p>
-                  <div className="mt-2 pt-2 border-t border-white/[0.06] flex items-center justify-between text-[11px]">
-                    <span className="text-slate-400">最大獎</span>
-                    <span className="font-bold text-amber-200 truncate">
+
+                  <div className="mt-2.5 pt-2 border-t border-white/[0.07] flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-slate-400 shrink-0">最大獎</span>
+                    <span className={`font-bold truncate ${style.prizeColor}`}>
                       {tier.rewards[tier.rewards.length - 1]?.label}
                     </span>
                   </div>

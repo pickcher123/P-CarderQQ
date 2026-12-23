@@ -39,6 +39,7 @@ import {
   Undo2,
   Search,
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   ShieldCheck,
   CheckSquare,
@@ -98,6 +99,11 @@ import { FOOTBALL_PRESET_GROUPS } from '@/data/football-preset-cards';
 import { BASEBALL_PRESET_GROUPS } from '@/data/baseball-preset-cards';
 import { PresetCardGroupsDialog, type ManagedPresetCardGroup } from '@/components/admin/preset-card-groups-dialog';
 import { adminFetch } from '@/lib/admin-audit';
+import {
+  findInventoryCodeConflicts,
+  formatInventoryConflictSummary,
+  normalizeInventoryCode,
+} from '@/lib/inventory-code-guard';
 
 const CATEGORIES = ["籃球", "棒球", "足球", "女孩卡", "女優", "TCG", "其他"];
 
@@ -196,11 +202,38 @@ export default function CardScannerProPage() {
   const existingInventoryCodes = useMemo(() => {
     const set = new Set<string>();
     (existingAllCards || []).forEach((c: any) => {
-      const code = String(c?.inventoryCode || '').trim().toUpperCase();
+      const code = normalizeInventoryCode(c?.inventoryCode);
       if (code) set.add(code);
     });
     return set;
   }, [existingAllCards]);
+
+  // 同一批掃描卡片內是否有重複庫存碼
+  const batchDuplicateInventoryCodes = useMemo(() => {
+    const counts = new Map<string, number>();
+    cards.forEach((c) => {
+      const code = normalizeInventoryCode(c.inventoryCode);
+      if (code) counts.set(code, (counts.get(code) || 0) + 1);
+    });
+    const dups = new Set<string>();
+    counts.forEach((cnt, code) => {
+      if (cnt > 1) dups.add(code);
+    });
+    return dups;
+  }, [cards]);
+
+  // 彙整目前畫面上所有重複的庫存碼（供 QC 彈窗直接阻擋入庫）
+  const scannerDuplicateCodeList = useMemo(() => {
+    const issues = new Set<string>();
+    cards.forEach((c) => {
+      const code = normalizeInventoryCode(c.inventoryCode);
+      if (!code) return;
+      if (existingInventoryCodes.has(code) || batchDuplicateInventoryCodes.has(code)) {
+        issues.add(code);
+      }
+    });
+    return Array.from(issues);
+  }, [cards, existingInventoryCodes, batchDuplicateInventoryCodes]);
 
   const existingCertNumbers = useMemo(() => {
     const set = new Set<string>();
@@ -1745,6 +1778,26 @@ export default function CardScannerProPage() {
     setSaveProgress({ current: 0, total: cards.length });
 
     try {
+      // 0. 庫存編號防呆：強制阻擋「同批重複」與「資料庫（主卡庫／私密卡庫）已存在重複」
+      const codeConflicts = await findInventoryCodeConflicts(
+        firestore,
+        cards.map((c) => ({
+          code: c.inventoryCode,
+          label: `#${c.index} ${c.name || '未命名卡片'}`,
+        })),
+        { knownAllCards: existingAllCards || [] }
+      );
+      if (codeConflicts.length > 0) {
+        toast({
+          variant: 'destructive',
+          title: '庫存編號重複，已阻擋入庫！',
+          description: formatInventoryConflictSummary(codeConflicts),
+        });
+        setIsSavingToDb(false);
+        setSaveProgress(null);
+        setIsQcModalOpen(true);
+        return;
+      }
       let uploadedCount = 0;
       let usedFallbackStorage = false;
       const preparedPayloads: Array<Record<string, any>> = new Array(cards.length);
@@ -1832,7 +1885,7 @@ export default function CardScannerProPage() {
         }
 
         preparedPayloads[i] = {
-          inventoryCode: card.inventoryCode?.trim() || null,
+          inventoryCode: normalizeInventoryCode(card.inventoryCode) || null,
           name: card.name,
           category: card.category,
           sellPrice: Number.isFinite(Number(card.sellPrice)) && Number(card.sellPrice) >= 0 ? Number(card.sellPrice) : 0,
@@ -2736,22 +2789,45 @@ export default function CardScannerProPage() {
                                 #{card.index}
                               </span>
                               {/* 庫存代碼輸入框（方便現場實體卡對應，如 10-1BK） */}
-                              <div
-                                className="flex items-center gap-1 bg-slate-100 border border-slate-300 rounded-lg px-1.5 py-0.5"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <span className="text-[9px] font-black text-slate-500 shrink-0">庫存碼</span>
-                                <input
-                                  type="text"
-                                  value={card.inventoryCode || ''}
-                                  onChange={(e) => {
-                                    const val = e.target.value.toUpperCase();
-                                    setCards(prev => prev.map((c, i) => i === idx ? { ...c, inventoryCode: val } : c));
-                                  }}
-                                  placeholder="如 10-1BK"
-                                  className="w-20 bg-transparent text-[10px] font-mono font-black text-indigo-800 placeholder:text-slate-400 focus:outline-none"
-                                />
-                              </div>
+                              {(() => {
+                                const normCode = normalizeInventoryCode(card.inventoryCode);
+                                const isDbDup = Boolean(normCode) && existingInventoryCodes.has(normCode);
+                                const isBatchDup = Boolean(normCode) && batchDuplicateInventoryCodes.has(normCode);
+                                const hasDup = isDbDup || isBatchDup;
+                                return (
+                                  <div
+                                    className={cn(
+                                      'flex items-center gap-1 rounded-lg px-1.5 py-0.5 border',
+                                      hasDup
+                                        ? 'bg-rose-50 border-rose-400'
+                                        : 'bg-slate-100 border-slate-300'
+                                    )}
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <span className={cn('text-[9px] font-black shrink-0', hasDup ? 'text-rose-600' : 'text-slate-500')}>
+                                      庫存碼
+                                    </span>
+                                    <input
+                                      type="text"
+                                      value={card.inventoryCode || ''}
+                                      onChange={(e) => {
+                                        const val = e.target.value.toUpperCase();
+                                        setCards(prev => prev.map((c, i) => i === idx ? { ...c, inventoryCode: val } : c));
+                                      }}
+                                      placeholder="如 10-1BK"
+                                      className={cn(
+                                        'w-20 bg-transparent text-[10px] font-mono font-black placeholder:text-slate-400 focus:outline-none',
+                                        hasDup ? 'text-rose-700' : 'text-indigo-800'
+                                      )}
+                                    />
+                                    {hasDup && (
+                                      <span className="px-1 py-0.2 rounded bg-rose-600 text-white text-[9px] font-black shrink-0">
+                                        {isDbDup ? '已重複' : '同批重複'}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </div>
                             {/* 🌟 僅在「步驟 3：PRO 智慧辨識」時突顯單卡辨識按鈕 */}
                             {currentSopStep === 3 && (
@@ -3652,19 +3728,35 @@ export default function CardScannerProPage() {
                       </div>
                     </td>
                     <td className="py-2 px-3 max-w-[260px]">
-                      <div className="flex items-center gap-1.5 mb-1">
+                      <div className="flex items-center gap-1.5 mb-1 flex-wrap">
                         <Input
                           value={card.inventoryCode || ''}
                           onChange={(e) => {
-                            const val = e.target.value;
+                            const val = e.target.value.toUpperCase();
                             setCards(prev => prev.map(c => c.id === card.id ? { ...c, inventoryCode: val } : c));
                           }}
                           placeholder="庫存碼"
-                          className="h-6 w-24 text-[10px] font-mono bg-white border-slate-200 rounded px-1.5"
+                          className={cn(
+                            'h-6 w-24 text-[10px] font-mono rounded px-1.5',
+                            Boolean(normalizeInventoryCode(card.inventoryCode)) &&
+                              (existingInventoryCodes.has(normalizeInventoryCode(card.inventoryCode)) ||
+                                batchDuplicateInventoryCodes.has(normalizeInventoryCode(card.inventoryCode)))
+                              ? 'bg-rose-50 border-rose-500 text-rose-800 font-black'
+                              : 'bg-white border-slate-200'
+                          )}
                         />
-                        {Boolean(card.inventoryCode?.trim()) && existingInventoryCodes.has(card.inventoryCode!.trim().toUpperCase()) && (
-                          <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-black shrink-0">庫存碼重複</span>
-                        )}
+                        {Boolean(normalizeInventoryCode(card.inventoryCode)) &&
+                          existingInventoryCodes.has(normalizeInventoryCode(card.inventoryCode)) && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-black shrink-0">
+                              庫存碼重複（不可入庫）
+                            </span>
+                          )}
+                        {Boolean(normalizeInventoryCode(card.inventoryCode)) &&
+                          batchDuplicateInventoryCodes.has(normalizeInventoryCode(card.inventoryCode)) && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black shrink-0">
+                              同批重複（不可入庫）
+                            </span>
+                          )}
                         {Boolean(card.certNumber?.trim()) && existingCertNumbers.has(card.certNumber!.trim().toUpperCase()) && (
                           <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-black shrink-0">認證碼重複</span>
                         )}
@@ -3755,6 +3847,15 @@ export default function CardScannerProPage() {
             </table>
           </div>
 
+          {scannerDuplicateCodeList.length > 0 && (
+            <div className="mt-2 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-700 text-xs font-bold flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+              <span>
+                偵測到重複的庫存編號（{scannerDuplicateCodeList.join('、')}），請先修正上方紅色欄位後才能執行入庫！
+              </span>
+            </div>
+          )}
+
           <DialogFooter className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-200 pt-4 mt-3">
             <div className="flex items-center gap-2">
               <Button
@@ -3763,7 +3864,7 @@ export default function CardScannerProPage() {
                   setIsQcModalOpen(false);
                   handleRequestPrivateVaultSave();
                 }}
-                disabled={isSavingToDb || cards.length === 0}
+                disabled={isSavingToDb || cards.length === 0 || scannerDuplicateCodeList.length > 0}
                 className="h-10 px-4 rounded-xl bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] font-black text-xs shadow-md gap-1.5 border border-amber-300/50 transition-all cursor-pointer disabled:opacity-50"
                 title="與一般入庫分開，需再次確認並輸入密碼"
               >
@@ -3790,7 +3891,7 @@ export default function CardScannerProPage() {
                   setCurrentSopStep(6);
                   handleSaveAllToDatabase('public');
                 }}
-                disabled={isSavingToDb || cards.length === 0}
+                disabled={isSavingToDb || cards.length === 0 || scannerDuplicateCodeList.length > 0}
                 className="h-10 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md gap-2 border border-emerald-500 transition-all cursor-pointer disabled:opacity-50"
               >
                 {isSavingToDb ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <CheckCircle2 className="w-4 h-4 text-emerald-200" />}

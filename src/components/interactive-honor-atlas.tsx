@@ -76,17 +76,17 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     threshold: 0,
     rate: 0,
     icon: RankNoviceEmblem,
-    themeColor: 'text-slate-300',
-    glowColor: 'rgba(148, 163, 184, 0.4)',
-    accentBg: 'bg-slate-500/10',
-    borderColor: 'border-slate-600/60',
-    auraGradient: 'from-slate-600/30 via-slate-800/20 to-transparent',
-    cardBgGradient: 'from-slate-900 via-slate-950 to-[#0b0f19]',
+    themeColor: 'text-slate-200',
+    glowColor: 'rgba(148, 163, 184, 0.28)',
+    accentBg: 'bg-white/[0.05]',
+    borderColor: 'border-white/[0.14]',
+    auraGradient: 'from-slate-500/20 via-slate-800/15 to-transparent',
+    cardBgGradient: 'from-[#121828] via-[#0a0f1c] to-[#070b14]',
     badgeText: '初始階級',
     motto: '每一位傳奇大師，都始於最初拆開的第一包卡。',
     perks: [
-      { icon: Zap, title: '全站卡池開放體驗', desc: '可自由暢玩 Wish Pack 許願卡包（初／中／高級場）與 God Pack 精選池' },
-      { icon: Gift, title: '每日幸運轉盤與簽到', desc: '天天免費轉盤與簽到領取 P+ 紅利點數，累積兌換全站卡片' },
+      { icon: Zap, title: '全站卡池開放體驗', desc: '可自由暢玩「許願池」（初／中／高級場）與「GodPack 一番賞」' },
+      { icon: Gift, title: '每日 Bingo 免費抽鑽石', desc: '每晚 21:00 開獎直發鑽石，22:00 準時開放下一期免費搶 1 號' },
       { icon: Shield, title: '雲端收藏庫與快速買回', desc: '實體卡片安全入庫保存，隨時申請出貨或全賞別 9 折即時站內買回' },
     ]
   },
@@ -98,11 +98,11 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     rate: 1,
     icon: RankAdeptEmblem,
     themeColor: 'text-slate-100',
-    glowColor: 'rgba(203, 213, 225, 0.5)',
-    accentBg: 'bg-slate-300/10',
-    borderColor: 'border-slate-400/60',
-    auraGradient: 'from-slate-400/30 via-slate-600/20 to-transparent',
-    cardBgGradient: 'from-[#1e2538] via-slate-900 to-[#0c101d]',
+    glowColor: 'rgba(203, 213, 225, 0.34)',
+    accentBg: 'bg-slate-200/10',
+    borderColor: 'border-slate-300/35',
+    auraGradient: 'from-slate-300/20 via-slate-700/15 to-transparent',
+    cardBgGradient: 'from-[#141c2f] via-[#0b101e] to-[#070b14]',
     badgeText: '1% 紅利回饋',
     motto: '星芒初露，實力與敏銳眼光的最佳證明。',
     perks: [
@@ -118,17 +118,17 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     threshold: 50000,
     rate: 1.5,
     icon: RankVeteranEmblem,
-    themeColor: 'text-amber-400',
-    glowColor: 'rgba(245, 158, 11, 0.5)',
-    accentBg: 'bg-amber-500/10',
-    borderColor: 'border-amber-500/60',
-    auraGradient: 'from-amber-500/30 via-yellow-700/20 to-transparent',
-    cardBgGradient: 'from-[#2a1d0f] via-slate-950 to-[#120e09]',
+    themeColor: 'text-amber-300',
+    glowColor: 'rgba(245, 158, 11, 0.38)',
+    accentBg: 'bg-amber-400/10',
+    borderColor: 'border-amber-300/40',
+    auraGradient: 'from-amber-400/20 via-amber-900/15 to-transparent',
+    cardBgGradient: 'from-[#181622] via-[#0c101d] to-[#070b14]',
     badgeText: '1.5% 紅利回饋',
     motto: '歷經百戰淬鍊，掌握實體卡市脈動的資深行家。',
     perks: [
       { icon: Percent, title: '1.5% 紅利點數回饋', desc: '全站消費紅利加速累積，兌換心儀 A／B 賞卡片更快速' },
-      { icon: Lock, title: '許願卡包免費鎖卡 1 次／日', desc: '每日享 1 次免費鎖定心儀卡片 10 分鐘，期間他人無法抽走' },
+      { icon: Lock, title: '許願池免費鎖卡 1 次／日', desc: '每日享 1 次免費鎖定心儀卡片 10 分鐘，期間他人無法抽走' },
       { icon: Gift, title: '實體出貨優先加固封箱', desc: '抽中稀有卡片享有防折角加固包裝與優先出貨通道' },
     ]
   },
@@ -139,59 +139,59 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     threshold: 100000,
     rate: 2,
     icon: RankMasterEmblem,
-    themeColor: 'text-yellow-300',
-    glowColor: 'rgba(253, 224, 71, 0.6)',
-    accentBg: 'bg-yellow-500/15',
-    borderColor: 'border-yellow-400/70',
-    auraGradient: 'from-yellow-400/40 via-amber-600/25 to-transparent',
-    cardBgGradient: 'from-[#332207] via-slate-900 to-[#161005]',
+    themeColor: 'text-[#FDE68A]',
+    glowColor: 'rgba(253, 230, 138, 0.44)',
+    accentBg: 'bg-amber-400/15',
+    borderColor: 'border-amber-300/55',
+    auraGradient: 'from-amber-300/25 via-amber-800/15 to-transparent',
+    cardBgGradient: 'from-[#1b1822] via-[#0c101d] to-[#070b14]',
     badgeText: '2% 紅利回饋',
     motto: '卡牌如神兵利器，於瞬息萬變中洞悉全場勝機。',
     perks: [
       { icon: Percent, title: '2% 紅利點數回饋', desc: '每消費 100 鑽直接賺回 2 點 P+ 紅利，加速兌換高價卡片' },
-      { icon: Lock, title: '許願卡包免費鎖卡 2 次／日', desc: '每日享 2 次免費鎖定心儀卡片 10 分鐘（省下 200 鑽／日）' },
+      { icon: Lock, title: '許願池免費鎖卡 2 次／日', desc: '每日享 2 次免費鎖定心儀卡片 10 分鐘（省下 200 鑽／日）' },
       { icon: Sparkle, title: '大師專屬徽章與優先出貨', desc: '解鎖金鑽大師榮耀徽記，享實體出貨加固保護與優先處理' },
     ]
   },
   {
     level: '殿堂級玩家',
     enTitle: 'HALL OF FAME',
-    subtitle: '熾紅霸主 · 屹立榮耀殿堂',
+    subtitle: '熾金霸主 · 屹立榮耀殿堂',
     threshold: 500000,
     rate: 4,
     icon: RankHallOfFameEmblem,
-    themeColor: 'text-rose-400',
-    glowColor: 'rgba(244, 63, 94, 0.6)',
-    accentBg: 'bg-rose-500/15',
-    borderColor: 'border-rose-500/70',
-    auraGradient: 'from-rose-500/40 via-pink-700/25 to-transparent',
-    cardBgGradient: 'from-[#350d18] via-slate-900 to-[#17050a]',
+    themeColor: 'text-[#FDE68A]',
+    glowColor: 'rgba(244, 63, 94, 0.42)',
+    accentBg: 'bg-rose-500/12',
+    borderColor: 'border-rose-400/45',
+    auraGradient: 'from-rose-500/20 via-amber-900/15 to-transparent',
+    cardBgGradient: 'from-[#1d1220] via-[#0c101d] to-[#070b14]',
     badgeText: '4% 飆速回饋',
     motto: '登上殿堂王座，每一個名字都是展場傳頌的傳奇。',
     perks: [
       { icon: Percent, title: '4% 飆速紅利返點', desc: '高倍率消費回饋，大幅加速 P+ 紅利兌換稀有大獎' },
-      { icon: Lock, title: '許願卡包免費鎖卡 3 次／日', desc: '每日享 3 次免費鎖定目標大獎 10 分鐘，衝刺不被人攔胡' },
+      { icon: Lock, title: '許願池免費鎖卡 3 次／日', desc: '每日享 3 次免費鎖定目標大獎 10 分鐘，衝刺不被人攔胡' },
       { icon: Shield, title: '一對一專屬 VIP 客服', desc: '享有專屬客服優先通道，快速處理出貨、收件與客製需求' },
     ]
   },
   {
     level: '傳奇收藏家',
     enTitle: 'LEGENDARY COLLECTOR',
-    subtitle: '永恆星芒 · 虛空神話再臨',
+    subtitle: '永恆星芒 · 曜金神話再臨',
     threshold: 1000000,
     rate: 5,
     icon: RankLegendaryEmblem,
-    themeColor: 'text-purple-400',
-    glowColor: 'rgba(192, 132, 252, 0.7)',
-    accentBg: 'bg-purple-500/15',
-    borderColor: 'border-purple-500/80',
-    auraGradient: 'from-purple-500/40 via-indigo-700/25 to-transparent',
-    cardBgGradient: 'from-[#2a0c3b] via-slate-900 to-[#12041a]',
+    themeColor: 'text-[#FDE68A]',
+    glowColor: 'rgba(251, 191, 36, 0.48)',
+    accentBg: 'bg-amber-400/15',
+    borderColor: 'border-amber-300/60',
+    auraGradient: 'from-amber-400/25 via-amber-700/15 to-transparent',
+    cardBgGradient: 'from-[#1d1720] via-[#0c101d] to-[#070b14]',
     badgeText: '5% 傳奇特權',
     motto: '星河倒映其身，手中卡藏皆是當世僅見的絕世珍品。',
     perks: [
       { icon: Percent, title: '5% 傳奇極速回饋', desc: '尊享高階消費紅利返點，P+ 點數累積兌換毫無上限' },
-      { icon: Lock, title: '許願卡包免費鎖卡 4 次／日', desc: '每日享 4 次免費鎖定保護 10 分鐘，從容鎖定頂級高價卡' },
+      { icon: Lock, title: '許願池免費鎖卡 4 次／日', desc: '每日享 4 次免費鎖定保護 10 分鐘，從容鎖定頂級高價卡' },
       { icon: Gift, title: '實體卡片加固硬殼保價', desc: '出貨享專人防折角加固硬殼保護與高規格物流防護' },
     ]
   },
@@ -202,17 +202,17 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     threshold: 2000000,
     rate: 10,
     icon: RankGodEmblem,
-    themeColor: 'text-cyan-400',
-    glowColor: 'rgba(34, 211, 238, 0.8)',
-    accentBg: 'bg-cyan-500/20',
-    borderColor: 'border-cyan-400',
-    auraGradient: 'from-cyan-400/50 via-teal-600/30 to-transparent',
-    cardBgGradient: 'from-[#062c35] via-slate-900 to-[#021317]',
+    themeColor: 'text-[#FDE68A]',
+    glowColor: 'rgba(253, 230, 138, 0.55)',
+    accentBg: 'bg-amber-400/18',
+    borderColor: 'border-amber-300/75',
+    auraGradient: 'from-amber-300/30 via-cyan-500/12 to-transparent',
+    cardBgGradient: 'from-[#151e2c] via-[#0c1120] to-[#070b14]',
     badgeText: '10% 終極神級回饋',
     motto: '眾神之巔，手握乾坤。卡界的規律與傳奇，由你譜寫。',
     perks: [
       { icon: Crown, title: '10% 頂級天花板返還', desc: '全站最高階消費回饋，每次開抽皆返還最高比例 P+ 紅利' },
-      { icon: Lock, title: '許願卡包免費鎖卡 5 次／日', desc: '每日享 5 次免費鎖定保護 10 分鐘（全站最高每日保護額度）' },
+      { icon: Lock, title: '許願池免費鎖卡 5 次／日', desc: '每日享 5 次免費鎖定保護 10 分鐘（全站最高每日保護額度）' },
       { icon: Gift, title: '專屬管家與年度尊榮禮遇', desc: '享一對一專人服務、限定活動優先通知與年度限量紀念禮' },
     ]
   }
@@ -524,7 +524,7 @@ export function InteractiveHonorAtlas({
         <div className="relative p-4 sm:p-6 md:p-8 rounded-[1.75rem] bg-gradient-to-b from-[#0e1424] via-[#090d17] to-[#060810] border border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.6)] backdrop-blur-2xl overflow-hidden">
           {/* 背景高科技光暈微網格 */}
           <div className="absolute inset-0 bg-[linear-gradient(to_right,#1f293d15_1px,transparent_1px),linear-gradient(to_bottom,#1f293d15_1px,transparent_1px)] bg-[size:28px_28px] pointer-events-none" />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-3xl h-64 bg-cyan-500/5 blur-[100px] pointer-events-none" />
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-3xl h-64 bg-amber-400/[0.04] blur-[100px] pointer-events-none" />
 
           {/* 頂部進度指引標示 */}
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 mb-6 pb-4 border-b border-white/5">
@@ -536,7 +536,7 @@ export function InteractiveHonorAtlas({
                 <span className="text-lg sm:text-xl font-black text-white font-headline">
                   {currentLevel}
                 </span>
-                <Badge className="bg-cyan-500/20 text-cyan-300 border-cyan-500/40 text-[10px] font-bold">
+                <Badge className="bg-amber-400/15 text-[#FDE68A] border-amber-300/40 text-[10px] font-bold">
                   目前階級
                 </Badge>
               </div>
@@ -609,10 +609,10 @@ export function InteractiveHonorAtlas({
                           animate={{ y: 0, opacity: 1 }}
                           className="absolute -top-7 flex flex-col items-center pointer-events-none"
                         >
-                          <span className="text-[9px] font-black font-mono tracking-tighter px-1.5 py-0.2 rounded-full bg-cyan-400 text-slate-950 shadow-[0_0_10px_rgba(6,182,212,0.8)] whitespace-nowrap animate-bounce">
-                            YOU ARE HERE
+                          <span className="text-[9px] font-black font-mono tracking-tight px-2 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_2px_10px_rgba(253,230,138,0.45)] whitespace-nowrap">
+                            目前等級
                           </span>
-                          <span className="w-1.5 h-1.5 rotate-45 bg-cyan-400 -mt-0.5" />
+                          <span className="w-1.5 h-1.5 rotate-45 bg-amber-300 -mt-0.5" />
                         </motion.div>
                       )}
 
@@ -795,9 +795,9 @@ export function InteractiveHonorAtlas({
                           {Math.min(100, Math.round((effectiveSpent / (activeTier.threshold || 1)) * 100))}%
                         </span>
                       </div>
-                      <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                      <div className="w-full h-2 bg-black/50 border border-white/[0.06] rounded-full overflow-hidden">
                         <div 
-                          className="h-full bg-gradient-to-r from-amber-400 to-cyan-400 transition-all duration-500"
+                          className="h-full bg-gradient-to-r from-amber-500 via-[#FDE68A] to-amber-300 transition-all duration-500"
                           style={{ 
                             width: `${Math.min(100, Math.round((effectiveSpent / (activeTier.threshold || 1)) * 100))}%` 
                           }}
@@ -876,7 +876,7 @@ export function InteractiveHonorAtlas({
 
                     <div className="flex flex-col items-end gap-1">
                       {isCurrent ? (
-                        <Badge className="bg-cyan-400 text-slate-950 font-black px-2.5 py-0.5 text-xs shadow-md">
+                        <Badge className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-none font-black px-2.5 py-0.5 text-xs shadow-md">
                           當前等級
                         </Badge>
                       ) : isUnlocked ? (

@@ -748,6 +748,36 @@ export default function CollectionPage() {
     setSelectedCardIds(new Set());
   };
 
+  // 一鍵只勾選 D 賞小卡（防誤勾 A/B/C/SP 大獎）
+  const dTierVisibleCards = useMemo(
+    () =>
+      sortedMergedCards.filter(
+        (c) => String(c.tierCode || '').trim().toUpperCase() === 'D' && c.source !== 'group-break'
+      ),
+    [sortedMergedCards]
+  );
+
+  const isAllDTierSelected =
+    dTierVisibleCards.length > 0 && dTierVisibleCards.every((c) => selectedCardIds.has(c.id));
+
+  const handleToggleSelectDTier = () => {
+    if (dTierVisibleCards.length === 0) return;
+    if (isAllDTierSelected) {
+      setSelectedCardIds((prev) => {
+        const next = new Set(prev);
+        dTierVisibleCards.forEach((c) => next.delete(c.id));
+        return next;
+      });
+    } else {
+      // 僅選取 D 賞（不混入已選大獎，避免手滑一起賣掉）
+      setSelectedCardIds(new Set(dTierVisibleCards.map((c) => c.id)));
+      toast({
+        title: `已勾選 ${dTierVisibleCards.length} 張 D 賞小卡`,
+        description: '已自動避開 A / B / C 賞大獎，可直接於下方執行快速轉點或出貨。',
+      });
+    }
+  };
+
   const conversionValues = useMemo(() => {
     const cardsToSell = mergedCards.filter(c => selectedCardIds.has(c.id) && c.source !== 'group-break');
     const ineligibleCount = mergedCards.filter(c => selectedCardIds.has(c.id) && c.source === 'group-break').length;
@@ -1128,11 +1158,28 @@ export default function CollectionPage() {
                 ) : <div />}
 
                 {/* Bulk Selection Actions */}
-                <div className="flex items-center gap-2 shrink-0 ml-auto">
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto flex-wrap justify-end">
                   {selectedCardIds.size > 0 && (
                     <span className="text-xs text-[#FDE68A] font-bold font-code tabular-nums">
                       已選 {selectedCardIds.size} 張
                     </span>
+                  )}
+                  {dTierVisibleCards.length > 0 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleToggleSelectDTier}
+                      className={cn(
+                        "h-8 px-2.5 rounded-xl text-[11px] font-bold border gap-1.5 transition-all cursor-pointer tabular-nums",
+                        isAllDTierSelected
+                          ? "bg-amber-400/15 text-[#FDE68A] border-amber-300/50"
+                          : "text-slate-300 hover:text-[#FDE68A] bg-white/[0.03] hover:bg-amber-400/10 border-white/[0.09] hover:border-amber-300/35"
+                      )}
+                      title="僅勾選 D 賞小卡，絕不誤勾 A / B / C 賞大獎"
+                    >
+                      <Layers className="w-3.5 h-3.5 text-amber-300/85" />
+                      <span>{isAllDTierSelected ? '取消勾選 D 賞' : `勾選 D 賞 (${dTierVisibleCards.length})`}</span>
+                    </Button>
                   )}
                   <Button
                     variant="ghost"
@@ -1142,7 +1189,7 @@ export default function CollectionPage() {
                     className="h-8 px-2.5 rounded-xl text-[11px] font-bold text-slate-300 hover:text-[#FDE68A] bg-white/[0.03] hover:bg-amber-400/10 border border-white/[0.09] hover:border-amber-300/35 gap-1.5 transition-all cursor-pointer disabled:opacity-45"
                   >
                     <CheckSquare className="w-3.5 h-3.5 text-[#FDE68A]" />
-                    <span className="tabular-nums">{isAllVisibleSelected ? '取消全選' : `全選可見 (${sortedMergedCards.length})`}</span>
+                    <span className="tabular-nums">{isAllVisibleSelected ? '取消全選' : `全選 (${sortedMergedCards.length})`}</span>
                   </Button>
                 </div>
               </div>
@@ -1290,17 +1337,19 @@ export default function CollectionPage() {
                   <div className="h-px flex-1 mx-4 bg-gradient-to-r from-amber-300/20 to-transparent hidden sm:block" />
                 </div>
 
-                {/* Card Gallery: Adaptive Grid / Compact Mode */}
+                {/* Card Gallery: Adaptive Grid / Compact Mode（手機 3 欄更清楚展示卡面，桌機 6 欄齊平展櫃） */}
                 <div className={cn(
-                  "gap-1.5 sm:gap-4",
+                  "gap-2 sm:gap-4",
                   viewMode === 'grid' 
-                    ? "grid grid-cols-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6" 
-                    : "grid grid-cols-4 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10"
+                    ? "grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6" 
+                    : "grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10"
                 )}>
                   {uniqueStandardCards.slice(0, visibleStandardCount).map((card, index) => {
                     const isSelected = selectedCardIds.has(card.id);
-                    const isLegendary = card.rarity === 'legendary';
-                    const isRare = card.rarity === 'rare';
+                    const tc = String(card.tierCode || '').trim().toUpperCase();
+                    const isTopTier =
+                      tc === 'SP' || tc === 'A' || tc === 'LAST' || tc === 'LAST_PRIZE' || card.rarity === 'legendary';
+                    const isBTier = !isTopTier && (tc === 'B' || card.rarity === 'rare');
 
                     return (
                       <div
@@ -1314,16 +1363,28 @@ export default function CollectionPage() {
                           }
                         }}
                         className={cn(
-                          "group relative flex flex-col rounded-lg sm:rounded-xl overflow-hidden cursor-pointer transition-[border-color,transform,background-color] duration-200 select-none",
-                          viewMode === 'grid' ? "p-1 sm:p-2.5" : "p-1 sm:p-1.5",
-                          "bg-[#0a0f1c]/95 border shadow-[0_6px_18px_rgba(0,0,0,0.45)]",
-                          isSelected 
-                            ? "border-amber-300/75 ring-1 ring-amber-300/45 bg-amber-400/[0.08]" 
-                            : "border-white/[0.08] hover:border-amber-300/45 sm:hover:-translate-y-0.5"
+                          "group relative flex flex-col rounded-xl overflow-hidden cursor-pointer transition-all duration-200 select-none",
+                          viewMode === 'grid' ? "p-1.5 sm:p-2.5" : "p-1 sm:p-1.5",
+                          "border shadow-[0_8px_22px_rgba(0,0,0,0.48)]",
+                          isSelected
+                            ? "border-amber-300/80 ring-1 ring-amber-300/45 bg-gradient-to-b from-amber-400/[0.14] via-[#101728] to-[#0a0f1c] shadow-[0_0_22px_rgba(251,191,36,0.18)]"
+                            : isTopTier
+                            ? "border-amber-300/45 hover:border-amber-300/80 bg-gradient-to-b from-amber-400/[0.07] via-[#0c1324] to-[#080c16] sm:hover:-translate-y-0.5"
+                            : isBTier
+                            ? "border-cyan-300/30 hover:border-cyan-300/60 bg-gradient-to-b from-cyan-400/[0.04] via-[#0b1222] to-[#080c16] sm:hover:-translate-y-0.5"
+                            : "border-white/[0.08] hover:border-amber-300/40 bg-gradient-to-b from-white/[0.03] to-[#080c16] sm:hover:-translate-y-0.5"
                         )}
                       >
-                        {/* Card Image Wrapper */}
-                        <div className="relative w-full aspect-[2.5/3.5] rounded-md sm:rounded-xl overflow-hidden bg-black/60 shadow-inner">
+                        {/* 高階賞別頂部細緻光線邊條 */}
+                        {(isSelected || isTopTier) && (
+                          <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/85 to-transparent z-10" />
+                        )}
+                        {!isSelected && isBTier && (
+                          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/55 to-transparent z-10" />
+                        )}
+
+                        {/* Card Image Wrapper（深曜石暗角展窗） */}
+                        <div className="relative w-full aspect-[2.5/3.5] rounded-lg sm:rounded-xl overflow-hidden bg-gradient-to-b from-[#11192c] via-[#090e1a] to-[#060a14] shadow-[inset_0_0_16px_rgba(0,0,0,0.65)]">
                           <CardItem 
                             name={card.name} 
                             imageUrl={card.imageUrl} 
@@ -1342,13 +1403,13 @@ export default function CollectionPage() {
                             }}
                           >
                             <div className={cn(
-                              "rounded-md sm:rounded-lg border transition-colors flex items-center justify-center cursor-pointer",
-                              viewMode === 'grid' ? "w-4 h-4 sm:w-6 sm:h-6" : "w-4 h-4 sm:w-5 sm:h-5",
+                              "rounded-md sm:rounded-lg border transition-colors flex items-center justify-center cursor-pointer backdrop-blur-sm",
+                              viewMode === 'grid' ? "w-5 h-5 sm:w-6 sm:h-6" : "w-4 h-4 sm:w-5 sm:h-5",
                               isSelected 
                                 ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 border-amber-300 text-[#120d02] shadow-[0_0_12px_rgba(253,230,138,0.45)]" 
-                                : "bg-[#0a0f1c]/85 border-white/35 hover:border-white/80 text-transparent"
+                                : "bg-[#0a0f1c]/80 border-white/30 hover:border-amber-300/70 text-transparent"
                             )}>
-                              <Check className={cn("stroke-[3]", viewMode === 'grid' ? "w-2.5 h-2.5 sm:w-3.5 sm:h-3.5" : "w-2.5 h-2.5 sm:w-3 sm:h-3")} />
+                              <Check className={cn("stroke-[3]", viewMode === 'grid' ? "w-3 h-3 sm:w-3.5 sm:h-3.5" : "w-2.5 h-2.5 sm:w-3 sm:h-3")} />
                             </div>
                           </div>
 
@@ -1369,12 +1430,12 @@ export default function CollectionPage() {
                           </div>
                         </div>
 
-                        {/* Card Info Footer（手機 4 欄極簡顯示回收鑽石數，平板／桌機顯示完整資訊） */}
-                        <div className={cn("mt-1 sm:mt-1.5 space-y-0.5", viewMode === 'compact' && "mt-1")}>
+                        {/* Card Info Footer（固定 2 行卡名確保整排齊平對齊） */}
+                        <div className={cn("mt-1.5 sm:mt-2 flex-1 flex flex-col justify-between gap-1", viewMode === 'compact' && "mt-1")}>
                           <h4 
                             className={cn(
-                              "hidden sm:block font-bold text-white group-hover:text-cyan-300 transition-colors leading-snug break-words",
-                              viewMode === 'grid' ? "text-xs min-h-[1.25rem]" : "text-[10px]"
+                              "hidden sm:line-clamp-2 font-bold text-slate-100 group-hover:text-[#FDE68A] transition-colors leading-[1.32]",
+                              viewMode === 'grid' ? "text-[11.5px] min-h-[1.95rem]" : "text-[10px] min-h-[1.65rem]"
                             )} 
                             title={card.name}
                           >
@@ -1383,7 +1444,6 @@ export default function CollectionPage() {
                           
                           <div className="flex items-center justify-between pt-0.5 text-[10px] sm:text-[11px]">
                             {(() => {
-                              const tc = String(card.tierCode || '').trim().toUpperCase();
                               const tierLabel =
                                 tc === 'SP'
                                   ? 'SP賞'
@@ -1393,21 +1453,21 @@ export default function CollectionPage() {
                                   ? `${tc}賞`
                                   : tc || (card.category || '一般');
                               const tierCls =
-                                tc === 'SP' || tc === 'A' || tc === 'LAST' || tc === 'LAST_PRIZE'
-                                  ? 'text-[#FDE68A] font-bold'
-                                  : tc === 'B'
-                                  ? 'text-cyan-300 font-semibold'
+                                isTopTier
+                                  ? 'text-[#FDE68A] font-black'
+                                  : isBTier
+                                  ? 'text-cyan-300 font-bold'
                                   : tc === 'C'
-                                  ? 'text-amber-300/90 font-semibold'
-                                  : 'text-slate-400';
+                                  ? 'text-emerald-300 font-semibold'
+                                  : 'text-slate-400 font-medium';
                               return (
                                 <span className={`text-[9.5px] sm:text-[10px] truncate max-w-[65px] ${tierCls}`}>
                                   {tierLabel}
                                 </span>
                               );
                             })()}
-                            <div className="flex items-center gap-0.5 sm:gap-1 font-code font-black text-cyan-400 tabular-nums">
-                              <Gem className="w-2.5 h-2.5 text-cyan-400 shrink-0" />
+                            <div className="flex items-center gap-0.5 sm:gap-1 font-code font-black text-[#FDE68A] tabular-nums">
+                              <Gem className="w-2.5 h-2.5 text-cyan-300 shrink-0" />
                               <span>{calculateCardBuyback(card).diamonds.toLocaleString()}</span>
                             </div>
                           </div>
@@ -1460,9 +1520,10 @@ export default function CollectionPage() {
                   </div>
                 )}
 
-                <div className="relative rounded-2xl sm:rounded-3xl p-4 sm:p-6 bg-gradient-to-b from-amber-950/40 via-slate-900/95 to-[#0c101d] border border-amber-500/35 shadow-[0_15px_45px_rgba(245,158,11,0.18)] overflow-hidden space-y-4">
+                <div className="relative rounded-2xl p-4 sm:p-6 bg-gradient-to-b from-white/[0.04] via-[#0c1222] to-[#080c16] border border-amber-300/30 shadow-[0_14px_40px_rgba(0,0,0,0.55)] overflow-hidden space-y-4">
                   {/* Ambient Glow */}
-                  <div className="absolute -top-10 -right-10 w-56 h-56 bg-amber-500/12 blur-3xl pointer-events-none" />
+                  <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-300/70 to-transparent" />
+                  <div className="absolute -top-10 -right-10 w-56 h-56 bg-amber-400/10 blur-3xl pointer-events-none" />
                   
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     {/* Left: Card Stack Visual & Live Stats */}
@@ -1538,9 +1599,9 @@ export default function CollectionPage() {
                         <Button 
                           onClick={() => handleSelectRandomForShipping(randomShipQty)}
                           variant="outline"
-                          className="flex-1 sm:flex-none min-w-0 h-10 px-3 sm:px-4 rounded-xl border-cyan-500/40 bg-cyan-950/40 hover:bg-cyan-900/50 text-cyan-300 font-black text-xs gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                          className="flex-1 sm:flex-none min-w-0 h-10 px-3 sm:px-4 rounded-xl border-white/[0.14] bg-white/[0.04] hover:bg-white/[0.09] hover:border-amber-300/45 text-slate-100 font-black text-xs gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer whitespace-nowrap"
                         >
-                          <Ship className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                          <Ship className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                           <span>出貨</span>
                         </Button>
 
@@ -1953,18 +2014,18 @@ export default function CollectionPage() {
                   典藏庫目前尚無藏品
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-md mx-auto mb-7 leading-relaxed">
-                  立即前往【許願卡包】或【一番賞池】，將您的首張限量評級球星卡納入專屬收藏庫！
+                  立即前往【許願池】或【GodPack 一番賞】，將您的首張限量評級球星卡納入專屬收藏庫！
                 </p>
 
                 <div className="flex flex-wrap items-center justify-center gap-3">
                   <Button asChild className="h-11 px-6 rounded-xl font-black text-xs bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-[0_10px_28px_rgba(245,158,11,0.28)] transition-[filter,transform] active:scale-[0.98]">
                     <Link href="/wish-pack">
-                      前往許願卡包 <ChevronRight className="w-4 h-4 ml-1" />
+                      前往許願池 <ChevronRight className="w-4 h-4 ml-1" />
                     </Link>
                   </Button>
                   <Button asChild variant="outline" className="h-11 px-6 rounded-xl font-bold text-xs bg-white/[0.04] border-amber-300/25 hover:bg-amber-400/10 hover:border-amber-300/50 text-amber-100">
-                    <Link href="/draw?mode=god-pack">
-                      前往一番賞池
+                    <Link href="/draw">
+                      前往 GodPack 一番賞
                     </Link>
                   </Button>
                 </div>

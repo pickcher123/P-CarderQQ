@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
+import { FieldPath } from 'firebase-admin/firestore';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
 import {
-  getTaiwanTimeParts,
   isValidBingoPhone,
   normalizeDailyBingoConfig,
+  resolveDailyBingoSchedule,
   type DailyBingoConfig,
   type DailyBingoPickPublic,
   type DailyBingoWinnerRecord,
@@ -35,25 +36,36 @@ export async function GET(req: Request) {
       }
     }
 
-    const tw = getTaiwanTimeParts();
     const configSnap = await db.doc('systemConfig/dailyBingo').get();
     const config: DailyBingoConfig = normalizeDailyBingoConfig(
       configSnap.exists ? (configSnap.data() as Partial<DailyBingoConfig>) : null
     );
 
-    const drawTotalMinutes = config.drawHour * 60 + config.drawMinute;
-    const cutoffTotalMinutes = Math.max(0, drawTotalMinutes - config.cutoffMinutesBeforeDraw);
-    const isPastDrawTime = tw.totalMinutes >= drawTotalMinutes;
-    const isPastCutoff = tw.totalMinutes >= cutoffTotalMinutes;
+    const schedule = resolveDailyBingoSchedule(config);
+    const { tw } = schedule;
 
-    const roundRef = db.collection('dailyBingoRounds').doc(tw.dateStr);
+    // 跨日開放補檢：若剛切入明日新盤（如 22:00 後），但今日 21:00 期別尚未開獎，自動補開並派獎
+    if (config.enabled && schedule.catchupDrawDateStr) {
+      try {
+        const prevRef = db.collection('dailyBingoRounds').doc(schedule.catchupDrawDateStr);
+        const prevSnap = await prevRef.get();
+        const prevData = prevSnap.exists ? prevSnap.data() || {} : {};
+        if (prevData.status !== 'drawn') {
+          await executeDailyBingoDraw(db, schedule.catchupDrawDateStr, 'auto');
+        }
+      } catch (catchupErr) {
+        console.warn('[GET /api/daily-bingo/status] 補開當日 Bingo 失敗:', catchupErr);
+      }
+    }
+
+    const roundRef = db.collection('dailyBingoRounds').doc(schedule.roundDateStr);
     let roundSnap = await roundRef.get();
     let roundData = roundSnap.exists ? roundSnap.data() || {} : {};
 
-    // 自動防漏開獎：台灣時間已到開獎時刻且今日尚未開獎，自動原子執行開獎與派發鑽石
-    if (config.enabled && isPastDrawTime && roundData.status !== 'drawn') {
+    // 自動防漏開獎：台灣時間已到開獎時刻且本期尚未開獎，自動原子執行開獎與派發鑽石
+    if (config.enabled && schedule.shouldAutoDrawActiveRound && roundData.status !== 'drawn') {
       try {
-        await executeDailyBingoDraw(db, tw.dateStr, 'auto');
+        await executeDailyBingoDraw(db, schedule.roundDateStr, 'auto');
         roundSnap = await roundRef.get();
         roundData = roundSnap.exists ? roundSnap.data() || {} : {};
       } catch (autoErr) {
@@ -93,8 +105,14 @@ export async function GET(req: Request) {
     }
 
     const isProfileComplete = Boolean(myRealName.length >= 2 && isValidBingoPhone(myPhone));
-    const status: 'open' | 'locked' | 'drawn' =
-      roundData.status === 'drawn' ? 'drawn' : isPastCutoff ? 'locked' : 'open';
+    const status: 'upcoming' | 'open' | 'locked' | 'drawn' =
+      roundData.status === 'drawn'
+        ? 'drawn'
+        : schedule.isBeforeOpen
+        ? 'upcoming'
+        : schedule.isPastCutoff
+        ? 'locked'
+        : 'open';
 
     const rawWinners: DailyBingoWinnerRecord[] = Array.isArray(roundData.winners)
       ? roundData.winners
@@ -112,6 +130,49 @@ export async function GET(req: Request) {
 
     const myWin = publicWinners.find((w) => w.isMe) || null;
 
+    // 查詢最近 3 期已開獎的歷史中獎號碼與中獎名單（使用文件 ID 降冪索引，免額外複合索引）
+    let recentDraws: Array<{
+      dateStr: string;
+      totalNumbers: number;
+      pickedCount: number;
+      drawSeedHash: string | null;
+      matchedWinnersCount: number;
+      winners: typeof publicWinners;
+    }> = [];
+    try {
+      const recentSnap = await db
+        .collection('dailyBingoRounds')
+        .orderBy(FieldPath.documentId(), 'desc')
+        .limit(15)
+        .get();
+
+      for (const docSnap of recentSnap.docs) {
+        if (recentDraws.length >= 3) break;
+        const d = docSnap.data() || {};
+        if (d.status !== 'drawn' || !Array.isArray(d.winners) || d.winners.length === 0) continue;
+        const list = (d.winners as DailyBingoWinnerRecord[]).map((w) => ({
+          number: w.number,
+          tierId: w.tierId,
+          tierName: w.tierName,
+          diamonds: w.diamonds,
+          displayName: w.displayName || null,
+          memberCode: w.memberCode || null,
+          isMe: Boolean(currentUid && w.uid && w.uid === currentUid),
+        }));
+        const picksObj = d.picks && typeof d.picks === 'object' ? d.picks : {};
+        recentDraws.push({
+          dateStr: String(d.dateStr || docSnap.id),
+          totalNumbers: Number(d.totalNumbers) || config.totalNumbers,
+          pickedCount: Object.keys(picksObj).length,
+          drawSeedHash: typeof d.drawSeedHash === 'string' ? d.drawSeedHash : null,
+          matchedWinnersCount: list.filter((w) => Boolean(w.displayName)).length,
+          winners: list,
+        });
+      }
+    } catch (histErr) {
+      console.warn('[GET /api/daily-bingo/status] 讀取近三期開獎紀錄失敗:', histErr);
+    }
+
     const maxPickedNumber = Object.keys(publicPicks).reduce((mx, k) => {
       const n = Number(k);
       return Number.isFinite(n) && n > mx ? n : mx;
@@ -124,16 +185,19 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       success: true,
-      dateStr: tw.dateStr,
+      dateStr: schedule.roundDateStr,
       serverNowMs: tw.timestampMs,
       taiwanHour: tw.hour,
       taiwanMinute: tw.minute,
+      isOvernightOpen: schedule.isOvernightOpen,
+      nextOpenMinutesRemaining: schedule.nextOpenMinutesRemaining,
       config,
       status,
       totalNumbers: effectiveTotalNumbers,
       pickedCount: Object.keys(publicPicks).length,
       picks: publicPicks,
       winners: publicWinners,
+      recentDraws,
       drawSeedHash: typeof roundData.drawSeedHash === 'string' ? roundData.drawSeedHash : null,
       myNumber,
       myWin,

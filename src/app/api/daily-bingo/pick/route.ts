@@ -5,12 +5,11 @@ import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyUserRequest } from '@/lib/server-auth';
 import {
   formatBingoMemberCode,
-  formatDrawTimeLabel,
-  getTaiwanTimeParts,
   isValidBingoPhone,
   maskBingoDisplayName,
   normalizeDailyBingoConfig,
   normalizeTaiwanPhone,
+  resolveDailyBingoSchedule,
   type DailyBingoConfig,
 } from '@/lib/daily-bingo';
 
@@ -58,20 +57,29 @@ export async function POST(req: Request) {
       );
     }
 
-    const tw = getTaiwanTimeParts();
-    const drawTotalMinutes = config.drawHour * 60 + config.drawMinute;
-    const cutoffTotalMinutes = Math.max(0, drawTotalMinutes - config.cutoffMinutesBeforeDraw);
-    if (tw.totalMinutes >= cutoffTotalMinutes) {
+    const schedule = resolveDailyBingoSchedule(config);
+    if (schedule.isBeforeOpen) {
       return NextResponse.json(
         {
           success: false,
-          error: `今日已截止選號（每晚 ${formatDrawTimeLabel(config.drawHour, config.drawMinute)} 開獎），請明日 00:00 再來搶號！`,
+          error: `每日 Bingo 將於今日 ${schedule.openTimeLabel} 準時開放選號，請稍候再來搶號！`,
         },
         { status: 400 }
       );
     }
 
-    const roundRef = db.collection('dailyBingoRounds').doc(tw.dateStr);
+    if (schedule.isPastCutoff) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `本期已截止選號（每晚 ${schedule.drawTimeLabel} 開獎），將於 ${schedule.openTimeLabel} 開放下一期搶號！`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const roundDateStr = schedule.roundDateStr;
+    const roundRef = db.collection('dailyBingoRounds').doc(roundDateStr);
     const userRef = db.collection('users').doc(uid);
 
     const txResult = await db.runTransaction(async (tx) => {
@@ -95,7 +103,7 @@ export async function POST(req: Request) {
 
       const roundData = roundSnap.exists ? roundSnap.data() || {} : {};
       if (roundData.status === 'drawn') {
-        throw new Error('今日 Bingo 已開獎，請明日 00:00 再來搶號！');
+        throw new Error(`本期 Bingo 已開獎，將於 ${schedule.openTimeLabel} 開放下一期搶號！`);
       }
 
       const picks: Record<string, any> =
@@ -108,16 +116,16 @@ export async function POST(req: Request) {
           : {};
 
       if (typeof userPicks[uid] === 'number') {
-        throw new Error(`您今日已選擇第 ${userPicks[uid]} 號，每人每日限選 1 號。`);
+        throw new Error(`您本期已選擇第 ${userPicks[uid]} 號，每人每期限選 1 號。`);
       }
 
       const normPhone = normalizeTaiwanPhone(finalPhone);
       const phoneHash = normPhone
-        ? crypto.createHash('sha256').update(`bingo:${tw.dateStr}:${normPhone}`).digest('hex').slice(0, 20)
+        ? crypto.createHash('sha256').update(`bingo:${roundDateStr}:${normPhone}`).digest('hex').slice(0, 20)
         : '';
 
       if (phoneHash && typeof phoneHashes[phoneHash] === 'number') {
-        throw new Error('此手機號碼今日已參加過每日 Bingo（同支電話每日限選 1 號）。');
+        throw new Error('此手機號碼本期已參加過每日 Bingo（同支電話每期限選 1 號）。');
       }
 
       const numKey = String(requestedNumber);
@@ -155,7 +163,7 @@ export async function POST(req: Request) {
       tx.set(
         roundRef,
         {
-          dateStr: tw.dateStr,
+          dateStr: roundDateStr,
           status: 'open',
           totalNumbers: effectiveTotalNumbers,
           prizesSnapshot: config.prizes,
@@ -169,7 +177,7 @@ export async function POST(req: Request) {
 
       // 若玩家剛在彈窗內補填姓名／電話，一併寫回會員基本資料
       const userPatch: Record<string, any> = {
-        lastDailyBingoDate: tw.dateStr,
+        lastDailyBingoDate: roundDateStr,
         lastDailyBingoNumber: requestedNumber,
       };
       if (inputRealName && inputRealName !== userData.realName) {
@@ -191,7 +199,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      dateStr: tw.dateStr,
+      dateStr: roundDateStr,
       ...txResult,
     });
   } catch (err: any) {

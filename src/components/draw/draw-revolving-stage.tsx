@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Sparkles, Crown, Loader2, Heart } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Sparkles, Crown, Loader2, Heart, ArrowRight } from 'lucide-react';
 import { SafeImage } from '@/components/safe-image';
 import { DiamondIcon, PPlusIcon, SportCategoryIcon, resolveSportCategoryKey } from '@/components/icons';
 import { getSafeRemaining, getSafeTotal } from '@/lib/draw-utils';
@@ -245,6 +245,10 @@ export function DrawRevolvingStage({
 
   if (!activePool) return null;
 
+  const activeCategoryName = getCategoryName?.(activePool.categoryId);
+  const activeTheme = resolvePackTheme(activeCategoryName, activePool.name, activePool.isFeatured);
+  const activeSportKey = resolveSportCategoryKey(`${activeCategoryName || ''} ${activePool.name || ''}`);
+
   const getRelativeOffset = (idx: number): number => {
     const n = pools.length;
     if (n <= 1) return 0;
@@ -256,9 +260,50 @@ export function DrawRevolvingStage({
 
   return (
     <div className="relative flex flex-col items-center select-none">
+      {/* 焦點卡池主題舞台標題（隨左右切換卡池即時更新） */}
+      <div
+        key={activePool.id}
+        onClick={() => onOpenPool(activePool)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onOpenPool(activePool);
+          }
+        }}
+        className="relative z-30 w-full max-w-2xl px-4 pt-1 sm:pt-1.5 pb-0.5 flex flex-col items-center text-center cursor-pointer group animate-in fade-in duration-300"
+      >
+        {/* 頂部細緻系列標籤（精簡顯示分類，英文系列留給鋁箔包本體） */}
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/25 backdrop-blur-md mb-1">
+          <SportCategoryIcon category={activeSportKey} className="w-3.5 h-3.5 shrink-0" />
+          <span className="text-[10.5px] sm:text-[11px] font-bold tracking-wider text-amber-200/90">
+            {activeTheme.badgeText}
+          </span>
+          {activePool.isFeatured && (
+            <>
+              <span className="text-white/20 text-[10px]">·</span>
+              <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-[#FDE68A]">
+                <Sparkles className="w-2.5 h-2.5 text-amber-300" />
+                精選
+              </span>
+            </>
+          )}
+        </div>
+
+        {/* 卡池主標題（香檳金立體大字 + 兩側細金線裝飾） */}
+        <div className="flex items-center justify-center gap-3 sm:gap-4 w-full">
+          <span className="hidden sm:block h-px w-12 md:w-16 bg-gradient-to-r from-transparent to-amber-300/55 shrink-0" aria-hidden="true" />
+          <h2 className="text-xl sm:text-3xl font-black tracking-wide leading-tight bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-400 bg-clip-text text-transparent drop-shadow-[0_2px_18px_rgba(253,230,138,0.22)] group-hover:brightness-110 transition-all line-clamp-1">
+            {activePool.name}
+          </h2>
+          <span className="hidden sm:block h-px w-12 md:w-16 bg-gradient-to-l from-transparent to-amber-300/55 shrink-0" aria-hidden="true" />
+        </div>
+      </div>
+
       {/* 3D 旋轉門舞台（卡包放大為全頁主角，單抽金額與剩餘抽數直接整合於卡包底部） */}
       <div
-        className="relative w-full h-[310px] sm:h-[480px] py-1.5 sm:py-4 flex items-center justify-center overflow-x-clip overflow-y-visible"
+        className="relative w-full h-[290px] sm:h-[416px] py-0.5 sm:py-1 flex items-center justify-center overflow-x-clip overflow-y-visible"
         style={{ perspective: '1300px' }}
         onTouchStart={(e) => {
           touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -458,14 +503,22 @@ export function DrawRevolvingStage({
                       </div>
                     )}
 
-                    {/* 卡包頂部燙金品牌頭標（下方顯示卡池名稱） */}
+                    {/* 卡包頂部燙金品牌頭標（焦點卡包顯示系列印記，側邊卡包顯示卡池名稱方便辨識） */}
                     <div className="relative z-10 px-2.5 pt-2 pb-1.5 flex items-center justify-between gap-1.5">
                       <div className="flex flex-col items-start min-w-0">
                         <span className="text-[9.5px] font-black tracking-[0.18em] bg-gradient-to-r from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent leading-none">
                           P+ CARDER
                         </span>
-                        <span className="text-[9.5px] font-black tracking-wide text-white mt-0.5 truncate max-w-full" title={pool.name}>
-                          {pool.name}
+                        <span
+                          className={cn(
+                            'mt-0.5 truncate max-w-full',
+                            isCenter
+                              ? 'text-[8.5px] font-mono font-bold tracking-[0.14em] text-amber-200/75 uppercase'
+                              : 'text-[9.5px] font-black tracking-wide text-white'
+                          )}
+                          title={pool.name}
+                        >
+                          {isCenter ? theme.editionLabel : pool.name}
                         </span>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
@@ -627,9 +680,21 @@ export function DrawRevolvingStage({
         </div>
       </div>
 
+      {/* 明確進入開抽主按鈕（降低新手猶豫，點擊效果等同點選中央卡包） */}
+      <div className="relative z-30 mt-1 sm:mt-1.5 flex flex-col items-center">
+        <button
+          type="button"
+          onClick={() => onOpenPool(activePool)}
+          className="group/cta inline-flex items-center gap-2 px-6 py-2 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 active:scale-[0.98] text-[#120d02] text-xs sm:text-sm font-black shadow-[0_6px_22px_rgba(245,158,11,0.28)] transition-all cursor-pointer"
+        >
+          <span>進入卡池・查看賞單</span>
+          <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5] transition-transform duration-200 group-hover/cta:translate-x-0.5" />
+        </button>
+      </div>
+
       {/* 輪播指示點 */}
       {pools.length > 1 && (
-        <div className="flex items-center justify-center gap-1.5 mt-1 sm:mt-4 pb-2.5 sm:pb-3">
+        <div className="flex items-center justify-center gap-1.5 mt-2.5 pb-1.5 sm:pb-2">
           {pools.slice(0, 15).map((p, i) => (
             <button
               key={p.id}

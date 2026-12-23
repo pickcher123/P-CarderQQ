@@ -1100,7 +1100,7 @@ function TransactionsTab({ transactions, isLoading }: { transactions: Transactio
                     </div>
                     <div className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400 font-bold bg-emerald-950/40 border border-emerald-500/30 px-2.5 py-1 rounded-full self-start sm:self-auto">
                         <Shield className="w-3.5 h-3.5 shrink-0" />
-                        <span>Provably Fair 開獎參數可查</span>
+                        <span>SHA-256 公平驗證 × Base 公鏈存證</span>
                     </div>
                 </div>
 
@@ -1602,21 +1602,21 @@ export default function UnifiedMemberCenterPage() {
                 <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
 
                 {/* 1A. 上半部：會員身分與資產操作（手機版壓縮緊湊） */}
-                <div className="relative p-3 sm:p-7 overflow-hidden">
+                <div className="relative p-3.5 sm:p-6 overflow-hidden">
                     <div className="absolute -top-20 -left-12 w-80 h-44 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.12)_0%,transparent_70%)] pointer-events-none" />
 
-                    <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-5">
+                    <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-5">
                         {/* 左側：會員身分 */}
-                        <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
-                            <div className="relative shrink-0 scale-90 sm:scale-100 origin-left">
+                        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                            <div className="relative shrink-0 scale-95 sm:scale-100 origin-left">
                                 <MemberLevelCrown level={userProfile.userLevel} size="sm" />
                             </div>
-                            <div className="min-w-0">
+                            <div className="min-w-0 space-y-1">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                    <h1 className="text-base sm:text-2xl font-black text-white tracking-tight truncate">
+                                    <h1 className="text-lg sm:text-2xl font-black text-white tracking-tight truncate">
                                         {userProfile.username}
                                     </h1>
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[10px] sm:text-[11px] font-black text-[#FDE68A] shrink-0">
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[10.5px] sm:text-[11px] font-black text-[#FDE68A] shrink-0">
                                         <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
                                         <span>{currentLevel}</span>
                                         {effectiveRebateRate > 0 && (
@@ -1626,20 +1626,41 @@ export default function UnifiedMemberCenterPage() {
                                         )}
                                     </span>
                                 </div>
+                                <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                                    <button
+                                        type="button"
+                                        onClick={handleCopyUid}
+                                        className="inline-flex items-center gap-1 font-mono text-[10.5px] text-slate-400 hover:text-[#FDE68A] transition-colors cursor-pointer"
+                                        title="點擊複製會員 UID"
+                                    >
+                                        <span>ID: {userProfile.id.slice(0, 10)}…</span>
+                                        {isCopiedUid ? (
+                                            <Check className="w-3 h-3 text-emerald-400" />
+                                        ) : (
+                                            <Copy className="w-3 h-3 opacity-70" />
+                                        )}
+                                    </button>
+                                    {stats.daysJoined > 0 && (
+                                        <>
+                                            <span className="text-slate-600">·</span>
+                                            <span className="tabular-nums">加入第 {stats.daysJoined} 天</span>
+                                        </>
+                                    )}
+                                </div>
                             </div>
                         </div>
 
-                        {/* 右側：兌換碼與榮耀排行榜入口（手機版緊湊高度） */}
+                        {/* 右側：兌換碼與榮耀排行榜入口 */}
                         <div className="grid grid-cols-3 gap-1.5 w-full md:w-auto md:flex md:items-center md:gap-2 shrink-0">
                             <Button
                                 type="button"
                                 size="sm"
                                 variant="ghost"
                                 onClick={() => setIsRedeemModalOpen(true)}
-                                className="w-full md:w-auto h-7 sm:h-9 px-2 sm:px-3 text-[10.5px] sm:text-xs font-bold text-[#FDE68A] hover:text-amber-200 bg-amber-400/[0.08] hover:bg-amber-400/[0.15] border border-amber-300/35 hover:border-amber-300/60 rounded-lg sm:rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center"
+                                className="w-full md:w-auto h-8 sm:h-9 px-2.5 sm:px-3.5 text-[11px] sm:text-xs font-bold text-[#FDE68A] hover:text-amber-200 bg-amber-400/[0.08] hover:bg-amber-400/[0.15] border border-amber-300/35 hover:border-amber-300/60 rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center"
                                 title="兌換活動代碼"
                             >
-                                <Ticket className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FDE68A] mr-1 shrink-0" />
+                                <Ticket className="w-3.5 h-3.5 text-[#FDE68A] mr-1 shrink-0" />
                                 <span>兌換碼</span>
                             </Button>
 
@@ -1648,8 +1669,8 @@ export default function UnifiedMemberCenterPage() {
                                 currentUserAP={currentUnlockedAP}
                                 isUserAdmin={isUserAdmin}
                             >
-                                <Button size="sm" variant="ghost" className="w-full md:w-auto h-7 sm:h-9 px-2 sm:px-3 text-[10.5px] sm:text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-amber-300/40 rounded-lg sm:rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center" title="消費實力排行榜">
-                                    <ListOrdered className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FDE68A] mr-1 shrink-0" />
+                                <Button size="sm" variant="ghost" className="w-full md:w-auto h-8 sm:h-9 px-2.5 sm:px-3.5 text-[11px] sm:text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-amber-300/40 rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center" title="消費實力排行榜">
+                                    <ListOrdered className="w-3.5 h-3.5 text-[#FDE68A] mr-1 shrink-0" />
                                     <span>排行榜</span>
                                 </Button>
                             </LeaderboardDialog>
@@ -1660,17 +1681,83 @@ export default function UnifiedMemberCenterPage() {
                                 variant="ghost"
                                 onClick={() => setActiveTab('vip')}
                                 className={cn(
-                                    "md:hidden w-full h-7 sm:h-9 px-2 sm:px-3 text-[10.5px] sm:text-xs font-bold rounded-lg sm:rounded-xl border transition-all cursor-pointer whitespace-nowrap justify-center",
+                                    "md:hidden w-full h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs font-bold rounded-xl border transition-all cursor-pointer whitespace-nowrap justify-center",
                                     activeTab === 'vip'
                                         ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent font-black shadow-sm"
                                         : "text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.09]"
                                 )}
                             >
-                                <Crown className={cn("w-3 h-3 sm:w-3.5 sm:h-3.5 mr-1 shrink-0", activeTab === 'vip' ? "text-[#120d02]" : "text-[#FDE68A]")} />
+                                <Crown className={cn("w-3.5 h-3.5 mr-1 shrink-0", activeTab === 'vip' ? "text-[#120d02]" : "text-[#FDE68A]")} />
                                 <span>VIP 階級</span>
                             </Button>
                         </div>
                     </div>
+                </div>
+
+                {/* 1B. 下半部：黑金資產銘牌列（鑽石餘額 × P+ 紅利 × 我的卡庫） */}
+                <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.07] border-t border-amber-300/15 bg-black/35">
+                    {/* 鑽石餘額 + 快速儲值 */}
+                    <div className="px-4 py-3 sm:px-6 sm:py-3.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
+                                <DiamondIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                                <span>可用鑽石餘額</span>
+                            </span>
+                            <div className="text-lg sm:text-xl font-black font-mono text-white tabular-nums mt-0.5 leading-tight">
+                                {Number(userProfile.points ?? userProfile.diamondBalance ?? 0).toLocaleString()}
+                            </div>
+                        </div>
+                        <PurchasePointsDialog>
+                            <button
+                                type="button"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] text-[11px] font-black shadow-[0_4px_14px_rgba(251,191,36,0.22)] transition cursor-pointer shrink-0"
+                            >
+                                <Plus className="w-3.5 h-3.5 stroke-[2.75]" />
+                                <span>儲值</span>
+                            </button>
+                        </PurchasePointsDialog>
+                    </div>
+
+                    {/* P+ 紅利點數 */}
+                    <div className="px-4 py-3 sm:px-6 sm:py-3.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
+                                <PPlusIcon className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+                                <span>P+ 紅利點數</span>
+                            </span>
+                            <div className="text-lg sm:text-xl font-black font-mono text-[#FDE68A] tabular-nums mt-0.5 leading-tight">
+                                {Number(userProfile.bonusPoints ?? 0).toLocaleString()}
+                            </div>
+                        </div>
+                        <Link
+                            href="/wish-pack"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-amber-400/15 border border-white/[0.08] hover:border-amber-300/40 text-[11px] font-bold text-amber-200/90 transition shrink-0"
+                        >
+                            <span>換實卡</span>
+                            <ChevronRight className="w-3 h-3" />
+                        </Link>
+                    </div>
+
+                    {/* 收藏庫張數 */}
+                    <Link
+                        href="/collection"
+                        className="group px-4 py-3 sm:px-6 sm:py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors"
+                    >
+                        <div className="min-w-0">
+                            <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
+                                <Library className="w-3.5 h-3.5 text-amber-300/80 shrink-0" />
+                                <span>我的收藏庫</span>
+                            </span>
+                            <div className="text-lg sm:text-xl font-black font-mono text-white tabular-nums mt-0.5 leading-tight">
+                                {(userCards?.length ?? 0).toLocaleString()}
+                                <span className="text-xs font-sans font-semibold text-slate-400 ml-1">張</span>
+                            </div>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 group-hover:text-[#FDE68A] transition-colors shrink-0">
+                            <span>進入卡庫</span>
+                            <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                        </span>
+                    </Link>
                 </div>
 
             </div>
@@ -1744,7 +1831,7 @@ export default function UnifiedMemberCenterPage() {
                                                     <UserIcon className="h-4 w-4 sm:h-5 sm:w-5 text-[#FDE68A]" /> 個人資料與收件設定
                                                 </h2>
                                                 <p className="text-slate-400 text-xs mt-0.5">
-                                                    填妥預設收件資訊，於我的卡庫申請實體出貨時將自動帶入。
+                                                    填妥真實姓名與手機即可直接參加「每日 Bingo」免費搶號，於我的卡庫申請實體出貨時也會自動帶入收件資訊。
                                                 </p>
                                             </div>
                                         </div>

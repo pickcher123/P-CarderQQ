@@ -22,7 +22,11 @@ import type {
 export const WISH_PACK_CONFIG = {
   MIN_CARDS: 1,
   MAX_CARDS: 10,
-  MAX_TOTAL_VALUE: 150_000, // 總值上限 NT$150,000
+  MAX_TOTAL_VALUE: 150_000, // 中／高級總值上限 NT$150,000
+  BEGINNER_MAX_CARDS: 10, // 初級 B＋C 自由混搭上限 10 張
+  BEGINNER_MAX_TOTAL_VALUE: 50_000, // 初級總值上限 NT$50,000
+  BEGINNER_TARGET_LAMBDA: 0.35, // 初級目標 B＋C 預算 35%（無副獎 C 賞，純搭實體 D 賞保底）
+  BEGINNER_MAX_PRICE: 15_000, // 初級單抽價格上限
   MIN_PRICE: 100,
   PRICE_STEP: 50,
   MAX_PRICE: 30_000,
@@ -34,7 +38,7 @@ export const WISH_PACK_CONFIG = {
   PROB_B: 0.03,
   PROB_C: 0.08,
   MAX_PROB_A: 0.25, // 中級單抽 A 賞總機率安全上限
-  MAX_PROB_BEGINNER_B: 0.30, // 初級單抽自選 B 賞機率安全上限
+  MAX_PROB_BEGINNER_B: 0.50, // 初級單抽自選 B＋C 賞機率安全上限（50%，確保純選 C 賞亦有寬裕滑桿空間）
   FRONTEND_PRICE_MARKUP: 1.10, // 前台對外顯示卡價 = 後台原始成本價 +10%
   BUYBACK_RATE: 0.85, // 站內買回折數 = 後台原始成本價 × 85%
   MAX_PROB_ADVANCED_A: 0.90, // 高級單抽單張卡片最高機率上限 90%（合計 100% 必中）
@@ -96,6 +100,10 @@ export function getPriceTier(singlePrice: number): WishPriceTier {
   return 'high';
 }
 
+export function getBeginnerTargetLambda(rtp: WishPackRtpConfig): number {
+  return Math.min(WISH_PACK_CONFIG.BEGINNER_TARGET_LAMBDA, Math.max(0.05, rtp.lambdaA + rtp.lambdaB));
+}
+
 export function validateSelectedCards(
   cards: WishMathCardInput[],
   difficulty: WishDifficulty = 'intermediate'
@@ -104,8 +112,10 @@ export function validateSelectedCards(
   error?: string;
   totalValue: number;
 } {
-  const maxAllowed = difficulty === 'beginner' ? 1 : WISH_PACK_CONFIG.MAX_CARDS;
-  const label = difficulty === 'beginner' ? 'B 賞' : 'A 賞';
+  const maxAllowed = difficulty === 'beginner' ? WISH_PACK_CONFIG.BEGINNER_MAX_CARDS : WISH_PACK_CONFIG.MAX_CARDS;
+  const maxTotalValue =
+    difficulty === 'beginner' ? WISH_PACK_CONFIG.BEGINNER_MAX_TOTAL_VALUE : WISH_PACK_CONFIG.MAX_TOTAL_VALUE;
+  const label = difficulty === 'beginner' ? 'B / C 賞' : 'A 賞';
   if (!Array.isArray(cards) || cards.length < WISH_PACK_CONFIG.MIN_CARDS) {
     return { ok: false, error: `請至少挑選 1 張 ${label}卡片。`, totalValue: 0 };
   }
@@ -132,10 +142,10 @@ export function validateSelectedCards(
     totalValue += v;
   }
 
-  if (totalValue > WISH_PACK_CONFIG.MAX_TOTAL_VALUE) {
+  if (totalValue > maxTotalValue) {
     return {
       ok: false,
-      error: `A 賞池總價值不可超過 NT$${WISH_PACK_CONFIG.MAX_TOTAL_VALUE.toLocaleString()}（目前 NT$${totalValue.toLocaleString()}）。`,
+      error: `${label}池總價值不可超過 NT$${maxTotalValue.toLocaleString()}（目前 NT$${totalValue.toLocaleString()}）。`,
       totalValue,
     };
   }
@@ -180,11 +190,12 @@ export function getLegalPriceRange(
   }
 
   if (difficulty === 'beginner') {
-    const lambdaB = Math.max(0.05, rtp.lambdaA + rtp.lambdaB);
+    const lambdaB = getBeginnerTargetLambda(rtp);
     const minByDraws = Math.ceil(harmonicMean / (WISH_PACK_CONFIG.MAX_EQUIVALENT_DRAWS * lambdaB));
     const maxByProb = Math.floor((WISH_PACK_CONFIG.MAX_PROB_BEGINNER_B * harmonicMean) / lambdaB);
-    const minPrice = Math.min(10_000, ceilToPriceStep(Math.max(WISH_PACK_CONFIG.MIN_PRICE, minByDraws)));
-    const maxPrice = Math.max(minPrice, floorToPriceStep(Math.min(10_000, maxByProb)));
+    const cap = WISH_PACK_CONFIG.BEGINNER_MAX_PRICE;
+    const minPrice = Math.min(cap, ceilToPriceStep(Math.max(WISH_PACK_CONFIG.MIN_PRICE, minByDraws)));
+    const maxPrice = Math.max(minPrice, floorToPriceStep(Math.min(cap, maxByProb)));
     return { minPrice, maxPrice, harmonicMean };
   }
 
@@ -347,13 +358,12 @@ export function calculateWishPackByPrice(
   let targetProbTotal = 0;
 
   if (difficulty === 'beginner') {
-    const lambdaB = Math.max(0.05, rtp.lambdaA + rtp.lambdaB);
+    // 初級場：自由混搭 B＋C 賞（1～10 張、上限 NT$50,000），副獎純留實體 D 賞保底（無重複副獎 C 賞）
+    const lambdaTarget = getBeginnerTargetLambda(rtp);
     probA = 0;
-    probB = Math.min(WISH_PACK_CONFIG.MAX_PROB_BEGINNER_B, (lambdaB * singlePrice) / harmonicMean);
-    probC = Math.min(WISH_PACK_CONFIG.MAX_PROB_C, (rtp.lambdaC * singlePrice) / avgC);
-    const maxC = Math.max(0, 1 - WISH_PACK_CONFIG.MIN_PROB_D - probB);
-    if (probC > maxC) probC = maxC;
-    probD = Math.max(0, 1 - probB - probC);
+    probB = Math.min(WISH_PACK_CONFIG.MAX_PROB_BEGINNER_B, (lambdaTarget * singlePrice) / harmonicMean);
+    probC = 0;
+    probD = Math.max(0, 1 - probB);
     energyPerMiss = Math.round(rtp.energyRate * singlePrice * 100) / 100;
     targetProbTotal = probB;
   } else if (difficulty === 'advanced') {
@@ -450,7 +460,7 @@ export function calculateWishPackByProb(
     difficulty === 'advanced'
       ? WISH_PACK_CONFIG.ADVANCED_LAMBDA_A
       : difficulty === 'beginner'
-      ? Math.max(0.05, rtp.lambdaA + rtp.lambdaB)
+      ? getBeginnerTargetLambda(rtp)
       : Math.max(0.01, rtp.lambdaA);
 
   const clampedProb = Math.max(0.0001, Math.min(maxProb, Number(targetProb) || 0.01));
@@ -701,7 +711,7 @@ export function rebalanceCustomProbs(
  * 高級場（A+B 混搭・100% 必中・RTP 80%）：計算期望值與單抽鑽石定價
  */
 export function calculateAdvancedCustomPack(
-  cards: Array<WishMathCardInput & { rewardTier?: 'A' | 'B' }>,
+  cards: Array<WishMathCardInput & { rewardTier?: 'A' | 'B' | 'C' }>,
   probPctMap: Record<string, number>,
   rtp: number = WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP
 ): WishPackCalculation {

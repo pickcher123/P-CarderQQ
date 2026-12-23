@@ -16,6 +16,12 @@ import {
   removeAdminCardsFromCache,
   invalidateAdminCardsCache,
 } from '@/lib/admin-cards-cache';
+import {
+  findDuplicateInMemory,
+  findInventoryCodeConflicts,
+  formatInventoryConflictSummary,
+  normalizeInventoryCode,
+} from '@/lib/inventory-code-guard';
 import { v4 as uuidv4 } from 'uuid';
 import { format, isToday, isYesterday, subDays, isAfter, startOfDay } from 'date-fns';
 import { Button } from '@/components/ui/button';
@@ -1292,14 +1298,43 @@ export default function CardAreaManagementPage() {
     }
   };
 
+  const currentCardCodeConflict = useMemo(
+    () => findDuplicateInMemory(currentCard.inventoryCode, allCards, isEditMode ? currentCard.id : undefined),
+    [currentCard.inventoryCode, allCards, isEditMode, currentCard.id]
+  );
+
   const handleSaveCard = async () => {
     if (!firestore || isSavingCard) return;
     if (!currentCard.name?.trim()) {
       toast({ variant: "destructive", title: "請輸入卡片名稱", description: "卡片名稱不可為空白。" });
       return;
     }
+    const normalizedCode = normalizeInventoryCode(currentCard.inventoryCode);
     setIsSavingCard(true);
     try {
+        if (normalizedCode) {
+          const conflicts = await findInventoryCodeConflicts(
+            firestore,
+            [
+              {
+                code: normalizedCode,
+                excludeDocId: isEditMode ? currentCard.id : undefined,
+                excludeCollection: 'allCards',
+                label: currentCard.name,
+              },
+            ],
+            { knownAllCards: allCards || [] }
+          );
+          if (conflicts.length > 0) {
+            toast({
+              variant: "destructive",
+              title: "庫存編號重複，無法儲存",
+              description: formatInventoryConflictSummary(conflicts),
+            });
+            setIsSavingCard(false);
+            return;
+          }
+        }
         let imageUrl = currentCard.imageUrl || '';
         let backImageUrl = currentCard.backImageUrl || '';
         if (selectedFile) {
@@ -1353,7 +1388,7 @@ export default function CardAreaManagementPage() {
         const shouldSaveBackImage = !isEditMode || Boolean(selectedBackFile) || (!isProxyImg(backImageUrl) && backImageUrl !== undefined);
 
         const cardData: any = { 
-            inventoryCode: currentCard.inventoryCode?.trim() || null,
+            inventoryCode: normalizedCode || null,
             orientation: currentCard.orientation || 'portrait',
             name: currentCard.name, 
             category: currentCard.category, 
@@ -2628,9 +2663,9 @@ export default function CardAreaManagementPage() {
                         <Button
                             type="button"
                             onClick={handleSaveCard}
-                            disabled={isSavingCard || !currentCard.name}
+                            disabled={isSavingCard || !currentCard.name || Boolean(currentCardCodeConflict)}
                             size="sm"
-                            className="h-9 px-4 rounded-xl font-black bg-slate-900 text-white hover:bg-slate-800 shadow-md shrink-0"
+                            className="h-9 px-4 rounded-xl font-black bg-slate-900 text-white hover:bg-slate-800 shadow-md shrink-0 disabled:opacity-50"
                         >
                             {isSavingCard ? <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />儲存中...</> : '保存'}
                         </Button>
@@ -2660,8 +2695,25 @@ export default function CardAreaManagementPage() {
                                 <Input value={currentCard.name} onChange={e => setCurrentCard({...currentCard, name: e.target.value})} className="h-14 border-slate-200 rounded-2xl font-bold text-lg bg-white" placeholder="輸入完整卡片名稱" />
                             </div>
                             <div className="space-y-2">
-                                <Label className="text-[10px] font-black uppercase text-indigo-600 tracking-[0.2em]">庫存代碼 (ID)</Label>
-                                <Input value={currentCard.inventoryCode || ''} onChange={e => setCurrentCard({...currentCard, inventoryCode: e.target.value.toUpperCase()})} className="h-14 border-indigo-200 rounded-2xl font-mono font-black text-base text-indigo-900 bg-indigo-50/40" placeholder="例如 10-1BK" />
+                                <Label className={cn("text-[10px] font-black uppercase tracking-[0.2em]", currentCardCodeConflict ? "text-rose-600" : "text-indigo-600")}>
+                                  庫存代碼 (ID)
+                                </Label>
+                                <Input
+                                  value={currentCard.inventoryCode || ''}
+                                  onChange={e => setCurrentCard({...currentCard, inventoryCode: e.target.value.toUpperCase()})}
+                                  className={cn(
+                                    "h-14 rounded-2xl font-mono font-black text-base",
+                                    currentCardCodeConflict
+                                      ? "border-2 border-rose-500 text-rose-900 bg-rose-50/70 focus-visible:ring-rose-500"
+                                      : "border-indigo-200 text-indigo-900 bg-indigo-50/40"
+                                  )}
+                                  placeholder="例如 10-1BK"
+                                />
+                                {currentCardCodeConflict && (
+                                  <p className="text-[11px] font-bold text-rose-600 leading-snug">
+                                    ⚠️ 編號「{currentCardCodeConflict.code}」已被「{currentCardCodeConflict.name}」使用，不可重複！
+                                  </p>
+                                )}
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-6">
@@ -3041,7 +3093,7 @@ export default function CardAreaManagementPage() {
                     </div>
                 </div>
                 <DialogFooter className="mt-4 pt-3 border-t border-slate-100 shrink-0">
-                    <Button onClick={handleSaveCard} disabled={isSavingCard || !currentCard.name} className="w-full h-12 rounded-2xl font-black bg-slate-900 text-white text-base shadow-xl hover:bg-slate-800 transition-all">
+                    <Button onClick={handleSaveCard} disabled={isSavingCard || !currentCard.name || Boolean(currentCardCodeConflict)} className="w-full h-12 rounded-2xl font-black bg-slate-900 text-white text-base shadow-xl hover:bg-slate-800 transition-all disabled:opacity-50">
                         {isSavingCard ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />儲存中...</> : '儲存資產並同步資料庫'}
                     </Button>
                 </DialogFooter>

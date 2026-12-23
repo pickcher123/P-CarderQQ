@@ -31,7 +31,7 @@ import {
 
 interface TodayBingoStatus {
   dateStr: string;
-  status: 'open' | 'locked' | 'drawn';
+  status: 'upcoming' | 'open' | 'locked' | 'drawn';
   totalNumbers: number;
   pickedCount: number;
   winners: Array<{
@@ -239,7 +239,9 @@ export default function AdminDailyBingoPage() {
               )}
             </CardTitle>
             <CardDescription className="text-xs">
-              每晚 {String(config.drawHour).padStart(2, '0')}:{String(config.drawMinute).padStart(2, '0')} 系統自動開獎（支援排程與到期首訪自動開獎），亦可隨時手動開獎。
+              {config.openHour * 60 + config.openMinute > config.drawHour * 60 + config.drawMinute
+                ? `每晚 ${String(config.drawHour).padStart(2, '0')}:${String(config.drawMinute).padStart(2, '0')} 系統自動開獎，開獎後於 ${String(config.openHour).padStart(2, '0')}:${String(config.openMinute).padStart(2, '0')} 自動開放下一期搶號（亦可隨時手動開獎）。`
+                : `每日 ${String(config.openHour).padStart(2, '0')}:${String(config.openMinute).padStart(2, '0')} 開放選號，每晚 ${String(config.drawHour).padStart(2, '0')}:${String(config.drawMinute).padStart(2, '0')} 系統自動開獎（支援排程與到期首訪自動開獎），亦可隨時手動開獎。`}
             </CardDescription>
           </div>
           <div className="flex items-center gap-2">
@@ -274,7 +276,7 @@ export default function AdminDailyBingoPage() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
               <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
-                <Users className="w-3.5 h-3.5 text-indigo-500" /> 今日已選號
+                <Users className="w-3.5 h-3.5 text-indigo-500" /> 本期已選號
               </div>
               <div className="mt-1 text-xl font-black text-slate-900 tabular-nums">
                 {todayStatus ? `${todayStatus.pickedCount} / ${todayStatus.totalNumbers}` : '--'}
@@ -289,6 +291,8 @@ export default function AdminDailyBingoPage() {
                   ? '🎉 已開獎派點'
                   : todayStatus?.status === 'locked'
                   ? '🔒 已截單待開獎'
+                  : todayStatus?.status === 'upcoming'
+                  ? `⏳ 待 ${String(config.openHour).padStart(2, '0')}:${String(config.openMinute).padStart(2, '0')} 開放`
                   : '🟢 開放選號中'}
               </div>
             </div>
@@ -381,7 +385,7 @@ export default function AdminDailyBingoPage() {
 
         <CardContent className="space-y-6">
           {/* 開關與時間 */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 p-4 rounded-xl border border-slate-200 bg-slate-50/70">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 p-4 rounded-xl border border-slate-200 bg-slate-50/70">
             <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-start">
               <span className="text-xs font-bold text-slate-700">啟用每日 Bingo</span>
               <Switch
@@ -413,6 +417,39 @@ export default function AdminDailyBingoPage() {
                 }
                 className="h-9 bg-white text-sm font-bold tabular-nums"
               />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-700">每日開放選號時間（台灣時間）</label>
+              <div className="flex items-center gap-1.5">
+                <Input
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={config.openHour}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      openHour: Math.max(0, Math.min(23, Number(e.target.value) || 0)),
+                    }))
+                  }
+                  className="h-9 bg-white text-sm font-bold tabular-nums text-center"
+                />
+                <span className="font-bold text-slate-500">:</span>
+                <Input
+                  type="number"
+                  min={0}
+                  max={59}
+                  value={config.openMinute}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      openMinute: Math.max(0, Math.min(59, Number(e.target.value) || 0)),
+                    }))
+                  }
+                  className="h-9 bg-white text-sm font-bold tabular-nums text-center"
+                />
+              </div>
             </div>
 
             <div className="space-y-1">

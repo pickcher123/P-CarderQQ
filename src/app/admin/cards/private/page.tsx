@@ -5,7 +5,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCollection, useFirestore, useStorage, useMemoFirebase } from '@/firebase';
 import { collection, doc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from '@/lib/audited-firestore';
-import { invalidateAdminCardsCache } from '@/lib/admin-cards-cache';
+import { invalidateAdminCardsCache, useAdminCardsDataset } from '@/lib/admin-cards-cache';
+import {
+  findDuplicateInMemory,
+  findInventoryCodeConflicts,
+  formatInventoryConflictSummary,
+  normalizeInventoryCode,
+} from '@/lib/inventory-code-guard';
 import { ref, deleteObject } from 'firebase/storage';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -149,6 +155,17 @@ export default function PrivateVaultAdminPage() {
     toast({ title: '私密卡庫已上鎖', description: '下次進入需重新輸入密碼。' });
   };
 
+  const { allCards: companyAllCards } = useAdminCardsDataset(isUnlocked ? firestore : null);
+
+  const editingCodeConflict = useMemo(() => {
+    if (!editingCard?.inventoryCode) return null;
+    const privHit = findDuplicateInMemory(editingCard.inventoryCode, vaultCards, editingCard.id);
+    if (privHit) return { ...privHit, where: '私密卡庫' };
+    const pubHit = findDuplicateInMemory(editingCard.inventoryCode, companyAllCards);
+    if (pubHit) return { ...pubHit, where: '公司主卡庫' };
+    return null;
+  }, [editingCard?.inventoryCode, editingCard?.id, vaultCards, companyAllCards]);
+
   const stats = useMemo(() => {
     const list = vaultCards || [];
     const totalValue = list.reduce((sum, c) => {
@@ -248,6 +265,26 @@ export default function PrivateVaultAdminPage() {
     }
     setIsBatchProcessing(true);
     try {
+      const conflicts = await findInventoryCodeConflicts(
+        firestore,
+        targets.map((c) => ({
+          code: c.inventoryCode,
+          excludeDocId: c.id,
+          excludeCollection: 'privateVaultCards',
+          label: c.name,
+        })),
+        { knownAllCards: companyAllCards || [], knownPrivateCards: vaultCards || [] }
+      );
+      if (conflicts.length > 0) {
+        toast({
+          variant: 'destructive',
+          title: '庫存編號重複，無法轉移',
+          description: formatInventoryConflictSummary(conflicts),
+        });
+        setIsBatchProcessing(false);
+        return;
+      }
+
       // 每張卡需 2 筆寫入（set allCards + delete privateVaultCards），每批 200 張 = 400 寫入安全低於 500 上限
       for (let i = 0; i < targets.length; i += 200) {
         const chunk = targets.slice(i, i + 200);
@@ -256,7 +293,7 @@ export default function PrivateVaultAdminPage() {
           const newRef = doc(collection(firestore, 'allCards'));
           batch.set(newRef, {
             name: card.name?.trim() || '未命名卡片',
-            inventoryCode: card.inventoryCode || null,
+            inventoryCode: normalizeInventoryCode(card.inventoryCode) || null,
             category: card.category || '其他',
             sellPrice: Math.max(0, Number(card.sellPrice) || 0),
             grade: card.grade || 'RAW',
@@ -321,11 +358,35 @@ export default function PrivateVaultAdminPage() {
       toast({ variant: 'destructive', title: '請輸入卡片名稱' });
       return;
     }
+    const normalizedCode = normalizeInventoryCode(editingCard.inventoryCode);
     setIsSavingEdit(true);
     try {
+      if (normalizedCode) {
+        const conflicts = await findInventoryCodeConflicts(
+          firestore,
+          [
+            {
+              code: normalizedCode,
+              excludeDocId: editingCard.id,
+              excludeCollection: 'privateVaultCards',
+              label: editingCard.name,
+            },
+          ],
+          { knownAllCards: companyAllCards || [], knownPrivateCards: vaultCards || [] }
+        );
+        if (conflicts.length > 0) {
+          toast({
+            variant: 'destructive',
+            title: '庫存編號重複，無法儲存',
+            description: formatInventoryConflictSummary(conflicts),
+          });
+          setIsSavingEdit(false);
+          return;
+        }
+      }
       await updateDoc(doc(firestore, 'privateVaultCards', editingCard.id), {
         name: editingCard.name.trim(),
-        inventoryCode: editingCard.inventoryCode?.trim() || null,
+        inventoryCode: normalizedCode || null,
         category: editingCard.category || '籃球',
         sellPrice: Math.max(0, Number(editingCard.sellPrice) || 0),
         grade: editingCard.grade?.trim() || 'RAW',
@@ -373,11 +434,35 @@ export default function PrivateVaultAdminPage() {
     const { card, category, sellPrice } = transferCard;
     setIsTransferring(true);
     try {
+      const normalizedCode = normalizeInventoryCode(card.inventoryCode);
+      if (normalizedCode) {
+        const conflicts = await findInventoryCodeConflicts(
+          firestore,
+          [
+            {
+              code: normalizedCode,
+              excludeDocId: card.id,
+              excludeCollection: 'privateVaultCards',
+              label: card.name,
+            },
+          ],
+          { knownAllCards: companyAllCards || [], knownPrivateCards: vaultCards || [] }
+        );
+        if (conflicts.length > 0) {
+          toast({
+            variant: 'destructive',
+            title: '庫存編號重複，無法轉移至主卡庫',
+            description: formatInventoryConflictSummary(conflicts),
+          });
+          setIsTransferring(false);
+          return;
+        }
+      }
       const batch = writeBatch(firestore);
       const newCompanyCardRef = doc(collection(firestore, 'allCards'));
       batch.set(newCompanyCardRef, {
         name: card.name?.trim() || '未命名卡片',
-        inventoryCode: card.inventoryCode || null,
+        inventoryCode: normalizedCode || null,
         category: category || card.category || '其他',
         sellPrice: Math.max(0, Number(sellPrice) || 0),
         grade: card.grade || 'RAW',
@@ -1095,13 +1180,22 @@ export default function PrivateVaultAdminPage() {
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs font-bold text-slate-700">庫存代碼</Label>
+                  <Label className={`text-xs font-bold ${editingCodeConflict ? 'text-rose-600' : 'text-slate-700'}`}>
+                    庫存代碼
+                  </Label>
                   <Input
                     value={editingCard.inventoryCode || ''}
-                    onChange={(e) => setEditingCard({ ...editingCard, inventoryCode: e.target.value })}
-                    className="h-9 text-xs font-mono bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
+                    onChange={(e) => setEditingCard({ ...editingCard, inventoryCode: e.target.value.toUpperCase() })}
+                    className={`h-9 text-xs font-mono text-slate-900 placeholder:text-slate-400 ${
+                      editingCodeConflict ? 'bg-rose-50 border-2 border-rose-500 text-rose-900' : 'bg-white border-slate-300'
+                    }`}
                     placeholder="選填"
                   />
+                  {editingCodeConflict && (
+                    <p className="text-[11px] font-bold text-rose-600">
+                      ⚠️ 編號「{editingCodeConflict.code}」已被{editingCodeConflict.where}「{editingCodeConflict.name}」使用，不可重複！
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs font-bold text-slate-700">個人備註</Label>
@@ -1123,8 +1217,8 @@ export default function PrivateVaultAdminPage() {
                 </Button>
                 <Button
                   onClick={handleSaveEdit}
-                  disabled={isSavingEdit}
-                  className="h-9 text-xs font-black bg-slate-900 hover:bg-slate-800 text-white"
+                  disabled={isSavingEdit || Boolean(editingCodeConflict)}
+                  className="h-9 text-xs font-black bg-slate-900 hover:bg-slate-800 text-white disabled:opacity-50"
                 >
                   {isSavingEdit ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
                   儲存變更

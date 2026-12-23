@@ -59,8 +59,8 @@ export async function POST(req: Request) {
       const u = userSnap.data() || {};
       const c = cardSnap.data() || {};
 
-      if (isSharedB && c.rewardTier !== 'B') {
-        throw new Error('共用池僅開放鎖定 B 賞目標卡片。');
+      if (isSharedB && c.rewardTier !== 'B' && c.rewardTier !== 'C') {
+        throw new Error('共用池僅開放鎖定 B 賞或 C 賞目標卡片。');
       }
 
       if (!c.isActive || (Number(c.stock ?? 0) !== -1 && Number(c.stock || 0) < 1)) {

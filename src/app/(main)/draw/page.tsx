@@ -368,9 +368,9 @@ export default function DrawPage() {
                 </div>
             </div>
         ) : (
-            <div className="space-y-3.5 sm:space-y-8 animate-fade-in-up">
+            <div className="space-y-3 sm:space-y-4 animate-fade-in-up">
                 {/* 品牌級主題標題區（手機版與電腦版皆置中對齊） */}
-                <div className="relative flex flex-col items-center justify-center text-center gap-1.5 sm:gap-2 px-1 pt-1 sm:pt-4">
+                <div className="relative flex flex-col items-center justify-center text-center gap-1.5 px-1 pt-0.5 sm:pt-1">
                     <h1 className="text-2xl sm:text-4xl font-black font-headline tracking-wide flex items-center justify-center gap-2 leading-tight">
                         <span className="text-white">GodPack</span>
                         <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
@@ -618,7 +618,7 @@ export default function DrawPage() {
                 </div>
 
                 {/* 內嵌卡池展示艙 */}
-                <div className="relative z-10 p-2.5 sm:p-3.5 space-y-3 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.04),transparent_70%)]">
+                <div className="relative z-10 p-2 sm:p-2.5 space-y-2.5 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.04),transparent_70%)]">
                 {displayPools.length > 0 || focusedPoolId ? (
                     (() => {
                         const focusedPool = focusedPoolId ? (displayPools.find((p) => p.id === focusedPoolId) || allPools.find((p) => p.id === focusedPoolId)) : null;

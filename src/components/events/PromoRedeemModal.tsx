@@ -29,6 +29,7 @@ import {
     Crown
 } from 'lucide-react';
 import { DailyBingoPanel } from './DailyBingoPanel';
+import { DEFAULT_DAILY_BINGO_CONFIG, resolveDailyBingoSchedule } from '@/lib/daily-bingo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -827,7 +828,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                     )}
                                 </DialogTitle>
                                 <DialogDescription className="sr-only">
-                                    {isRedeemMode ? '活動優惠代碼兌換中心' : '每日免費選 1 號，每晚 21:00 開獎送鑽石'}
+                                    {isRedeemMode ? '活動優惠代碼兌換中心' : '每晚 22:00 開放免費搶 1 號，每晚 21:00 開獎送鑽石'}
                                 </DialogDescription>
                             </div>
                         </div>
@@ -1148,11 +1149,11 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                     <DialogFooter className="p-3 sm:p-4 border-t border-slate-800/80 shrink-0 bg-[#0c101a] !flex-row flex-row items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                             <span className="text-[11px] text-slate-400 truncate">
-                                {!isRedeemMode ? '每日免費選 1 號・每晚 21:00 開獎' : '每個代碼限領取乙次'}
+                                {!isRedeemMode ? '每晚 22:00 開放搶號・每晚 21:00 開獎' : '每個代碼限領取乙次'}
                             </span>
                             {!isRedeemMode && (() => {
-                                const twToday = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
-                                const pickedToday = (userProfile as any)?.lastDailyBingoDate === twToday;
+                                const activeBingoRound = resolveDailyBingoSchedule(DEFAULT_DAILY_BINGO_CONFIG).roundDateStr;
+                                const pickedToday = (userProfile as any)?.lastDailyBingoDate === activeBingoRound;
                                 const myNum = (userProfile as any)?.lastDailyBingoNumber;
                                 return (
                                     <span

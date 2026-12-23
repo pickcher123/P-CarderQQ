@@ -33,7 +33,7 @@ import { useFeatureFlags } from '@/hooks/use-feature-flags';
 import { RefinedPoints } from '@/components/ui/refined-points';
 import { SafeImage } from '@/components/safe-image';
 import { BonusDoubleTicker } from '@/components/events/bonus-double-banner';
-import { getTaiwanDateString } from '@/lib/daily-wheel';
+import { DEFAULT_DAILY_BINGO_CONFIG, resolveDailyBingoSchedule } from '@/lib/daily-bingo';
 import { resolveMemberCashbackRate } from '@/lib/member-cashback';
 import { isSuperAdminEmail, useIsAdmin } from '@/hooks/use-is-admin';
 
@@ -111,9 +111,9 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
     userProfile?.role?.toLowerCase() === 'superadmin' ||
     userProfile?.isAdmin === true
   ));
-  const todayTwStr = getTaiwanDateString();
+  const activeBingoRoundStr = resolveDailyBingoSchedule(DEFAULT_DAILY_BINGO_CONFIG).roundDateStr;
   const hasPickedBingoToday = Boolean(
-    user && (userProfile as any)?.lastDailyBingoDate === todayTwStr
+    user && (userProfile as any)?.lastDailyBingoDate === activeBingoRoundStr
   );
   const showWheelReminder = !isProfileLoading && !hasPickedBingoToday;
 

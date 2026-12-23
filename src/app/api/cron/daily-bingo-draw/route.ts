@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyAdminRequest } from '@/lib/server-auth';
-import { getTaiwanTimeParts, normalizeDailyBingoConfig, type DailyBingoConfig } from '@/lib/daily-bingo';
+import {
+  normalizeDailyBingoConfig,
+  resolveDailyBingoSchedule,
+  type DailyBingoConfig,
+} from '@/lib/daily-bingo';
 import { executeDailyBingoDraw } from '@/lib/daily-bingo-server';
 
 export const dynamic = 'force-dynamic';
@@ -31,16 +35,21 @@ async function handleDraw(req: NextRequest) {
 
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
     const force = Boolean(body?.force) && drawnBy === 'admin';
-    const tw = getTaiwanTimeParts();
-    const targetDate =
-      typeof body?.dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.dateStr)
-        ? body.dateStr
-        : tw.dateStr;
 
     const configSnap = await db.doc('systemConfig/dailyBingo').get();
     const config: DailyBingoConfig = normalizeDailyBingoConfig(
       configSnap.exists ? (configSnap.data() as Partial<DailyBingoConfig>) : null
     );
+
+    const schedule = resolveDailyBingoSchedule(config);
+    const { tw } = schedule;
+    const defaultTargetDate = force
+      ? schedule.roundDateStr
+      : schedule.catchupDrawDateStr || schedule.roundDateStr;
+    const targetDate =
+      typeof body?.dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.dateStr)
+        ? body.dateStr
+        : defaultTargetDate;
 
     const drawTotalMinutes = config.drawHour * 60 + config.drawMinute;
     if (!force && targetDate === tw.dateStr && tw.totalMinutes < drawTotalMinutes) {

@@ -16,6 +16,8 @@ import {
   RefreshCw,
   User,
   Phone,
+  History,
+  Grid3X3,
 } from 'lucide-react';
 import { useUser } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
@@ -38,18 +40,30 @@ interface PublicWinner {
   isMe: boolean;
 }
 
+interface RecentBingoDraw {
+  dateStr: string;
+  totalNumbers: number;
+  pickedCount: number;
+  drawSeedHash: string | null;
+  matchedWinnersCount: number;
+  winners: PublicWinner[];
+}
+
 interface BingoStatusResponse {
   success: boolean;
   dateStr: string;
   serverNowMs: number;
   taiwanHour: number;
   taiwanMinute: number;
+  isOvernightOpen?: boolean;
+  nextOpenMinutesRemaining?: number;
   config: DailyBingoConfig;
-  status: 'open' | 'locked' | 'drawn';
+  status: 'upcoming' | 'open' | 'locked' | 'drawn';
   totalNumbers: number;
   pickedCount: number;
   picks: Record<string, DailyBingoPickPublic>;
   winners: PublicWinner[];
+  recentDraws?: RecentBingoDraw[];
   drawSeedHash: string | null;
   myNumber: number | null;
   myWin: PublicWinner | null;
@@ -69,6 +83,9 @@ export function DailyBingoPanel() {
   const [inspectedNumber, setInspectedNumber] = useState<number | null>(null);
   const [pendingPickNumber, setPendingPickNumber] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [viewTab, setViewTab] = useState<'board' | 'history'>('board');
+  const [selectedHistoryIdx, setSelectedHistoryIdx] = useState(0);
+  const [onlyMatchedHistory, setOnlyMatchedHistory] = useState(false);
 
   // 姓名與電話補填欄位（未填寫過基本資料的會員可於此一步完成）
   const [realNameInput, setRealNameInput] = useState('');
@@ -134,6 +151,15 @@ export function DailyBingoPanel() {
     const picked = data.picks[String(num)];
     const winner = winnerByNumber.get(num);
 
+    // 尚未到開放選號時間 -> 提示開放時間
+    if (data.status === 'upcoming' && !picked && !winner) {
+      toast({
+        title: `尚未開放選號`,
+        description: `每日 Bingo 將於今日 ${formatDrawTimeLabel(data.config.openHour, data.config.openMinute)} 準時開放選號，敬請期待！`,
+      });
+      return;
+    }
+
     // 已被選走或已開獎/鎖盤 -> 檢視該號碼詳情（顯示玩家名稱與會員編號）
     if (picked || winner || data.status !== 'open' || data.myNumber !== null) {
       setPendingPickNumber(null);
@@ -169,7 +195,10 @@ export function DailyBingoPanel() {
       if (!data.picks[String(n)]) available.push(n);
     }
     if (available.length === 0) {
-      toast({ title: `今日 ${totalNumbers} 個號碼已全數額滿`, description: '明日 00:00 準時開放新一期搶號！' });
+      toast({
+        title: `今日 ${totalNumbers} 個號碼已全數額滿`,
+        description: `明日 ${formatDrawTimeLabel(data.config.openHour, data.config.openMinute)} 準時開放新一期搶號！`,
+      });
       return;
     }
     const chosen = available[Math.floor(Math.random() * available.length)];
@@ -282,7 +311,23 @@ export function DailyBingoPanel() {
     );
   }
 
+  const openTimeText = formatDrawTimeLabel(data.config.openHour, data.config.openMinute);
   const drawTimeText = formatDrawTimeLabel(data.config.drawHour, data.config.drawMinute);
+  const isOvernightOpen =
+    data.isOvernightOpen ??
+    data.config.openHour * 60 + data.config.openMinute >
+      data.config.drawHour * 60 + data.config.drawMinute;
+  const minsUntilNextOpen =
+    typeof data.nextOpenMinutesRemaining === 'number'
+      ? Math.max(0, data.nextOpenMinutesRemaining)
+      : Math.max(
+          0,
+          data.config.openHour * 60 + data.config.openMinute - (data.taiwanHour * 60 + data.taiwanMinute)
+        );
+  const untilOpenLabel =
+    minsUntilNextOpen >= 60
+      ? `${Math.floor(minsUntilNextOpen / 60)} 小時 ${minsUntilNextOpen % 60} 分`
+      : `${minsUntilNextOpen} 分鐘`;
   const cutoffTotalMin = Math.max(
     0,
     data.config.drawHour * 60 + data.config.drawMinute - data.config.cutoffMinutesBeforeDraw
@@ -296,9 +341,227 @@ export function DailyBingoPanel() {
   const needInlineProfile = Boolean(
     user && data.config.requireNameAndPhone && !data.isProfileComplete && !data.myNumber && data.status === 'open'
   );
+  const recentDraws = data.recentDraws || [];
+  const activeHistoryDraw = recentDraws[selectedHistoryIdx] || recentDraws[0] || null;
+  const displayedHistoryWinners = activeHistoryDraw
+    ? onlyMatchedHistory
+      ? activeHistoryDraw.winners.filter((w) => Boolean(w.displayName))
+      : activeHistoryDraw.winners
+    : [];
 
   return (
     <div className="space-y-3">
+      {/* 0. 頂部檢視切換（本期選號盤 × 近 3 期開獎名單） */}
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/50 p-1 border border-white/[0.08]">
+        <button
+          type="button"
+          onClick={() => setViewTab('board')}
+          className={cn(
+            'flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition cursor-pointer',
+            viewTab === 'board'
+              ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm'
+              : 'text-slate-400 hover:text-white'
+          )}
+        >
+          <Grid3X3 className="w-3.5 h-3.5 shrink-0" />
+          <span className="tabular-nums">本期選號（{data.dateStr.slice(5)}）</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setViewTab('history');
+            setSelectedHistoryIdx(0);
+          }}
+          className={cn(
+            'flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition cursor-pointer',
+            viewTab === 'history'
+              ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm'
+              : 'text-slate-400 hover:text-white'
+          )}
+        >
+          <History className="w-3.5 h-3.5 shrink-0" />
+          <span>近 3 期開獎名單</span>
+          {recentDraws.length > 0 && (
+            <span
+              className={cn(
+                'px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums',
+                viewTab === 'history' ? 'bg-[#120d02]/15 text-[#120d02]' : 'bg-white/[0.08] text-amber-200'
+              )}
+            >
+              {recentDraws.length}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {viewTab === 'history' ? (
+        <div className="space-y-3">
+          {recentDraws.length === 0 ? (
+            <div className="rounded-xl border border-white/[0.08] bg-black/40 py-12 px-4 text-center space-y-2">
+              <Trophy className="w-8 h-8 text-amber-300/40 mx-auto" />
+              <p className="text-sm font-bold text-slate-200">尚無歷史開獎紀錄</p>
+              <p className="text-xs text-slate-400">每晚 {drawTimeText} 開獎後將自動收錄最近 3 期中獎號碼與名單。</p>
+            </div>
+          ) : (
+            <>
+              {/* 最近 3 期日期頁籤 */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {recentDraws.map((draw, idx) => {
+                  const isActive = idx === selectedHistoryIdx;
+                  return (
+                    <button
+                      key={draw.dateStr}
+                      type="button"
+                      onClick={() => setSelectedHistoryIdx(idx)}
+                      className={cn(
+                        'rounded-xl border px-2.5 py-2 text-left transition cursor-pointer',
+                        isActive
+                          ? 'border-amber-300/60 bg-gradient-to-b from-amber-400/[0.15] to-white/[0.03]'
+                          : 'border-white/[0.08] bg-white/[0.025] hover:border-amber-300/35'
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className={cn('text-xs font-black font-mono tabular-nums', isActive ? 'text-[#FDE68A]' : 'text-slate-200')}>
+                          {draw.dateStr.slice(5)}
+                        </span>
+                        {idx === 0 && (
+                          <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-amber-400/20 text-[#FDE68A]">
+                            最新
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-0.5 tabular-nums truncate">
+                        {draw.matchedWinnersCount} 人中獎 · {draw.pickedCount}/{draw.totalNumbers} 號
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeHistoryDraw && (
+                <div className="rounded-xl border border-amber-300/25 bg-black/45 p-3 space-y-3">
+                  {/* 期別摘要 + 篩選切換 */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.07]">
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-black text-[#FDE68A] flex items-center gap-1.5 tabular-nums">
+                        <Trophy className="w-3.5 h-3.5 shrink-0" />
+                        <span>{activeHistoryDraw.dateStr} 開獎結果</span>
+                      </div>
+                      <div className="text-[10.5px] text-slate-400 tabular-nums">
+                        共 {activeHistoryDraw.pickedCount} / {activeHistoryDraw.totalNumbers} 人參與 ·{' '}
+                        <span className="text-emerald-300 font-bold">{activeHistoryDraw.matchedWinnersCount} 人中獎</span>
+                      </div>
+                    </div>
+
+                    <div className="inline-flex items-center rounded-lg bg-black/50 p-0.5 border border-white/[0.08] text-[10.5px]">
+                      <button
+                        type="button"
+                        onClick={() => setOnlyMatchedHistory(false)}
+                        className={cn(
+                          'px-2 py-1 rounded-md font-bold transition cursor-pointer tabular-nums',
+                          !onlyMatchedHistory ? 'bg-amber-400/20 text-[#FDE68A]' : 'text-slate-400 hover:text-white'
+                        )}
+                      >
+                        全部獎號 ({activeHistoryDraw.winners.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOnlyMatchedHistory(true)}
+                        className={cn(
+                          'px-2 py-1 rounded-md font-bold transition cursor-pointer tabular-nums',
+                          onlyMatchedHistory ? 'bg-emerald-500/20 text-emerald-300' : 'text-slate-400 hover:text-white'
+                        )}
+                      >
+                        中獎名單 ({activeHistoryDraw.matchedWinnersCount})
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 中獎號碼與中獎玩家列表 */}
+                  {displayedHistoryWinners.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-slate-400">
+                      本期所有開出獎號皆為空號流局，可切換「全部獎號」檢視開出號碼。
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[300px] overflow-y-auto pr-0.5">
+                      {displayedHistoryWinners.map((w, wIdx) => {
+                        const isMatched = Boolean(w.displayName);
+                        return (
+                          <div
+                            key={`${activeHistoryDraw.dateStr}-${w.number}-${wIdx}`}
+                            className={cn(
+                              'rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 text-xs tabular-nums',
+                              w.isMe
+                                ? 'border-emerald-400/60 bg-emerald-500/15'
+                                : isMatched
+                                ? 'border-amber-300/40 bg-amber-400/[0.08]'
+                                : 'border-white/[0.06] bg-white/[0.02]'
+                            )}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={cn(
+                                  'inline-flex h-6 min-w-[34px] items-center justify-center rounded-md font-mono text-[11px] font-black shrink-0',
+                                  w.isMe
+                                    ? 'bg-emerald-400 text-[#052e16]'
+                                    : isMatched
+                                    ? 'bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02]'
+                                    : 'bg-white/[0.06] text-slate-300'
+                                )}
+                              >
+                                #{w.number}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1">
+                                  <span className={cn('text-[11px] font-bold', isMatched ? 'text-white' : 'text-slate-300')}>
+                                    {w.tierName}
+                                  </span>
+                                  <span className="inline-flex items-center gap-0.5 text-[11px] font-black text-cyan-300">
+                                    {w.diamonds}
+                                    <DiamondIcon className="w-2.5 h-2.5" />
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="text-right min-w-0 shrink-0">
+                              {isMatched ? (
+                                <div className="flex flex-col items-end leading-tight">
+                                  <span className={cn('text-[11px] font-bold truncate max-w-[110px]', w.isMe ? 'text-emerald-300' : 'text-[#FDE68A]')}>
+                                    {w.isMe ? `🎉 ${w.displayName}` : w.displayName}
+                                  </span>
+                                  {w.memberCode && (
+                                    <span className="text-[9.5px] font-mono text-slate-400">
+                                      {w.memberCode}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-[10.5px] text-slate-500">空號流局</span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {activeHistoryDraw.drawSeedHash && (
+                    <div className="pt-1.5 border-t border-white/[0.06] flex items-center justify-between text-[10px] text-slate-500">
+                      <span className="inline-flex items-center gap-1">
+                        <ShieldCheck className="w-3 h-3 text-emerald-400" />
+                        <span>SHA-256 密碼學開獎紀錄</span>
+                      </span>
+                      <span className="font-mono">{activeHistoryDraw.drawSeedHash.slice(0, 14)}…</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      ) : (
+      <>
       {/* 1. 本期鑽石獎池一覽 */}
       <div className="grid grid-cols-4 gap-1.5">
         {data.config.prizes.map((tier, idx) => (
@@ -339,7 +602,10 @@ export function DailyBingoPanel() {
         <div className="flex items-center gap-1.5 text-slate-300">
           <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
           <span>
-            每晚 <strong className="text-[#FDE68A] tabular-nums">{drawTimeText}</strong> 開獎
+            {isOvernightOpen ? '每晚' : '每日'}{' '}
+            <strong className="text-[#FDE68A] tabular-nums">{openTimeText}</strong> 開放搶號
+            <span className="text-slate-500 mx-1">·</span>
+            <strong className="text-[#FDE68A] tabular-nums">{drawTimeText}</strong> 開獎
             <span className="text-slate-500 mx-1">·</span>
             固定機率 <strong className="text-white tabular-nums">1/{totalNumbers}</strong>
           </span>
@@ -360,8 +626,33 @@ export function DailyBingoPanel() {
         </div>
       </div>
 
-      {/* 3. 個人狀態橫幅（中獎慶祝 / 已選號 / 未登入 / 補填姓名電話） */}
-      {data.myWin ? (
+      {/* 3. 個人狀態橫幅（未開放倒數 / 截單鎖盤 / 中獎慶祝 / 已選號 / 未登入 / 補填姓名電話） */}
+      {data.status === 'upcoming' ? (
+        <div className="rounded-xl border border-amber-300/45 bg-gradient-to-r from-amber-400/[0.14] via-amber-400/[0.06] to-black/40 px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Clock className="w-4 h-4 text-[#FDE68A] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-black text-[#FDE68A] tabular-nums">
+                今日 {openTimeText} 準時開放選號（剩餘 {untilOpenLabel}）
+              </div>
+              <div className="text-[11px] text-slate-300">
+                開放後免費選 1 號，每晚 {drawTimeText} 準時開獎送鑽石！
+              </div>
+            </div>
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-[10px] font-bold text-[#FDE68A] shrink-0">
+            即將開放
+          </span>
+        </div>
+      ) : data.status === 'locked' && !data.myNumber ? (
+        <div className="rounded-xl border border-white/[0.12] bg-white/[0.03] px-3 py-2 flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-slate-200">
+            <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+            <span>本期已截止選號，將於 <strong className="text-[#FDE68A] tabular-nums">{drawTimeText}</strong> 準時開獎</span>
+          </div>
+          <span className="text-[10.5px] text-slate-400 shrink-0">{isOvernightOpen ? `今晚 ${openTimeText} 開下期` : `明日 ${openTimeText} 開放`}</span>
+        </div>
+      ) : data.myWin ? (
         <div className="rounded-xl border border-amber-300/65 bg-gradient-to-r from-amber-400/20 via-amber-300/10 to-emerald-500/15 px-3.5 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Trophy className="w-5 h-5 text-[#FDE68A] shrink-0" />
@@ -380,14 +671,14 @@ export function DailyBingoPanel() {
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#FDE68A] shrink-0" />
             <span className="text-slate-200">
-              今日已鎖定{' '}
+              本期已鎖定{' '}
               <strong className="text-[#FDE68A] text-sm font-black tabular-nums">
                 第 {data.myNumber} 號
               </strong>
             </span>
           </div>
-          <span className="text-[10.5px] text-slate-400">
-            {data.status === 'drawn' ? '本期未中獎，明日再拚！' : `${drawTimeText} 自動開獎入帳`}
+          <span className="text-[10.5px] text-slate-400 tabular-nums">
+            {data.status === 'drawn' ? '本期未中獎，下期再拚！' : `${data.dateStr} ${drawTimeText} 自動開獎`}
           </span>
         </div>
       ) : !user ? (
@@ -437,13 +728,15 @@ export function DailyBingoPanel() {
       {/* 4. 開獎結果總覽（21:00 已開獎時顯示） */}
       {data.status === 'drawn' && data.winners.length > 0 && (
         <div className="rounded-xl border border-amber-300/35 bg-black/50 p-3 space-y-2">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center justify-between text-xs gap-2 flex-wrap">
             <span className="font-black text-[#FDE68A] flex items-center gap-1.5">
               <Trophy className="w-3.5 h-3.5" />
-              今日開獎中獎號碼（{data.dateStr}）
+              本期開獎中獎號碼（{data.dateStr}）
             </span>
             <span className="text-[10px] text-slate-400 tabular-nums">
-              共 {data.winners.filter((w) => Boolean(w.displayName)).length} 人中獎
+              {isOvernightOpen && minsUntilNextOpen > 0
+                ? `剩餘 ${untilOpenLabel} · ${openTimeText} 開放下期搶號`
+                : `共 ${data.winners.filter((w) => Boolean(w.displayName)).length} 人中獎`}
             </span>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -627,7 +920,7 @@ export function DailyBingoPanel() {
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10.5px] text-slate-400 border-t border-white/[0.07]">
         <span className="inline-flex items-center gap-1">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          <span>點擊已佔格（有金點）可查看玩家名稱・{cutoffTimeText} 截單・{drawTimeText} 準時開獎</span>
+          <span>{isOvernightOpen ? '每晚' : '每日'} {openTimeText} 開放搶號・{cutoffTimeText} 截單・{drawTimeText} 準時開獎（點擊金點可看玩家）</span>
         </span>
         {data.drawSeedHash && (
           <span className="font-mono text-[9.5px] text-slate-500">
@@ -635,6 +928,8 @@ export function DailyBingoPanel() {
           </span>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }

@@ -131,10 +131,11 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    const maxAllowedCards = difficulty === 'beginner' ? 1 : WISH_PACK_CONFIG.MAX_CARDS;
-    if (difficulty === 'beginner' && rawCardIds.length !== 1) {
+    const maxAllowedCards =
+      difficulty === 'beginner' ? WISH_PACK_CONFIG.BEGINNER_MAX_CARDS : WISH_PACK_CONFIG.MAX_CARDS;
+    if (difficulty === 'beginner' && rawCardIds.length < 1) {
       return NextResponse.json(
-        { success: false, error: '初級場請選擇 1 張您喜歡的 B 賞卡片。' },
+        { success: false, error: '初級場請至少挑選 1 張 B 賞或 C 賞卡片。' },
         { status: 400 }
       );
     }
@@ -154,7 +155,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: `${difficulty === 'beginner' ? '初級場 B 賞' : '專屬目標池'}最多只能挑選 ${maxAllowedCards} 張卡片。`,
+          error: `${difficulty === 'beginner' ? '初級場 B / C 賞' : '專屬目標池'}最多只能挑選 ${maxAllowedCards} 張卡片。`,
         },
         { status: 400 }
       );
@@ -269,13 +270,23 @@ export async function POST(req: Request) {
         const meta = cardMetaList[idx];
         const isFromShared = meta.col === 'wish_shared_pools';
         if (!snap.exists) {
-          throw new Error(`所選${isFromShared ? ' B 賞' : ' A 賞'}卡片已下架或不存在，請重新選擇。`);
+          throw new Error(`所選${isFromShared ? '目標' : ' A 賞'}卡片已下架或不存在，請重新選擇。`);
         }
         const d = snap.data() || {};
-        if (isFromShared && d.rewardTier !== 'B') {
-          throw new Error('共用池僅開放挑選 B 賞卡片加入目標池。');
+        if (isFromShared) {
+          if (difficulty === 'beginner') {
+            if (d.rewardTier !== 'B' && d.rewardTier !== 'C') {
+              throw new Error('初級場僅開放挑選 B 賞或 C 賞卡片加入目標池。');
+            }
+          } else if (d.rewardTier !== 'B') {
+            throw new Error('共用池僅開放挑選 B 賞卡片加入目標池。');
+          }
         }
-        const cardTier: 'A' | 'B' = isFromShared ? 'B' : 'A';
+        const cardTier: 'A' | 'B' | 'C' = isFromShared
+          ? d.rewardTier === 'C'
+            ? 'C'
+            : 'B'
+          : 'A';
         const live = sid
           ? extractAllCardFields(srcSnap && srcSnap.exists ? (srcSnap.data() as Record<string, any>) : undefined)
           : null;
@@ -398,7 +409,6 @@ export async function POST(req: Request) {
         const userCardRef = db.collection('users').doc(uid).collection('userCards').doc();
 
         const targetProb = difficulty === 'beginner' ? calc.probB : calc.probA;
-        const targetTierCode: 'A' | 'B' = difficulty === 'beginner' ? 'B' : 'A';
 
         if (difficulty === 'advanced') {
           // 高級決戰場：100% 必中池內其中一張自選實體卡（A 或 B 賞），依玩家自訂機率表開獎
@@ -446,6 +456,12 @@ export async function POST(req: Request) {
         } else if (uTier < targetProb && availableTargetCards.length > 0) {
           const uCard = fairRound.rng.float(1);
           const wonCard = pickWeightedACard(availableTargetCards, uCard);
+          const wonTierCode: 'A' | 'B' | 'C' =
+            difficulty === 'beginner'
+              ? wonCard.rewardTier === 'C'
+                ? 'C'
+                : 'B'
+              : 'A';
           stockMap.set(wonCard.id, (stockMap.get(wonCard.id) || 1) - 1);
 
           pendingUserCards.push({
@@ -457,12 +473,12 @@ export async function POST(req: Request) {
               imageUrl: wonCard.imageUrl,
               backImageUrl: wonCard.backImageUrl || '',
               sellPrice: wonCard.rawCostValue ?? wonCard.value,
-              buybackPoints: wonCard.buybackDiamonds || computeStandardBuybackDiamonds(wonCard.rawCostValue ?? wonCard.value, targetTierCode),
+              buybackPoints: wonCard.buybackDiamonds || computeStandardBuybackDiamonds(wonCard.rawCostValue ?? wonCard.value, wonTierCode),
               userId: uid,
               category: wonCard.sport || '一般',
-              rarity: targetTierCode === 'A' ? 'legendary' : 'rare',
-              tierCode: targetTierCode,
-              isFoil: true,
+              rarity: wonTierCode === 'A' ? 'legendary' : wonTierCode === 'B' ? 'rare' : 'uncommon',
+              tierCode: wonTierCode,
+              isFoil: wonTierCode !== 'C',
               isPoints: false,
               source: 'wish-pack',
               poolId: 'wish-pack',
@@ -474,7 +490,7 @@ export async function POST(req: Request) {
 
           outcomes.push({
             drawIndex: i + 1,
-            tier: targetTierCode,
+            tier: wonTierCode,
             cardId: wonCard.id,
             userCardId: userCardRef.id,
             title: wonCard.title,
@@ -486,11 +502,11 @@ export async function POST(req: Request) {
           });
         } else {
           // 未中目標大獎 -> 依難度判定副獎：
-          // - 初級：C 或 D
+          // - 初級：純留實體 D 賞保底（自選已涵蓋 B＋C，不重複開副獎 C 賞）
           // - 中級：B / C / D
           let tier: 'B' | 'C' | 'D';
           if (difficulty === 'beginner') {
-            tier = uTier < calc.probB + calc.probC ? 'C' : 'D';
+            tier = 'D';
           } else {
             tier =
               uTier < calc.probA + calc.probB
@@ -933,7 +949,7 @@ export async function POST(req: Request) {
           return o.value >= finalSinglePrice * 1.3;
         }
         if (difficulty === 'beginner') {
-          return o.tier === 'B';
+          return o.tier === 'B' || (o.tier === 'C' && o.value >= finalSinglePrice * 2);
         }
         // 中級場：中 A 賞必登榜；中實體 B 賞且倍率 >= 2x 亦登榜
         return o.tier === 'A' || (o.tier === 'B' && o.value >= finalSinglePrice * 2);
