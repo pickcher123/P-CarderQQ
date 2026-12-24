@@ -376,9 +376,9 @@ export function WishDifficultySelector({ onSelect }: WishDifficultySelectorProps
       id: 'advanced',
       levelTag: 'LV.3 HIGH ROLLER',
       title: '高級・決戰場',
-      capLabel: '上限 NT$150,000',
+      capLabel: '上限 NT$300,000',
       capCls: 'border-rose-400/35 bg-rose-500/[0.12] text-rose-200',
-      badge: '100% 必中實卡',
+      badge: '高階對決',
       badgeCls: 'bg-gradient-to-r from-amber-400 to-rose-500 text-white border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_2px_6px_rgba(0,0,0,0.4)]',
       borderCls: 'border-rose-400/40 hover:border-rose-400/80',
       surfaceCls: 'bg-gradient-to-b from-[#231424] via-[#121224] to-[#080d18]',
@@ -389,7 +389,7 @@ export function WishDifficultySelector({ onSelect }: WishDifficultySelectorProps
       rules: [
         { lead: '混搭 ', highlight: '2～10 張 A＋B 賞', tail: '（無 D 賞）' },
         { lead: '單張自由配比 ', highlight: '1%～90%' },
-        { lead: '', highlight: '100% 必中實卡', tail: '・僅限單抽' },
+        { lead: '', highlight: '全池自選實卡', tail: '・僅限單抽' },
       ],
       ctaLabel: '挑戰高級場',
       ctaCls:

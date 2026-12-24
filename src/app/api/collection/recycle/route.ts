@@ -207,8 +207,8 @@ export async function POST(req: Request) {
           const isBetting = typeof uc.source === 'string' && BETTING_SOURCES.has(uc.source);
 
           if (isWishPack) {
-            // 許願卡包抽卡當下已依會員等級發放消費 P+ 回饋，全賞別回收統一依原始成本價 85 折鑽石，不重複發放 P+ 紅利
-            cardDiamonds = Math.max(0, Math.round(basePrice * 0.85));
+            // 許願卡包抽卡當下已依會員等級發放消費 P+ 回饋，全賞別回收統一依前台檯面價（成本 × 1.10）的 90% 發放鑽石，不重複發放 P+ 紅利
+            cardDiamonds = computeStandardBuybackDiamonds(basePrice);
             cardPPoints = 0;
           } else if (isGodPack) {
             cardDiamonds = Math.max(0, Math.round(basePrice * 0.9));
@@ -515,7 +515,7 @@ export async function POST(req: Request) {
               const d = allSnap.data() || {};
               const rawNum = Number(String(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0).replace(/[^0-9.]/g, ''));
               const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 0;
-              if (value <= 0 || value > 150000) return;
+              if (value <= 0 || value > 300000) return;
               const sport = mapSport(String(d.category || d.sport || ''));
               const tier: 'A' | 'B' | 'C' | 'D' = value >= 8000 ? 'A' : value >= 3000 ? 'B' : value >= 600 ? 'C' : 'D';
               if (tier === 'A') {

@@ -4,7 +4,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
-import { ArrowLeft, Gem, Loader2, Sparkles, X, Zap } from 'lucide-react';
+import { ArrowLeft, Check, Gem, Loader2, Sparkles, X, Zap } from 'lucide-react';
+import { doc } from 'firebase/firestore';
+import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import {
+  CURRENT_TERMS_VERSION,
+  hasLocalLegalConsent,
+  setLocalLegalConsent,
+  submitUserLegalConsent,
+} from '@/lib/legal-consent';
 import { WishPackFoilCard } from './WishPackFoilCard';
 import { getWishDrawDiscountLabel, getWishDrawTotalCost } from '@/lib/wish-pack-math';
 import { CloveSummoningAnimation } from '@/components/draw/CloveSummoningAnimation';
@@ -87,6 +95,25 @@ export function WishPackOpeningModal({
   const [result, setResult] = useState<WishDrawResponseData | null>(null);
   const [cumulativeOutcomes, setCumulativeOutcomes] = useState<WishDrawOutcomeItem[]>([]);
   const [cumulativeEnergyGained, setCumulativeEnergyGained] = useState(0);
+
+  const { user } = useUser();
+  const firestore = useFirestore();
+  const userProfileRef = useMemoFirebase(
+    () => (firestore && user && open ? doc(firestore, 'users', user.uid) : null),
+    [firestore, user, open]
+  );
+  const { data: userProfile } = useDoc<any>(userProfileRef);
+  const hasSavedLegalConsent = Boolean(
+    user &&
+      (userProfile?.termsAcceptedVersion === CURRENT_TERMS_VERSION || hasLocalLegalConsent(user.uid))
+  );
+  const [agreedTerms, setAgreedTerms] = useState(false);
+
+  useEffect(() => {
+    if (user && userProfile?.termsAcceptedVersion === CURRENT_TERMS_VERSION) {
+      setLocalLegalConsent(user.uid);
+    }
+  }, [user, userProfile?.termsAcceptedVersion]);
 
   // 與 /draw/open 完全一致的全方位 8 向咪牌狀態
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -195,10 +222,15 @@ export function WishPackOpeningModal({
 
   const handleConfirmDraw = async (countToDraw: 1 | 3 | 10 = drawCount) => {
     if (submittingRef.current) return;
+    if (user && !hasSavedLegalConsent && !agreedTerms) return;
     submittingRef.current = true;
     setDrawCount(countToDraw);
     setSubmitting(true);
     try {
+      if (user && !hasSavedLegalConsent && agreedTerms) {
+        const token = await user.getIdToken();
+        await submitUserLegalConsent(token, user.uid, 'wish-pack');
+      }
       const data = await onExecuteDraw(countToDraw);
       if (data) {
         setResult(data);
@@ -399,8 +431,8 @@ export function WishPackOpeningModal({
             <div className="w-full space-y-2.5">
               {singleDrawOnly ? (
                 <div className="flex items-center justify-between rounded-xl border border-amber-300/35 bg-amber-400/10 px-3.5 py-2 text-xs">
-                  <span className="font-bold text-[#FDE68A]">100% 必中自選實卡・單抽限定</span>
-                  <span className="text-[11px] font-semibold text-slate-300">每抽必得池內其中 1 張</span>
+                  <span className="font-bold text-[#FDE68A]">高階自選實卡池・單抽限定</span>
+                  <span className="text-[11px] font-semibold text-slate-300">全池僅含自選 A＋B 賞實卡</span>
                 </div>
               ) : (
                 <div className="grid grid-cols-3 gap-2">
@@ -460,6 +492,37 @@ export function WishPackOpeningModal({
                 )}
               </div>
 
+              {/* 首次開抽前主動勾選同意無七日鑑賞期與服務條款 */}
+              {user && !hasSavedLegalConsent && (
+                <label className="flex items-start gap-2 rounded-xl border border-amber-300/35 bg-amber-400/[0.07] px-3 py-2 cursor-pointer select-none text-left">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={agreedTerms}
+                    onClick={() => setAgreedTerms((prev) => !prev)}
+                    className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
+                      agreedTerms
+                        ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
+                        : 'bg-black/50 border-amber-300/50 text-transparent'
+                    }`}
+                  >
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  </button>
+                  <span className="text-[10.5px] text-slate-200 leading-snug">
+                    我已滿 18 歲並同意{' '}
+                    <Link
+                      href="/legal"
+                      target="_blank"
+                      onClick={(e) => e.stopPropagation()}
+                      className="text-[#FDE68A] underline underline-offset-2 font-bold"
+                    >
+                      服務條款與隱私權政策
+                    </Link>
+                    ，確認線上開抽屬一經提供即完成之數位服務，開抽後不適用 7 日鑑賞期。
+                  </span>
+                </label>
+              )}
+
               {userPoints !== null && userPoints < totalCost ? (
                 <button
                   type="button"
@@ -474,9 +537,9 @@ export function WishPackOpeningModal({
               ) : (
                 <button
                   type="button"
-                  disabled={submitting}
+                  disabled={submitting || (Boolean(user) && !hasSavedLegalConsent && !agreedTerms)}
                   onClick={() => handleConfirmDraw(drawCount)}
-                  className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 sm:py-3 text-xs sm:text-sm font-black text-[#120d02] shadow-[0_8px_28px_rgba(251,191,36,0.35)] hover:brightness-105 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 sm:py-3 text-xs sm:text-sm font-black text-[#120d02] shadow-[0_8px_28px_rgba(251,191,36,0.35)] hover:brightness-105 disabled:opacity-45 flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {submitting ? (
                     <>
@@ -489,16 +552,20 @@ export function WishPackOpeningModal({
                 </button>
               )}
 
-              {/* 法律條款與消保免責聲明（點擊彈出置中視窗） */}
+              {/* 法律條款與消保免責聲明（點擊彈出置中視窗或前往完整頁） */}
               <div className="text-center text-[10px] text-slate-400 leading-relaxed">
-                點擊確認開抽即表示您已閱讀並同意{' '}
+                詳閱{' '}
                 <button
                   type="button"
                   onClick={() => setShowLegalTerms(true)}
                   className="text-amber-200/90 underline underline-offset-2 hover:text-[#FDE68A] cursor-pointer"
                 >
-                  許願卡包服務條款與機率免責聲明
+                  許願池條款摘要
                 </button>
+                {' · '}
+                <Link href="/legal" target="_blank" className="text-amber-200/90 underline underline-offset-2 hover:text-[#FDE68A]">
+                  完整服務條款與隱私權政策
+                </Link>
               </div>
             </div>
           </div>

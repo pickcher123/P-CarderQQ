@@ -303,7 +303,7 @@ export async function GET(req: NextRequest) {
       },
       advanced: {
         id: 'wish-advanced',
-        name: '許願卡包・高級決戰場 (100%必中)',
+        name: '許願池・高級決戰場 (A+B自由配比)',
         drawsCount: 0,
         sessionsCount: 0,
         revenue: 0,

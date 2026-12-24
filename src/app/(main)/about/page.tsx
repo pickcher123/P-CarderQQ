@@ -128,14 +128,14 @@ export default function AboutPage() {
     },
     {
       icon: Truck,
-      title: "實體寄送與最高 90% 即時買回",
-      desc: "支援防震宅配到府；不留的卡片可一鍵即時買回換鑽石（GodPack 一番賞享 90% 高額買回、Wish Pack 許願卡包享原始卡價 85 折即時買回），免等待快速週轉。",
+      title: "實體寄送與檯面價 90% 即時買回",
+      desc: "支援防震宅配到府；不留的卡片全站統一享檯面價 90% 即時買回換鑽石，免等待快速週轉。",
       color: "text-emerald-400 bg-emerald-400/10 border-emerald-400/30"
     },
     {
       icon: Zap,
       title: "Wish Pack 自選許願 × 多元會員生態",
-      desc: "主打自選目標卡的 Wish Pack（初級小資／中級經典／高級 100% 必中決戰場）、活動回饋 God Pack、VIP 每日專屬寶箱、每日 Bingo 搶號與卡展行事曆。",
+      desc: "主打自選目標卡的許願池（初級小資／中級經典／高級決戰場）、GodPack 一番賞、VIP 每日專屬寶箱、每日 Bingo 搶號與卡展行事曆。",
       color: "text-[#FDE68A] bg-amber-400/10 border-amber-300/30"
     }
   ];

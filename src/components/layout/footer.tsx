@@ -125,9 +125,17 @@ export function Footer() {
           </Link>
           <span className="text-slate-700">·</span>
           <Link href="/about" className="hover:text-[#FDE68A] transition-colors">
-            關於我們與條款
+            關於我們
+          </Link>
+          <span className="text-slate-700">·</span>
+          <Link href="/legal" className="hover:text-[#FDE68A] transition-colors">
+            條款與隱私權
           </Link>
         </div>
+
+        <p className="text-[10px] text-slate-500">
+          未滿 18 歲請勿購買・請理性收藏消費
+        </p>
 
         <div className="pt-3 border-t border-white/[0.08] flex items-center justify-between text-[10px] text-slate-500">
           <span className="tabular-nums">© {new Date().getFullYear()} P+Carder 版權所有</span>
@@ -225,7 +233,12 @@ export function Footer() {
               </li>
               <li>
                 <Link href="/about" className="hover:text-[#FDE68A] transition-colors">
-                  關於我們與條款
+                  關於我們
+                </Link>
+              </li>
+              <li>
+                <Link href="/legal" className="hover:text-[#FDE68A] transition-colors">
+                  服務條款與隱私權
                 </Link>
               </li>
             </ul>
@@ -307,6 +320,8 @@ export function Footer() {
             <span className="tabular-nums">© {new Date().getFullYear()} P+Carder</span>
             <span className="text-slate-700">·</span>
             <span>云希國際股份有限公司 版權所有</span>
+            <span className="text-slate-700">·</span>
+            <span>未滿 18 歲請勿購買・請理性消費</span>
           </div>
 
           <Link

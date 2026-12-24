@@ -269,7 +269,7 @@ export function WishPackFoilCard({
               <div className={`${compact ? 'text-[9.5px]' : 'text-[11px]'} font-bold text-amber-200/95 whitespace-nowrap`}>
                 {selectedCount > 0
                   ? probAPct >= 99.99
-                    ? '100% 必中'
+                    ? '自選實卡 100%'
                     : `${shortTier} ${probAPct.toFixed(2)}%`
                   : `待選 ${tierLabel}`}
               </div>

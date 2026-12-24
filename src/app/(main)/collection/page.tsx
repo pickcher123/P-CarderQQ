@@ -51,6 +51,7 @@ import {
 } from 'lucide-react';
 import { useCollection, useUser, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
 import { getBonusMultiplier, isBonusEventActive } from '@/lib/bonus-event';
+import { computeStandardBuybackDiamonds } from '@/lib/wish-pack-math';
 import { userLevels } from '@/components/member-level-crown';
 import type { SystemConfig } from '@/types/system';
 import { collection, doc, writeBatch, serverTimestamp, getDoc, increment, updateDoc, getDocs, arrayRemove, query, where } from 'firebase/firestore';
@@ -457,7 +458,7 @@ export default function CollectionPage() {
 
     if (isWishPack) {
       return {
-        diamonds: Math.round(basePrice * 0.85),
+        diamonds: computeStandardBuybackDiamonds(basePrice),
         pPoints: 0,
         rebateRatePct: 0,
       };

@@ -152,7 +152,7 @@ export async function GET(req: Request) {
               alreadyImported: usedCardIds.has(doc.id),
             };
           })
-          .filter((c) => !c.isSold && !c.alreadyImported && c.value <= 150000)
+          .filter((c) => !c.isSold && !c.alreadyImported && c.value <= 300000)
           .sort((a, b) => b.value - a.value)
       : [];
 
@@ -509,7 +509,7 @@ export async function POST(req: Request) {
 
         const rawNum = Number(String(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0).replace(/[^0-9.]/g, ''));
         const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 0;
-        if (value <= 0 || value > 150000) continue;
+        if (value <= 0 || value > 300000) continue;
 
         const sport = mapSport(String(d.category || d.sport || ''));
         const tier = classifyAutoTier(value);
@@ -674,7 +674,7 @@ export async function POST(req: Request) {
 
         const rawNum = Number(String(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0).replace(/[^0-9.]/g, ''));
         const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 0;
-        if (value <= 0 || value > 150000) continue;
+        if (value <= 0 || value > 300000) continue;
 
         const targetTier: 'A' | 'B' | 'C' | 'D' =
           dest === 'auto'
@@ -742,7 +742,7 @@ export async function POST(req: Request) {
           return NextResponse.json({ success: true, importedCount: 0, breakdown });
         }
         return NextResponse.json(
-          { success: false, error: '所選卡片已存在許願池或無有效估值（須介於 1 ～ 150,000）' },
+          { success: false, error: '所選卡片已存在許願池或無有效估值（須介於 1 ～ 300,000）' },
           { status: 400 }
         );
       }
@@ -761,8 +761,8 @@ export async function POST(req: Request) {
       const value = Math.round(Number(body.value || 0));
       const stock = Math.max(0, Math.floor(Number(body.stock ?? 1)));
       if (!title) return NextResponse.json({ success: false, error: '請輸入卡片名稱' }, { status: 400 });
-      if (!Number.isFinite(value) || value <= 0 || value > 150000) {
-        return NextResponse.json({ success: false, error: '卡片估值須介於 1 ～ 150,000' }, { status: 400 });
+      if (!Number.isFinite(value) || value <= 0 || value > 300000) {
+        return NextResponse.json({ success: false, error: '卡片估值須介於 1 ～ 300,000' }, { status: 400 });
       }
 
       const incomingImg = String(body.imageUrl || '').trim();

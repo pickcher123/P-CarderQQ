@@ -10,7 +10,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const LOCK_DURATION_MS = 10 * 60 * 1000; // 10 分鐘鎖定保護
+const LOCK_DURATION_MS = 5 * 60 * 1000; // 5 分鐘鎖定保護
 const COOLDOWN_DURATION_MS = 30 * 60 * 1000; // 解鎖後 30 分鐘冷卻
 
 function toMillis(val: any): number | null {
@@ -135,7 +135,7 @@ export async function POST(req: Request) {
       } else {
         if (currentPoints < WISH_LOCK_COST_DIAMONDS) {
           throw new Error(
-            `鑽石餘額不足！鎖定保護 10 分鐘需 ${WISH_LOCK_COST_DIAMONDS} 鑽石，您目前餘額為 ${currentPoints.toLocaleString()} 鑽石。`
+            `鑽石餘額不足！鎖定保護 5 分鐘需 ${WISH_LOCK_COST_DIAMONDS} 鑽石，您目前餘額為 ${currentPoints.toLocaleString()} 鑽石。`
           );
         }
         diamondsCharged = WISH_LOCK_COST_DIAMONDS;
@@ -167,7 +167,7 @@ export async function POST(req: Request) {
           section: 'wish-pack-lock',
           currency: 'diamond',
           amount: -diamondsCharged,
-          details: `許願卡包鎖定保護 10 分鐘（${String(c.title || '指定卡片')}）- 消耗 ${diamondsCharged} 鑽石`,
+          details: `許願池鎖定保護 5 分鐘（${String(c.title || '指定卡片')}）- 消耗 ${diamondsCharged} 鑽石`,
           cardName: String(c.title || ''),
           serverVerified: true,
           transactionDate: FieldValue.serverTimestamp(),

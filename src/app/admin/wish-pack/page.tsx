@@ -541,7 +541,7 @@ export default function AdminWishPackPage() {
               許願自組卡包管理（Wish Pack v2）
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              A 賞總值上限 NT$150,000・初／中／高級三難度戰場・<span className="text-emerald-300 font-semibold">新卡上傳自動依運動與金額分類進池</span>
+              初級上限 5 萬・中級上限 15 萬・高級上限 30 萬・<span className="text-emerald-300 font-semibold">新卡上傳自動依運動與金額分類進池</span>
             </p>
           </div>
         </div>

@@ -22,7 +22,8 @@ import type {
 export const WISH_PACK_CONFIG = {
   MIN_CARDS: 1,
   MAX_CARDS: 10,
-  MAX_TOTAL_VALUE: 150_000, // 中／高級總值上限 NT$150,000
+  MAX_TOTAL_VALUE: 150_000, // 中級總值上限 NT$150,000
+  ADVANCED_MAX_TOTAL_VALUE: 300_000, // 高級總值上限 NT$300,000
   BEGINNER_MAX_CARDS: 10, // 初級 B＋C 自由混搭上限 10 張
   BEGINNER_MAX_TOTAL_VALUE: 50_000, // 初級總值上限 NT$50,000
   BEGINNER_TARGET_LAMBDA: 0.35, // 初級目標 B＋C 預算 35%（無副獎 C 賞，純搭實體 D 賞保底）
@@ -39,10 +40,10 @@ export const WISH_PACK_CONFIG = {
   PROB_C: 0.08,
   MAX_PROB_A: 0.25, // 中級單抽 A 賞總機率安全上限
   MAX_PROB_BEGINNER_B: 0.50, // 初級單抽自選 B＋C 賞機率安全上限（50%，確保純選 C 賞亦有寬裕滑桿空間）
-  FRONTEND_PRICE_MARKUP: 1.10, // 前台對外顯示卡價 = 後台原始成本價 +10%
-  BUYBACK_RATE: 0.85, // 站內買回折數 = 後台原始成本價 × 85%
-  MAX_PROB_ADVANCED_A: 0.90, // 高級單抽單張卡片最高機率上限 90%（合計 100% 必中）
-  ADVANCED_CUSTOM_RTP: 0.95, // 高級場 100% 必中實卡牌面返獎率 95%（搭配 +10% 牌面價，真實毛利 ~13.6%，不另發 P+ 紅利）
+  FRONTEND_PRICE_MARKUP: 1.10, // 前台對外顯示卡價（檯面價）= 後台原始成本價 +10%
+  BUYBACK_RATE: 0.90, // 站內買回折數 = 前台檯面價 × 90%
+  MAX_PROB_ADVANCED_A: 0.90, // 高級單抽單張卡片最高機率上限 90%（合計 100%）
+  ADVANCED_CUSTOM_RTP: 0.95, // 高級場 A+B 賞實卡牌面返獎率 95%（搭配 +10% 牌面價，真實毛利 ~13.6%，不另發 P+ 紅利）
   ADVANCED_MIN_CARDS: 2, // 高級場最少需選 2 張卡（合計 100%，單張最高 90%）
   ADVANCED_MIN_SINGLE_PROB_PCT: 1, // 高級場單張最低 1%
   ADVANCED_MAX_SINGLE_PROB_PCT: 90, // 高級場單張最高 90%
@@ -104,6 +105,12 @@ export function getBeginnerTargetLambda(rtp: WishPackRtpConfig): number {
   return Math.min(WISH_PACK_CONFIG.BEGINNER_TARGET_LAMBDA, Math.max(0.05, rtp.lambdaA + rtp.lambdaB));
 }
 
+export function getMaxTotalValueForDifficulty(difficulty: WishDifficulty = 'intermediate'): number {
+  if (difficulty === 'beginner') return WISH_PACK_CONFIG.BEGINNER_MAX_TOTAL_VALUE;
+  if (difficulty === 'advanced') return WISH_PACK_CONFIG.ADVANCED_MAX_TOTAL_VALUE;
+  return WISH_PACK_CONFIG.MAX_TOTAL_VALUE;
+}
+
 export function validateSelectedCards(
   cards: WishMathCardInput[],
   difficulty: WishDifficulty = 'intermediate'
@@ -113,8 +120,7 @@ export function validateSelectedCards(
   totalValue: number;
 } {
   const maxAllowed = difficulty === 'beginner' ? WISH_PACK_CONFIG.BEGINNER_MAX_CARDS : WISH_PACK_CONFIG.MAX_CARDS;
-  const maxTotalValue =
-    difficulty === 'beginner' ? WISH_PACK_CONFIG.BEGINNER_MAX_TOTAL_VALUE : WISH_PACK_CONFIG.MAX_TOTAL_VALUE;
+  const maxTotalValue = getMaxTotalValueForDifficulty(difficulty);
   const label = difficulty === 'beginner' ? 'B / C 賞' : 'A 賞';
   if (!Array.isArray(cards) || cards.length < WISH_PACK_CONFIG.MIN_CARDS) {
     return { ok: false, error: `請至少挑選 1 張 ${label}卡片。`, totalValue: 0 };
@@ -583,10 +589,11 @@ export function getWishDrawDiscountLabel(drawCount: number): string | null {
 }
 
 /**
- * 卡片 10 分鐘鎖定保護費率與各會員階級每日免費次數
- * - 新手收藏家 / 進階收藏家：0 次免費（可花 100 鑽保護 10 分鐘）
+ * 卡片 5 分鐘鎖定保護費率與各會員階級每日免費次數
+ * - 新手收藏家 / 進階收藏家：0 次免費（可花 100 鑽保護 5 分鐘）
  * - 資深收藏家：1 次、卡牌大師：2 次、殿堂級玩家：3 次、傳奇收藏家：4 次、P+卡神：5 次
  */
+export const WISH_LOCK_DURATION_MINUTES = 5;
 export const WISH_LOCK_COST_DIAMONDS = 100;
 
 export const WISH_DAILY_FREE_LOCK_QUOTA: Record<string, number> = {
@@ -615,19 +622,19 @@ export function computeDisplayCardValue(rawCostValue: number): number {
 
 /**
  * 全站統一標準站內買回鑽石公式（與 /api/collection/recycle 一致）：
- * - 許願卡池 A / B / C / D 全賞別實體卡統一：原始成本價 85 折（0.85）
+ * - 許願卡池 A / B / C / D 全賞別實體卡統一：前台檯面價（原始成本 × 1.10）的 90%（0.90）
  */
 export function computeStandardBuybackDiamonds(
   rawCostValue: number,
   _tier?: 'A' | 'B' | 'C' | 'D' | string
 ): number {
-  const safeVal = Number(rawCostValue);
-  if (!Number.isFinite(safeVal) || safeVal <= 0) return 0;
-  return Math.round(safeVal * WISH_PACK_CONFIG.BUYBACK_RATE);
+  const displayVal = computeDisplayCardValue(rawCostValue);
+  if (displayVal <= 0) return 0;
+  return Math.round(displayVal * WISH_PACK_CONFIG.BUYBACK_RATE);
 }
 
 /**
- * 高級場（A+B 混搭・100% 必中）：建立平均分配的整數機率表（合計嚴格 = 100，單張介於 1~90）
+ * 高級場（A+B 混搭）：建立平均分配的整數機率表（合計嚴格 = 100，單張介於 1~90）
  */
 export function buildEvenCustomProbs(cardIds: string[]): Record<string, number> {
   const n = cardIds.length;
@@ -648,7 +655,7 @@ export function buildEvenCustomProbs(cardIds: string[]): Record<string, number> 
 }
 
 /**
- * 高級場（A+B 混搭・100% 必中）：拖動任一張卡片機率滑桿時，自動按比例重新平衡其餘卡片，
+ * 高級場（A+B 混搭）：拖動任一張卡片機率滑桿時，自動按比例重新平衡其餘卡片，
  * 永遠鎖定：每張卡介於 [minPct, maxPct]（預設 1~80），且總和嚴格等於 100。
  */
 export function rebalanceCustomProbs(
@@ -708,7 +715,7 @@ export function rebalanceCustomProbs(
 }
 
 /**
- * 高級場（A+B 混搭・100% 必中・RTP 80%）：計算期望值與單抽鑽石定價
+ * 高級場（A+B 混搭）：計算期望值與單抽鑽石定價
  */
 export function calculateAdvancedCustomPack(
   cards: Array<WishMathCardInput & { rewardTier?: 'A' | 'B' | 'C' }>,
@@ -783,7 +790,7 @@ export function calculateAdvancedCustomPack(
 }
 
 /**
- * 高級場依玩家自訂機率表執行 100% 必中抽選（u 須為 [0, 1) 之均勻亂數）
+ * 高級場依玩家自訂機率表執行抽選（u 須為 [0, 1) 之均勻亂數）
  */
 export function pickCardByCustomProbs<T extends WishMathCardInput>(
   cards: T[],

@@ -1,6 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { doc } from 'firebase/firestore';
+import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import {
+    CURRENT_TERMS_VERSION,
+    hasLocalLegalConsent,
+    setLocalLegalConsent,
+    submitUserLegalConsent,
+} from '@/lib/legal-consent';
 import { Button } from '@/components/ui/button';
 import { Logo, PPlusIcon, DiamondIcon } from '@/components/icons';
 import { ShieldCheck, Ban, Loader2, Zap, Sparkles, ArrowLeft, Info, Scale, ChevronRight, ExternalLink, FileText, Ticket, Check } from 'lucide-react';
@@ -45,6 +53,26 @@ export function PackPreview({
     const [useTicketMode, setUseTicketMode] = useState<boolean>(isUsingTicket);
     const [isPromoModalOpen, setIsPromoModalOpen] = useState(false);
     const [localRefresh, setLocalRefresh] = useState(0);
+    const [agreedTerms, setAgreedTerms] = useState(false);
+
+    const { user } = useUser();
+    const firestore = useFirestore();
+    const userProfileRef = useMemoFirebase(
+        () => (firestore && user ? doc(firestore, 'users', user.uid) : null),
+        [firestore, user]
+    );
+    const { data: userProfile } = useDoc<any>(userProfileRef);
+    const hasSavedLegalConsent = Boolean(
+        user &&
+            (userProfile?.termsAcceptedVersion === CURRENT_TERMS_VERSION ||
+                hasLocalLegalConsent(user.uid))
+    );
+
+    useEffect(() => {
+        if (user && userProfile?.termsAcceptedVersion === CURRENT_TERMS_VERSION) {
+            setLocalLegalConsent(user.uid);
+        }
+    }, [user, userProfile?.termsAcceptedVersion]);
 
     const isEventExclusive = !!(cardPool.isEventPool && cardPool.exclusiveTicketOnly);
     const isEventMode = isUsingEventTicket || isEventExclusive;
@@ -278,19 +306,49 @@ export function PackPreview({
                                     </ScrollArea>
                                     <div className="mt-3 pt-3 border-t border-white/[0.08] flex items-center justify-between">
                                         <Link 
-                                            href="/about" 
+                                            href="/legal" 
                                             target="_blank" 
                                             className="text-[#FDE68A] hover:text-amber-200 font-bold text-xs flex items-center gap-1 transition-colors"
                                         >
-                                            <FileText className="w-3.5 h-3.5" /> 前往「關於我們」查看完整條款頁面 <ChevronRight className="w-3 h-3" />
+                                            <FileText className="w-3.5 h-3.5" /> 前往查看完整服務條款、退費規則與隱私權政策 <ChevronRight className="w-3 h-3" />
                                         </Link>
                                     </div>
                                 </DialogContent>
                             </Dialog>
                         </div>
-                        <p className="text-[11px] text-slate-400 leading-relaxed">
-                            本商品屬數位機率型抽選內容，啟動開獎即視為您已閱讀並同意條款。
-                        </p>
+                        {user && !hasSavedLegalConsent ? (
+                            <label className="flex items-start gap-2 pt-1 cursor-pointer select-none">
+                                <button
+                                    type="button"
+                                    role="checkbox"
+                                    aria-checked={agreedTerms}
+                                    onClick={() => setAgreedTerms((prev) => !prev)}
+                                    className={cn(
+                                        'mt-0.5 w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0',
+                                        agreedTerms
+                                            ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
+                                            : 'bg-black/50 border-amber-300/50 text-transparent'
+                                    )}
+                                >
+                                    <Check className="w-3 h-3 stroke-[3]" />
+                                </button>
+                                <span className="text-[11px] text-slate-200 leading-relaxed">
+                                    我已滿 18 歲並同意{' '}
+                                    <Link href="/legal" target="_blank" className="text-[#FDE68A] underline underline-offset-2 font-bold">
+                                        服務條款與隱私權政策
+                                    </Link>
+                                    ，確認線上開獎一經執行即不適用 7 日鑑賞期。
+                                </span>
+                            </label>
+                        ) : (
+                            <p className="text-[11px] text-slate-400 leading-relaxed">
+                                本商品屬數位機率型實體卡抽選服務，適用{' '}
+                                <Link href="/legal" target="_blank" className="text-amber-200/85 hover:text-[#FDE68A] underline underline-offset-2">
+                                    服務條款與無 7 日鑑賞期規範
+                                </Link>
+                                。
+                            </p>
+                        )}
                     </div>
 
                     {/* 🎯 已選一番賞號碼展示卡片 */}
@@ -378,16 +436,30 @@ export function PackPreview({
                                                 : "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_8px_28px_rgba(251,191,36,0.28)] hover:brightness-105" 
                                         : "bg-white/[0.06] text-slate-500 border border-white/[0.08] cursor-not-allowed"
                                 )}
-                                onClick={() => {
+                                onClick={async () => {
                                     if (!isEventMode && useTicketMode && !hasEnoughTickets) {
                                         setIsPromoModalOpen(true);
                                         return;
                                     }
+                                    if (user && !hasSavedLegalConsent && !agreedTerms) {
+                                        return;
+                                    }
                                     if (canStart) {
+                                        if (user && !hasSavedLegalConsent && agreedTerms) {
+                                            try {
+                                                const token = await user.getIdToken();
+                                                await submitUserLegalConsent(token, user.uid, 'god-pack');
+                                            } catch {
+                                                // continue draw if consent logging retries later
+                                            }
+                                        }
                                         performDraw(actualDrawCount, !isEventMode && useTicketMode, isEventMode, selectedNumbers);
                                     }
                                 }}
-                                disabled={!canStart && (isEventMode ? true : (!useTicketMode || hasEnoughTickets))}
+                                disabled={
+                                    (Boolean(user) && !hasSavedLegalConsent && !agreedTerms) ||
+                                    (!canStart && (isEventMode ? true : (!useTicketMode || hasEnoughTickets)))
+                                }
                             >
                                 {isLoadingStats ? (
                                     <><Loader2 className="animate-spin mr-2 h-4 w-4" /> 驗證中...</>

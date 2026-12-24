@@ -216,25 +216,25 @@ const PRESET_TEMPLATES = [
   },
   {
     id: 'break_event',
-    name: '🏆 賽事競猜 / 直播團拆',
-    desc: '直播團拆開箱預告與重要賽事競猜活動',
+    name: '🏆 每日 Bingo / 直播團拆',
+    desc: '直播團拆開箱預告與每日 Bingo 免費抽鑽石通知',
     icon: Trophy,
-    subject: '📢【直播預告】今晚 20:00 頂級卡盒現場團拆直播！賽事競猜同場加映',
-    preheader: '鎖定官方直播間！多項大獎即時揭曉，還有直播限定抽獎好禮！',
-    heading: 'P+ 頂級卡盒直播團拆 隆重開箱',
+    subject: '📢【活動預告】今晚 21:00 每日 Bingo 開獎＆頂級卡盒開箱登場！',
+    preheader: '每晚 22:00 免費搶號、21:00 準時開獎送鑽石！多款稀有神卡等你收藏！',
+    heading: 'P+ 每日 Bingo ＆ 許願池限定盛典',
     bannerImageUrl: 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?auto=format&fit=crop&w=1000&q=80',
     contentHtml: `<p>親愛的 <strong>{{username}}</strong> 藏家：</p>
-<p>本週<strong>【P+ 官方直播團拆 & 賽事競猜盛典】</strong>即將於今晚 20:00 準時在官方頻道登場！</p>
+<p>本週<strong>【P+Carder 每日 Bingo ＆ 許願池收藏盛典】</strong>火熱進行中！</p>
 <ul>
-  <li>🎥 <strong>高畫質直播開箱</strong>：即時揭曉各大稀有卡盒編號，誰能帶走全場最大賞？</li>
-  <li>📊 <strong>熱門賽事競猜</strong>：參與體育競猜下注，精準命中即可贏得豐厚鑽石與點數！</li>
-  <li>🎁 <strong>聊天室互動抽獎</strong>：直播中將隨機抽出幸運觀眾贈送限量卡牌周邊與免費券！</li>
+  <li>🎁 <strong>每日 Bingo 免費抽鑽石</strong>：每晚 22:00 開放免費選 1 號，每晚 21:00 準時開獎直發鑽石！</li>
+  <li>✨ <strong>創新許願池</strong>：自選 1～10 張心儀球卡組包，再享 1:1 P+ 紅利回饋保底換實卡！</li>
+  <li>📅 <strong>全球卡展行事曆</strong>：台灣、亞洲、美國最新卡展資訊與導航一鍵查詢！</li>
 </ul>
-<p>準備好您的幸運號碼，我們今晚直播間不見不散！</p>`,
-    buttonText: '查看團拆與賽事活動',
-    buttonUrl: 'https://p-carder.com/draw',
+<p>立即登入搶下今晚的幸運號碼！</p>`,
+    buttonText: '立即前往 P+Carder',
+    buttonUrl: 'https://p-carder.com/wish-pack',
     promoCode: 'LIVE2026',
-    customFooterNote: '※ 團拆位置數量有限，額滿即截止登記。',
+    customFooterNote: '※ 活動細節以站內公告為準。',
   },
 ];
 

@@ -177,7 +177,7 @@ export function HomeBigWinsShowcase() {
                     {/* 頂部香檳金微光邊條 */}
                     <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300/75 to-transparent pointer-events-none" />
 
-                    {/* 核心雙戰報標籤：命中機率 % × 爆擊賠率 */}
+                    {/* 核心雙戰報標籤：命中機率 % × 價值倍數 */}
                     <div className="flex items-center justify-between gap-1.5 mb-2.5">
                       <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/35 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-black text-[#FDE68A] tabular-nums">
                         <Target className="w-3 h-3 text-amber-300 shrink-0" />
@@ -186,7 +186,7 @@ export function HomeBigWinsShowcase() {
 
                       <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-2.5 py-0.5 text-[11px] font-black text-[#120d02] tabular-nums shadow-[0_2px_10px_rgba(251,191,36,0.3)]">
                         <Flame className="w-3 h-3 fill-[#120d02] stroke-[#120d02] shrink-0" />
-                        {item.multiplier}x 賠率
+                        {item.multiplier}x 價值倍數
                       </span>
                     </div>
 
@@ -495,7 +495,7 @@ export function HomeBigWinsShowcase() {
                     </span>
                     <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2.5 py-0.5 text-[11px] font-black text-[#120d02] tabular-nums">
                       <Flame className="w-3 h-3 fill-[#120d02]" />
-                      {selectedWish.multiplier}x 爆擊賠率
+                      {selectedWish.multiplier}x 價值倍數
                     </span>
                   </div>
                   <DialogTitle className="text-base font-black text-white leading-snug pt-1">
@@ -596,7 +596,7 @@ export function HomeBigWinsShowcase() {
                     )}
                     {!selectedGodPack.isSealed && selectedGodPack.multiplier && selectedGodPack.multiplier >= 1.5 && (
                       <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2.5 py-0.5 text-[11px] font-black text-[#120d02] tabular-nums">
-                        {selectedGodPack.multiplier}x 賠率
+                        {selectedGodPack.multiplier}x 價值倍數
                       </span>
                     )}
                   </div>

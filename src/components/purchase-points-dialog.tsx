@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -20,6 +21,12 @@ import type { UserProfile } from '@/types/user-profile';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { RefinedPoints } from '@/components/ui/refined-points';
 import { getBonusMultiplier, isBonusEventActive } from '@/lib/bonus-event';
+import {
+  CURRENT_TERMS_VERSION,
+  hasLocalLegalConsent,
+  setLocalLegalConsent,
+  submitUserLegalConsent,
+} from '@/lib/legal-consent';
 import confetti from 'canvas-confetti';
 
 // 儲值包方案定義
@@ -121,6 +128,7 @@ export function PurchasePointsDialog({
   const [selectedPackage, setSelectedPackage] = useState<(typeof pointPackages)[0]>(pointPackages[0]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [rememberCard, setRememberCard] = useState(true);
+  const [agreedTerms, setAgreedTerms] = useState(false);
   const [isUnbindingCard, setIsUnbindingCard] = useState(false);
   const [activeCoupons, setActiveCoupons] = useState<
     Array<{ id: string; label: string; bonusRate: number; maxBonus: number; expiresAt: string }>
@@ -143,6 +151,18 @@ export function PurchasePointsDialog({
     [firestore, user]
   );
   const { data: userProfile } = useDoc<UserProfile>(userProfileRef);
+
+  const hasSavedLegalConsent = Boolean(
+    user &&
+      ((userProfile as any)?.termsAcceptedVersion === CURRENT_TERMS_VERSION ||
+        hasLocalLegalConsent(user.uid))
+  );
+
+  useEffect(() => {
+    if (user && (userProfile as any)?.termsAcceptedVersion === CURRENT_TERMS_VERSION) {
+      setLocalLegalConsent(user.uid);
+    }
+  }, [user, userProfile]);
 
   // 即時監聽當前等待入帳的儲值單狀態（金流 Notify 完成瞬間自動通知並關閉小視窗）
   const pendingTxRef = useMemoFirebase(
@@ -337,6 +357,14 @@ export function PurchasePointsDialog({
       toast({ variant: 'destructive', title: '錯誤', description: '您必須先登入才能儲值。' });
       return;
     }
+    if (!hasSavedLegalConsent && !agreedTerms) {
+      toast({
+        variant: 'destructive',
+        title: '請先勾選同意條款',
+        description: '首次儲值前請確認已年滿 18 歲並同意服務條款、點數退費規則與隱私權政策。',
+      });
+      return;
+    }
     setIsProcessing(true);
 
     // 同步於點擊事件中開啟置中付款小視窗（避開瀏覽器彈窗攔截），原頁面完全不跳離
@@ -346,6 +374,9 @@ export function PurchasePointsDialog({
 
     try {
       const idToken = await user.getIdToken();
+      if (!hasSavedLegalConsent && agreedTerms) {
+        await submitUserLegalConsent(idToken, user.uid, 'purchase');
+      }
       const response = await fetch('/api/payuni', {
         method: 'POST',
         headers: {
@@ -699,11 +730,43 @@ export function PurchasePointsDialog({
             </label>
           )}
 
+          {/* 首次儲值前主動勾選同意條款（同意後永久寫入伺服器稽核紀錄，後續不再打擾） */}
+          {user && !hasSavedLegalConsent && (
+            <label className="flex items-start gap-2 rounded-xl bg-amber-400/[0.06] border border-amber-300/35 px-3 py-2 cursor-pointer select-none">
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={agreedTerms}
+                onClick={() => setAgreedTerms((prev) => !prev)}
+                className={cn(
+                  'mt-0.5 w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0',
+                  agreedTerms
+                    ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
+                    : 'bg-black/50 border-amber-300/50 text-transparent'
+                )}
+              >
+                <Check className="w-3 h-3 stroke-[3]" />
+              </button>
+              <span className="text-[10.5px] text-slate-200 leading-snug">
+                我已滿 18 歲並同意{' '}
+                <Link
+                  href="/legal"
+                  target="_blank"
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-[#FDE68A] underline underline-offset-2 font-bold"
+                >
+                  服務條款、點數退費規則與隱私權政策
+                </Link>
+                （了解線上抽卡屬數位完成服務不適用 7 日鑑賞期）
+              </span>
+            </label>
+          )}
+
           {/* 主支付按鈕 */}
           <Button
             onClick={handlePurchase}
-            disabled={isProcessing}
-            className="w-full h-11 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-sm shadow-[0_10px_28px_rgba(245,158,11,0.28)] transition-[filter,transform] active:scale-[0.98] cursor-pointer"
+            disabled={isProcessing || (Boolean(user) && !hasSavedLegalConsent && !agreedTerms)}
+            className="w-full h-11 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-sm shadow-[0_10px_28px_rgba(245,158,11,0.28)] transition-[filter,transform] active:scale-[0.98] disabled:opacity-45 cursor-pointer"
           >
             {isProcessing ? (
               <div className="flex items-center gap-1.5">
@@ -719,9 +782,12 @@ export function PurchasePointsDialog({
           </Button>
 
           {/* 精簡單行金流與安全說明 */}
-          <div className="flex items-center justify-center gap-1.5 text-[10.5px] text-slate-400 pt-0.5">
+          <div className="flex items-center justify-center gap-1.5 text-[10.5px] text-slate-400 pt-0.5 flex-wrap">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>信用卡 · Apple Pay · ATM ｜ PAYUNi 統一金流安全即時入帳</span>
+            <span>信用卡 · Apple Pay · ATM ｜ PAYUNi 安全入帳 ·</span>
+            <Link href="/legal" target="_blank" className="text-amber-200/80 hover:text-[#FDE68A] underline underline-offset-2">
+              退費與條款
+            </Link>
           </div>
         </div>
       </DialogContent>

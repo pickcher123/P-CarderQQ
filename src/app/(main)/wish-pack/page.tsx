@@ -43,6 +43,7 @@ import {
   computeSharedPoolAverages,
   computeStandardBuybackDiamonds,
   getLegalPriceRange,
+  getMaxTotalValueForDifficulty,
   rebalanceCustomProbs,
   snapToPriceStep,
   type WishPackRtpConfig,
@@ -171,9 +172,7 @@ export default function WishPackPage() {
     ? Math.round(WISH_PACK_CONFIG.MAX_PROB_BEGINNER_B * 100)
     : Math.round(WISH_PACK_CONFIG.MAX_PROB_A * 100);
   const maxCardsForDiff = isBeginner ? WISH_PACK_CONFIG.BEGINNER_MAX_CARDS : WISH_PACK_CONFIG.MAX_CARDS;
-  const maxTotalValueForDiff = isBeginner
-    ? WISH_PACK_CONFIG.BEGINNER_MAX_TOTAL_VALUE
-    : WISH_PACK_CONFIG.MAX_TOTAL_VALUE;
+  const maxTotalValueForDiff = getMaxTotalValueForDifficulty(activeDifficulty);
 
   // 篩選、排序與分頁
   const [sportFilter, setSportFilter] = useState<WishSportCategory>('basketball');
@@ -626,7 +625,7 @@ export default function WishPackPage() {
     const freeLeft = userLockQuota?.freeRemainingToday ?? 0;
     if (freeLeft <= 0) {
       const ok = window.confirm(
-        `您目前無今日免費鎖卡額度，確定要花費 100 鑽石將「${card.title}」鎖定保護 10 分鐘嗎？（期間他人無法抽走）`
+        `您目前無今日免費鎖卡額度，確定要花費 100 鑽石將「${card.title}」鎖定保護 5 分鐘嗎？（期間他人無法抽走）`
       );
       if (!ok) return;
     }
@@ -657,8 +656,8 @@ export default function WishPackPage() {
       showToast(
         'success',
         json.usedFreeQuota
-          ? `已使用會員免費額度鎖定「${card.title}」10 分鐘！（今日免費剩 ${json.freeRemainingToday} 次）`
-          : `已消耗 100 鑽鎖定「${card.title}」10 分鐘保護！期間他人無法抽走。`
+          ? `已使用會員免費額度鎖定「${card.title}」5 分鐘！（今日免費剩 ${json.freeRemainingToday} 次）`
+          : `已消耗 100 鑽鎖定「${card.title}」5 分鐘保護！期間他人無法抽走。`
       );
       await loadCatalog();
     } catch (err: any) {
@@ -965,8 +964,7 @@ export default function WishPackPage() {
         const firstSport = validCards[0].sport;
         const maxCount =
           resolvedDiff === 'beginner' ? WISH_PACK_CONFIG.BEGINNER_MAX_CARDS : WISH_PACK_CONFIG.MAX_CARDS;
-        const maxVal =
-          resolvedDiff === 'beginner' ? WISH_PACK_CONFIG.BEGINNER_MAX_TOTAL_VALUE : WISH_PACK_CONFIG.MAX_TOTAL_VALUE;
+        const maxVal = getMaxTotalValueForDifficulty(resolvedDiff);
         const sameSportIds: string[] = [];
         let accVal = 0;
         for (const c of validCards) {
@@ -1087,8 +1085,7 @@ export default function WishPackPage() {
     const firstSport = rawValidCards[0]?.sport;
     const maxCardsForPreset =
       presetDiff === 'beginner' ? WISH_PACK_CONFIG.BEGINNER_MAX_CARDS : WISH_PACK_CONFIG.MAX_CARDS;
-    const maxValForPreset =
-      presetDiff === 'beginner' ? WISH_PACK_CONFIG.BEGINNER_MAX_TOTAL_VALUE : WISH_PACK_CONFIG.MAX_TOTAL_VALUE;
+    const maxValForPreset = getMaxTotalValueForDifficulty(presetDiff);
     const validCards: WishCatalogCard[] = [];
     let runningVal = 0;
     for (const c of rawValidCards) {
@@ -1190,7 +1187,7 @@ export default function WishPackPage() {
     difficulty === 'beginner'
       ? { label: '初級・小資場', cls: 'border-cyan-300/45 bg-cyan-400/15 text-cyan-200' }
       : difficulty === 'advanced'
-      ? { label: '高級・決戰場（100% 必中）', cls: 'border-rose-400/50 bg-gradient-to-r from-amber-400/20 to-rose-500/25 text-rose-200' }
+      ? { label: '高級・決戰場', cls: 'border-rose-400/50 bg-gradient-to-r from-amber-400/20 to-rose-500/25 text-rose-200' }
       : { label: '中級・經典場', cls: 'border-amber-300/45 bg-amber-400/15 text-[#FDE68A]' };
 
   return (
@@ -1273,14 +1270,14 @@ export default function WishPackPage() {
                   {isBeginner
                     ? '自由搭配 B＋C 賞卡片'
                     : isAdvanced
-                    ? '挑選 A＋B 賞卡片（100% 必中）'
+                    ? '挑選 A＋B 賞卡片'
                     : '挑選 A 賞卡片'}
                 </span>
                 <span className="text-sm font-medium text-slate-300 tabular-nums">
                   {isBeginner
                     ? '（1～10 張，總值上限 NT$50,000・純搭實體 D 賞）'
                     : isAdvanced
-                    ? '（2～10 張混搭・單張最高 90%・合計 100%）'
+                    ? '（2～10 張混搭，總值上限 NT$300,000・單張最高 90%）'
                     : '（1～10 張，總值上限 NT$150,000）'}
                 </span>
               </div>
@@ -1761,7 +1758,7 @@ export default function WishPackPage() {
                         {isBeginner
                           ? `專屬 B＋C 賞（${selectedCards.length}/${maxCardsForDiff}）`
                           : isAdvanced
-                          ? `專屬必中池（${selectedCards.length}/${WISH_PACK_CONFIG.MAX_CARDS}）`
+                          ? `專屬決戰池（${selectedCards.length}/${WISH_PACK_CONFIG.MAX_CARDS}）`
                           : `專屬 A 賞（${selectedCards.length}/${WISH_PACK_CONFIG.MAX_CARDS}）`}
                       </span>
                       <span className="text-amber-200 font-semibold tabular-nums truncate">
@@ -1894,7 +1891,7 @@ export default function WishPackPage() {
                   {selectedCards.length === 0 ? null : isAdvanced ? (
                     selectedCards.length < WISH_PACK_CONFIG.ADVANCED_MIN_CARDS ? (
                       <div className="rounded-xl border border-amber-300/30 bg-amber-400/[0.06] px-3 py-2.5 text-[11px] text-amber-200 leading-relaxed">
-                        已選 1 張卡片，請再從左側挑選至少 <span className="font-black text-white">1 張卡片</span>（A＋B 賞皆可自由混搭），滿 2 張即可自訂每張卡機率（合計 100% 必中）！
+                        已選 1 張卡片，請再從左側挑選至少 <span className="font-black text-white">1 張卡片</span>（A＋B 賞皆可自由混搭），滿 2 張即可自訂每張卡機率（合計 100%）！
                       </div>
                     ) : (
                       <div className="space-y-1.5">
@@ -2069,14 +2066,14 @@ export default function WishPackPage() {
                 </div>
               </div>
 
-              {/* STEP 2：定價 / 定率模式切換（高級場改顯示 100% 必中即時定價摘要） */}
+              {/* STEP 2：定價 / 定率模式切換（高級場改顯示單抽即時定價摘要） */}
               {calculation && (
                 <>
                   {isAdvanced ? (
                     <div className="space-y-3 pt-0.5">
                       <div className="rounded-2xl border border-amber-300/45 bg-gradient-to-br from-amber-400/[0.14] via-amber-400/[0.05] to-transparent p-3.5 space-y-2">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-[#FDE68A]">100% 必中單抽定價（僅限單抽）</span>
+                          <span className="font-bold text-[#FDE68A]">高級場單抽定價（僅限單抽）</span>
                           <span className="rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
                             合計 100%
                           </span>
@@ -2091,7 +2088,7 @@ export default function WishPackPage() {
                           </div>
                         </div>
                         <div className="text-[11px] text-slate-400">
-                          ※ 100% 必中自選實卡，本場累計消費升級會員（不另計 P+ 紅利）
+                          ※ 全池僅含自選 A＋B 賞實卡（無 D 賞），本場累計消費升級會員（不另計 P+ 紅利）
                         </div>
                       </div>
 
@@ -2510,7 +2507,7 @@ export default function WishPackPage() {
                     className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-3.5 text-sm sm:text-base font-black text-[#120d02] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_8px_26px_rgba(245,158,11,0.34)] hover:brightness-105 active:scale-[0.99] disabled:opacity-50 cursor-pointer transition tabular-nums"
                   >
                     {isAdvanced
-                      ? `100% 必中・立即單抽（${calculation.singlePrice.toLocaleString()} 鑽）→`
+                      ? `高級決戰・立即單抽（${calculation.singlePrice.toLocaleString()} 鑽）→`
                       : `STEP 3 · 確認卡包並開抽（${calculation.singlePrice.toLocaleString()} 鑽 / 抽）→`}
                   </button>
 
@@ -2543,7 +2540,7 @@ export default function WishPackPage() {
                 {isBeginner
                   ? `已選 ${selectedCards.length} / ${maxCardsForDiff} 張 B＋C 賞`
                   : isAdvanced
-                  ? `已選 ${selectedCards.length} / ${WISH_PACK_CONFIG.MAX_CARDS} 張（100% 必中）`
+                  ? `已選 ${selectedCards.length} / ${WISH_PACK_CONFIG.MAX_CARDS} 張 A＋B 賞`
                   : `已選 ${selectedCards.length} / ${WISH_PACK_CONFIG.MAX_CARDS} 張 A 賞`}
               </div>
               <div className="text-[11px] font-semibold tabular-nums opacity-85">
@@ -2609,7 +2606,7 @@ export default function WishPackPage() {
                 : (isBeginner ? calculation.probB : calculation.probA) * 100
               : 0
           }
-          tierLabel={isAdvanced ? '必中' : isBeginner ? 'B＋C 賞' : 'A 賞'}
+          tierLabel={isAdvanced ? '決戰' : isBeginner ? 'B＋C 賞' : 'A 賞'}
           singleDrawOnly={isAdvanced}
           energyPerMiss={calculation?.energyPerMiss}
           energyRatePct={Math.round((rtpConfig.energyRate ?? DEFAULT_WISH_PACK_RTP.energyRate) * 100)}
@@ -2793,7 +2790,7 @@ export default function WishPackPage() {
                     <span className="font-bold text-[#FDE68A]">中級・經典場</span>：自選 <span className="font-bold text-white">1～10 張同運動 A 賞</span>（總值上限 NT$150,000）＋ B / C / D 全賞，最高機率 <span className="font-bold text-amber-200">25%</span>。
                   </li>
                   <li>
-                    <span className="font-bold text-rose-300">高級・決戰場</span>：同運動 <span className="font-bold text-white">A＋B 賞自由混搭（2～10 張）</span>，無 D 賞、<span className="font-bold text-rose-200">100% 必中池內實卡</span>！每張卡自由調整機率（1%～90%、合計 100%），僅限單抽（本場採超高返獎率，不另發 P+ 紅利，仍累計消費升級會員）！
+                    <span className="font-bold text-rose-300">高級・決戰場</span>：同運動 <span className="font-bold text-white">A＋B 賞自由混搭（2～10 張，總值上限 NT$300,000）</span>，無 D 賞、<span className="font-bold text-rose-200">全池僅開自選實卡</span>！每張卡自由調整機率（1%～90%、合計 100%），僅限單抽（本場採超高返獎率，不另發 P+ 紅利，仍累計消費升級會員）！
                   </li>
                 </ul>
                 <p className="text-[11px] text-slate-400 pt-0.5">
@@ -2819,9 +2816,9 @@ export default function WishPackPage() {
               </div>
 
               <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/[0.07] p-3.5 space-y-1">
-                <div className="font-black text-emerald-300">STEP 5｜會員專屬「🔒 卡片鎖定保護 10 分鐘」＆即時回收</div>
+                <div className="font-black text-emerald-300">STEP 5｜會員專屬「🔒 卡片鎖定保護 5 分鐘」＆即時回收</div>
                 <p>
-                  鎖定期間他人無法抽走該張卡片（每人同時限鎖 1 張，冷卻 30 分鐘）。每日免費保護次數依會員等級贈送：<span className="font-bold text-white">資深 1 次・卡牌大師 2 次・殿堂 3 次・傳奇 4 次・P+卡神 5 次</span>；新手／進階或免費額度用完時，可花費 <span className="font-bold text-amber-200">100 鑽石</span> 啟動 10 分鐘保護！抽中卡片皆入收藏庫，可隨時申請出貨或站內快速轉點回收。
+                  鎖定期間他人無法抽走該張卡片（每人同時限鎖 1 張，冷卻 30 分鐘）。每日免費保護次數依會員等級贈送：<span className="font-bold text-white">資深 1 次・卡牌大師 2 次・殿堂 3 次・傳奇 4 次・P+卡神 5 次</span>；新手／進階或免費額度用完時，可花費 <span className="font-bold text-amber-200">100 鑽石</span> 啟動 5 分鐘保護！抽中卡片皆入收藏庫，可隨時申請出貨或依檯面價 90% 站內快速轉點回收。
                 </p>
               </div>
             </div>
@@ -3064,8 +3061,8 @@ export default function WishPackPage() {
                 className="flex-1 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-extrabold text-[#120d02] hover:brightness-105 cursor-pointer"
               >
                 {selectedIds.includes(zoomCard.id)
-                  ? `移出專屬 ${isBeginner ? 'B＋C 賞' : isAdvanced ? '必中池' : 'A 賞'}`
-                  : `加入專屬 ${isBeginner ? 'B＋C 賞' : isAdvanced ? '必中池' : 'A 賞'}`}
+                  ? `移出專屬 ${isBeginner ? 'B＋C 賞' : isAdvanced ? '決戰池' : 'A 賞'}`
+                  : `加入專屬 ${isBeginner ? 'B＋C 賞' : isAdvanced ? '決戰池' : 'A 賞'}`}
               </button>
             </div>
           </div>

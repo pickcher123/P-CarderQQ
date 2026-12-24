@@ -91,7 +91,7 @@ export async function POST(req: Request) {
         ? body.difficulty
         : 'intermediate';
 
-    // 高級場（A+B 混搭 100% 必中）支援 cardSpecs: [{ id, source: 'catalog'|'shared', probPct }]
+    // 高級場（A+B 自由配比）支援 cardSpecs: [{ id, source: 'catalog'|'shared', probPct }]
     const rawCardSpecs: Array<{ id: string; source: 'catalog' | 'shared'; probPct: number }> =
       difficulty === 'advanced' && Array.isArray(body.cardSpecs)
         ? body.cardSpecs
@@ -121,7 +121,7 @@ export async function POST(req: Request) {
 
     if (difficulty === 'advanced' && drawCount !== 1) {
       return NextResponse.json(
-        { success: false, error: '高級決戰場為 100% 必中實卡模式，僅限單抽（1 抽）。' },
+        { success: false, error: '高級決戰場僅限單抽（1 抽）。' },
         { status: 400 }
       );
     }
@@ -411,7 +411,7 @@ export async function POST(req: Request) {
         const targetProb = difficulty === 'beginner' ? calc.probB : calc.probA;
 
         if (difficulty === 'advanced') {
-          // 高級決戰場：100% 必中池內其中一張自選實體卡（A 或 B 賞），依玩家自訂機率表開獎
+          // 高級決戰場：從池內自選實體卡（A 或 B 賞）依玩家自訂機率表開獎
           const uCard = fairRound.rng.float(1);
           const wonCard = pickCardByCustomProbs(availableTargetCards, customProbMap, uCard);
           const wonTier: 'A' | 'B' = wonCard.rewardTier === 'B' ? 'B' : 'A';
