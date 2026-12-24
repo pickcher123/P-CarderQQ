@@ -595,7 +595,10 @@ export default function CardPoolDetailPage() {
     }
     try {
       setIsSaving(true);
-      const updateData: Partial<CardPool> = { [field]: normalizedNext };
+      const updateData: Record<string, any> = { [field]: normalizedNext };
+      if (field === 'isFeatured') {
+        updateData.featuredAt = normalizedNext ? Timestamp.now() : null;
+      }
       await updateDoc(cardPoolRef, cleanFirestoreData(updateData));
       setLastSavedTime(format(new Date(), 'HH:mm:ss'));
       toast({ title: '已儲存', description: `欄位「${String(field)}」設定已同步。` });
@@ -2167,7 +2170,7 @@ export default function CardPoolDetailPage() {
                     <Label className="text-sm font-black text-amber-900 flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5 text-amber-600" /> 標記為精選 (Spotlight)
                     </Label>
-                    <p className="text-[10px] text-amber-700">置頂於首頁精選輪播</p>
+                    <p className="text-[10px] text-amber-700">置頂於一番賞大廳與首頁精選（最新精選優先）</p>
                   </div>
                   <Switch
                     checked={poolDetails.isFeatured || false}

@@ -75,7 +75,10 @@ export async function POST(req: Request) {
         const body = await req.json();
         const poolId = typeof body.poolId === 'string' ? body.poolId.trim() : '';
         const rawCount = Number(body.count ?? 1);
-        const count = Number.isFinite(rawCount) ? Math.max(1, Math.min(100, Math.floor(rawCount))) : 1;
+        if (!Number.isInteger(rawCount) || rawCount < 1 || rawCount > 100) {
+            return NextResponse.json({ success: false, error: '無效的抽取次數（須為 1～100 之整數）。' }, { status: 400 });
+        }
+        const count = rawCount;
         const useTicketMode = Boolean(body.useTicketMode);
         const useEventTicketMode = Boolean(body.useEventTicketMode);
         const numbersToDraw: number[] | undefined = Array.isArray(body.numbersToDraw)
@@ -373,7 +376,7 @@ export async function POST(req: Request) {
                 : computedRemainingFromItems + packsConsumed;
             const nextRemainingPacks = Math.max(0, Math.min(rawPrevRemaining - packsConsumed, computedRemainingFromItems));
 
-            // 檢查並派發最後賞 (Last One Prize)
+            // 檢查並派發最後賞 (Last One Prize)（確認未在其他管道被售出）
             if (
                 nextRemainingPacks <= 0 &&
                 poolData.lastPrizeCardId &&
@@ -381,19 +384,26 @@ export async function POST(req: Request) {
             ) {
                 const lpId = String(poolData.lastPrizeCardId);
                 const lpDetails = txCardsMap.get(lpId);
-                drawn.push({
-                    id: lpId,
-                    name: lpDetails?.name || '最後賞限定大獎',
-                    imageUrl: lpDetails?.imageUrl || '',
-                    backImageUrl: lpDetails?.backImageUrl || '',
-                    serialNumber: '',
-                    imageHint: lpDetails?.name || '最後賞限定大獎',
-                    category: (lpDetails?.category && lpDetails.category !== '抽賞' && lpDetails.category !== 'all') ? lpDetails.category : '一般',
-                    rarity: 'legendary',
-                    sellPrice: lpDetails?.sellPrice || 0,
-                    type: 'last-prize',
-                });
-                claimLastPrize = true;
+                const lpAlreadySoldElsewhere = Boolean(
+                    lpDetails &&
+                    (lpDetails.isSold || (lpDetails as any).status === 'sold') &&
+                    !(lpDetails as any).isRecycled
+                );
+                if (!lpAlreadySoldElsewhere) {
+                    drawn.push({
+                        id: lpId,
+                        name: lpDetails?.name || '最後賞限定大獎',
+                        imageUrl: lpDetails?.imageUrl || '',
+                        backImageUrl: lpDetails?.backImageUrl || '',
+                        serialNumber: '',
+                        imageHint: lpDetails?.name || '最後賞限定大獎',
+                        category: (lpDetails?.category && lpDetails.category !== '抽賞' && lpDetails.category !== 'all') ? lpDetails.category : '一般',
+                        rarity: 'legendary',
+                        sellPrice: lpDetails?.sellPrice || 0,
+                        type: 'last-prize',
+                    });
+                    claimLastPrize = true;
+                }
             }
 
             // 計算卡池限時點數加倍倍率（pointMultiplier）

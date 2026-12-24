@@ -149,7 +149,16 @@ export default function DrawCategoryPage() {
         else if (sortOption === 'latest') {
             pools.sort((a, b) => toEpochSec((b as any).createdAt) - toEpochSec((a as any).createdAt));
         } else {
+            const getFeaturedEpoch = (p: any): number =>
+                toEpochSec(p?.featuredAt) || toEpochSec(p?.createdAt);
             pools.sort((a, b) => {
+                const aFeatured = Boolean((a as any).isFeatured) ? 1 : 0;
+                const bFeatured = Boolean((b as any).isFeatured) ? 1 : 0;
+                if (aFeatured !== bFeatured) return bFeatured - aFeatured;
+                if (aFeatured && bFeatured) {
+                    const featDiff = getFeaturedEpoch(b) - getFeaturedEpoch(a);
+                    if (featDiff !== 0) return featDiff;
+                }
                 const aOrder = typeof a.order === 'number' && Number.isFinite(a.order) ? a.order : Number.MAX_SAFE_INTEGER;
                 const bOrder = typeof b.order === 'number' && Number.isFinite(b.order) ? b.order : Number.MAX_SAFE_INTEGER;
                 if (aOrder !== bOrder) return aOrder - bOrder;

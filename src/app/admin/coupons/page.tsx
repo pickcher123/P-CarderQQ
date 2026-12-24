@@ -225,9 +225,11 @@ export default function AdminCouponsPage() {
                                     </label>
                                     <Input 
                                         type="number"
+                                        min={1}
+                                        step={1}
                                         placeholder="100" 
                                         value={newCoupon.discount} 
-                                        onChange={e => setNewCoupon({...newCoupon, discount: Number(e.target.value)})}
+                                        onChange={e => setNewCoupon({...newCoupon, discount: Math.max(0, Math.floor(Number(e.target.value) || 0))})}
                                         className="h-10 bg-slate-50/70 border-slate-200 rounded-xl text-xs font-bold tabular-nums"
                                     />
                                 </div>
@@ -235,9 +237,11 @@ export default function AdminCouponsPage() {
                                     <label className="text-xs font-bold text-slate-700">累計消費門檻 (鑽)</label>
                                     <Input 
                                         type="number"
+                                        min={0}
+                                        step={1}
                                         placeholder="0" 
                                         value={newCoupon.minSpend} 
-                                        onChange={e => setNewCoupon({...newCoupon, minSpend: Number(e.target.value)})}
+                                        onChange={e => setNewCoupon({...newCoupon, minSpend: Math.max(0, Math.floor(Number(e.target.value) || 0))})}
                                         className="h-10 bg-slate-50/70 border-slate-200 rounded-xl text-xs font-bold tabular-nums"
                                     />
                                 </div>
@@ -248,9 +252,11 @@ export default function AdminCouponsPage() {
                                     <label className="text-xs font-bold text-slate-700">發行數量上限</label>
                                     <Input 
                                         type="number"
+                                        min={0}
+                                        step={1}
                                         placeholder="100" 
                                         value={newCoupon.usageLimit} 
-                                        onChange={e => setNewCoupon({...newCoupon, usageLimit: Number(e.target.value)})}
+                                        onChange={e => setNewCoupon({...newCoupon, usageLimit: Math.max(0, Math.floor(Number(e.target.value) || 0))})}
                                         className="h-10 bg-slate-50/70 border-slate-200 rounded-xl text-xs font-bold"
                                     />
                                 </div>

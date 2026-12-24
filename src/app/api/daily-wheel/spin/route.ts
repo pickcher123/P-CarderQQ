@@ -91,14 +91,17 @@ export async function POST(req: Request) {
 
       tx.update(userRef, updates);
 
-      const txRef = userRef.collection('transactions').doc();
+      const txRef = db.collection('transactions').doc();
       tx.set(txRef, {
-        type: 'daily_wheel',
+        userId: uid,
+        transactionType: 'Reward',
+        section: 'daily-wheel',
         amount: prize.amount,
         currency: prize.rewardType === 'diamonds' ? 'diamond' : 'p-point',
-        description: `每日轉盤中獎：${prize.label}`,
-        createdAt: FieldValue.serverTimestamp(),
+        details: `每日轉盤中獎：${prize.label}`,
         date: todayStr,
+        serverVerified: true,
+        transactionDate: FieldValue.serverTimestamp(),
       });
 
       // 寫入公開中獎輪播紀錄（遮罩會員名稱以保護隱私）

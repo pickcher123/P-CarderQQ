@@ -942,6 +942,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
             />
             <PromoRedeemModal 
                 open={isPromoModalOpen} 
+                initialTab="redeem"
                 onOpenChange={setIsPromoModalOpen} 
             />
             

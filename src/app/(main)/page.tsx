@@ -17,7 +17,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { SafeImage } from '@/components/safe-image';
 import { HeroStageFloor } from '@/components/hero-stage-floor';
-import { NewsHeroPopupModal } from '@/components/news/OpeningKobeDmBanner';
 import { PLACEHOLDER_CARD_IMAGE } from '@/lib/placeholders';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from '@/components/ui/carousel';
 import type { CardPool, CardItem } from '@/types';
@@ -25,10 +24,10 @@ import { useToast } from '@/hooks/use-toast';
 import { claimCommunityFreeDraw } from '@/lib/promo-draw-service';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { usePoolCardsMap } from '@/lib/pool-cards-cache';
-import confetti from 'canvas-confetti';
 import { OFFICIAL_NEWS_LIST } from '@/lib/default-news';
 
 const NewsPopup = dynamic(() => import('@/components/news-popup').then(m => m.NewsPopup), { ssr: false });
+const NewsHeroPopupModal = dynamic(() => import('@/components/news/OpeningKobeDmBanner').then(m => m.NewsHeroPopupModal), { ssr: false });
 const FloatingCardsBackground = dynamic(() => import('@/components/floating-cards-background').then(m => m.FloatingCardsBackground), { ssr: false });
 const PoolCard = dynamic(() => import('@/components/pool-card').then(m => m.PoolCard), { ssr: false });
 const PromoRedeemModal = dynamic(() => import('@/components/events/PromoRedeemModal').then(m => m.PromoRedeemModal), { ssr: false });
@@ -115,6 +114,13 @@ export default function Home() {
   const featuredPools = useMemo(() => {
     if (!rawFeaturedPools) return [];
     const now = Math.floor(Date.now() / 1000);
+    const toSec = (v: any): number => {
+      if (!v) return 0;
+      if (typeof v?.seconds === 'number') return v.seconds;
+      if (typeof v?.toMillis === 'function') return Math.floor(v.toMillis() / 1000);
+      const t = Date.parse(String(v));
+      return Number.isFinite(t) ? Math.floor(t / 1000) : 0;
+    };
     return rawFeaturedPools
       .filter((p: any) => {
         if (p.isActive === false || p.status === 'draft' || p.isVipOnly) return false;
@@ -125,6 +131,11 @@ export default function Home() {
         if (rem <= 0) return false;
         if (p.expiresAt && typeof p.expiresAt.seconds === 'number' && p.expiresAt.seconds <= now) return false;
         return true;
+      })
+      .sort((a: any, b: any) => {
+        const aFeat = toSec(a.featuredAt) || toSec(a.createdAt);
+        const bFeat = toSec(b.featuredAt) || toSec(b.createdAt);
+        return bFeat - aFeat;
       })
       .slice(0, 4);
   }, [rawFeaturedPools]);
@@ -170,11 +181,15 @@ export default function Home() {
     try {
       const res = await claimCommunityFreeDraw(firestore, user.uid, '官方社群');
       if (res.success && !res.alreadyClaimed) {
-        confetti({
-          particleCount: 80,
-          spread: 80,
-          origin: { y: 0.6 }
-        });
+        import('canvas-confetti')
+          .then(({ default: confetti }) => {
+            confetti({
+              particleCount: 80,
+              spread: 80,
+              origin: { y: 0.6 },
+            });
+          })
+          .catch(() => {});
         toast({
           title: '🎉 成功領取免費抽卡券！',
           description: '已為您的帳號存入 1 張免費抽卡券！即將開啟官方社群，快與卡友們一同交流！'

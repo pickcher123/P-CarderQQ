@@ -418,11 +418,13 @@ export default function ConsignmentSignPage() {
                       <th className="px-3 py-2 text-center">賞別</th>
                       <th className="px-3 py-2">方案</th>
                       <th className="px-3 py-2 text-right">鎖定基準價</th>
-                      <th className="px-3 py-2 text-right">成交實領 (90%)</th>
+                      <th className="px-3 py-2 text-right">成交實領（約定成數）</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 tabular-nums">
-                    {contract.cardsSnapshot.map((c, idx) => (
+                    {contract.cardsSnapshot.map((c: any, idx) => {
+                      const pctLabel = Math.round(Number(c.payoutRate > 0 ? c.payoutRate : 0.9) * 100);
+                      return (
                       <tr key={c.cardId} className="bg-white">
                         <td className="px-3 py-2 text-slate-500">{idx + 1}</td>
                         <td className="px-3 py-2 font-semibold text-slate-900">
@@ -436,9 +438,13 @@ export default function ConsignmentSignPage() {
                             : '方案 A（標準循環）'}
                         </td>
                         <td className="px-3 py-2 text-right font-semibold">NT${c.agreedValue.toLocaleString()}</td>
-                        <td className="px-3 py-2 text-right font-black text-amber-700">NT${c.payoutCash90.toLocaleString()}</td>
+                        <td className="px-3 py-2 text-right font-black text-amber-700">
+                          NT${c.payoutCash90.toLocaleString()}
+                          <span className="ml-1 text-[10px] font-semibold text-slate-500">({pctLabel}%)</span>
+                        </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

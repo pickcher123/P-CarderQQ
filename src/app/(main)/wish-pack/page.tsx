@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useAuth, useFirestore, useUser } from '@/firebase';
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
@@ -48,11 +49,16 @@ import {
 } from '@/lib/wish-pack-math';
 import { WishPackFoilCard } from '@/components/wish-pack/WishPackFoilCard';
 import { WishDifficultySelector } from '@/components/wish-pack/WishDifficultySelector';
-import { PurchasePointsDialog } from '@/components/purchase-points-dialog';
-import {
-  WishPackOpeningModal,
-  type WishDrawResponseData,
-} from '@/components/wish-pack/WishPackOpeningModal';
+import type { WishDrawResponseData } from '@/components/wish-pack/WishPackOpeningModal';
+
+const PurchasePointsDialog = dynamic(
+  () => import('@/components/purchase-points-dialog').then((m) => m.PurchasePointsDialog),
+  { ssr: false }
+);
+const WishPackOpeningModal = dynamic(
+  () => import('@/components/wish-pack/WishPackOpeningModal').then((m) => m.WishPackOpeningModal),
+  { ssr: false }
+);
 import type {
   WishCatalogCard,
   WishDifficulty,
@@ -217,7 +223,6 @@ export default function WishPackPage() {
   const [drawing, setDrawing] = useState(false);
   const [reservingId, setReservingId] = useState<string | null>(null);
   const [redeemingId, setRedeemingId] = useState<string | null>(null);
-  const [showRedeemModal, setShowRedeemModal] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [openingModalOpen, setOpeningModalOpen] = useState(false);
   const [topUpOpen, setTopUpOpen] = useState(false);
@@ -1176,16 +1181,6 @@ export default function WishPackPage() {
   // 方案 A：許願能量直接併入 P+ 紅利點數（bonusPoints）
   const currentEnergy = userBonusPoints ?? 0;
 
-  // 能量兌換列表：依目前難度顯示對應目標池（初級 B 賞 / 中高級 A 賞），優先顯示已達標可兌換卡片
-  const sortedRedeemCards = useMemo(() => {
-    return [...targetPoolCatalog].sort((a, b) => {
-      const aCan = currentEnergy >= a.value ? 1 : 0;
-      const bCan = currentEnergy >= b.value ? 1 : 0;
-      if (aCan !== bCan) return bCan - aCan;
-      return b.value - a.value;
-    });
-  }, [targetPoolCatalog, currentEnergy]);
-
   // 未選擇難度時，先顯示「初級 / 中級 / 高級」三難度選擇大廳
   if (!difficulty) {
     return <WishDifficultySelector onSelect={selectDifficulty} />;
@@ -1349,7 +1344,7 @@ export default function WishPackPage() {
                     }}
                     placeholder="輸入組合名稱..."
                     maxLength={24}
-                    className="flex-1 min-w-0 rounded-lg border border-amber-300/40 bg-black/50 px-2.5 py-1 text-[11px] text-white outline-none"
+                    className="flex-1 min-w-0 rounded-lg border border-amber-300/40 bg-black/50 px-2.5 py-1 text-base sm:text-[11px] text-white outline-none"
                   />
                   <button
                     type="button"
@@ -1559,7 +1554,7 @@ export default function WishPackPage() {
                       setCatalogPage(1);
                     }}
                     placeholder="搜尋球員或卡片..."
-                    className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] pl-7 pr-2.5 py-1 text-[11px] sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-300/50"
+                    className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] pl-7 pr-2.5 py-1 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-300/50"
                   />
                 </div>
               </div>
@@ -2565,90 +2560,6 @@ export default function WishPackPage() {
         </div>
       )}
 
-      {/* 許願能量兌換彈窗 */}
-      {showRedeemModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl border border-amber-300/40 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
-            <div className="flex items-center justify-between border-b border-white/[0.08] p-5">
-              <div>
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
-                  <Gift className="h-5 w-5 text-amber-300" />
-                  P+ 紅利點數兌換中心（1:1 等值兌換）
-                </h2>
-                <p className="mt-1 text-xs text-slate-400 tabular-nums">
-                  目前可用 P+ 紅利：
-                  <span className="font-bold text-amber-200 ml-1">
-                    {Math.floor(currentEnergy).toLocaleString()} P+
-                  </span>
-                  <span className="ml-2 text-emerald-400">
-                    （永久有效・絕不歸零）
-                  </span>
-                </p>
-              </div>
-              <button
-                onClick={() => setShowRedeemModal(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 space-y-2.5">
-              {sortedRedeemCards.map((card) => {
-                const canRedeem = currentEnergy >= card.value;
-                const pct = Math.min(100, (currentEnergy / card.value) * 100);
-                return (
-                  <div
-                    key={card.id}
-                    className={`flex items-center gap-3 rounded-xl border p-3 ${
-                      canRedeem
-                        ? 'border-amber-300/50 bg-amber-400/[0.08]'
-                        : 'border-white/[0.08] bg-white/[0.02]'
-                    }`}
-                  >
-                    <div className="h-14 w-11 shrink-0 rounded bg-black/40 overflow-hidden flex items-center justify-center">
-                      {card.imageUrl ? (
-                        <img src={card.imageUrl} alt={card.title} loading="lazy" decoding="async" className="h-full w-full object-contain" />
-                      ) : (
-                        <Sparkles className="h-4 w-4 text-amber-300/30" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-white">{card.title}</div>
-                      <div className="mt-1 flex items-center justify-between text-xs tabular-nums">
-                        <span className="text-amber-200 font-bold">
-                          需 {card.value.toLocaleString()} P+
-                        </span>
-                        <span className="text-slate-400">{pct.toFixed(1)}%</span>
-                      </div>
-                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
-                        <div
-                          className={`h-full rounded-full ${
-                            canRedeem ? 'bg-emerald-400' : 'bg-amber-300/60'
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                    <button
-                      disabled={!canRedeem || redeemingId === card.id}
-                      onClick={() => handleRedeem(card)}
-                      className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                        canRedeem
-                          ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02]'
-                          : 'border border-white/10 bg-white/[0.04] text-slate-500 cursor-not-allowed'
-                      }`}
-                    >
-                      {redeemingId === card.id ? '兌換中...' : canRedeem ? '立即兌換' : 'P+ 不足'}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* A 賞卡片縮小飛入專屬卡包動畫層 */}
       {flyingCard && (
         <div
@@ -2674,58 +2585,62 @@ export default function WishPackPage() {
         </div>
       )}
 
-      {/* 五階段專屬開卡儀式彈窗（確認 → 撕包 → 咪牌 → 總結 → 再來一抽） */}
-      <WishPackOpeningModal
-        open={openingModalOpen}
-        onClose={() => {
-          setOpeningModalOpen(false);
-          if (pendingRemoveIdsRef.current.length > 0) {
-            const toRemove = new Set(pendingRemoveIdsRef.current);
-            pendingRemoveIdsRef.current = [];
-            setSelectedIds((prev) => prev.filter((id) => !toRemove.has(id)));
-          }
-          loadCatalog();
-        }}
-        sport={lockedSport || sportFilter}
-        topCard={topSelectedCard}
-        selectedCount={selectedCards.length}
-        singlePrice={calculation?.singlePrice ?? singlePrice}
-        probAPct={
-          calculation
-            ? isAdvanced
-              ? 100
-              : (isBeginner ? calculation.probB : calculation.probA) * 100
-            : 0
-        }
-        tierLabel={isAdvanced ? '必中' : isBeginner ? 'B＋C 賞' : 'A 賞'}
-        singleDrawOnly={isAdvanced}
-        energyPerMiss={calculation?.energyPerMiss}
-        energyRatePct={Math.round((rtpConfig.energyRate ?? DEFAULT_WISH_PACK_RTP.energyRate) * 100)}
-        selectedCardProbs={calculation?.cards || []}
-        selectedCards={selectedCards}
-        initialDrawCount={isAdvanced ? 1 : openingInitialCount}
-        userPoints={userPoints}
-        userBonusPoints={userBonusPoints}
-        onExecuteDraw={executeWishDraw}
-        onGoTopUp={(shortfall) => {
-          setOpeningModalOpen(false);
-          setTopUpShortfall(Math.max(0, Math.ceil(Number(shortfall || 0))));
-          setTopUpOpen(true);
-        }}
-      />
-
-      {/* 餘額不足直達儲值視窗（保留已選卡片不跳頁遺失，自動推薦剛好足夠的儲值方案，關閉後自動刷新餘額） */}
-      <PurchasePointsDialog
-        open={topUpOpen}
-        requiredShortfall={topUpShortfall}
-        onOpenChange={(open) => {
-          setTopUpOpen(open);
-          if (!open) {
-            setTopUpShortfall(0);
+      {/* 五階段專屬開卡儀式彈窗（開啟時才動態載入） */}
+      {openingModalOpen && (
+        <WishPackOpeningModal
+          open={openingModalOpen}
+          onClose={() => {
+            setOpeningModalOpen(false);
+            if (pendingRemoveIdsRef.current.length > 0) {
+              const toRemove = new Set(pendingRemoveIdsRef.current);
+              pendingRemoveIdsRef.current = [];
+              setSelectedIds((prev) => prev.filter((id) => !toRemove.has(id)));
+            }
             loadCatalog();
+          }}
+          sport={lockedSport || sportFilter}
+          topCard={topSelectedCard}
+          selectedCount={selectedCards.length}
+          singlePrice={calculation?.singlePrice ?? singlePrice}
+          probAPct={
+            calculation
+              ? isAdvanced
+                ? 100
+                : (isBeginner ? calculation.probB : calculation.probA) * 100
+              : 0
           }
-        }}
-      />
+          tierLabel={isAdvanced ? '必中' : isBeginner ? 'B＋C 賞' : 'A 賞'}
+          singleDrawOnly={isAdvanced}
+          energyPerMiss={calculation?.energyPerMiss}
+          energyRatePct={Math.round((rtpConfig.energyRate ?? DEFAULT_WISH_PACK_RTP.energyRate) * 100)}
+          selectedCardProbs={calculation?.cards || []}
+          selectedCards={selectedCards}
+          initialDrawCount={isAdvanced ? 1 : openingInitialCount}
+          userPoints={userPoints}
+          userBonusPoints={userBonusPoints}
+          onExecuteDraw={executeWishDraw}
+          onGoTopUp={(shortfall) => {
+            setOpeningModalOpen(false);
+            setTopUpShortfall(Math.max(0, Math.ceil(Number(shortfall || 0))));
+            setTopUpOpen(true);
+          }}
+        />
+      )}
+
+      {/* 餘額不足直達儲值視窗（開啟時才動態載入） */}
+      {topUpOpen && (
+        <PurchasePointsDialog
+          open={topUpOpen}
+          requiredShortfall={topUpShortfall}
+          onOpenChange={(open) => {
+            setTopUpOpen(open);
+            if (!open) {
+              setTopUpShortfall(0);
+              loadCatalog();
+            }
+          }}
+        />
+      )}
 
       {/* B / C / D 賞卡片一覽彈窗（點擊機率框才顯示） */}
       {tierModalOpen && (() => {
@@ -3149,8 +3064,8 @@ export default function WishPackPage() {
                 className="flex-1 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-extrabold text-[#120d02] hover:brightness-105 cursor-pointer"
               >
                 {selectedIds.includes(zoomCard.id)
-                  ? `移出專屬 ${isBeginner ? 'B＋C 賞' : 'A 賞'}`
-                  : `加入專屬 ${isBeginner ? 'B＋C 賞' : 'A 賞'}`}
+                  ? `移出專屬 ${isBeginner ? 'B＋C 賞' : isAdvanced ? '必中池' : 'A 賞'}`
+                  : `加入專屬 ${isBeginner ? 'B＋C 賞' : isAdvanced ? '必中池' : 'A 賞'}`}
               </button>
             </div>
           </div>

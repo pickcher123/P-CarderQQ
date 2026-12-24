@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { DailyBingoPanel } from './DailyBingoPanel';
 import { DEFAULT_DAILY_BINGO_CONFIG, resolveDailyBingoSchedule } from '@/lib/daily-bingo';
+import { getTaiwanDateString } from '@/lib/daily-wheel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -327,7 +328,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
         return missionProgressList?.find(p => p.id === missionId || p.id === loginMission?.id);
     }, [missionProgressList, missionId, loginMission]);
 
-    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    const todayStr = getTaiwanDateString();
 
     const hasClaimedCheckInToday = useMemo(() => {
         if (localCheckInDone) return true;
@@ -854,7 +855,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                                     常態福利皆已領取完畢
                                                 </p>
                                                 <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                                                    簽到與專屬禮已移至「領取紀錄」，明日 00:00 重置
+                                                    新手與社群專屬禮皆已領取，可於「領取紀錄」查看明細
                                                 </p>
                                             </div>
                                         </div>
@@ -1070,6 +1071,19 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                         {/* 3. 領取紀錄 */}
                         {selectedTab === 'history' && (
                             <div className="space-y-3">
+                                {isRedeemMode && (
+                                    <div className="flex items-center justify-between">
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => setSelectedTab('redeem')}
+                                            className="h-8 px-2.5 text-xs font-bold text-amber-200 hover:text-[#FDE68A] hover:bg-amber-400/10 rounded-lg cursor-pointer"
+                                        >
+                                            ← 返回兌換碼中心
+                                        </Button>
+                                    </div>
+                                )}
                                 {/* 一體化領取紀錄清單 */}
                                 {allClaimedRecords.length === 0 ? (
                                     <div className="py-12 rounded-xl bg-black/30 border border-white/[0.06] text-center text-slate-400 space-y-2">

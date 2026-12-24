@@ -63,7 +63,7 @@ export async function GET() {
     }> = [];
     const seen = new Set<string>();
 
-    const couponsSnap = await db.collection('coupons').limit(50).get();
+    const couponsSnap = await db.collection('coupons').orderBy('createdAt', 'desc').limit(50).get().catch(() => db.collection('coupons').limit(50).get());
     couponsSnap.forEach((docSnap) => {
       const c = docSnap.data() || {};
       const code = String(c.code || '').trim().toUpperCase();
@@ -312,7 +312,7 @@ export async function POST(req: Request) {
                 userId: uid,
                 transactionType: 'Bonus',
                 section: 'promo',
-                currency: 'points',
+                currency: 'diamond',
                 amount: rewardAmount,
                 details: `兌換優惠碼【${code}】：獲得 +${rewardAmount.toLocaleString()} 鑽石`,
                 transactionDate: FieldValue.serverTimestamp(),

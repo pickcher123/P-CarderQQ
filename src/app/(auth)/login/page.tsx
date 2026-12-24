@@ -254,13 +254,11 @@ function LoginContent() {
         }
       })
       .catch((error) => {
-        if (error instanceof FirebaseError) {
-          toast({
-              variant: "destructive",
-              title: "登入失敗",
-              description: getFirebaseErrorMessage(error),
-          })
-        }
+        toast({
+          variant: "destructive",
+          title: "登入失敗",
+          description: error instanceof FirebaseError ? getFirebaseErrorMessage(error) : (error instanceof Error ? error.message : '登入發生異常，請稍後再試。'),
+        });
       })
       .finally(() => {
         setIsLoading(false);
@@ -279,13 +277,11 @@ function LoginContent() {
         });
       })
       .catch((error) => {
-        if (error instanceof FirebaseError) {
-          toast({
-            variant: "destructive",
-            title: "重設失敗",
-            description: getFirebaseErrorMessage(error),
-          });
-        }
+        toast({
+          variant: "destructive",
+          title: "重設失敗",
+          description: error instanceof FirebaseError ? getFirebaseErrorMessage(error) : (error instanceof Error ? error.message : '重設密碼失敗，請稍後再試。'),
+        });
       })
       .finally(() => {
         setIsResetting(false);
@@ -298,16 +294,13 @@ function LoginContent() {
         const result = await initiateGoogleSignIn(auth);
         const user = result.user;
         const isSuper = isSuperAdminEmail(user.email);
-        
-        // 記錄登入軌跡
-        recordUserLoginEvent(user.uid, user.email, user.displayName, user.photoURL, 'google');
 
         // 檢查 Firestore 是否已有會員資料
         const userRef = doc(firestore, 'users', user.uid);
         const userSnap = await getDoc(userRef);
         
         if (!userSnap.exists()) {
-            // 第一次登入，建立初始資料
+            // 第一次登入，建立初始資料（不夾帶 lastLoginAt，由後端 /api/auth/record-login 以 Admin SDK 寫入以符合安全規則）
             await setDoc(userRef, {
                 id: user.uid,
                 username: user.displayName || user.email?.split('@')[0] || (isSuper ? '超級管理員' : '新收藏家'),
@@ -319,7 +312,6 @@ function LoginContent() {
                 totalSpent: 0,
                 userLevel: isSuper ? '殿堂級玩家' : '新手收藏家',
                 createdAt: serverTimestamp(),
-                lastLoginAt: serverTimestamp(),
             });
 
             // 若有填寫推薦碼或網址帶有推薦碼，進行綁定發獎
@@ -334,6 +326,9 @@ function LoginContent() {
             // 若為超級管理員信箱但過去為一般會員角色，自動同步提升為 admin
             await setDoc(userRef, { role: 'admin' }, { merge: true });
         }
+
+        // 確認會員文件就緒後再記錄登入軌跡（後端 Admin SDK 安全寫入 lastLoginAt 與登入日誌）
+        void recordUserLoginEvent(user.uid, user.email, user.displayName, user.photoURL, 'google');
         
         const redirectParam = searchParams.get('redirect');
         const userDocData = userSnap.data();
@@ -348,13 +343,11 @@ function LoginContent() {
             router.push('/profile');
         }
     } catch (error) {
-        if (error instanceof FirebaseError) {
-            toast({
-                variant: 'destructive',
-                title: 'Google 登入失敗',
-                description: getFirebaseErrorMessage(error),
-            })
-        }
+        toast({
+            variant: 'destructive',
+            title: 'Google 登入失敗',
+            description: error instanceof FirebaseError ? getFirebaseErrorMessage(error) : (error instanceof Error ? error.message : 'Google 登入發生異常，請稍後再試。'),
+        });
     } finally {
         setIsLoading(false);
     }
@@ -409,11 +402,8 @@ function LoginContent() {
     try {
         const result = await initiateEmailSignUp(auth, registerEmail, registerPassword);
         const user = result.user;
-        
-        // 記錄登入/註冊軌跡
-        recordUserLoginEvent(user.uid, registerEmail, registerUsername, null, 'register');
 
-        // 建立會員 Firestore 文件
+        // 建立會員 Firestore 文件（不夾帶 lastLoginAt，由後端 /api/auth/record-login 以 Admin SDK 寫入以符合安全規則）
         const userRef = doc(firestore, 'users', user.uid);
         await setDoc(userRef, {
             id: user.uid,
@@ -425,8 +415,10 @@ function LoginContent() {
             totalSpent: 0,
             userLevel: '新手收藏家',
             createdAt: serverTimestamp(),
-            lastLoginAt: serverTimestamp(),
         });
+
+        // 記錄登入/註冊軌跡（確認會員文件建立完成後再呼叫後端 Admin SDK 寫入）
+        void recordUserLoginEvent(user.uid, registerEmail, registerUsername, null, 'register');
 
         // 套用推薦碼 (若有填寫)
         if (referralCode.trim()) {
@@ -449,13 +441,11 @@ function LoginContent() {
         });
         router.push('/profile');
     } catch (error) {
-        if (error instanceof FirebaseError) {
-          toast({
-              variant: "destructive",
-              title: "註冊失敗",
-              description: getFirebaseErrorMessage(error),
-          })
-        }
+        toast({
+            variant: "destructive",
+            title: "註冊失敗",
+            description: error instanceof FirebaseError ? getFirebaseErrorMessage(error) : (error instanceof Error ? error.message : '註冊過程發生異常，請稍後再試。'),
+        });
     } finally {
         setIsLoading(false);
     }
@@ -572,7 +562,7 @@ function LoginContent() {
                       value={registerUsername} 
                       onChange={(e) => setRegisterUsername(e.target.value)} 
                       disabled={isLoading} 
-                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
+                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-base sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
                     />
                   </div>
                 </div>
@@ -585,7 +575,7 @@ function LoginContent() {
                       value={registerEmail} 
                       onChange={(e) => setRegisterEmail(e.target.value)} 
                       disabled={isLoading} 
-                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
+                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-base sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
                     />
                   </div>
                 </div>
@@ -598,7 +588,7 @@ function LoginContent() {
                       value={registerPassword} 
                       onChange={(e) => setRegisterPassword(e.target.value)} 
                       disabled={isLoading} 
-                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
+                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-base sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
                     />
                   </div>
                 </div>
@@ -611,7 +601,7 @@ function LoginContent() {
                       value={registerConfirmPassword} 
                       onChange={(e) => setRegisterConfirmPassword(e.target.value)} 
                       disabled={isLoading} 
-                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
+                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-base sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
                     />
                   </div>
                 </div>
@@ -640,7 +630,7 @@ function LoginContent() {
                       }} 
                       disabled={isLoading} 
                       className={cn(
-                        "h-9.5 pr-20 uppercase font-mono tracking-wider bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs transition-all focus:border-amber-300/60 focus-visible:ring-0",
+                        "h-9.5 pr-20 uppercase font-mono tracking-wider bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-base sm:text-xs transition-all focus:border-amber-300/60 focus-visible:ring-0",
                         codeVerifiedStatus?.valid && "border-emerald-400/50 bg-emerald-950/15",
                         codeVerifiedStatus && !codeVerifiedStatus.valid && "border-rose-400/50"
                       )} 
@@ -706,7 +696,7 @@ function LoginContent() {
                       value={loginEmail} 
                       onChange={(e) => setLoginEmail(e.target.value)} 
                       disabled={isLoading} 
-                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
+                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-base sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
                     />
                   </div>
                 </div>
@@ -719,7 +709,7 @@ function LoginContent() {
                       value={loginPassword} 
                       onChange={(e) => setLoginPassword(e.target.value)} 
                       disabled={isLoading} 
-                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-xs sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
+                      className="h-10.5 pl-10 bg-black/45 border-white/[0.1] text-white placeholder:text-slate-500 rounded-xl text-base sm:text-sm focus:border-amber-300/60 focus-visible:ring-0" 
                     />
                   </div>
                 </div>

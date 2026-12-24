@@ -1,6 +1,6 @@
 'use client';
 import { useCollection, useFirestore, useMemoFirebase, useRequest } from '@/firebase';
-import { collection, query, where, limit } from 'firebase/firestore';
+import { collection, query, orderBy, limit } from 'firebase/firestore';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
@@ -41,17 +41,24 @@ export default function DepositsAdminPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending' | 'failed'>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
+  // 使用單欄位 transactionDate 降冪索引抓取最新交易，避免未排序 limit 隨機截斷最新儲值訂單
   const depositsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(
       collection(firestore, 'transactions'),
-      where('transactionType', '==', 'Deposit'),
-      where('section', 'in', ['deposit', 'admin']),
-      limit(1500)
+      orderBy('transactionDate', 'desc'),
+      limit(2000)
     );
   }, [firestore]);
 
-  const { data: deposits, isLoading: isLoadingDeposits } = useCollection<Transaction>(depositsQuery);
+  const { data: rawTransactions, isLoading: isLoadingDeposits } = useRequest<Transaction[]>(depositsQuery);
+  const deposits = useMemo(
+    () =>
+      (rawTransactions || []).filter(
+        (tx) => tx.transactionType === 'Deposit' && (tx.section === 'deposit' || tx.section === 'admin')
+      ),
+    [rawTransactions]
+  );
 
   // 單次讀取會員清單（避免全庫即時監聽耗費讀取量）
   const usersQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'users'), limit(2000)) : null, [firestore]);

@@ -1,8 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { User, LogIn, LogOut, Loader2, Package, Library, Plus, Users2, ChevronDown, Crown, Info, Wallet, Award, Trophy, Calendar, Gift, Ticket, HelpCircle, Bell, Sparkles } from 'lucide-react';
-import { Logo, CrossedCardsIcon, LuckyBagIcon, PPlusIcon, NavDrawIcon, NavCollectionIcon, DiamondIcon, AdminConsoleIcon, CheckInTicketIcon } from '@/components/icons';
+import { User, LogIn, LogOut, Loader2, Package, Library, Plus, ChevronDown, Crown, Info, Wallet, Award, Calendar, HelpCircle, Sparkles } from 'lucide-react';
+import { Logo, PPlusIcon, DiamondIcon, AdminConsoleIcon, CheckInTicketIcon } from '@/components/icons';
 import { useUser, useAuth, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
 import { signOut } from 'firebase/auth';
 import { useRouter, usePathname } from 'next/navigation';
@@ -11,7 +11,6 @@ import { doc } from 'firebase/firestore';
 import type { UserProfile } from '@/types/user-profile';
 import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import type { SystemConfig } from '@/types/system';
 import { userLevels } from '@/components/member-level-crown';
@@ -150,10 +149,9 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                   )}
                 >
                   {isActive && (
-                    <motion.span
-                      layoutId="header-nav-active-pill"
-                      transition={{ type: "spring", stiffness: 480, damping: 36 }}
-                      className="absolute inset-0 rounded-lg bg-amber-400/[0.1] border border-amber-300/35 -z-10"
+                    <span
+                      className="absolute inset-0 rounded-lg bg-amber-400/[0.1] border border-amber-300/35 -z-10 transition-opacity duration-150"
+                      aria-hidden="true"
                     />
                   )}
                   <Icon className={cn(

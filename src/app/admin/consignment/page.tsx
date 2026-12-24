@@ -153,12 +153,12 @@ export default function AdminConsignmentPage() {
           headers: { Authorization: `Bearer ${token}` },
         }),
       ]);
-      const json = await res.json();
-      if (!json.success) throw new Error(json.error || '載入寄售清單失敗');
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) throw new Error(json.error || '載入寄售清單失敗');
       setItems(json.items || []);
       setAgents(Array.isArray(json.agents) ? json.agents : []);
       const cJson = await cRes.json().catch(() => null);
-      if (cJson?.success && Array.isArray(cJson.contracts)) {
+      if (cRes.ok && cJson?.success && Array.isArray(cJson.contracts)) {
         setContracts(cJson.contracts);
       }
     } catch (e: any) {
@@ -171,6 +171,8 @@ export default function AdminConsignmentPage() {
   useEffect(() => {
     if (!isUserLoading && user) {
       loadData();
+    } else if (!isUserLoading) {
+      setLoading(false);
     }
   }, [isUserLoading, user, loadData]);
 
@@ -1183,7 +1185,7 @@ export default function AdminConsignmentPage() {
                 電子合約存證紀錄（{contracts.length} 份）
               </h3>
               <div className="space-y-2">
-                {contracts.slice(0, 20).map((c) => (
+                {contracts.map((c) => (
                   <div
                     key={c.id}
                     className="rounded-xl border border-white/[0.08] bg-white/[0.025] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"

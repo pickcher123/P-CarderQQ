@@ -39,8 +39,8 @@ export async function POST(req: Request) {
     const body = await req.json();
     const cardId = String(body.cardId || '').trim();
     const isSharedB = body.source === 'shared';
-    if (!cardId) {
-      return NextResponse.json({ success: false, error: '缺少卡片 ID' }, { status: 400 });
+    if (!cardId || cardId.includes('/')) {
+      return NextResponse.json({ success: false, error: '無效的卡片 ID' }, { status: 400 });
     }
 
     const nowMs = Date.now();

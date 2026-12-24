@@ -1550,8 +1550,8 @@ export default function UsersAdminPage() {
   const usersQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'users'), limit(1000)) : null, [firestore]);
   const { data: users, isLoading, forceRefetch } = useCollection<UserProfile>(usersQuery);
 
-  const poolsQuery = useMemoFirebase(() => firestore ? collection(firestore, 'cardPools') : null, [firestore]);
-  const { data: allPools } = useCollection<any>(poolsQuery);
+  const poolsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'cardPools'), limit(200)) : null, [firestore]);
+  const { data: allPools } = useRequest<any[]>(poolsQuery);
 
   const eventPoolOptions = useMemo(() => {
     if (!allPools) return [];

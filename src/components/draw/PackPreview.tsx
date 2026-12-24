@@ -432,6 +432,7 @@ export function PackPreview({
             {/* 活動兌換券領取彈窗 */}
             <PromoRedeemModal 
                 open={isPromoModalOpen} 
+                initialTab="redeem"
                 onOpenChange={(open) => {
                     setIsPromoModalOpen(open);
                     if (!open) {

@@ -113,33 +113,35 @@ interface FirestoreErrorInfo {
 }
 
 function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  console.error('Firestore Error Object: ', error);
-  const auth = getAuth(getApp());
-  
-  // 紀錄完整的除錯資訊到 console
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid || 'unknown',
-      email: auth.currentUser?.email || 'unknown',
-      emailVerified: auth.currentUser?.emailVerified || false,
-      isAnonymous: auth.currentUser?.isAnonymous || false,
-      tenantId: auth.currentUser?.tenantId || null,
-      providerInfo: auth.currentUser?.providerData.map(provider => ({
-        providerId: provider.providerId,
-        displayName: provider.displayName || '',
-        email: provider.email || '',
-        photoUrl: provider.photoURL || ''
-      })) || []
-    },
-    operationType,
-    path
-  };
-  console.error('Firestore Error Info: ', errInfo.error, errInfo.path, errInfo.authInfo);
+  const errMsg = error instanceof Error ? error.message : String(error);
+  if (process.env.NODE_ENV !== 'production') {
+    const auth = getAuth(getApp());
+    const errInfo: FirestoreErrorInfo = {
+      error: errMsg,
+      authInfo: {
+        userId: auth.currentUser?.uid || 'unknown',
+        email: auth.currentUser?.email || 'unknown',
+        emailVerified: auth.currentUser?.emailVerified || false,
+        isAnonymous: auth.currentUser?.isAnonymous || false,
+        tenantId: auth.currentUser?.tenantId || null,
+        providerInfo: auth.currentUser?.providerData.map(provider => ({
+          providerId: provider.providerId,
+          displayName: provider.displayName || '',
+          email: provider.email || '',
+          photoUrl: provider.photoURL || ''
+        })) || []
+      },
+      operationType,
+      path
+    };
+    console.error('Firestore Error Info: ', errInfo.error, errInfo.path, errInfo.authInfo);
+  } else {
+    console.error('Firestore Error:', operationType, path);
+  }
 
   // 轉換為親切提示
   let userFriendlyMessage = '系統發生異常，請稍後再試。';
-  const errorMessage = errInfo.error.toLowerCase();
+  const errorMessage = errMsg.toLowerCase();
 
   if (errorMessage.includes('permission')) {
     userFriendlyMessage = '權限不足，請重新整理頁面。';
@@ -400,7 +402,8 @@ export default function OpenPackPage() {
             setIsReleasingLock(false);
         }
     }, [firestore, poolId, user, isReleasingLock, toast]);
-    const initialDrawCount = parseInt(searchParams.get('draws') || '1', 10);
+    const rawInitialDraws = parseInt(searchParams.get('draws') || '1', 10);
+    const initialDrawCount = Number.isFinite(rawInitialDraws) && rawInitialDraws >= 1 ? Math.min(100, rawInitialDraws) : 1;
     const isUsingTicket = searchParams.get('useTicket') === 'true';
     const isUsingEventTicket = searchParams.get('useEventTicket') === 'true';
     const isTrialParam = searchParams.get('trial') === 'true';
@@ -893,7 +896,7 @@ export default function OpenPackPage() {
                     }
                 } else if (useTicketMode) {
                     if (poolData.allowFreeDraw === false) throw new Error('此卡池目前未開放免費抽卡券兌換。');
-                    if (tickets < 1 && localTickets < 1) throw new Error('您的活動免費抽卡券不足，請先至選單中的免費領取活動獲取！');
+                    if (tickets < 1 && localTickets < 1) throw new Error('您的活動免費抽卡券不足，請先至「會員中心 → 兌換碼」領取！');
                 } else {
                     if (balance < cost) throw new Error('點數不足，無法抽卡。');
                 }

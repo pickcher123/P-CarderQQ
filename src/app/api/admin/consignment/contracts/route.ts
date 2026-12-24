@@ -143,6 +143,7 @@ export async function POST(req: Request) {
           'value',
           'consignmentPlan',
           'consignmentAgreedValue',
+          'consignmentPayoutRate',
           'consignmentRentCurrency',
           'consignmentStatus',
           'consignmentNote',
@@ -157,6 +158,11 @@ export async function POST(req: Request) {
     }
     const agentData = (agentSnap.data() || {}) as Record<string, any>;
     const agentName = String(agentData.name || agentId).trim();
+    const agentDefaultRateRaw = Number(agentData.defaultConsignmentRate);
+    const agentDefaultRate =
+      Number.isFinite(agentDefaultRateRaw) && agentDefaultRateRaw > 0 && agentDefaultRateRaw <= 1
+        ? agentDefaultRateRaw
+        : 0.9;
 
     const cardsSnapshot = agentCardsSnap.docs
       .map((d) => {
@@ -173,6 +179,11 @@ export async function POST(req: Request) {
             ? Math.round(Number(c.consignmentAgreedValue))
             : liveVal;
         const rewardTier = agreedVal >= 8000 ? 'A' : agreedVal >= 3000 ? 'B' : agreedVal >= 600 ? 'C' : 'D';
+        const cardRateRaw = Number(c.consignmentPayoutRate);
+        const payoutRate =
+          Number.isFinite(cardRateRaw) && cardRateRaw > 0 && cardRateRaw <= 1
+            ? cardRateRaw
+            : agentDefaultRate;
         return {
           cardId: d.id,
           cardTitle: String(c.name || c.title || '未命名卡片').trim(),
@@ -181,7 +192,8 @@ export async function POST(req: Request) {
           agreedValue: agreedVal,
           planType: c.consignmentPlan as 'standard_cycle' | 'flagship_rent',
           rentCurrency: c.consignmentRentCurrency === 'diamonds' ? 'diamonds' : 'cash',
-          payoutCash90: Math.round(agreedVal * 0.9),
+          payoutRate,
+          payoutCash90: Math.round(agreedVal * payoutRate),
           note: String(c.consignmentNote || '').trim(),
         };
       })

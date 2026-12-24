@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useMemo, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { SafeImage } from '@/components/safe-image';
 import { Button } from '@/components/ui/button';
-import { Layers, Gem, Package, Disc3, Info, Sparkles, ChevronRight, Star, Trophy, Clock, Settings, Dices, Search, X, Heart, BellRing, ArrowUpDown, Eye, Gift, LayoutGrid, ArrowLeft, Crown } from 'lucide-react';
+import { Gem, Package, Disc3, Sparkles, ChevronRight, Settings, Search, X, Heart, BellRing, ArrowUpDown, Eye, Gift, LayoutGrid, ArrowLeft, Crown } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCollection, useFirestore, useMemoFirebase, useDoc, useUser } from "@/firebase";
 import { collection, query, orderBy, doc, where } from "firebase/firestore";
@@ -14,13 +15,16 @@ import { usePoolCardsMap } from "@/lib/pool-cards-cache";
 import { useFavoritePools } from "@/hooks/use-favorite-pools";
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { PoolCard } from '@/components/pool-card';
 import { DrawRevolvingStage } from '@/components/draw/draw-revolving-stage';
-import { DrawHubSelector, DrawModeSwitcher } from '@/components/draw/DrawModeSwitcher';
+import { DrawModeSwitcher } from '@/components/draw/DrawModeSwitcher';
 import { SportCategoryIcon, resolveSportCategoryKey, type SportCategoryKey } from '@/components/icons';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { useFeatureFlags } from '@/hooks/use-feature-flags';
 import { HallOfFameMarquee } from '@/components/hall-of-fame-marquee';
+
+const PoolCard = dynamic(() => import('@/components/pool-card').then((m) => m.PoolCard), {
+  ssr: false,
+});
 
 interface DrawCategory {
     id: string;
@@ -57,16 +61,6 @@ interface CardPool {
 
 interface CategoryWithCount extends DrawCategory {
     poolCount?: number;
-}
-
-// 與 PoolCard 左上角圓章完全一致的運動小圖示對應
-function getCategorySportIcon(name?: string): string {
-  const s = (name || '').toLowerCase();
-  if (/籃球|nba|basketball|wnba|hoops/.test(s)) return '🏀';
-  if (/棒球|mlb|baseball|bowman|topps|cpbl|npb/.test(s)) return '⚾';
-  if (/足球|soccer|football|fifa|uefa|premier league|laliga|world cup/.test(s)) return '⚽';
-  if (/寶可夢|pokemon|pokémon|ptcg|tcg|皮卡丘|遊戲王|航海王|one piece|yugioh/.test(s)) return '⚡';
-  return '✨';
 }
 
 // 模組級記憶體快取：切換分頁回到抽卡頁時 0ms 秒開主題卡池與全部卡池，不再閃爍或等待
@@ -186,8 +180,19 @@ export default function DrawPage() {
     const pools = cardPools.filter(p => isPoolPubliclyVisible(p, now));
     const isUpcoming = (p: CardPool): boolean => isPoolUpcoming(p, now);
 
+    const getFeaturedEpoch = (p: any): number =>
+      toEpochSec(p?.featuredAt) || toEpochSec(p?.createdAt);
+
     return pools.sort((a, b) => {
         if (sortOption === 'default') {
+            // 精選永遠置頂最前面，再依精選時間由新到舊排序（最新標記精選排第 1）
+            const aFeatured = Boolean(a.isFeatured) ? 1 : 0;
+            const bFeatured = Boolean(b.isFeatured) ? 1 : 0;
+            if (aFeatured !== bFeatured) return bFeatured - aFeatured;
+            if (aFeatured && bFeatured) {
+                const featDiff = getFeaturedEpoch(b) - getFeaturedEpoch(a);
+                if (featDiff !== 0) return featDiff;
+            }
             const aOrder = typeof (a as any).order === 'number' && Number.isFinite((a as any).order) ? (a as any).order : Number.MAX_SAFE_INTEGER;
             const bOrder = typeof (b as any).order === 'number' && Number.isFinite((b as any).order) ? (b as any).order : Number.MAX_SAFE_INTEGER;
             if (aOrder !== bOrder) return aOrder - bOrder;

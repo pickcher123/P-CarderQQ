@@ -29,7 +29,7 @@ import { SafeImage } from '@/components/safe-image';
 import { Card } from '@/components/ui/card';
 import { buildSevenElevenBatchXlsx, type SevenElevenOrderRow } from '@/lib/seven-eleven-xlsx';
 
-type OrderStatus = 'pending' | 'processing' | 'shipped' | 'cancelled';
+type OrderStatus = 'pending' | 'processing' | 'shipped' | 'cancelled' | 'redeemed';
 
 interface ShippedCard {
     cardId: string;
@@ -1132,7 +1132,7 @@ export default function ShippingAdminPage() {
                                                 }}
                                                 placeholder="輸入交貨便單號"
                                                 className="h-9 w-36 bg-slate-50 border-slate-200 text-xs font-bold font-mono tabular-nums text-slate-900"
-                                                disabled={order.status === 'cancelled'}
+                                                disabled={order.status === 'cancelled' || order.status === 'redeemed'}
                                             />
                                             {order.shippingMethod === '7-11' && currentTracking.trim() && (
                                                 <Button
