@@ -83,6 +83,7 @@ const sidebarNavItems: NavSection[] = [
     items: [
       { href: '/admin', label: '營運總覽', icon: LayoutDashboard, permission: null, desc: '即時數據與核心狀態' },
       { href: '/admin/reports', label: '營業報表', icon: BarChartHorizontal, permission: 'reports', desc: '營收與毛利分析' },
+      { href: '/admin/risk-control', label: '風險控管', icon: ShieldAlert, permission: 'reports', desc: '全站與分池 RTP、毛利率與玩家盈虧監控' },
       { href: '/admin/orders', label: '交易紀錄', icon: FileText, permission: 'orders', desc: '點數消費流水與轉點紀錄' },
       { href: '/admin/deposits', label: '儲值管理', icon: CreditCard, permission: 'deposits', desc: '金流儲值審核與紀錄' },
       { href: '/admin/agents', label: '業務專區', icon: Handshake, permission: 'agents', desc: '業務業績、寄售分潤與電子合約' },

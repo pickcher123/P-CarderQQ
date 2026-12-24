@@ -104,10 +104,10 @@ const CORE_MODULES = [
   {
     category: '數據與財務',
     items: [
+      { label: '風險控管', desc: '全站 RTP、毛利率與玩家盈虧排行', href: '/admin/risk-control', icon: ShieldAlert },
       { label: '業務專區', desc: '業務業績、寄售分潤與電子合約', href: '/admin/agents', icon: Handshake },
       { label: '交易流水', desc: '點數消費與轉點紀錄', href: '/admin/orders', icon: FileText },
       { label: '儲值審核', desc: '金流儲值審核管理', href: '/admin/deposits', icon: Archive },
-      { label: '會員回饋', desc: '等級權益、轉盤與優惠券', href: '/admin/rewards', icon: ShoppingBag },
     ]
   },
   {
