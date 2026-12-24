@@ -171,16 +171,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
         </div>
         
         <div className="flex items-center justify-end gap-1 sm:gap-2.5 shrink-0 ml-auto">
-            {isUserAdmin && (
-              <Button variant="outline" size="sm" asChild className="hidden md:flex h-8 px-3 rounded-lg border-white/[0.1] text-slate-200 bg-white/[0.04] hover:bg-white/[0.08] hover:border-amber-400/35 hover:text-amber-200 shadow-[0_1px_2px_rgba(0,0,0,0.4)] transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] shrink-0">
-                <Link href="/admin" className="flex items-center">
-                  <AdminConsoleIcon className="h-3.5 w-3.5 text-amber-400/90 mr-1.5 shrink-0" />
-                  <span className="text-xs font-medium tracking-wide">管理後台</span>
-                </Link>
-              </Button>
-            )}
-
-            {/* 電腦版會員中心快速入口（移至右側功能區） */}
+            {/* 電腦版會員中心快速入口（管理員後台入口已收納於右側頭像下拉選單） */}
             {user && (
               <Link
                 href="/profile"

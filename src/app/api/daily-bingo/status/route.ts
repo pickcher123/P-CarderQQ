@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
-import { FieldPath } from 'firebase-admin/firestore';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
 import {
   isValidBingoPhone,
   normalizeDailyBingoConfig,
   resolveDailyBingoSchedule,
+  shiftTaiwanDateStr,
   type DailyBingoConfig,
   type DailyBingoPickPublic,
   type DailyBingoWinnerRecord,
@@ -130,7 +130,7 @@ export async function GET(req: Request) {
 
     const myWin = publicWinners.find((w) => w.isMe) || null;
 
-    // 查詢最近 3 期已開獎的歷史中獎號碼與中獎名單（使用文件 ID 降冪索引，免額外複合索引）
+    // 查詢最近 3 期已開獎的歷史中獎號碼與中獎名單（以直讀近 14 日文件 ID 批次取得，零索引依賴且極速）
     let recentDraws: Array<{
       dateStr: string;
       totalNumbers: number;
@@ -140,16 +140,17 @@ export async function GET(req: Request) {
       winners: typeof publicWinners;
     }> = [];
     try {
-      const recentSnap = await db
-        .collection('dailyBingoRounds')
-        .orderBy(FieldPath.documentId(), 'desc')
-        .limit(15)
-        .get();
+      const candidateRefs = Array.from({ length: 15 }, (_, idx) =>
+        db.collection('dailyBingoRounds').doc(shiftTaiwanDateStr(schedule.roundDateStr, -idx))
+      );
+      const candidateSnaps = await db.getAll(...candidateRefs);
+      const seenDates = new Set<string>();
 
-      for (const docSnap of recentSnap.docs) {
-        if (recentDraws.length >= 3) break;
+      const pushDrawnDoc = (docSnap: FirebaseFirestore.DocumentSnapshot) => {
+        if (!docSnap.exists || seenDates.has(docSnap.id)) return;
         const d = docSnap.data() || {};
-        if (d.status !== 'drawn' || !Array.isArray(d.winners) || d.winners.length === 0) continue;
+        if (d.status !== 'drawn' || !Array.isArray(d.winners) || d.winners.length === 0) return;
+        seenDates.add(docSnap.id);
         const list = (d.winners as DailyBingoWinnerRecord[]).map((w) => ({
           number: w.number,
           tierId: w.tierId,
@@ -168,7 +169,29 @@ export async function GET(req: Request) {
           matchedWinnersCount: list.filter((w) => Boolean(w.displayName)).length,
           winners: list,
         });
+      };
+
+      for (const snap of candidateSnaps) {
+        if (recentDraws.length >= 3) break;
+        pushDrawnDoc(snap);
       }
+
+      // 若近 14 天內不足 3 期已開獎，回退查詢所有已開獎文件並依日期降冪補齊（單欄位等值查詢免複合索引）
+      if (recentDraws.length < 3) {
+        const fallbackSnap = await db
+          .collection('dailyBingoRounds')
+          .where('status', '==', 'drawn')
+          .limit(30)
+          .get();
+        const sortedDocs = [...fallbackSnap.docs].sort((a, b) => b.id.localeCompare(a.id));
+        for (const docSnap of sortedDocs) {
+          if (recentDraws.length >= 3) break;
+          pushDrawnDoc(docSnap);
+        }
+      }
+
+      recentDraws.sort((a, b) => b.dateStr.localeCompare(a.dateStr));
+      recentDraws = recentDraws.slice(0, 3);
     } catch (histErr) {
       console.warn('[GET /api/daily-bingo/status] 讀取近三期開獎紀錄失敗:', histErr);
     }
