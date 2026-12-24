@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyUserRequest } from '@/lib/server-auth';
+import { extractMemberCode, extractMemberNumber } from '@/lib/member-number';
+import { ensureUserMemberNumber } from '@/lib/member-number-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,6 +99,8 @@ export async function POST(req: NextRequest) {
 
     let persisted = false;
     let skippedReason: string | null = null;
+    let assignedMemberNumber: number | null = null;
+    let assignedMemberNo = '';
 
     // 若帶有使用者認證 Token 且要求後端直接存證（含自動保持登入回訪偵測），以 Admin SDK Transaction 精準寫入並防多開分頁併發重複洗版
     if (body?.persist === true && req.headers.get('authorization')?.startsWith('Bearer ')) {
@@ -113,6 +117,8 @@ export async function POST(req: NextRequest) {
         const txResult = await db.runTransaction(async (tx) => {
           const userSnap = await tx.get(userRef);
           const userData = (userSnap.exists ? userSnap.data() : {}) as Record<string, any>;
+          const existingNum = extractMemberNumber(userData);
+          const existingCode = extractMemberCode(userData);
           const lastLogMs = Math.max(
             toMs(userData.lastSessionLoggedAt),
             toMs(userData.lastLoginAt)
@@ -123,7 +129,13 @@ export async function POST(req: NextRequest) {
               { lastActiveAt: FieldValue.serverTimestamp(), lastLoginIp: ip },
               { merge: true }
             );
-            return { persisted: false, skippedReason: 'cooldown' };
+            return {
+              persisted: false,
+              skippedReason: 'cooldown',
+              memberNumber: existingNum,
+              memberNo: existingCode,
+              needsMemberNumber: !existingNum || !userData.memberNo,
+            };
           }
 
           const username = String(
@@ -163,11 +175,32 @@ export async function POST(req: NextRequest) {
             { merge: true }
           );
 
-          return { persisted: true, skippedReason: null };
+          return {
+            persisted: true,
+            skippedReason: null,
+            memberNumber: existingNum,
+            memberNo: existingCode,
+            needsMemberNumber: !existingNum || !userData.memberNo,
+          };
         });
 
         persisted = txResult.persisted;
         skippedReason = txResult.skippedReason;
+        assignedMemberNumber = txResult.memberNumber;
+        assignedMemberNo = txResult.memberNo;
+
+        // 確保每位註冊／登入會員都擁有永久不變的會員編號（僅在尚未配號時才觸碰計數器，零日常負擔）
+        if (txResult.needsMemberNumber) {
+          try {
+            const ensured = await ensureUserMemberNumber(db, uid);
+            if (ensured) {
+              assignedMemberNumber = ensured.memberNumber;
+              assignedMemberNo = ensured.memberNo;
+            }
+          } catch (err) {
+            console.error('[record-login] ensureUserMemberNumber error:', err);
+          }
+        }
       }
     }
 
@@ -175,6 +208,8 @@ export async function POST(req: NextRequest) {
       ok: true,
       persisted,
       skippedReason,
+      memberNumber: assignedMemberNumber,
+      memberNo: assignedMemberNo || null,
       logData: {
         userId: body?.userId || '',
         email: body?.email || '',

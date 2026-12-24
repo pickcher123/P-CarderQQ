@@ -3,6 +3,10 @@ import { Timestamp } from "firebase/firestore";
 
 export interface UserProfile {
   id: string;
+  memberNumber?: number; // 永久遞增會員序號（1, 2, 3...，由後端原子配發，刪帳號亦不變動）
+  memberNo?: string; // 全站統一會員編號（如 PC-0001）
+  memberCode?: string; // 舊欄位相容別名
+  memberNumberAssignedAt?: Timestamp; // 永久會員編號配發時間
   username: string;
   hasChangedUsername?: boolean; // 新增：紀錄是否已修改過會員名稱
   realName?: string; // 新增：出貨用真實姓名

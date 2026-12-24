@@ -71,6 +71,7 @@ import type { SystemConfig } from "@/types/system";
 import { getBonusMultiplier } from "@/lib/bonus-event";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn, toSafeDate } from "@/lib/utils";
+import { extractMemberCode } from "@/lib/member-number";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -1349,6 +1350,7 @@ export default function UnifiedMemberCenterPage() {
     const [address, setAddress] = useState('');
     const [isSaving, setIsSaving] = useState(false);
     const [isCopiedUid, setIsCopiedUid] = useState(false);
+    const [isCopiedMemberNo, setIsCopiedMemberNo] = useState(false);
     const [activeTab, setActiveTab] = useState<string>('vip');
 
     useEffect(() => {
@@ -1538,6 +1540,16 @@ export default function UnifiedMemberCenterPage() {
         }
     };
 
+    const memberCodeDisplay = useMemo(() => extractMemberCode(userProfile), [userProfile]);
+
+    const handleCopyMemberNo = () => {
+        if (!memberCodeDisplay) return;
+        navigator.clipboard.writeText(memberCodeDisplay);
+        setIsCopiedMemberNo(true);
+        toast({ title: "已複製會員編號", description: memberCodeDisplay });
+        setTimeout(() => setIsCopiedMemberNo(false), 2000);
+    };
+
     const handleCopyUid = () => {
         if (!userProfile?.id) return;
         navigator.clipboard.writeText(userProfile.id);
@@ -1626,7 +1638,25 @@ export default function UnifiedMemberCenterPage() {
                                         )}
                                     </span>
                                 </div>
-                                <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                                <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-400">
+                                    {memberCodeDisplay && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={handleCopyMemberNo}
+                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/10 hover:bg-amber-400/20 border border-amber-300/35 font-mono tabular-nums text-[10.5px] font-bold text-[#FDE68A] transition-colors cursor-pointer"
+                                                title="點擊複製永久會員編號"
+                                            >
+                                                <span>{memberCodeDisplay}</span>
+                                                {isCopiedMemberNo ? (
+                                                    <Check className="w-3 h-3 text-emerald-400" />
+                                                ) : (
+                                                    <Copy className="w-2.5 h-2.5 opacity-75" />
+                                                )}
+                                            </button>
+                                            <span className="text-slate-600">·</span>
+                                        </>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={handleCopyUid}

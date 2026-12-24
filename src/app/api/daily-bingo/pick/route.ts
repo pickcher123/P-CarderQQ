@@ -12,6 +12,7 @@ import {
   resolveDailyBingoSchedule,
   type DailyBingoConfig,
 } from '@/lib/daily-bingo';
+import { extractMemberCode } from '@/lib/member-number';
 
 export const dynamic = 'force-dynamic';
 
@@ -139,7 +140,7 @@ export async function POST(req: Request) {
         String(userData.displayName || '').trim() ||
         '神秘藏家';
       const displayName = maskBingoDisplayName(rawDisplay);
-      const memberCode = formatBingoMemberCode(uid, userData.memberNo || userData.memberCode);
+      const memberCode = formatBingoMemberCode(uid, extractMemberCode(userData) || userData.memberNo || userData.memberCode);
       const pickedAtMs = Date.now();
 
       picks[numKey] = {

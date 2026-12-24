@@ -327,8 +327,12 @@ function LoginContent() {
             await setDoc(userRef, { role: 'admin' }, { merge: true });
         }
 
-        // 確認會員文件就緒後再記錄登入軌跡（後端 Admin SDK 安全寫入 lastLoginAt 與登入日誌）
-        void recordUserLoginEvent(user.uid, user.email, user.displayName, user.photoURL, 'google');
+        // 確認會員文件就緒後再記錄登入軌跡並自動配發永久會員編號（後端 Admin SDK 安全寫入）
+        if (!userSnap.exists()) {
+            await recordUserLoginEvent(user.uid, user.email, user.displayName, user.photoURL, 'google');
+        } else {
+            void recordUserLoginEvent(user.uid, user.email, user.displayName, user.photoURL, 'google');
+        }
         
         const redirectParam = searchParams.get('redirect');
         const userDocData = userSnap.data();
@@ -417,8 +421,8 @@ function LoginContent() {
             createdAt: serverTimestamp(),
         });
 
-        // 記錄登入/註冊軌跡（確認會員文件建立完成後再呼叫後端 Admin SDK 寫入）
-        void recordUserLoginEvent(user.uid, registerEmail, registerUsername, null, 'register');
+        // 記錄登入/註冊軌跡並立即配發永久會員編號（確認會員文件建立完成後由後端 Admin SDK 原子寫入）
+        await recordUserLoginEvent(user.uid, registerEmail, registerUsername, null, 'register');
 
         // 套用推薦碼 (若有填寫)
         if (referralCode.trim()) {

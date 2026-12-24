@@ -3,6 +3,7 @@
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useFirestore, useUser } from '@/firebase';
 import { collection, doc, getCountFromServer, getDoc, query, orderBy, limit, onSnapshot, where } from 'firebase/firestore';
+import { extractMemberCode, extractMemberNumber, formatMemberHash } from '@/lib/member-number';
 
 interface WelcomeMeteor {
   id: string;
@@ -13,16 +14,22 @@ interface WelcomeMeteor {
   label?: string;
 }
 
-/** 優先取「會員名稱」(username，絕不顯示 Google 本名)；若無則取後台會員編號 (#0001) */
+/** 優先取「會員名稱」(username，絕不顯示 Google 本名)；若無則取永久統一會員編號 (PC-0001 / #0001) */
 function resolvePlayerMeteorLabel(data?: Record<string, any> | null): string | undefined {
   if (!data) return undefined;
   const rawUsername = String(data.username || data.nickname || '').trim();
   if (rawUsername && !rawUsername.includes('@') && rawUsername.length <= 20) {
     return rawUsername;
   }
-  const rawMemberNo = String(
-    data.memberNumber || data.memberNo || data.memberCode || data.memberId || ''
-  ).trim();
+  const unifiedCode = extractMemberCode(data);
+  if (unifiedCode && unifiedCode.length <= 16) {
+    return unifiedCode;
+  }
+  const memberNum = extractMemberNumber(data);
+  if (memberNum) {
+    return formatMemberHash(memberNum);
+  }
+  const rawMemberNo = String(data.memberId || '').trim();
   if (rawMemberNo && rawMemberNo.length <= 16) {
     return rawMemberNo.startsWith('#') ? rawMemberNo : `#${rawMemberNo}`;
   }

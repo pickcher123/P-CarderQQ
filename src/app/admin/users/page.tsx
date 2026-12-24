@@ -38,6 +38,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { MemberLevelCrown, userLevels } from '@/components/member-level-crown';
 import { cn, toSafeDate } from '@/lib/utils';
+import { extractMemberCode, extractMemberNumber, formatMemberCode, formatMemberHash } from '@/lib/member-number';
 import { Card, CardContent } from '@/components/ui/card';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { PPlusIcon } from '@/components/icons';
@@ -205,6 +206,12 @@ function UserDetailsDialog({ user }: { user: UserProfile }) {
                                             <h3 className="mt-4 font-black text-lg text-slate-900 break-all">{user.username}</h3>
                                             <Badge variant="outline" className="mt-2 text-[10px] uppercase font-black text-slate-600 border-slate-300">{user.role}</Badge>
                                             <div className="mt-6 w-full space-y-3 text-xs">
+                                                <div className="flex justify-between border-b border-slate-100 pb-2">
+                                                    <span className="text-slate-500 font-black uppercase text-[9px]">永久會員編號</span>
+                                                    <span className="font-mono tabular-nums font-black text-amber-700">
+                                                        {extractMemberCode(user) || '待同步'}
+                                                    </span>
+                                                </div>
                                                 <div className="flex justify-between border-b border-slate-100 pb-2">
                                                     <span className="text-slate-500 font-black uppercase text-[9px]">註冊日期</span>
                                                     <span className="font-code font-bold text-slate-700">{toSafeDate(user.createdAt) ? format(toSafeDate(user.createdAt)!, 'yyyy-MM-dd') : '-'}</span>
@@ -1412,6 +1419,7 @@ export default function UsersAdminPage() {
   const [isEventLogsOpen, setIsEventLogsOpen] = useState(false);
   const isSuperAdmin = isSuperAdminEmail(currentUser?.email);
   const [isSyncingAdmins, setIsSyncingAdmins] = useState(false);
+  const [isSyncingMemberNos, setIsSyncingMemberNos] = useState(false);
 
   // 支援從「登入軌跡」等其他後台頁面帶入 ?search=UID 深連結自動定位會員
   useEffect(() => {
@@ -1579,20 +1587,78 @@ export default function UsersAdminPage() {
     }
   };
 
-  // 依註冊日期由舊到新計算穩定的會員編號 (#0001, #0002...)
-  const memberNumberMap = useMemo(() => {
-    const map = new Map<string, number>();
-    if (!users) return map;
-    const sortedByJoin = [...users].sort((a, b) => {
+  const handleSyncMemberNumbers = async () => {
+    if (!currentUser || isSyncingMemberNos) return;
+    setIsSyncingMemberNos(true);
+    try {
+      const idToken = await currentUser.getIdToken();
+      const res = await fetch('/api/admin/users/sync-member-numbers', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || '同步會員編號失敗');
+      }
+      toast({
+        title: '✅ 永久會員編號已同步完成',
+        description: `共掃描 ${data.totalUsers} 位會員，本次新配發 ${data.newlyAssigned} 位、格式標準化 ${data.normalizedFormat} 位，目前最新編號至 ${formatMemberCode(data.lastMemberNumber) || '-'}。`,
+      });
+      forceRefetch?.();
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: '同步會員編號失敗',
+        description: err?.message || '請稍後再試',
+      });
+    } finally {
+      setIsSyncingMemberNos(false);
+    }
+  };
+
+  // 優先使用資料庫永久編號 (memberNumber)；僅對尚未補寫的舊會員做暫時估算
+  const { memberNumberMap, unassignedMemberCount } = useMemo(() => {
+    const map = new Map<string, { num: number; code: string; persisted: boolean }>();
+    if (!users) return { memberNumberMap: map, unassignedMemberCount: 0 };
+
+    let maxPersisted = 0;
+    const unassigned: UserProfile[] = [];
+
+    for (const u of users) {
+      const persistedNum = extractMemberNumber(u);
+      if (persistedNum) {
+        if (persistedNum > maxPersisted) maxPersisted = persistedNum;
+        map.set(u.id, {
+          num: persistedNum,
+          code: formatMemberCode(persistedNum),
+          persisted: true,
+        });
+      } else {
+        unassigned.push(u);
+      }
+    }
+
+    unassigned.sort((a, b) => {
       const timeA = toSafeDate(a.createdAt)?.getTime() ?? Number.MAX_SAFE_INTEGER;
       const timeB = toSafeDate(b.createdAt)?.getTime() ?? Number.MAX_SAFE_INTEGER;
       if (timeA !== timeB) return timeA - timeB;
       return a.id.localeCompare(b.id);
     });
-    sortedByJoin.forEach((u, idx) => {
-      map.set(u.id, idx + 1);
-    });
-    return map;
+
+    let cursor = maxPersisted;
+    for (const u of unassigned) {
+      cursor += 1;
+      map.set(u.id, {
+        num: cursor,
+        code: formatMemberCode(cursor),
+        persisted: false,
+      });
+    }
+
+    return { memberNumberMap: map, unassignedMemberCount: unassigned.length };
   }, [users]);
 
   const getLevelRank = (level?: string) => {
@@ -1603,7 +1669,7 @@ export default function UsersAdminPage() {
   const filteredUsers = useMemo(() => {
     if (!users) return [];
     const q = searchTerm.trim().toLowerCase();
-    const numericQ = q.replace(/^#/, '');
+    const numericQ = q.replace(/^(?:pc-|#)/, '').replace(/^0+(?=\d)/, '');
 
     const result = users.filter(u => {
       if (roleFilter === 'admin' && u.role !== 'admin') return false;
@@ -1612,15 +1678,18 @@ export default function UsersAdminPage() {
       if (levelFilter !== 'all' && (u.userLevel || '新手收藏家') !== levelFilter) return false;
 
       if (!q) return true;
-      const memberNo = memberNumberMap.get(u.id);
-      const formattedNo = memberNo ? `#${String(memberNo).padStart(4, '0')}` : '';
+      const memberInfo = memberNumberMap.get(u.id);
+      const memberNo = memberInfo?.num;
+      const formattedHash = memberNo ? formatMemberHash(memberNo).toLowerCase() : '';
+      const formattedCode = memberInfo?.code ? memberInfo.code.toLowerCase() : '';
       return (
         u.username?.toLowerCase().includes(q) ||
         u.email?.toLowerCase().includes(q) ||
         u.id.toLowerCase().includes(q) ||
         (u.agentName && u.agentName.toLowerCase().includes(q)) ||
-        formattedNo.includes(q) ||
-        (memberNo !== undefined && String(memberNo) === numericQ)
+        formattedHash.includes(q) ||
+        formattedCode.includes(q) ||
+        (memberNo !== undefined && numericQ.length > 0 && String(memberNo) === numericQ)
       );
     });
 
@@ -1628,8 +1697,8 @@ export default function UsersAdminPage() {
     return result.sort((a, b) => {
       switch (sortKey) {
         case 'memberNo': {
-          const numA = memberNumberMap.get(a.id) ?? 0;
-          const numB = memberNumberMap.get(b.id) ?? 0;
+          const numA = memberNumberMap.get(a.id)?.num ?? 0;
+          const numB = memberNumberMap.get(b.id)?.num ?? 0;
           return (numA - numB) * dir;
         }
         case 'name': {
@@ -1692,7 +1761,7 @@ export default function UsersAdminPage() {
         <div className="relative w-full sm:w-80 lg:w-96 shrink-0">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <Input 
-            placeholder="搜尋編號(#0001)、名稱、Email、業務或 UID..." 
+            placeholder="搜尋編號(PC-0001 / #0001)、名稱、Email、業務或 UID..." 
             className="pl-12 h-11 sm:h-12 bg-white border-slate-200 rounded-2xl shadow-xs font-bold text-slate-900 placeholder:text-slate-400" 
             value={searchTerm} 
             onChange={(e) => setSearchTerm(e.target.value)} 
@@ -1722,6 +1791,30 @@ export default function UsersAdminPage() {
           <span>專屬券派發紀錄</span>
         </Button>
         <BatchGrantFreeTicketsDialog onComplete={() => forceRefetch?.()} />
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isSyncingMemberNos}
+          onClick={handleSyncMemberNumbers}
+          className={cn(
+            "h-10 sm:h-11 px-3.5 rounded-xl font-bold flex items-center gap-1.5 text-xs shrink-0",
+            unassignedMemberCount > 0
+              ? "border-amber-300 text-amber-900 bg-amber-50 hover:bg-amber-100"
+              : "border-slate-200 text-slate-700 bg-white hover:bg-slate-50"
+          )}
+          title="為尚未配發永久編號的會員依註冊順序一次補齊，已配號會員完全不變動"
+        >
+          {isSyncingMemberNos ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <ShieldCheck className="w-4 h-4 text-amber-600" />
+          )}
+          <span>
+            {unassignedMemberCount > 0
+              ? `補齊永久編號 (${unassignedMemberCount})`
+              : '檢查／同步永久編號'}
+          </span>
+        </Button>
       </div>
 
       {/* 篩選與排序列 */}
@@ -1870,14 +1963,25 @@ export default function UsersAdminPage() {
                 {isLoading ? Array.from({ length: 5 }).map((_, i) => (
                     <TableRow key={i}><TableCell colSpan={6} className="p-6"><Skeleton className="h-12 w-full rounded-2xl" /></TableCell></TableRow>
                 )) : filteredUsers.length > 0 ? filteredUsers.map((user) => {
-                    const memberNo = memberNumberMap.get(user.id);
+                    const memberInfo = memberNumberMap.get(user.id);
+                    const memberNo = memberInfo?.num;
+                    const memberCode = memberInfo?.code || formatMemberCode(memberNo);
+                    const isPersistedNo = Boolean(memberInfo?.persisted);
                     const joinedDate = toSafeDate(user.createdAt);
                     return (
                     <TableRow key={user.id} className={cn("hover:bg-slate-50/80 transition-colors border-b-slate-100", isSuperAdminEmail(user.email) && "bg-blue-50/40")}>
                     <TableCell className="pl-6 py-5 whitespace-nowrap">
                         <div className="flex flex-col gap-0.5">
-                            <span className="inline-flex items-center justify-center w-fit px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 font-mono tabular-nums text-xs font-black text-slate-800">
-                                #{String(memberNo ?? 0).padStart(4, '0')}
+                            <span
+                              className={cn(
+                                "inline-flex items-center justify-center w-fit px-2 py-0.5 rounded-lg border font-mono tabular-nums text-xs font-black",
+                                isPersistedNo
+                                  ? "bg-amber-50 border-amber-200 text-amber-900"
+                                  : "bg-slate-100 border-dashed border-slate-300 text-slate-600"
+                              )}
+                              title={isPersistedNo ? `永久固定會員編號 (${formatMemberHash(memberNo)})` : '尚未寫入資料庫，點擊上方「補齊永久編號」即可固定'}
+                            >
+                                {memberCode || formatMemberHash(memberNo)}
                             </span>
                             <span className="text-[10px] font-mono tabular-nums text-slate-400">
                                 {joinedDate ? format(joinedDate, 'yyyy/MM/dd') : '-'}
