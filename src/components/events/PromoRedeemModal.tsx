@@ -29,6 +29,7 @@ import {
     Crown
 } from 'lucide-react';
 import { DailyBingoPanel } from './DailyBingoPanel';
+import { VipDailyChestCard } from '@/components/vip-daily-chest-card';
 import { DEFAULT_DAILY_BINGO_CONFIG, resolveDailyBingoSchedule } from '@/lib/daily-bingo';
 import { getTaiwanDateString } from '@/lib/daily-wheel';
 import { Button } from '@/components/ui/button';
@@ -121,17 +122,26 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
             cancelled = true;
         };
     }, [open, showPromoCodeHints]);
-    const resolveSafeTab = (tab?: string): 'wheel' | 'redeem' | 'history' => {
-        if (tab === 'redeem' || tab === 'history') return tab;
+    const resolveSafeTab = (tab?: string): 'wheel' | 'vip' | 'redeem' | 'history' => {
+        if (tab === 'redeem' || tab === 'history' || tab === 'vip') return tab;
         return 'wheel';
     };
     const [selectedTab, setSelectedTab] = useState<'wheel' | 'vip' | 'redeem' | 'referral' | 'history'>(
         resolveSafeTab(initialTab)
     );
+    const [dailySection, setDailySection] = useState<'bingo' | 'vip-chest'>(
+        initialTab === 'vip' ? 'vip-chest' : 'bingo'
+    );
 
     useEffect(() => {
-        if (open && initialTab) {
-            setSelectedTab(resolveSafeTab(initialTab));
+        if (open) {
+            if (initialTab) {
+                setSelectedTab(resolveSafeTab(initialTab));
+                setDailySection(initialTab === 'vip' ? 'vip-chest' : 'bingo');
+            } else {
+                setSelectedTab('wheel');
+                setDailySection('bingo');
+            }
         }
     }, [open, initialTab]);
     const [claimedHistory, setClaimedHistory] = useState<ClaimHistoryItem[]>([]);
@@ -795,7 +805,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                 <DialogContent
                     className={cn(
                         "w-[calc(100vw-16px)] sm:w-full h-auto max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] border border-amber-300/25 rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.9)] text-slate-100",
-                        isRedeemMode ? "sm:max-w-lg" : "sm:max-w-2xl"
+                        isRedeemMode ? "sm:max-w-lg" : "sm:max-w-3xl"
                     )}
                 >
                     {/* 頂部香檳金光線邊條與四角精雕角標 */}
@@ -814,31 +824,88 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                 {isRedeemMode ? (
                                     <KeyRound className="w-5 h-5 text-[#FDE68A]" />
                                 ) : (
-                                    <Ticket className="w-5 h-5 text-[#FDE68A]" />
+                                    <Gift className="w-5 h-5 text-[#FDE68A]" />
                                 )}
                             </div>
                             <div className="min-w-0">
                                 <DialogTitle className="text-base sm:text-lg font-black tracking-wide flex items-center gap-2">
                                     <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
-                                        {isRedeemMode ? '兌換碼中心' : '每日 Bingo'}
+                                        {isRedeemMode ? '兌換碼中心' : '每日抽獎'}
                                     </span>
                                     {!isRedeemMode && (
                                         <span className="rounded-full border border-amber-300/40 bg-amber-400/15 px-2 py-0.5 text-[10px] font-black text-[#FDE68A]">
-                                            免費抽鑽石
+                                            Bingo · VIP 寶箱
                                         </span>
                                     )}
                                 </DialogTitle>
                                 <DialogDescription className="sr-only">
-                                    {isRedeemMode ? '活動優惠代碼兌換中心' : '每晚 22:00 開放免費搶 1 號，每晚 21:00 開獎送鑽石'}
+                                    {isRedeemMode ? '活動優惠代碼兌換中心' : '每日抽獎中心，包含每日 Bingo 免費搶號與 VIP 每日專屬寶箱'}
                                 </DialogDescription>
                             </div>
                         </div>
                     </DialogHeader>
 
+                    {/* 1.5 每日抽獎雙區塊切換列（每日 Bingo / VIP 寶箱） */}
+                    {!isRedeemMode && (
+                        <div className="px-3.5 sm:px-5 pt-3 pb-2.5 border-b border-white/[0.07] bg-black/35 shrink-0">
+                            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-black/50 border border-white/[0.08]">
+                                <button
+                                    type="button"
+                                    onClick={() => setDailySection('bingo')}
+                                    className={cn(
+                                        'h-10 rounded-lg text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer',
+                                        dailySection === 'bingo'
+                                            ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_14px_rgba(251,191,36,0.28)]'
+                                            : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
+                                    )}
+                                >
+                                    <Ticket className="w-4 h-4 shrink-0" />
+                                    <span>每日 Bingo</span>
+                                    <span
+                                        className={cn(
+                                            'hidden sm:inline-flex text-[10px] font-bold px-1.5 py-0.5 rounded-full',
+                                            dailySection === 'bingo'
+                                                ? 'bg-black/15 text-[#120d02]'
+                                                : 'bg-amber-400/15 text-[#FDE68A]'
+                                        )}
+                                    >
+                                        免費抽鑽
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setDailySection('vip-chest')}
+                                    className={cn(
+                                        'h-10 rounded-lg text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer',
+                                        dailySection === 'vip-chest'
+                                            ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_14px_rgba(251,191,36,0.28)]'
+                                            : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
+                                    )}
+                                >
+                                    <Crown className="w-4 h-4 shrink-0" />
+                                    <span>VIP 寶箱</span>
+                                    <span
+                                        className={cn(
+                                            'hidden sm:inline-flex text-[10px] font-bold px-1.5 py-0.5 rounded-full',
+                                            dailySection === 'vip-chest'
+                                                ? 'bg-black/15 text-[#120d02]'
+                                                : 'bg-amber-400/15 text-[#FDE68A]'
+                                        )}
+                                    >
+                                        每日開箱
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
                     {/* 2. 內容展艙 */}
                     <div className="flex-1 p-3.5 sm:p-5 space-y-4 overflow-y-auto overscroll-contain bg-[radial-gradient(ellipse_75%_35%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]">
-                        {/* 1. 每日 Bingo */}
-                        {!isRedeemMode && <DailyBingoPanel />}
+                        {/* 1. 每日抽獎雙區塊：每日 Bingo / VIP 寶箱 */}
+                        {!isRedeemMode && dailySection === 'bingo' && <DailyBingoPanel />}
+                        {!isRedeemMode && dailySection === 'vip-chest' && (
+                            <VipDailyChestCard embedded onNavigate={() => onOpenChange(false)} />
+                        )}
 
                         {/* 2. 兌換碼（已移至會員中心開啟） */}
                         {isRedeemMode && selectedTab === 'redeem' && (
@@ -1069,7 +1136,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                         )}
 
                         {/* 3. 領取紀錄 */}
-                        {selectedTab === 'history' && (
+                        {isRedeemMode && selectedTab === 'history' && (
                             <div className="space-y-3">
                                 {isRedeemMode && (
                                     <div className="flex items-center justify-between">
@@ -1163,9 +1230,13 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                     <DialogFooter className="p-3 sm:p-4 border-t border-slate-800/80 shrink-0 bg-[#0c101a] !flex-row flex-row items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                             <span className="text-[11px] text-slate-400 truncate">
-                                {!isRedeemMode ? '每晚 22:00 開放搶號・每晚 21:00 開獎' : '每個代碼限領取乙次'}
+                                {isRedeemMode
+                                    ? '每個代碼限領取乙次'
+                                    : dailySection === 'vip-chest'
+                                    ? '每日 00:00 重置・近 5 天累計儲值達標免費開箱'
+                                    : '每晚 22:00 開放搶號・每晚 21:00 開獎'}
                             </span>
-                            {!isRedeemMode && (() => {
+                            {!isRedeemMode && dailySection === 'bingo' && (() => {
                                 const activeBingoRound = resolveDailyBingoSchedule(DEFAULT_DAILY_BINGO_CONFIG).roundDateStr;
                                 const pickedToday = (userProfile as any)?.lastDailyBingoDate === activeBingoRound;
                                 const myNum = (userProfile as any)?.lastDailyBingoNumber;

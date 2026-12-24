@@ -86,7 +86,6 @@ import type { ProvablyFairData } from '@/lib/provably-fair';
 
 const PurchasePointsDialog = dynamic(() => import("@/components/purchase-points-dialog").then(m => m.PurchasePointsDialog), { ssr: false });
 const InteractiveHonorAtlas = dynamic(() => import("@/components/interactive-honor-atlas").then(m => m.InteractiveHonorAtlas), { ssr: false });
-const VipDailyChestCard = dynamic(() => import("@/components/vip-daily-chest-card").then(m => m.VipDailyChestCard), { ssr: false });
 const InteractiveAchievementWall = dynamic(() => import("@/components/interactive-achievement-wall").then(m => m.InteractiveAchievementWall), { ssr: false });
 const TransactionFairnessModal = dynamic(() => import('@/components/transaction-fairness-modal').then(m => m.TransactionFairnessModal), { ssr: false });
 
@@ -1792,9 +1791,6 @@ export default function UnifiedMemberCenterPage() {
 
             </div>
 
-            {/* === 區塊一點五：VIP 每日專屬寶箱 === */}
-            <VipDailyChestCard />
-
             {/* === 區塊二（一體化）：會員功能主控台（分頁導覽 × 內容展艙） === */}
             <div className="relative z-10 rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.8)] overflow-hidden">
                 {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
@@ -1861,7 +1857,7 @@ export default function UnifiedMemberCenterPage() {
                                                     <UserIcon className="h-4 w-4 sm:h-5 sm:w-5 text-[#FDE68A]" /> 個人資料與收件設定
                                                 </h2>
                                                 <p className="text-slate-400 text-xs mt-0.5">
-                                                    填妥真實姓名與手機即可直接參加「每日 Bingo」免費搶號，於我的卡庫申請實體出貨時也會自動帶入收件資訊。
+                                                    填妥真實姓名與手機即可直接參加「每日抽獎（每日 Bingo）」免費搶號，於我的卡庫申請實體出貨時也會自動帶入收件資訊。
                                                 </p>
                                             </div>
                                         </div>

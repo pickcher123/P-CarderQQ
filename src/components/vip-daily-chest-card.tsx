@@ -174,18 +174,28 @@ const CHEST_TIER_STYLES: Record<
   },
 };
 
-export function VipDailyChestCard() {
+export function VipDailyChestCard({
+  embedded = false,
+  onNavigate,
+}: {
+  embedded?: boolean;
+  onNavigate?: () => void;
+} = {}) {
   const { user } = useUser();
   const { toast } = useToast();
   const [status, setStatus] = useState<ChestStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState(false);
   const [showOdds, setShowOdds] = useState(false);
-  const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [mobileExpanded, setMobileExpanded] = useState(embedded);
   const [rewardModal, setRewardModal] = useState<any | null>(null);
 
   const fetchStatus = useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     try {
       const token = await user.getIdToken();
       const res = await fetch('/api/vip-chest/status', {
@@ -237,8 +247,72 @@ export function VipDailyChestCard() {
     }
   };
 
-  if (!user || loading) {
-    return null;
+  if (!user) {
+    if (!embedded) return null;
+    return (
+      <div className="space-y-4">
+        <div className="rounded-xl border border-amber-300/25 bg-black/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Gift className="w-4 h-4 text-[#FDE68A]" />
+              <h3 className="text-sm sm:text-base font-black text-white">VIP 每日專屬寶箱</h3>
+            </div>
+            <p className="text-xs text-slate-400">
+              登入會員並達近 5 天儲值門檻，每日 00:00 免費開啟三階寶箱抽鑽石、加碼券與實體球員卡
+            </p>
+          </div>
+          <Link href="/login" onClick={onNavigate} className="shrink-0">
+            <Button
+              type="button"
+              className="h-9 px-4 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-xs cursor-pointer"
+            >
+              立即登入查看資格
+            </Button>
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {VIP_CHEST_TIER_LIST.map((tier) => {
+            const style = CHEST_TIER_STYLES[tier.id];
+            return (
+              <div
+                key={tier.id}
+                className={`relative overflow-hidden rounded-xl border px-3 py-3 bg-white/[0.02] ${style.border}`}
+              >
+                <div className={`absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r ${style.topLine} pointer-events-none`} />
+                <div className="flex items-center gap-2.5">
+                  <ChestTierEmblem tierId={tier.id} unlocked={false} />
+                  <div className="min-w-0 flex-1">
+                    <span className={`text-xs sm:text-sm font-black block truncate ${style.titleColor}`}>
+                      {tier.name}
+                    </span>
+                    <p className="text-[10.5px] text-slate-400 tabular-nums truncate">
+                      {tier.minVipLevelName}以上 · NT${tier.minDeposit5Days.toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-2 pt-2 border-t border-white/[0.07] flex items-center justify-between gap-2 text-[10.5px]">
+                  <span className="text-slate-400 shrink-0">最大獎</span>
+                  <span className={`font-bold truncate ${style.prizeColor}`}>
+                    {tier.rewards[tier.rewards.length - 1]?.label}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  if (loading) {
+    if (!embedded) return null;
+    return (
+      <div className="py-12 rounded-xl bg-black/30 border border-white/[0.07] flex flex-col items-center justify-center gap-2 text-slate-400">
+        <Loader2 className="w-6 h-6 animate-spin text-[#FDE68A]" />
+        <p className="text-xs font-medium">讀取 VIP 寶箱資格中...</p>
+      </div>
+    );
   }
 
   const unlockedConfig = status?.unlockedTier ? VIP_CHEST_TIERS[status.unlockedTier] : null;
@@ -259,12 +333,18 @@ export function VipDailyChestCard() {
 
   return (
     <>
-      <div className="relative z-10 rounded-2xl border border-amber-300/30 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.8)] overflow-hidden">
+      <div
+        className={
+          embedded
+            ? 'relative z-10 rounded-xl border border-amber-300/20 bg-black/30 overflow-hidden'
+            : 'relative z-10 rounded-2xl border border-amber-300/30 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.8)] overflow-hidden'
+        }
+      >
         {/* 頂部香檳金光線邊條 */}
         <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300/80 to-transparent pointer-events-none" />
         <div className="absolute -top-12 right-8 w-44 h-24 rounded-full bg-amber-400/10 blur-2xl pointer-events-none" />
 
-        <div className="p-4 sm:p-5 space-y-4">
+        <div className={embedded ? 'p-3.5 sm:p-4 space-y-3.5' : 'p-4 sm:p-5 space-y-4'}>
           {/* 標題列 */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -386,15 +466,17 @@ export function VipDailyChestCard() {
             </div>
           </div>
 
-          {/* 手機版收合／展開切換列 */}
-          <button
-            type="button"
-            onClick={() => setMobileExpanded((v) => !v)}
-            className="md:hidden w-full flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] py-2 text-[11px] font-bold text-slate-300 transition cursor-pointer"
-          >
-            <span>{mobileExpanded ? '收合寶箱詳情' : '展開三階寶箱、加碼券與機率'}</span>
-            {mobileExpanded ? <ChevronUp className="w-3.5 h-3.5 text-[#FDE68A]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#FDE68A]" />}
-          </button>
+          {/* 手機版收合／展開切換列（獨立頁模式顯示；彈窗內嵌模式直接展開） */}
+          {!embedded && (
+            <button
+              type="button"
+              onClick={() => setMobileExpanded((v) => !v)}
+              className="md:hidden w-full flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] py-2 text-[11px] font-bold text-slate-300 transition cursor-pointer"
+            >
+              <span>{mobileExpanded ? '收合寶箱詳情' : '展開三階寶箱、加碼券與機率'}</span>
+              {mobileExpanded ? <ChevronUp className="w-3.5 h-3.5 text-[#FDE68A]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#FDE68A]" />}
+            </button>
+          )}
 
           {/* 三階寶箱卡片總覽（手機版預設隱藏，點擊上方展開） */}
           <div className={`${mobileExpanded ? 'grid' : 'hidden'} md:grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3`}>
@@ -417,12 +499,12 @@ export function VipDailyChestCard() {
                   {/* 頂部細光條 */}
                   <div className={`absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r ${style.topLine} pointer-events-none`} />
 
-                  <div className="flex items-start gap-3">
+                  <div className="flex items-start gap-2.5">
                     <ChestTierEmblem tierId={tier.id} unlocked={isCurrentUnlocked} />
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className={`text-sm font-black truncate ${isCurrentUnlocked ? 'text-[#FDE68A]' : style.titleColor}`}>
+                      <div className="flex items-center justify-between gap-1 flex-wrap">
+                        <span className={`text-sm font-black ${isCurrentUnlocked ? 'text-[#FDE68A]' : style.titleColor}`}>
                           {tier.name}
                         </span>
                         {isCurrentUnlocked ? (
@@ -437,7 +519,7 @@ export function VipDailyChestCard() {
                           <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                         )}
                       </div>
-                      <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums truncate">
+                      <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums leading-snug">
                         {tier.minVipLevelName}以上 · 5日儲滿 NT${tier.minDeposit5Days.toLocaleString()}
                       </p>
                     </div>
@@ -541,7 +623,13 @@ export function VipDailyChestCard() {
 
               <div className="flex items-center justify-center gap-2 pt-1">
                 {rewardModal.type === 'physical_card' ? (
-                  <Link href="/collection" onClick={() => setRewardModal(null)}>
+                  <Link
+                    href="/collection"
+                    onClick={() => {
+                      setRewardModal(null);
+                      onNavigate?.();
+                    }}
+                  >
                     <Button className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-xs gap-1.5 cursor-pointer">
                       <span>前往收藏庫查看</span>
                       <ExternalLink className="w-3.5 h-3.5" />

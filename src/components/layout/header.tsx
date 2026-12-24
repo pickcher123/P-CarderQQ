@@ -189,7 +189,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
               </Link>
             )}
 
-            {/* 每日 Bingo 按鈕 */}
+            {/* 每日抽獎按鈕（含每日 Bingo 與 VIP 寶箱） */}
             <div className="relative shrink-0">
               <button
                 type="button"
@@ -201,7 +201,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     ? "bg-amber-400/[0.08] hover:bg-amber-400/[0.14] border-amber-300/45 hover:border-amber-300/70 text-amber-100"
                     : "bg-white/[0.05] hover:bg-white/[0.09] border-white/[0.12] hover:border-amber-300/40 text-slate-100 hover:text-white"
                 )}
-                title="每日 Bingo"
+                title="每日抽獎"
               >
                 <div className="relative flex items-center justify-center">
                   <CheckInTicketIcon className="h-4 w-4 text-amber-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-rotate-6 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]" />
@@ -212,10 +212,10 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     </span>
                   )}
                 </div>
-                <span className="text-xs font-medium tracking-wide hidden sm:inline">每日 Bingo</span>
+                <span className="text-xs font-medium tracking-wide hidden sm:inline">每日抽獎</span>
               </button>
 
-              {/* 未參加今日 Bingo 時的簡短提醒氣泡（桌機＋手機同步顯示） */}
+              {/* 未參加今日抽獎時的簡短提醒氣泡（桌機＋手機同步顯示） */}
               {showWheelReminder && (
                 <button
                   type="button"
@@ -223,8 +223,8 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                   className="flex items-center gap-1 absolute left-1/2 -translate-x-1/2 top-[calc(100%+6px)] sm:top-[calc(100%+7px)] z-50 whitespace-nowrap rounded-full border border-amber-300/50 bg-[#0a0f1c]/95 px-2 sm:px-2.5 py-0.5 text-[9px] sm:text-[10px] font-bold text-[#FDE68A] shadow-[0_6px_20px_rgba(0,0,0,0.75)] hover:bg-amber-400/20 transition-colors cursor-pointer"
                 >
                   <span className="absolute -top-1 left-1/2 -translate-x-1/2 h-2 w-2 rotate-45 border-l border-t border-amber-300/50 bg-[#0a0f1c]" />
-                  <span className="sm:hidden">免費搶號✦</span>
-                  <span className="hidden sm:inline">今日免費搶號 ✦</span>
+                  <span className="sm:hidden">每日抽獎✦</span>
+                  <span className="hidden sm:inline">今日免費抽 ✦</span>
                 </button>
               )}
             </div>
