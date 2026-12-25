@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ChevronRight, Trophy, Sparkles, Newspaper, Calendar, ShieldCheck, Zap, Target, Megaphone, Users2, Disc3, ArrowRight, Flame, Gift, Image as ImageIcon, FileText, Radio, ExternalLink } from 'lucide-react';
 import { LuckyBagIcon } from '@/components/icons';
 import { cn } from '@/lib/utils';
-import { useUser, useCollection, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
+import { useUser, useRequest, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy, limit, doc } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -94,7 +94,7 @@ export default function Home() {
     return collection(firestore, 'drawCategories');
   }, [firestore]);
 
-  const { data: newsItems, isLoading: isLoadingNews } = useCollection<NewsItem>(newsQuery);
+  const { data: newsItems, isLoading: isLoadingNews } = useRequest<NewsItem[]>(newsQuery);
 
   const effectiveNews = useMemo(() => {
     const rawItems = newsItems || [];
@@ -110,7 +110,7 @@ export default function Home() {
     }).slice(0, 10);
   }, [newsItems]);
 
-  const { data: rawFeaturedPools, isLoading: isLoadingPools } = useCollection<CardPool>(poolsQuery);
+  const { data: rawFeaturedPools, isLoading: isLoadingPools } = useRequest<CardPool[]>(poolsQuery);
   const featuredPools = useMemo(() => {
     if (!rawFeaturedPools) return [];
     const now = Math.floor(Date.now() / 1000);
@@ -133,13 +133,16 @@ export default function Home() {
         return true;
       })
       .sort((a: any, b: any) => {
+        const aIsFeat = Boolean(a.isFeatured);
+        const bIsFeat = Boolean(b.isFeatured);
+        if (aIsFeat !== bIsFeat) return aIsFeat ? -1 : 1;
         const aFeat = toSec(a.featuredAt) || toSec(a.createdAt);
         const bFeat = toSec(b.featuredAt) || toSec(b.createdAt);
         return bFeat - aFeat;
       })
       .slice(0, 4);
   }, [rawFeaturedPools]);
-  const { data: drawCategories } = useCollection<{ id: string; name: string }>(drawCategoriesQuery);
+  const { data: drawCategories } = useRequest<{ id: string; name: string }[]>(drawCategoriesQuery);
 
   const { systemConfig } = useSystemConfig();
 

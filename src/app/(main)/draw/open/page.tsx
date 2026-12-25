@@ -27,6 +27,8 @@ const CelebrationVFX = dynamic(() => import('@/components/draw/CelebrationVFX').
 const CloveSummoningAnimation = dynamic(() => import('@/components/draw/CloveSummoningAnimation').then(m => m.CloveSummoningAnimation), { ssr: false });
 const KujiNumberPickerDialog = dynamic(() => import('@/components/draw/kuji-number-picker-dialog').then(m => m.KujiNumberPickerDialog), { ssr: false });
 const BoxOpeningStage = dynamic(() => import('@/components/draw/BoxOpeningStage').then(m => m.BoxOpeningStage), { ssr: false });
+const VictoryShareCardButton = dynamic(() => import('@/components/draw/VictoryShareCardButton').then(m => m.VictoryShareCardButton), { ssr: false });
+import { extractMemberCode } from '@/lib/member-number';
 import { rarityVisuals, pointPrizeRarityStyles } from '@/lib/draw-constants';
 import { drawFromPool, drawKujiTickets } from '@/lib/draw-utils';
 import { createProvablyFairRound } from '@/lib/provably-fair';
@@ -480,6 +482,37 @@ export default function OpenPackPage() {
         if (!cardPool?.dailyLimit || cardPool.dailyLimit <= 0) return false;
         return todayDrawCount + 1 > cardPool.dailyLimit;
     }, [cardPool, todayDrawCount]);
+
+    const bestShareHit = useMemo(() => {
+        if (isTrialMode) return null;
+        const poolList = sessionPrizes.length > 0 ? sessionPrizes : drawnPrizes;
+        const candidates = poolList.filter((p: any) => {
+            if (!p || p.type === 'points' || p.isPoints) return false;
+            const tier = String(p.tierCode || '').toUpperCase();
+            return (
+                p.type === 'last-prize' ||
+                tier === 'LAST' ||
+                tier === 'SP' ||
+                tier === 'A' ||
+                p.rarity === 'legendary' ||
+                p.rarity === 'rare'
+            );
+        });
+        if (candidates.length === 0) return null;
+        const score = (p: any) => {
+            const tier = String(p.tierCode || '').toUpperCase();
+            const tierBoost =
+                p.type === 'last-prize' || tier === 'LAST'
+                    ? 4_000_000
+                    : tier === 'SP'
+                    ? 3_000_000
+                    : tier === 'A' || p.rarity === 'legendary'
+                    ? 2_000_000
+                    : 1_000_000;
+            return tierBoost + Number(p.sellPrice || p.value || 0);
+        };
+        return [...candidates].sort((a, b) => score(b) - score(a))[0];
+    }, [isTrialMode, sessionPrizes, drawnPrizes]);
 
     useEffect(() => {
         if (!isMounted || step === 'error' || step === 'init-loading') return;
@@ -1532,6 +1565,9 @@ export default function OpenPackPage() {
                         : cardPool
                 }
                     isTrialMode={isTrialMode}
+                    useTicketMode={isUsingTicket}
+                    useEventTicketMode={isUsingEventTicket || Boolean(cardPool?.isEventPool && cardPool?.exclusiveTicketOnly)}
+                    availableEventTickets={poolId && userProfile?.eventPoolTickets ? (userProfile.eventPoolTickets[poolId] || 0) : 0}
                     initialSelectedNumbers={selectedNumbers}
                     targetPickCount={targetPickCount}
                     userBalance={
@@ -1554,7 +1590,7 @@ export default function OpenPackPage() {
                         if (asTrial || isTrialMode) {
                             performTrialDraw(chosenNumbers.length, chosenNumbers);
                         } else {
-                            performDraw(chosenNumbers.length, false, false, chosenNumbers);
+                            performDraw(chosenNumbers.length, isUsingTicket, isUsingEventTicket || Boolean(cardPool?.isEventPool && cardPool?.exclusiveTicketOnly), chosenNumbers);
                         }
                     }}
                 />
@@ -1726,7 +1762,7 @@ export default function OpenPackPage() {
                 y: [0, 7, -7, 5, -5, 3, -3, 1, -1, 0],
             } : { x: 0, y: 0 }}
             transition={{ duration: 0.65, ease: "easeOut" }}
-            className="flex flex-col justify-between items-center h-[100dvh] min-h-[100dvh] w-full p-2 sm:p-4 relative overflow-hidden select-none" 
+            className="flex flex-col justify-between items-center min-h-[100dvh] w-full p-2 sm:p-4 pb-[max(1rem,env(safe-area-inset-bottom))] relative overflow-x-hidden overflow-y-auto select-none" 
             style={{ backgroundImage: `url("${activeBackgroundUrl}")`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }}
         >
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm z-[5]" />
@@ -2224,6 +2260,31 @@ export default function OpenPackPage() {
                                 <PPlusIcon className="w-3.5 h-3.5 text-amber-300" />
                             </div>
                         )}
+
+                        {step === 'done' && bestShareHit && (
+                            <VictoryShareCardButton
+                                className="w-full h-9"
+                                label="📸 儲存 9:16 大獎炫耀戰績圖"
+                                options={{
+                                    cardName: bestShareHit.name || '典藏球員神卡',
+                                    imageUrl: (bestShareHit as any).imageUrl,
+                                    tierLabel:
+                                        bestShareHit.type === 'last-prize' || bestShareHit.tierCode === 'LAST'
+                                            ? '最後賞限定大獎'
+                                            : bestShareHit.tierCode === 'SP'
+                                            ? 'SP 隱藏大獎'
+                                            : bestShareHit.tierCode === 'A' || bestShareHit.rarity === 'legendary'
+                                            ? 'A 賞傳奇爆擊'
+                                            : '稀有神卡大獎',
+                                    cardValue: Number((bestShareHit as any).sellPrice || (bestShareHit as any).value || 0),
+                                    singleDrawCost: Number(cardPool?.price || 0),
+                                    poolName: cardPool?.name || 'GodPack 一番賞',
+                                    playerName: userProfile?.username || user?.displayName || 'P+ 藏家',
+                                    memberNo: extractMemberCode(userProfile),
+                                    inviteCode: userProfile?.inviteCode,
+                                }}
+                            />
+                        )}
                         
                         {step === 'revealing' && revealedIndex < drawnPrizes.length - 1 ? (
                             <div className="space-y-2">
@@ -2348,6 +2409,9 @@ export default function OpenPackPage() {
                         : cardPool
                 }
                 isTrialMode={isTrialMode}
+                useTicketMode={false}
+                useEventTicketMode={Boolean(cardPool?.isEventPool && cardPool?.exclusiveTicketOnly)}
+                availableEventTickets={poolId && userProfile?.eventPoolTickets ? (userProfile.eventPoolTickets[poolId] || 0) : 0}
                 initialSelectedNumbers={selectedNumbers}
                 targetPickCount={targetPickCount}
                 userBalance={
@@ -2370,7 +2434,7 @@ export default function OpenPackPage() {
                     if (asTrial || isTrialMode) {
                         performTrialDraw(chosenNumbers.length, chosenNumbers);
                     } else {
-                        performDraw(chosenNumbers.length, false, false, chosenNumbers);
+                        performDraw(chosenNumbers.length, false, Boolean(cardPool?.isEventPool && cardPool?.exclusiveTicketOnly), chosenNumbers);
                     }
                 }}
             />

@@ -30,7 +30,6 @@ import {
 } from 'lucide-react';
 import { DailyBingoPanel } from './DailyBingoPanel';
 import { VipDailyChestCard } from '@/components/vip-daily-chest-card';
-import { DEFAULT_DAILY_BINGO_CONFIG, resolveDailyBingoSchedule } from '@/lib/daily-bingo';
 import { getTaiwanDateString } from '@/lib/daily-wheel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -804,103 +803,73 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
             <Dialog open={open} onOpenChange={onOpenChange}>
                 <DialogContent
                     className={cn(
-                        "w-[calc(100vw-16px)] sm:w-full h-auto max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] border border-amber-300/25 rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.9)] text-slate-100",
-                        isRedeemMode ? "sm:max-w-lg" : "sm:max-w-3xl"
+                        "w-[calc(100vw-16px)] sm:w-full h-auto max-h-[92vh] flex flex-col p-0 gap-0 overflow-hidden bg-gradient-to-b from-[#0d1425] via-[#0a0f1c] to-[#070b14] border border-white/[0.1] rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.92)] text-slate-100",
+                        isRedeemMode ? "sm:max-w-lg" : "sm:max-w-[740px]"
                     )}
                 >
-                    {/* 頂部香檳金光線邊條與四角精雕角標 */}
-                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-30" />
-                    <div className="absolute inset-x-8 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-30" />
-                    <span className="absolute top-2 left-2 w-3 h-3 border-t border-l border-amber-300/50 rounded-tl-[3px] pointer-events-none z-30" aria-hidden="true" />
-                    <span className="absolute top-2 right-2 w-3 h-3 border-t border-r border-amber-300/50 rounded-tr-[3px] pointer-events-none z-30" aria-hidden="true" />
-                    <span className="absolute bottom-2 left-2 w-3 h-3 border-b border-l border-amber-300/35 rounded-bl-[3px] pointer-events-none z-30" aria-hidden="true" />
-                    <span className="absolute bottom-2 right-2 w-3 h-3 border-b border-r border-amber-300/35 rounded-br-[3px] pointer-events-none z-30" aria-hidden="true" />
+                    {/* 頂部香檳金光線邊條 */}
+                    <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/85 to-transparent pointer-events-none z-30" />
 
-                    {/* 1. 頂部標題艙 */}
-                    <DialogHeader className="relative px-4 sm:px-5 pt-4 pb-3 border-b border-amber-300/15 shrink-0 pr-12 text-left overflow-hidden">
-                        <div className="absolute -top-12 -left-8 w-64 h-28 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
-                        <div className="relative z-10 flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/40 shadow-[inset_0_1px_0_rgba(253,230,138,0.3)] flex items-center justify-center shrink-0">
-                                {isRedeemMode ? (
-                                    <KeyRound className="w-5 h-5 text-[#FDE68A]" />
-                                ) : (
-                                    <Gift className="w-5 h-5 text-[#FDE68A]" />
-                                )}
-                            </div>
-                            <div className="min-w-0">
-                                <DialogTitle className="text-base sm:text-lg font-black tracking-wide flex items-center gap-2">
-                                    <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
-                                        {isRedeemMode ? '兌換碼中心' : '每日抽獎'}
-                                    </span>
-                                    {!isRedeemMode && (
-                                        <span className="rounded-full border border-amber-300/40 bg-amber-400/15 px-2 py-0.5 text-[10px] font-black text-[#FDE68A]">
-                                            Bingo · VIP 寶箱
-                                        </span>
+                    {/* 1. 一體化頂部標題艙（桌機版直接整合 每日 Bingo / VIP 寶箱 切換，零重複條列） */}
+                    <DialogHeader className="relative px-4 sm:px-5 py-3.5 border-b border-white/[0.08] shrink-0 pr-12 text-left overflow-hidden">
+                        <div className="absolute -top-14 left-1/4 w-72 h-28 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.12)_0%,transparent_70%)] pointer-events-none" />
+                        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="w-[3px] h-7 rounded-full bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-600 shrink-0 shadow-[0_0_10px_rgba(253,230,138,0.45)]" />
+                                <div className="w-8 h-8 rounded-xl bg-white/[0.04] border border-white/[0.1] flex items-center justify-center shrink-0">
+                                    {isRedeemMode ? (
+                                        <KeyRound className="w-4 h-4 text-[#FDE68A]" />
+                                    ) : (
+                                        <Gift className="w-4 h-4 text-[#FDE68A]" />
                                     )}
-                                </DialogTitle>
-                                <DialogDescription className="sr-only">
-                                    {isRedeemMode ? '活動優惠代碼兌換中心' : '每日抽獎中心，包含每日 Bingo 免費搶號與 VIP 每日專屬寶箱'}
-                                </DialogDescription>
+                                </div>
+                                <div className="min-w-0">
+                                    <DialogTitle className="text-base sm:text-lg font-black tracking-wide leading-tight flex items-center gap-2">
+                                        <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
+                                            {isRedeemMode ? '兌換碼中心' : '每日抽獎'}
+                                        </span>
+                                    </DialogTitle>
+                                    <DialogDescription className="sr-only">
+                                        {isRedeemMode ? '活動優惠代碼兌換中心' : '每日抽獎中心，包含每日 Bingo 免費搶號與 VIP 每日專屬寶箱'}
+                                    </DialogDescription>
+                                </div>
                             </div>
+
+                            {!isRedeemMode && (
+                                <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-full bg-black/50 border border-white/[0.08] shadow-[inset_0_1px_3px_rgba(0,0,0,0.7)] shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => setDailySection('bingo')}
+                                        className={cn(
+                                            'h-8 px-3.5 rounded-full text-xs font-black transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
+                                            dailySection === 'bingo'
+                                                ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_3px_12px_rgba(251,191,36,0.3)]'
+                                                : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
+                                        )}
+                                    >
+                                        <Ticket className="w-3.5 h-3.5 shrink-0" />
+                                        <span>每日 Bingo</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setDailySection('vip-chest')}
+                                        className={cn(
+                                            'h-8 px-3.5 rounded-full text-xs font-black transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
+                                            dailySection === 'vip-chest'
+                                                ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_3px_12px_rgba(251,191,36,0.3)]'
+                                                : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
+                                        )}
+                                    >
+                                        <Crown className="w-3.5 h-3.5 shrink-0" />
+                                        <span>VIP 寶箱</span>
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     </DialogHeader>
 
-                    {/* 1.5 每日抽獎雙區塊切換列（每日 Bingo / VIP 寶箱） */}
-                    {!isRedeemMode && (
-                        <div className="px-3.5 sm:px-5 pt-3 pb-2.5 border-b border-white/[0.07] bg-black/35 shrink-0">
-                            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-black/50 border border-white/[0.08]">
-                                <button
-                                    type="button"
-                                    onClick={() => setDailySection('bingo')}
-                                    className={cn(
-                                        'h-10 rounded-lg text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer',
-                                        dailySection === 'bingo'
-                                            ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_14px_rgba(251,191,36,0.28)]'
-                                            : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
-                                    )}
-                                >
-                                    <Ticket className="w-4 h-4 shrink-0" />
-                                    <span>每日 Bingo</span>
-                                    <span
-                                        className={cn(
-                                            'hidden sm:inline-flex text-[10px] font-bold px-1.5 py-0.5 rounded-full',
-                                            dailySection === 'bingo'
-                                                ? 'bg-black/15 text-[#120d02]'
-                                                : 'bg-amber-400/15 text-[#FDE68A]'
-                                        )}
-                                    >
-                                        免費抽鑽
-                                    </span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setDailySection('vip-chest')}
-                                    className={cn(
-                                        'h-10 rounded-lg text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer',
-                                        dailySection === 'vip-chest'
-                                            ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_14px_rgba(251,191,36,0.28)]'
-                                            : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
-                                    )}
-                                >
-                                    <Crown className="w-4 h-4 shrink-0" />
-                                    <span>VIP 寶箱</span>
-                                    <span
-                                        className={cn(
-                                            'hidden sm:inline-flex text-[10px] font-bold px-1.5 py-0.5 rounded-full',
-                                            dailySection === 'vip-chest'
-                                                ? 'bg-black/15 text-[#120d02]'
-                                                : 'bg-amber-400/15 text-[#FDE68A]'
-                                        )}
-                                    >
-                                        每日開箱
-                                    </span>
-                                </button>
-                            </div>
-                        </div>
-                    )}
-
                     {/* 2. 內容展艙 */}
-                    <div className="flex-1 p-3.5 sm:p-5 space-y-4 overflow-y-auto overscroll-contain bg-[radial-gradient(ellipse_75%_35%_at_50%_0%,rgba(253,230,138,0.035),transparent_70%)]">
+                    <div className="flex-1 px-3.5 sm:px-5 py-3.5 sm:py-4 space-y-3.5 overflow-y-auto overscroll-contain bg-[radial-gradient(ellipse_75%_30%_at_50%_0%,rgba(253,230,138,0.045),transparent_70%)]">
                         {/* 1. 每日抽獎雙區塊：每日 Bingo / VIP 寶箱 */}
                         {!isRedeemMode && dailySection === 'bingo' && <DailyBingoPanel />}
                         {!isRedeemMode && dailySection === 'vip-chest' && (
@@ -1227,42 +1196,19 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                         )}
                     </div>
 
-                    <DialogFooter className="p-3 sm:p-4 border-t border-slate-800/80 shrink-0 bg-[#0c101a] !flex-row flex-row items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-[11px] text-slate-400 truncate">
-                                {isRedeemMode
-                                    ? '每個代碼限領取乙次'
-                                    : dailySection === 'vip-chest'
-                                    ? '每日 00:00 重置・近 5 天累計儲值達標免費開箱'
-                                    : '每晚 22:00 開放搶號・每晚 21:00 開獎'}
-                            </span>
-                            {!isRedeemMode && dailySection === 'bingo' && (() => {
-                                const activeBingoRound = resolveDailyBingoSchedule(DEFAULT_DAILY_BINGO_CONFIG).roundDateStr;
-                                const pickedToday = (userProfile as any)?.lastDailyBingoDate === activeBingoRound;
-                                const myNum = (userProfile as any)?.lastDailyBingoNumber;
-                                return (
-                                    <span
-                                        className={cn(
-                                            'text-[10px] font-black px-2 py-0.5 rounded-full border shrink-0 tabular-nums',
-                                            pickedToday
-                                                ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
-                                                : 'bg-amber-400/15 border-amber-300/40 text-[#FDE68A]'
-                                        )}
-                                    >
-                                        {pickedToday ? (myNum ? `已選 #${myNum}` : '今日已選號') : '今日可選號'}
-                                    </span>
-                                );
-                            })()}
-                        </div>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => onOpenChange(false)}
-                            className="text-xs text-slate-400 hover:text-white h-8 px-3 rounded-lg"
-                        >
-                            關閉
-                        </Button>
-                    </DialogFooter>
+                    {isRedeemMode && (
+                        <DialogFooter className="p-3 sm:p-3.5 border-t border-white/[0.08] shrink-0 bg-[#070b14] !flex-row flex-row items-center justify-between gap-2">
+                            <span className="text-[11px] text-slate-400 truncate">每個代碼限領取乙次</span>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => onOpenChange(false)}
+                                className="text-xs text-slate-400 hover:text-white h-8 px-3 rounded-lg"
+                            >
+                                關閉
+                            </Button>
+                        </DialogFooter>
+                    )}
                 </DialogContent>
             </Dialog>
 

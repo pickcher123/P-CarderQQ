@@ -272,7 +272,7 @@ export function DrawRevolvingStage({
             onOpenPool(activePool);
           }
         }}
-        className="relative z-30 w-full max-w-2xl px-4 pt-1 sm:pt-1.5 pb-0.5 flex flex-col items-center text-center cursor-pointer group animate-in fade-in duration-300"
+        className="relative z-30 w-full max-w-2xl px-4 pt-0 pb-2 sm:pb-3 flex flex-col items-center text-center cursor-pointer group animate-in fade-in duration-300"
       >
         {/* 頂部細緻系列標籤（精簡顯示分類，英文系列留給鋁箔包本體） */}
         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/25 backdrop-blur-md mb-1">

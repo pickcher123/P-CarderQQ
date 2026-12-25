@@ -19,6 +19,8 @@ import { CloveSummoningAnimation } from '@/components/draw/CloveSummoningAnimati
 import { RevealComponent } from '@/components/draw/RevealComponent';
 import { DrawResults } from '@/components/draw/DrawResults';
 import { CelebrationVFX } from '@/components/draw/CelebrationVFX';
+import { VictoryShareCardButton } from '@/components/draw/VictoryShareCardButton';
+import { extractMemberCode } from '@/lib/member-number';
 import { rarityVisuals, pointPrizeRarityStyles } from '@/lib/draw-constants';
 import {
   type PeelCorner,
@@ -145,6 +147,7 @@ export function WishPackOpeningModal({
       setPreviewCard(null);
       setPendingRedrawCount(null);
       setShowLegalTerms(false);
+      setAgreedTerms(false);
     }
   }, [open, initialDrawCount, singleDrawOnly]);
 
@@ -189,6 +192,20 @@ export function WishPackOpeningModal({
     [cumulativeOutcomes]
   );
 
+  // 取得本次最高價值 A 賞／B 賞大獎供 9:16 炫耀戰績圖使用
+  const bestWishShareHit = useMemo(() => {
+    const bigHits = cumulativeOutcomes.filter(
+      (o) => !o.isPoints && (o.tier === 'A' || o.tier === 'B')
+    );
+    if (bigHits.length === 0) return null;
+    return [...bigHits].sort((a, b) => {
+      const aRank = a.tier === 'A' ? 2 : 1;
+      const bRank = b.tier === 'A' ? 2 : 1;
+      if (aRank !== bRank) return bRank - aRank;
+      return Number(b.value || 0) - Number(a.value || 0);
+    })[0];
+  }, [cumulativeOutcomes]);
+
   // 開啟全螢幕開卡視窗時鎖定背景頁面捲動，避免能往下滑動（必須位於 early return 之前）
   useEffect(() => {
     if (!open || typeof document === 'undefined') return;
@@ -222,7 +239,7 @@ export function WishPackOpeningModal({
 
   const handleConfirmDraw = async (countToDraw: 1 | 3 | 10 = drawCount) => {
     if (submittingRef.current) return;
-    if (user && !hasSavedLegalConsent && !agreedTerms) return;
+    if (!agreedTerms) return;
     submittingRef.current = true;
     setDrawCount(countToDraw);
     setSubmitting(true);
@@ -492,36 +509,34 @@ export function WishPackOpeningModal({
                 )}
               </div>
 
-              {/* 首次開抽前主動勾選同意無七日鑑賞期與服務條款 */}
-              {user && !hasSavedLegalConsent && (
-                <label className="flex items-start gap-2 rounded-xl border border-amber-300/35 bg-amber-400/[0.07] px-3 py-2 cursor-pointer select-none text-left">
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={agreedTerms}
-                    onClick={() => setAgreedTerms((prev) => !prev)}
-                    className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
-                      agreedTerms
-                        ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
-                        : 'bg-black/50 border-amber-300/50 text-transparent'
-                    }`}
+              {/* 開抽前主動勾選同意無七日鑑賞期與服務條款（每次開包皆明確顯示） */}
+              <label className="flex items-start gap-2 rounded-xl border border-amber-300/35 bg-amber-400/[0.07] px-3 py-2 cursor-pointer select-none text-left">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={agreedTerms}
+                  onClick={() => setAgreedTerms((prev) => !prev)}
+                  className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
+                    agreedTerms
+                      ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
+                      : 'bg-black/50 border-amber-300/50 text-transparent'
+                  }`}
+                >
+                  <Check className="w-3 h-3 stroke-[3]" />
+                </button>
+                <span className="text-[10.5px] text-slate-200 leading-snug">
+                  我已滿 18 歲並同意{' '}
+                  <Link
+                    href="/legal"
+                    target="_blank"
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-[#FDE68A] underline underline-offset-2 font-bold"
                   >
-                    <Check className="w-3 h-3 stroke-[3]" />
-                  </button>
-                  <span className="text-[10.5px] text-slate-200 leading-snug">
-                    我已滿 18 歲並同意{' '}
-                    <Link
-                      href="/legal"
-                      target="_blank"
-                      onClick={(e) => e.stopPropagation()}
-                      className="text-[#FDE68A] underline underline-offset-2 font-bold"
-                    >
-                      服務條款與隱私權政策
-                    </Link>
-                    ，確認線上開抽屬一經提供即完成之數位服務，開抽後不適用 7 日鑑賞期。
-                  </span>
-                </label>
-              )}
+                    服務條款與隱私權政策
+                  </Link>
+                  ，確認線上開抽屬一經提供即完成之數位服務，開抽後不適用 7 日鑑賞期。
+                </span>
+              </label>
 
               {userPoints !== null && userPoints < totalCost ? (
                 <button
@@ -537,7 +552,7 @@ export function WishPackOpeningModal({
               ) : (
                 <button
                   type="button"
-                  disabled={submitting || (Boolean(user) && !hasSavedLegalConsent && !agreedTerms)}
+                  disabled={submitting || !agreedTerms}
                   onClick={() => handleConfirmDraw(drawCount)}
                   className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 sm:py-3 text-xs sm:text-sm font-black text-[#120d02] shadow-[0_8px_28px_rgba(251,191,36,0.35)] hover:brightness-105 disabled:opacity-45 flex items-center justify-center gap-2 cursor-pointer"
                 >
@@ -864,6 +879,25 @@ export function WishPackOpeningModal({
                       );
                     })}
                   </div>
+                )}
+
+                {/* 中出 A 賞／B 賞實體大獎時：一鍵生成 9:16 黑金炫耀戰績圖 */}
+                {bestWishShareHit && (
+                  <VictoryShareCardButton
+                    className="w-full h-9"
+                    label="📸 儲存 9:16 大獎炫耀戰績圖"
+                    options={{
+                      cardName: bestWishShareHit.title || '許願池典藏神卡',
+                      imageUrl: bestWishShareHit.imageUrl,
+                      tierLabel: bestWishShareHit.tier === 'A' ? '許願 A 賞爆擊' : '許願 B 賞大獎',
+                      cardValue: Number(bestWishShareHit.value || 0),
+                      singleDrawCost: Number(singlePrice || 0),
+                      poolName: 'Wish Pack 許願卡包',
+                      playerName: userProfile?.username || user?.displayName || 'P+ 藏家',
+                      memberNo: extractMemberCode(userProfile),
+                      inviteCode: userProfile?.inviteCode,
+                    }}
+                  />
                 )}
 
                 {/* 第二排：返回卡池 / 查看本次總結（或前往收藏庫） */}

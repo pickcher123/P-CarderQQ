@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useFirestore, useUser } from '@/firebase';
-import { collection, doc, getCountFromServer, getDoc, query, orderBy, limit, onSnapshot, where } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { extractMemberCode, extractMemberNumber, formatMemberHash } from '@/lib/member-number';
 
 interface WelcomeMeteor {
@@ -41,8 +41,11 @@ export function StarrySky() {
   const { user, isUserLoading } = useUser();
   const [welcomeMeteors, setWelcomeMeteors] = useState<WelcomeMeteor[]>([]);
   const [isMobileScreen, setIsMobileScreen] = useState(false);
-  const latestUserIdRef = useRef<string | null>(null);
-  const initializedRef = useRef(false);
+  const presetCursorRef = useRef(0);
+  const recentPlayersRef = useRef<Array<{ key: string; label: string; loggedInAtMs: number }>>([]);
+  const knownKeysRef = useRef<Set<string>>(new Set());
+  const priorityQueueRef = useRef<string[]>([]);
+  const cycleIndexRef = useRef(0);
 
   useEffect(() => {
     const check = () => setIsMobileScreen(window.innerWidth < 768);
@@ -56,17 +59,25 @@ export function StarrySky() {
       { top: '6%', left: '96%', angle: '-24deg', dist: '-1150px' },
       { top: '16%', left: '104%', angle: '-18deg', dist: '-1200px' },
       { top: '8%', left: '78%', angle: '-30deg', dist: '-1050px' },
+      { top: '24%', left: '102%', angle: '-21deg', dist: '-1180px' },
+      { top: '12%', left: '88%', angle: '-27deg', dist: '-1100px' },
     ];
-    const pick = presets[Math.floor(Math.random() * presets.length)];
+    const idx = presetCursorRef.current % presets.length;
+    presetCursorRef.current += 1;
+    const pick = presets[idx];
     const id = `wm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setWelcomeMeteors((prev) => [...prev.slice(-4), { id, ...pick, label }]);
+    setWelcomeMeteors((prev) => [...prev.slice(-3), { id, ...pick, label }]);
     window.setTimeout(() => {
       setWelcomeMeteors((prev) => prev.filter((m) => m.id !== id));
     }, 9200);
   }, []);
 
-  // 監聽新玩家加入（僅監聽最新 1 筆，低流量）＋ 支援自訂事件 pcarder:player-joined
+  // 近 30 分鐘登入玩家輪流化為背景香檳金流星落下（45 秒伺服器共用快取）
   useEffect(() => {
+    let cancelled = false;
+    let spawnTimer: number | null = null;
+    let pollTimer: number | null = null;
+
     const onCustomJoin = (e: Event) => {
       const detail = (e as CustomEvent<Record<string, any>>)?.detail;
       const label =
@@ -77,65 +88,75 @@ export function StarrySky() {
     };
     window.addEventListener('pcarder:player-joined', onCustomJoin);
 
-    let unsub: (() => void) | undefined;
-    if (firestore) {
+    const fetchRecentLogins = async () => {
+      if (cancelled) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
-        const q = query(collection(firestore, 'users'), orderBy('createdAt', 'desc'), limit(1));
-        unsub = onSnapshot(
-          q,
-          (snap) => {
-            const firstDoc = snap.docs[0];
-            if (!firstDoc) {
-              initializedRef.current = true;
-              return;
-            }
-            if (!initializedRef.current) {
-              latestUserIdRef.current = firstDoc.id;
-              initializedRef.current = true;
-              return;
-            }
-            if (latestUserIdRef.current !== firstDoc.id) {
-              latestUserIdRef.current = firstDoc.id;
-              const userData = firstDoc.data() as Record<string, any>;
-              const directLabel = resolvePlayerMeteorLabel(userData);
-              if (directLabel) {
-                spawnWelcomeMeteor(directLabel);
-              } else if (firestore) {
-                getCountFromServer(collection(firestore, 'users'))
-                  .then((countSnap) => {
-                    const count = countSnap.data().count;
-                    spawnWelcomeMeteor(count > 0 ? `#${String(count).padStart(4, '0')}` : undefined);
-                  })
-                  .catch(() => spawnWelcomeMeteor());
-              } else {
-                spawnWelcomeMeteor();
-              }
-            }
-          },
-          () => {
-            // 若規則限制一般訪客讀取 users，靜默略過不影響畫面
+        const res = await fetch('/api/home/recent-logins', { cache: 'default' });
+        if (!res.ok) return;
+        const json = await res.json().catch(() => null);
+        const list = Array.isArray(json?.players) ? json.players : [];
+        if (cancelled) return;
+
+        const isFirstLoad = recentPlayersRef.current.length === 0 && knownKeysRef.current.size === 0;
+        const newLabels: string[] = [];
+        for (const item of list) {
+          if (!item?.label) continue;
+          const k = String(item.key || item.label);
+          if (!knownKeysRef.current.has(k)) {
+            knownKeysRef.current.add(k);
+            if (!isFirstLoad) newLabels.push(String(item.label));
           }
-        );
+        }
+        recentPlayersRef.current = list;
+        if (newLabels.length > 0) priorityQueueRef.current.push(...newLabels);
       } catch {
         // ignore
       }
-    }
+    };
+
+    const scheduleNextMeteor = (delayMs: number) => {
+      if (cancelled) return;
+      spawnTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+          const priorityLabel = priorityQueueRef.current.shift();
+          if (priorityLabel) {
+            spawnWelcomeMeteor(priorityLabel);
+          } else {
+            const pool = recentPlayersRef.current;
+            if (pool.length > 0) {
+              const player = pool[cycleIndexRef.current % pool.length];
+              cycleIndexRef.current += 1;
+              if (player?.label) spawnWelcomeMeteor(player.label);
+            }
+          }
+        }
+        const baseInterval = isMobileScreen ? 6200 : 4800;
+        const jitter = Math.floor(Math.random() * 1800);
+        scheduleNextMeteor(baseInterval + jitter);
+      }, delayMs);
+    };
+
+    void fetchRecentLogins().then(() => {
+      if (!cancelled) scheduleNextMeteor(1800);
+    });
+
+    pollTimer = window.setInterval(() => { void fetchRecentLogins(); }, 60 * 1000);
 
     return () => {
+      cancelled = true;
       window.removeEventListener('pcarder:player-joined', onCustomJoin);
-      if (unsub) unsub();
+      if (spawnTimer !== null) window.clearTimeout(spawnTimer);
+      if (pollTimer !== null) window.clearInterval(pollTimer);
     };
-  }, [firestore, spawnWelcomeMeteor]);
+  }, [spawnWelcomeMeteor, isMobileScreen]);
 
-  // 自己登入後也觸發專屬歡迎流星（每次登入／新分頁會顯示一次，登出後重置）
+  // 自己登入後也觸發專屬歡迎流星
   useEffect(() => {
     if (isUserLoading) return;
     if (!user?.uid) {
-      try {
-        sessionStorage.removeItem('pcarder_welcome_meteor_uid');
-      } catch {
-        // ignore
-      }
+      try { sessionStorage.removeItem('pcarder_welcome_meteor_uid'); } catch { /* ignore */ }
       return;
     }
 
@@ -143,9 +164,7 @@ export function StarrySky() {
     try {
       if (sessionStorage.getItem(storageKey) === user.uid) return;
       sessionStorage.setItem(storageKey, user.uid);
-    } catch {
-      // ignore
-    }
+    } catch { /* ignore */ }
 
     let cancelled = false;
     const timer = window.setTimeout(async () => {
@@ -154,36 +173,18 @@ export function StarrySky() {
         try {
           const snap = await getDoc(doc(firestore, 'users', user.uid));
           if (snap.exists()) {
-            const userData = snap.data() as Record<string, any>;
-            label = resolvePlayerMeteorLabel(userData);
-            if (!label && userData.createdAt) {
-              try {
-                const countSnap = await getCountFromServer(
-                  query(collection(firestore, 'users'), where('createdAt', '<=', userData.createdAt))
-                );
-                const count = countSnap.data().count;
-                if (count > 0) {
-                  label = `#${String(count).padStart(4, '0')}`;
-                }
-              } catch {
-                // ignore
-              }
-            }
+            label = resolvePlayerMeteorLabel(snap.data() as Record<string, any>);
           }
-        } catch {
-          // ignore
-        }
+        } catch { /* ignore */ }
       }
-      if (!cancelled) {
-        spawnWelcomeMeteor(label);
-      }
+      if (!cancelled) spawnWelcomeMeteor(label);
     }, 900);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isUserLoading, user?.uid, user?.displayName, firestore, spawnWelcomeMeteor]);
+  }, [isUserLoading, user?.uid, firestore, spawnWelcomeMeteor]);
   // 基礎星點與進階亮星點綴（手機端精簡為 22 顆星點大幅降低老手機 GPU 合成負載，桌機維持 65 顆）
   const stars = useMemo(() => {
     const starCount = isMobileScreen ? 22 : 65;

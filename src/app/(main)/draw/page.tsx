@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { SafeImage } from '@/components/safe-image';
 import { Button } from '@/components/ui/button';
-import { Gem, Package, Disc3, Sparkles, ChevronRight, Settings, Search, X, Heart, BellRing, ArrowUpDown, Eye, Gift, LayoutGrid, ArrowLeft, Crown } from 'lucide-react';
+import { Gem, Package, Disc3, Sparkles, ChevronRight, Settings, Search, X, Heart, BellRing, ArrowUpDown, Eye, Gift, LayoutGrid, ArrowLeft, Crown, Flame } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCollection, useFirestore, useMemoFirebase, useDoc, useUser } from "@/firebase";
 import { collection, query, orderBy, doc, where } from "firebase/firestore";
@@ -253,6 +253,41 @@ export default function DrawPage() {
     [trackedActivePools]
   );
 
+  // 全站「一番賞撿漏警報」：大獎（A 賞／SP 賞／傳說稀賞／未領最後賞）仍在，且剩餘包數 <= 25%
+  const isHotSnipePool = (p: CardPool): boolean => {
+    const now = Math.floor(Date.now() / 1000);
+    if (isPoolUpcoming(p, now)) return false;
+    const rem = getSafeRemaining(p);
+    const tot = getSafeTotal(p);
+    if (rem <= 0 || tot <= 0 || rem / tot > 0.25) return false;
+    const hasTopCard = Array.isArray(p.cards) && p.cards.some((c: any) => {
+      if (!c?.cardId || Number(c.quantity ?? 0) <= 0) return false;
+      const tier = String((p as any).cardTiers?.[c.cardId] || '').toUpperCase();
+      const rarity = String((p as any).cardRarities?.[c.cardId] || '').toLowerCase();
+      return tier === 'A' || tier === 'SP' || rarity === 'legendary' || rarity === 'rare';
+    });
+    const hasUnclaimedLast = Boolean((p as any).lastPrizeCardId && !(p as any).lastPrizeClaimed);
+    return hasTopCard || hasUnclaimedLast;
+  };
+
+  const hotSnipePools = useMemo(
+    () =>
+      allPools
+        .filter((p) => !(p as any).isVipOnly && isHotSnipePool(p))
+        .sort((a, b) => getSafeRemaining(a) / getSafeTotal(a) - getSafeRemaining(b) / getSafeTotal(b)),
+    [allPools]
+  );
+
+  const hotSnipePoolMap = useMemo(() => {
+    const map = new Map<string, { rem: number; pct: number }>();
+    for (const p of hotSnipePools) {
+      const rem = getSafeRemaining(p);
+      const tot = getSafeTotal(p);
+      map.set(p.id, { rem, pct: Math.max(1, Math.round((rem / tot) * 100)) });
+    }
+    return map;
+  }, [hotSnipePools]);
+
   const vipPoolCount = useMemo(
     () => allPools.filter((p) => Boolean((p as any).isVipOnly)).length,
     [allPools]
@@ -260,7 +295,9 @@ export default function DrawPage() {
 
   const displayPools = useMemo(() => {
     let list = allPools;
-    if (selectedCategoryTab === 'vip') {
+    if (selectedCategoryTab === 'snipe') {
+      list = hotSnipePools;
+    } else if (selectedCategoryTab === 'vip') {
       list = list.filter((p) => Boolean((p as any).isVipOnly));
     } else if (selectedCategoryTab === 'favorites') {
       list = list.filter((p) => favoriteIds.includes(p.id));
@@ -302,6 +339,9 @@ export default function DrawPage() {
         label: activeCategoryObj.name,
       };
     }
+    if (selectedCategoryTab === 'snipe') {
+      return { sportKey: 'other', label: '🔥 撿漏尾盤' };
+    }
     if (selectedCategoryTab === 'vip') {
       return { sportKey: 'other', label: 'VIP 專屬' };
     }
@@ -334,7 +374,7 @@ export default function DrawPage() {
   }
 
   return (
-    <div className="container pt-2 sm:pt-3 md:pt-4 pb-28 sm:pb-12 relative overflow-hidden px-3 sm:px-4 md:px-8 max-w-6xl mx-auto">
+    <div className="container pt-6 sm:pt-3 md:pt-4 pb-28 sm:pb-12 relative overflow-hidden px-3 sm:px-4 md:px-8 max-w-6xl mx-auto">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[500px] bg-gradient-to-b from-amber-500/10 via-cyan-500/5 to-transparent blur-[120px] pointer-events-none" />
         
         {/* 全部卡池專區（一體化暗黑曜石 × 香檳金展櫃） */}
@@ -373,48 +413,21 @@ export default function DrawPage() {
                 </div>
             </div>
         ) : (
-            <div className="space-y-3 sm:space-y-4 animate-fade-in-up">
-                {/* 品牌級主題標題區（手機版與電腦版皆置中對齊） */}
-                <div className="relative flex flex-col items-center justify-center text-center gap-1.5 px-1 pt-0.5 sm:pt-1">
-                    <h1 className="text-2xl sm:text-4xl font-black font-headline tracking-wide flex items-center justify-center gap-2 leading-tight">
+            <div className="space-y-2 sm:space-y-2.5 animate-fade-in-up">
+                {/* 品牌級主題標題區（手機版與電腦版皆置中對齊，頂部高度對齊卡展行事曆） */}
+                <div className="relative flex flex-col items-center justify-center text-center px-1 pt-1.5 sm:pt-1">
+                    <h1 className="text-[28px] sm:text-4xl font-black font-headline tracking-wide flex items-center justify-center gap-2 leading-tight">
                         <span className="text-white">GodPack</span>
                         <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
                             一番賞
                         </span>
                     </h1>
-                    <div className="inline-flex items-center justify-center flex-wrap gap-1.5 sm:gap-2" aria-label="GodPack 一番賞優勢：公開機率、盲盒、紅利回饋">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[10.5px] sm:text-xs font-bold text-[#FDE68A]">
-                            <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
-                            公開機率
-                        </span>
-                        <span className="text-amber-300/50 text-xs font-black" aria-hidden="true">×</span>
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[10.5px] sm:text-xs font-bold text-[#FDE68A]">
-                            <Package className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
-                            盲盒
-                        </span>
-                        <span className="text-amber-300/50 text-xs font-black" aria-hidden="true">×</span>
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/30 text-[10.5px] sm:text-xs font-bold text-[#FDE68A]">
-                            <Gift className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
-                            紅利回饋
-                        </span>
-                    </div>
                 </div>
 
-                {/* 下方一體化精品展櫃（透明背景，讓後方星空與流星直接穿透） */}
-                <div ref={showcaseRef} className="relative rounded-2xl border border-amber-300/25 bg-transparent backdrop-blur-[1px] shadow-[0_24px_64px_rgba(0,0,0,0.4)] overflow-hidden">
-                    {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
-                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
-                    <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
-                    <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
-                    <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
-                    <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
-                    <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
-                    <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
-
-                    {/* 內嵌精品控制艙 */}
-                    <div className="relative z-10 p-2 sm:p-2.5 bg-black/20 border-b border-amber-300/15 flex flex-col gap-2 overflow-hidden">
-                        {/* 頂部克制香檳金環境聚光 */}
-                        <div className="absolute -top-16 left-0 w-[26rem] h-40 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.11)_0%,transparent_70%)] pointer-events-none" />
+                {/* 無外框沉浸式星空展演區（與背景星空、流星完全融合） */}
+                <div ref={showcaseRef} className="relative bg-transparent">
+                    {/* 懸浮控制列 */}
+                    <div className="relative z-10 py-1 sm:py-1.5 flex flex-col gap-2">
 
                     {/* 追蹤卡池尾盤即時提醒條 */}
                     {snipeAlertPools.length > 0 && (
@@ -444,12 +457,45 @@ export default function DrawPage() {
                         </div>
                     )}
 
+                    {/* 全站「一番賞撿漏警報」橫幅（大獎仍在且剩餘 <= 25% 時自動亮起） */}
+                    {hotSnipePools.length > 0 && selectedCategoryTab !== 'snipe' && (
+                        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400/[0.12] via-[#0a0f1c]/95 to-rose-500/[0.1] border border-amber-300/45 shadow-[0_8px_24px_rgba(245,158,11,0.12)]">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-[10px] font-black shrink-0">
+                                    <Flame className="w-3 h-3 fill-[#120d02]" />
+                                    <span>撿漏警報</span>
+                                </span>
+                                <p className="text-xs font-bold text-slate-100 truncate">
+                                    「{hotSnipePools[0].name}」大獎仍在，僅剩{' '}
+                                    <span className="font-mono font-black text-[#FDE68A] tabular-nums">
+                                        {hotSnipePoolMap.get(hotSnipePools[0].id)?.rem ?? 0} 包（{hotSnipePoolMap.get(hotSnipePools[0].id)?.pct ?? 0}%）
+                                    </span>
+                                    {hotSnipePools.length > 1 ? ` · 全站共 ${hotSnipePools.length} 台進入尾盤` : ''}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSearchKeyword('');
+                                    setSelectedCategoryTab('snipe');
+                                    setSortOption('remaining-asc');
+                                }}
+                                className="self-start sm:self-auto px-3 py-1 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-[11px] font-black shrink-0 cursor-pointer hover:brightness-105 transition-[filter]"
+                            >
+                                一鍵篩選尾盤 →
+                            </button>
+                        </div>
+                    )}
+
                     {/* 單列整合控制列：分類導覽（左） × 列表/旋轉門切換（右） */}
                     <div className="relative z-10 flex items-center justify-between gap-2 p-1.5 rounded-2xl bg-black/45 border border-white/[0.08] shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]">
                         <div className="flex items-center gap-1 min-w-0 flex-1 overflow-x-auto scrollbar-none">
-                            {/* 全部 & 追蹤（無追蹤時精簡為愛心圖示） */}
+                            {/* 全部、撿漏尾盤 & 追蹤 */}
                             {[
                                 { id: 'all', label: '全部卡池', shortLabel: '全部' },
+                                ...(hotSnipePools.length > 0
+                                    ? [{ id: 'snipe', label: `撿漏尾盤 ${hotSnipePools.length}`, shortLabel: `撿漏 ${hotSnipePools.length}`, isSnipe: true }]
+                                    : []),
                                 {
                                     id: 'favorites',
                                     label: trackedActivePools.length > 0 ? `我的追蹤 ${trackedActivePools.length}` : '',
@@ -459,21 +505,30 @@ export default function DrawPage() {
                             ].map((tab) => {
                                 const isActive = selectedCategoryTab === tab.id;
                                 const isCompactFav = 'isFav' in tab && tab.isFav && trackedActivePools.length === 0 && !isActive;
+                                const isSnipeTab = 'isSnipe' in tab && tab.isSnipe;
                                 return (
                                     <button
                                         key={tab.id}
                                         type="button"
                                         title={tab.id === 'favorites' ? '我的追蹤' : tab.label}
                                         aria-label={tab.id === 'favorites' ? '我的追蹤' : tab.label}
-                                        onClick={() => setSelectedCategoryTab(tab.id)}
+                                        onClick={() => {
+                                            setSelectedCategoryTab(tab.id);
+                                            if (tab.id === 'snipe') setSortOption('remaining-asc');
+                                        }}
                                         className={cn(
                                             "py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap transition-all cursor-pointer shrink-0 inline-flex items-center justify-center gap-1 tabular-nums",
                                             isCompactFav ? "w-8 px-0" : "px-2.5 sm:px-3",
                                             isActive
                                                 ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_14px_rgba(245,158,11,0.28)]"
+                                                : isSnipeTab
+                                                ? "bg-amber-400/[0.12] border border-amber-300/40 text-[#FDE68A] hover:bg-amber-400/[0.2]"
                                                 : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
                                         )}
                                     >
+                                        {isSnipeTab && (
+                                            <Flame className={cn("w-3 h-3 shrink-0", isActive ? "fill-[#120d02] text-[#120d02]" : "fill-amber-300 text-amber-300")} />
+                                        )}
                                         {'isFav' in tab && tab.isFav && (
                                             <Heart className={cn("w-3 h-3 shrink-0", isActive ? "fill-[#120d02] text-[#120d02]" : trackedActivePools.length > 0 ? "text-rose-400 fill-rose-400/80" : "text-slate-400")} />
                                         )}
@@ -623,7 +678,7 @@ export default function DrawPage() {
                 </div>
 
                 {/* 內嵌卡池展示艙 */}
-                <div className="relative z-10 p-2 sm:p-2.5 space-y-2.5 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.04),transparent_70%)]">
+                <div className="relative z-10 px-2 pt-0 pb-2 sm:px-2.5 sm:pt-0 sm:pb-2.5 space-y-2 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.04),transparent_70%)]">
                 {displayPools.length > 0 || focusedPoolId ? (
                     (() => {
                         const focusedPool = focusedPoolId ? (displayPools.find((p) => p.id === focusedPoolId) || allPools.find((p) => p.id === focusedPoolId)) : null;
@@ -686,14 +741,24 @@ export default function DrawPage() {
 
                         return (
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-7 max-w-md sm:max-w-none mx-auto">
-                                {displayPools.map((pool) => (
+                                {displayPools.map((pool) => {
+                                    const snipeMeta = hotSnipePoolMap.get(pool.id);
+                                    return (
                                     <div key={pool.id} className="relative w-full pt-3.5 sm:pt-4">
-                                        {pool.isFeatured && (
-                                            <div className="absolute top-0.5 sm:top-1 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
-                                                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-[10.5px] tracking-wider ring-2 ring-[#0a0f1c] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_6px_16px_rgba(245,158,11,0.35)] whitespace-nowrap">
-                                                    <Sparkles className="w-3 h-3 fill-[#120d02] stroke-[#120d02]" />
-                                                    <span>精選卡池</span>
-                                                </div>
+                                        {(pool.isFeatured || snipeMeta) && (
+                                            <div className="absolute top-0.5 sm:top-1 left-1/2 -translate-x-1/2 z-30 pointer-events-none flex items-center gap-1.5">
+                                                {pool.isFeatured && (
+                                                    <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-[10.5px] tracking-wider ring-2 ring-[#0a0f1c] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_6px_16px_rgba(245,158,11,0.35)] whitespace-nowrap">
+                                                        <Sparkles className="w-3 h-3 fill-[#120d02] stroke-[#120d02]" />
+                                                        <span>精選卡池</span>
+                                                    </div>
+                                                )}
+                                                {snipeMeta && (
+                                                    <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-400 to-rose-500 text-white font-black text-[10.5px] tracking-wide ring-2 ring-[#0a0f1c] shadow-[0_6px_16px_rgba(244,63,94,0.35)] whitespace-nowrap tabular-nums">
+                                                        <Flame className="w-3 h-3 fill-white" />
+                                                        <span>大獎仍在・剩 {snipeMeta.pct}%</span>
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
                                         <PoolCard
@@ -703,7 +768,8 @@ export default function DrawPage() {
                                             categoryName={categoriesWithCounts.find(c => c.id === pool.categoryId)?.name}
                                         />
                                     </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         );
                     })()

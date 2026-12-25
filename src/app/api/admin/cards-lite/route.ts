@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyAdminRequest } from '@/lib/server-auth';
+import { getServerCache, setServerCache } from '@/lib/server-cache';
 
 export const dynamic = 'force-dynamic';
+const CARDS_LITE_CACHE_KEY = 'admin:cards-lite:v1';
+const CARDS_LITE_CACHE_TTL_MS = 2 * 60 * 1000;
 
 function serializeTs(val: any): any {
   if (!val) return null;
@@ -21,6 +24,12 @@ export async function GET(req: Request) {
   try {
     const auth = await verifyAdminRequest(req);
     if (!auth.ok) return auth.response;
+
+    const url = new URL(req.url);
+    if (url.searchParams.get('refresh') !== '1') {
+      const cached = getServerCache<any>(CARDS_LITE_CACHE_KEY);
+      if (cached) return NextResponse.json({ ...cached.value, fromCache: true });
+    }
 
     const db = getAdminDb();
     if (!db) {
@@ -106,13 +115,9 @@ export async function GET(req: Request) {
 
     const cardPools = poolsSnap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
 
-    return NextResponse.json({
-      success: true,
-      allCards,
-      cardPools,
-      bettingItems: [],
-      luckBags: [],
-    });
+    const payload = { success: true, allCards, cardPools, bettingItems: [], luckBags: [] };
+    setServerCache(CARDS_LITE_CACHE_KEY, payload, CARDS_LITE_CACHE_TTL_MS);
+    return NextResponse.json({ ...payload, fromCache: false });
   } catch (err: any) {
     console.error('[GET /api/admin/cards-lite] error:', err);
     return NextResponse.json({ success: false, error: err?.message || '讀取卡片總管失敗' }, { status: 500 });

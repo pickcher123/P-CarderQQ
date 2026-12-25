@@ -18,7 +18,8 @@ import {
   setCachedFirestoreData,
 } from '@/firebase/firestore/query-cache';
 
-const REQUEST_FRESH_TTL_MS = 45 * 1000;
+const REQUEST_FRESH_TTL_MS = 3 * 60 * 1000;
+const inFlightRequests = new Map<string, Promise<any>>();
 
 /** Utility type to add an 'id' field to a given type T. */
 type WithId<T> = T & { id: string };
@@ -28,6 +29,7 @@ export interface UseRequestResult<T> {
   isLoading: boolean;
   error: FirestoreError | Error | null;
   refetch: () => void;
+  forceRefetch: () => void;
 }
 
 /**
@@ -75,20 +77,27 @@ export function useRequest<T = any>(
 
     const fetchData = async () => {
       try {
-        let result: any;
-        if (memoizedTarget.type === 'collection' || memoizedTarget.type === 'query') {
-          const snapshot = await getDocs(memoizedTarget as Query<DocumentData>);
-          result = snapshot.docs.map((doc) => ({
-            ...(doc.data() as any),
-            id: doc.id,
-          }));
-        } else if (memoizedTarget.type === 'document') {
-          const snapshot = await getDoc(memoizedTarget as DocumentReference<DocumentData>);
-          if (snapshot.exists()) {
-            result = { ...(snapshot.data() as any), id: snapshot.id };
-          } else {
-            result = null;
+        const executeRead = async (): Promise<any> => {
+          if (memoizedTarget.type === 'collection' || memoizedTarget.type === 'query') {
+            const snapshot = await getDocs(memoizedTarget as Query<DocumentData>);
+            return snapshot.docs.map((doc) => ({ ...(doc.data() as any), id: doc.id }));
+          } else if (memoizedTarget.type === 'document') {
+            const snapshot = await getDoc(memoizedTarget as DocumentReference<DocumentData>);
+            return snapshot.exists() ? { ...(snapshot.data() as any), id: snapshot.id } : null;
           }
+          return null;
+        };
+
+        let result: any;
+        if (cacheKey && !isForced) {
+          let promise = inFlightRequests.get(cacheKey);
+          if (!promise) {
+            promise = executeRead().finally(() => { inFlightRequests.delete(cacheKey); });
+            inFlightRequests.set(cacheKey, promise);
+          }
+          result = await promise;
+        } else {
+          result = await executeRead();
         }
 
         setCachedFirestoreData(cacheKey, result);
@@ -129,5 +138,5 @@ export function useRequest<T = any>(
     throw new Error(memoizedTarget + ' was not properly memoized using useMemoFirebase');
   }
 
-  return { data, isLoading, error, refetch };
+  return { data, isLoading, error, refetch, forceRefetch: refetch };
 }

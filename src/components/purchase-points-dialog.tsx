@@ -171,6 +171,12 @@ export function PurchasePointsDialog({
   );
   const { data: pendingTxDoc } = useDoc<any>(pendingTxRef);
 
+  useEffect(() => {
+    if (isOpen) {
+      setAgreedTerms(false);
+    }
+  }, [isOpen]);
+
   // 彈窗開啟時載入 VIP 寶箱可用的「儲值 +% 加碼券」（修正使用 isOpen，確保非受控模式如頂部 + 號也能載入）
   useEffect(() => {
     if (!isOpen || !user) return;
@@ -274,6 +280,9 @@ export function PurchasePointsDialog({
   });
 
   const maxBonusPct = effectivePackages.reduce((max, p) => Math.max(max, p.bonus || 0), 0);
+  const isFirstDepositEligible = Boolean(
+    user && userProfile && !(userProfile as any).claimedFirstDepositBonus
+  );
   const safeShortfall =
     typeof requiredShortfall === 'number' && Number.isFinite(requiredShortfall) && requiredShortfall > 0
       ? Math.ceil(requiredShortfall)
@@ -357,14 +366,14 @@ export function PurchasePointsDialog({
       toast({ variant: 'destructive', title: '錯誤', description: '您必須先登入才能儲值。' });
       return;
     }
-    if (!hasSavedLegalConsent && !agreedTerms) {
-      toast({
-        variant: 'destructive',
-        title: '請先勾選同意條款',
-        description: '首次儲值前請確認已年滿 18 歲並同意服務條款、點數退費規則與隱私權政策。',
-      });
-      return;
-    }
+      if (!agreedTerms) {
+        toast({
+          variant: 'destructive',
+          title: '請先勾選同意條款',
+          description: '儲值前請勾選確認已年滿 18 歲並同意服務條款、點數退費規則與隱私權政策。',
+        });
+        return;
+      }
     setIsProcessing(true);
 
     // 同步於點擊事件中開啟置中付款小視窗（避開瀏覽器彈窗攔截），原頁面完全不跳離
@@ -483,6 +492,18 @@ export function PurchasePointsDialog({
             </div>
           </DialogHeader>
 
+          {isFirstDepositEligible && (
+            <div className="relative z-10 mt-2.5 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-400/[0.14] via-amber-400/[0.08] to-transparent border border-amber-300/45 flex items-center justify-between gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 font-black text-[#FDE68A] min-w-0">
+                <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span className="truncate">首儲限定：首次儲值不限金額，免費加贈抽卡券 ×1</span>
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02] text-[10px] font-black whitespace-nowrap shrink-0">
+                自動入帳
+              </span>
+            </div>
+          )}
+
           {safeShortfall > 0 && (
             <div className="relative z-10 mt-2.5 px-3 py-1.5 rounded-xl bg-amber-400/[0.1] border border-amber-300/40 flex items-center justify-between gap-2 text-[11px]">
               <span className="inline-flex items-center gap-1.5 font-bold text-[#FDE68A] tabular-nums">
@@ -593,6 +614,11 @@ export function PurchasePointsDialog({
               {(currentSelectedPkg.bonusPoints + vipExtraDiamonds + couponExtraDiamonds) > 0 && (
                 <span className="text-[10.5px] font-bold text-[#FDE68A] bg-amber-400/12 border border-amber-300/30 rounded-full px-2 py-0.5 tabular-nums truncate">
                   含贈 +{(currentSelectedPkg.bonusPoints + vipExtraDiamonds + couponExtraDiamonds).toLocaleString()}
+                </span>
+              )}
+              {isFirstDepositEligible && (
+                <span className="text-[10.5px] font-black text-emerald-300 bg-emerald-500/15 border border-emerald-400/35 rounded-full px-2 py-0.5 whitespace-nowrap shrink-0">
+                  + 免費券 ×1
                 </span>
               )}
             </div>
@@ -730,42 +756,40 @@ export function PurchasePointsDialog({
             </label>
           )}
 
-          {/* 首次儲值前主動勾選同意條款（同意後永久寫入伺服器稽核紀錄，後續不再打擾） */}
-          {user && !hasSavedLegalConsent && (
-            <label className="flex items-start gap-2 rounded-xl bg-amber-400/[0.06] border border-amber-300/35 px-3 py-2 cursor-pointer select-none">
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={agreedTerms}
-                onClick={() => setAgreedTerms((prev) => !prev)}
-                className={cn(
-                  'mt-0.5 w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0',
-                  agreedTerms
-                    ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
-                    : 'bg-black/50 border-amber-300/50 text-transparent'
-                )}
+          {/* 儲值前主動勾選同意條款（每次儲值皆明確呈現以符合金流與消保規範） */}
+          <label className="flex items-start gap-2 rounded-xl bg-amber-400/[0.06] border border-amber-300/35 px-3 py-2 cursor-pointer select-none">
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={agreedTerms}
+              onClick={() => setAgreedTerms((prev) => !prev)}
+              className={cn(
+                'mt-0.5 w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0',
+                agreedTerms
+                  ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
+                  : 'bg-black/50 border-amber-300/50 text-transparent'
+              )}
+            >
+              <Check className="w-3 h-3 stroke-[3]" />
+            </button>
+            <span className="text-[10.5px] text-slate-200 leading-snug">
+              我已滿 18 歲並同意{' '}
+              <Link
+                href="/legal"
+                target="_blank"
+                onClick={(e) => e.stopPropagation()}
+                className="text-[#FDE68A] underline underline-offset-2 font-bold"
               >
-                <Check className="w-3 h-3 stroke-[3]" />
-              </button>
-              <span className="text-[10.5px] text-slate-200 leading-snug">
-                我已滿 18 歲並同意{' '}
-                <Link
-                  href="/legal"
-                  target="_blank"
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-[#FDE68A] underline underline-offset-2 font-bold"
-                >
-                  服務條款、點數退費規則與隱私權政策
-                </Link>
-                （了解線上抽卡屬數位完成服務不適用 7 日鑑賞期）
-              </span>
-            </label>
-          )}
+                服務條款、點數退費規則與隱私權政策
+              </Link>
+              （了解線上抽卡屬數位完成服務不適用 7 日鑑賞期）
+            </span>
+          </label>
 
           {/* 主支付按鈕 */}
           <Button
             onClick={handlePurchase}
-            disabled={isProcessing || (Boolean(user) && !hasSavedLegalConsent && !agreedTerms)}
+            disabled={isProcessing || !agreedTerms}
             className="w-full h-11 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-sm shadow-[0_10px_28px_rgba(245,158,11,0.28)] transition-[filter,transform] active:scale-[0.98] disabled:opacity-45 cursor-pointer"
           >
             {isProcessing ? (

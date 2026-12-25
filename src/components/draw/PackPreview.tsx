@@ -316,39 +316,34 @@ export function PackPreview({
                                 </DialogContent>
                             </Dialog>
                         </div>
-                        {user && !hasSavedLegalConsent ? (
-                            <label className="flex items-start gap-2 pt-1 cursor-pointer select-none">
-                                <button
-                                    type="button"
-                                    role="checkbox"
-                                    aria-checked={agreedTerms}
-                                    onClick={() => setAgreedTerms((prev) => !prev)}
-                                    className={cn(
-                                        'mt-0.5 w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0',
-                                        agreedTerms
-                                            ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
-                                            : 'bg-black/50 border-amber-300/50 text-transparent'
-                                    )}
+                        <label className="flex items-start gap-2 pt-1 cursor-pointer select-none">
+                            <button
+                                type="button"
+                                role="checkbox"
+                                aria-checked={agreedTerms}
+                                onClick={() => setAgreedTerms((prev) => !prev)}
+                                className={cn(
+                                    'mt-0.5 w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0',
+                                    agreedTerms
+                                        ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
+                                        : 'bg-black/50 border-amber-300/50 text-transparent'
+                                )}
+                            >
+                                <Check className="w-3 h-3 stroke-[3]" />
+                            </button>
+                            <span className="text-[11px] text-slate-200 leading-relaxed">
+                                我已滿 18 歲並同意{' '}
+                                <Link
+                                    href="/legal"
+                                    target="_blank"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="text-[#FDE68A] underline underline-offset-2 font-bold"
                                 >
-                                    <Check className="w-3 h-3 stroke-[3]" />
-                                </button>
-                                <span className="text-[11px] text-slate-200 leading-relaxed">
-                                    我已滿 18 歲並同意{' '}
-                                    <Link href="/legal" target="_blank" className="text-[#FDE68A] underline underline-offset-2 font-bold">
-                                        服務條款與隱私權政策
-                                    </Link>
-                                    ，確認線上開獎一經執行即不適用 7 日鑑賞期。
-                                </span>
-                            </label>
-                        ) : (
-                            <p className="text-[11px] text-slate-400 leading-relaxed">
-                                本商品屬數位機率型實體卡抽選服務，適用{' '}
-                                <Link href="/legal" target="_blank" className="text-amber-200/85 hover:text-[#FDE68A] underline underline-offset-2">
-                                    服務條款與無 7 日鑑賞期規範
+                                    服務條款與隱私權政策
                                 </Link>
-                                。
-                            </p>
-                        )}
+                                ，確認線上開獎一經執行即不適用 7 日鑑賞期。
+                            </span>
+                        </label>
                     </div>
 
                     {/* 🎯 已選一番賞號碼展示卡片 */}
@@ -412,13 +407,22 @@ export function PackPreview({
                                     type="button"
                                     size="sm"
                                     variant="ghost"
-                                    className="w-full h-7 text-[11px] text-slate-400 hover:text-[#FDE68A] font-semibold hover:bg-white/[0.04] rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer"
-                                    onClick={() => {
+                                    className="w-full h-7 text-[11px] text-slate-400 hover:text-[#FDE68A] font-semibold hover:bg-white/[0.04] rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
+                                    onClick={async () => {
+                                        if (!agreedTerms) return;
                                         if (canStart) {
+                                            if (user && !hasSavedLegalConsent && agreedTerms) {
+                                                try {
+                                                    const token = await user.getIdToken();
+                                                    await submitUserLegalConsent(token, user.uid, 'god-pack');
+                                                } catch {
+                                                    // continue draw if consent logging retries later
+                                                }
+                                            }
                                             performDraw(actualDrawCount, !isEventMode && useTicketMode, isEventMode, undefined);
                                         }
                                     }}
-                                    disabled={!canStart}
+                                    disabled={!canStart || !agreedTerms}
                                 >
                                     <span>或直接開獎 (由系統隨機出籤)</span>
                                 </Button>
@@ -427,7 +431,7 @@ export function PackPreview({
                             <Button
                                 size="lg"
                                 className={cn(
-                                    "w-full h-12 text-sm sm:text-base font-black rounded-xl transition-all active:scale-[0.98] cursor-pointer tabular-nums",
+                                    "w-full h-12 text-sm sm:text-base font-black rounded-xl transition-all active:scale-[0.98] cursor-pointer tabular-nums disabled:opacity-45",
                                     canStart 
                                         ? isEventMode
                                             ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_8px_28px_rgba(251,191,36,0.28)] hover:brightness-105"
@@ -441,7 +445,7 @@ export function PackPreview({
                                         setIsPromoModalOpen(true);
                                         return;
                                     }
-                                    if (user && !hasSavedLegalConsent && !agreedTerms) {
+                                    if (!agreedTerms) {
                                         return;
                                     }
                                     if (canStart) {
@@ -457,7 +461,7 @@ export function PackPreview({
                                     }
                                 }}
                                 disabled={
-                                    (Boolean(user) && !hasSavedLegalConsent && !agreedTerms) ||
+                                    !agreedTerms ||
                                     (!canStart && (isEventMode ? true : (!useTicketMode || hasEnoughTickets)))
                                 }
                             >

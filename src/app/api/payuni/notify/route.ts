@@ -115,14 +115,17 @@ export async function POST(req: NextRequest) {
         
         let multiplier = 1;
         let vipDepositBonusRate = 0;
+        let isFirstDepositEligible = false;
         try {
           const [sysDoc, userSnap] = await Promise.all([
             t.get(db.collection('systemConfig').doc('main')),
             t.get(userRef),
           ]);
           const sysData = sysDoc.data() as any;
+          const userData = userSnap.data() as any;
+          isFirstDepositEligible = Boolean(userSnap.exists && !userData?.claimedFirstDepositBonus);
           multiplier = getBonusMultiplier(sysData?.bonusEvent, 'purchase');
-          const userLevel = String(userSnap.data()?.userLevel || '新手收藏家');
+          const userLevel = String(userData?.userLevel || '新手收藏家');
           const benefit = Array.isArray(sysData?.levelBenefits)
             ? sysData.levelBenefits.find((b: any) => b?.level === userLevel)
             : null;
@@ -190,6 +193,13 @@ export async function POST(req: NextRequest) {
           points: admin.firestore.FieldValue.increment(amount + totalBonus),
         };
 
+        // 首儲限定加碼：首次成功儲值不限金額，原子加贈免費抽卡券 ×1（每人限領一次）
+        if (isFirstDepositEligible) {
+          userUpdate.claimedFirstDepositBonus = true;
+          userUpdate.firstDepositBonusAt = admin.firestore.FieldValue.serverTimestamp();
+          userUpdate.freeDrawTickets = admin.firestore.FieldValue.increment(1);
+        }
+
         // 僅在玩家勾選記住卡號且 PAYUNi 回傳卡號末 4 碼或 CreditHash 時更新安全顯示資訊
         if (txData?.rememberCard !== false && (card4No || creditHash)) {
           userUpdate.savedPayUniCard = {
@@ -223,6 +233,7 @@ export async function POST(req: NextRequest) {
         if (bonus > 0) bonusParts.push(`點數包${multiplier > 1 ? ` ${multiplier}X加倍` : ''}加贈 ${bonus} 點`);
         if (vipBonus > 0) bonusParts.push(`VIP ${vipDepositBonusRate}% 儲值加碼 ${vipBonus} 點`);
         if (couponBonus > 0) bonusParts.push(`寶箱 +${couponRateApplied}% 券加碼 ${couponBonus} 點`);
+        if (isFirstDepositEligible) bonusParts.push('首儲限定加贈 免費抽卡券 ×1');
 
         t.update(transactionRef, {
             status: 'completed',

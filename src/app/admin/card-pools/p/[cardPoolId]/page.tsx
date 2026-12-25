@@ -160,6 +160,7 @@ export default function CardPoolDetailPage() {
   const cardPoolId = params.cardPoolId as string;
   
   const firestore = useFirestore();
+  const auth = useAuth();
   const storage = useStorage();
   const { toast } = useToast();
 
@@ -657,89 +658,62 @@ export default function CardPoolDetailPage() {
     }
   };
 
-  // 一番賞籤位生成
+  // 一番賞籤位生成（經後端 Admin SDK 同步寫入 private/kujiSecret 與公開遮罩籤表）
   const handleGenerateKujiTickets = async () => {
     if (!cardPoolRef || !cardPool) return;
     const cardsTotal = (poolDetails.cards || []).reduce((sum, c) => sum + (c.quantity || 0), 0);
     const pointsTotal = (poolDetails.pointPrizes || []).reduce((sum, p) => sum + (p.quantity || 0), 0);
     const exactTotalPrizes = cardsTotal + pointsTotal;
-    
     if (exactTotalPrizes <= 0) {
-      toast({
-        variant: 'destructive',
-        title: '無法產生籤位',
-        description: '卡池中尚未配置任何卡牌或點數獎品，請先在「卡片與庫存配置」區加入獎項。',
-      });
+      toast({ variant: 'destructive', title: '無法產生籤位', description: '卡池中尚未配置任何卡牌或點數獎品，請先在「卡片與庫存配置」區加入獎項。' });
       return;
     }
-
-    const newTickets = generateKujiTickets({
-      ...cardPool,
-      cards: poolDetails.cards,
-      pointPrizes: poolDetails.pointPrizes,
-    }, exactTotalPrizes);
-
-    const updatePayload = {
-      kujiTickets: newTickets,
-      enablePickNumber: true,
-      totalTicketsCount: exactTotalPrizes,
-      totalPacks: exactTotalPrizes,
-      remainingPacks: newTickets.filter(t => !t.isDrawn).length,
-    };
-
-    setPoolDetails(prev => ({
-      ...prev,
-      ...updatePayload,
-    }));
-
-    await updateDoc(cardPoolRef, cleanFirestoreData(updatePayload));
-    toast({
-      title: '一番賞籤位產生成功！',
-      description: `已成功與獎品數量（共 ${exactTotalPrizes} 個獎項）1:1 綁定生成 ${newTickets.length} 張番號籤牌！`,
-    });
+    try {
+      const token = await auth?.currentUser?.getIdToken();
+      if (!token) throw new Error('登入憑證已過期，請重新登入後台');
+      const res = await fetch('/api/admin/card-pools/kuji-tickets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ poolId: cardPool.id, action: 'generate', cards: poolDetails.cards, pointPrizes: poolDetails.pointPrizes }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) throw new Error(json?.error || '產生一番賞籤表失敗');
+      setPoolDetails(prev => ({
+        ...prev,
+        kujiTickets: json.kujiTickets || [],
+        enablePickNumber: true,
+        totalTicketsCount: json.totalTicketsCount ?? exactTotalPrizes,
+        totalPacks: json.totalTicketsCount ?? exactTotalPrizes,
+        remainingPacks: json.remainingPacks ?? exactTotalPrizes,
+      }));
+      toast({ title: '一番賞安全籤位產生成功！', description: `已將完整獎號鎖入後端密庫，公開卡池僅顯示遮罩番號（共 ${json.totalTicketsCount ?? exactTotalPrizes} 張籤牌）！` });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: '產生籤位失敗', description: err?.message || '請稍後再試' });
+    }
   };
 
-  // 一番賞重置（嚴格保護已被抽出的實體大獎卡片，禁止將已開出的大獎重置回未開出狀態）
+  // 一番賞重置（經後端 Admin SDK 從 private/kujiSecret 安全重置）
   const handleResetKujiTickets = async () => {
-    if (!cardPoolRef || !poolDetails.kujiTickets) return;
-    const soldSet = new Set(
-      (allCards || [])
-        .filter(c => {
-          const isReleasedByBuyback = (c as any).status === 'available' || ((c as any).buybackCount ?? 0) > 0 || Boolean(c.isRecycled);
-          const isCurrentlySold = !c.isRecycled && (c.isSold || c.status === 'sold');
-          return isCurrentlySold || (!isReleasedByBuyback && historicallyDrawnCardIds.has(c.id));
-        })
-        .map(c => c.id)
-    );
-    let lockedCardCount = 0;
-
-    const resetTickets = poolDetails.kujiTickets.map(t => {
-      const isAlreadyWonPhysicalCard = Boolean(t.cardId && (t.isDrawn || soldSet.has(t.cardId)));
-      if (isAlreadyWonPhysicalCard) {
-        lockedCardCount += 1;
-        return t;
-      }
-      const item: any = {
-        number: t.number,
-        isDrawn: false,
-        drawnBy: null,
-        drawnByName: null,
-        drawnAt: null,
-      };
-      if (t.cardId) item.cardId = t.cardId;
-      if (t.pointPrizeId) item.pointPrizeId = t.pointPrizeId;
-      return item;
-    });
-
-    const availableCount = resetTickets.filter(t => !t.isDrawn).length;
-    setPoolDetails(prev => ({ ...prev, kujiTickets: resetTickets, remainingPacks: availableCount }));
-    await updateDoc(cardPoolRef, cleanFirestoreData({ kujiTickets: resetTickets, remainingPacks: availableCount }));
-    toast({
-      title: '一番賞籤位已重置',
-      description: lockedCardCount > 0
-        ? `小賞號碼已恢復為未開出；其中 ${lockedCardCount} 張已抽出的實體大獎維持鎖定，防止重複開出！`
-        : '全數號碼已恢復為未開出狀態！',
-    });
+    if (!cardPoolRef || !cardPool) return;
+    try {
+      const token = await auth?.currentUser?.getIdToken();
+      if (!token) throw new Error('登入憑證已過期，請重新登入後台');
+      const res = await fetch('/api/admin/card-pools/kuji-tickets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ poolId: cardPool.id, action: 'reset' }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) throw new Error(json?.error || '重置一番賞籤表失敗');
+      setPoolDetails(prev => ({ ...prev, kujiTickets: json.kujiTickets || [], remainingPacks: json.remainingPacks ?? prev.remainingPacks }));
+      const lockedCardCount = Number(json.lockedCardCount || 0);
+      toast({
+        title: '一番賞籤位已安全重置',
+        description: lockedCardCount > 0 ? `小賞號碼已同步恢復為未開出；其中 ${lockedCardCount} 張已抽出的實體大獎維持鎖定！` : '全數號碼已同步恢復為未開出狀態！',
+      });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: '重置籤位失敗', description: err?.message || '請稍後再試' });
+    }
   };
 
   // 日期選取處理

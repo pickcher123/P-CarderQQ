@@ -36,6 +36,9 @@ interface KujiNumberPickerDialogProps {
   onConfirmDraw: (selectedNumbers: number[], isTrial?: boolean) => void;
   isDrawing?: boolean;
   isTrialMode?: boolean;
+  useTicketMode?: boolean;
+  useEventTicketMode?: boolean;
+  availableEventTickets?: number;
   initialSelectedNumbers?: number[];
   onSelectNumbersOnly?: (selectedNumbers: number[]) => void;
   targetPickCount?: number;
@@ -49,6 +52,9 @@ export function KujiNumberPickerDialog({
   onConfirmDraw,
   isDrawing = false,
   isTrialMode = false,
+  useTicketMode = false,
+  useEventTicketMode = false,
+  availableEventTickets = 0,
   initialSelectedNumbers = [],
   onSelectNumbersOnly,
   targetPickCount,
@@ -128,7 +134,17 @@ export function KujiNumberPickerDialog({
     return pricePerDraw * count;
   }, [count, pricePerDraw, cardPool]);
 
-  const hasEnoughBalance = userBalance >= totalPrice;
+  const maxSelectableCount = useTicketMode
+    ? 1
+    : useEventTicketMode
+    ? Math.max(1, Math.min(10, availableEventTickets || 1))
+    : 10;
+
+  const hasEnoughBalance = useTicketMode
+    ? count <= 1
+    : useEventTicketMode
+    ? count <= availableEventTickets
+    : userBalance >= totalPrice;
 
   // 切換選中號碼
   const toggleSelectNumber = (num: number) => {
@@ -136,20 +152,22 @@ export function KujiNumberPickerDialog({
     const ticket = tickets.find(t => t.number === num);
     if (!ticket) return;
 
-    // 若已開出抽出，嚴格禁止點選，並強制從選取列表中清除
     if (ticket.isDrawn || !availableNumbersSet.has(num)) {
       setSelectedNumbers(prev => prev.filter(n => n !== num));
       return;
     }
 
-    // 若號碼已在選取列表中，允許取消選取
     if (selectedNumbers.includes(num)) {
       setSelectedNumbers(prev => prev.filter(n => n !== num));
       return;
     }
 
-    // 最多一次選 10 抽
-    if (validSelectedNumbers.length >= 10) {
+    if (useTicketMode) {
+      setSelectedNumbers([num]);
+      return;
+    }
+
+    if (validSelectedNumbers.length >= maxSelectableCount) {
       return;
     }
     setSelectedNumbers(prev => [...prev.filter(n => availableNumbersSet.has(n)), num]);
@@ -161,14 +179,13 @@ export function KujiNumberPickerDialog({
     const poolOfAvailable = Array.from(availableNumbersSet);
     if (poolOfAvailable.length === 0) return;
 
-    // Fisher-Yates shuffle
+    const clampedCount = Math.min(pickCount, maxSelectableCount, poolOfAvailable.length);
     const shuffled = [...poolOfAvailable];
     for (let i = shuffled.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
-    const chosen = shuffled.slice(0, Math.min(pickCount, shuffled.length));
-    setSelectedNumbers(chosen);
+    setSelectedNumbers(shuffled.slice(0, clampedCount));
   };
 
   const handleClear = () => {
@@ -392,7 +409,11 @@ export function KujiNumberPickerDialog({
                   {validSelectedNumbers.length === 0
                     ? '請先點選號碼'
                     : !hasEnoughBalance
-                    ? '點數餘額不足'
+                    ? (useEventTicketMode ? '活動專屬券張數不足' : '點數餘額不足')
+                    : useTicketMode
+                    ? `免費券確認開獎 (${validSelectedNumbers.length} 籤)`
+                    : useEventTicketMode
+                    ? `專屬券確認開獎 (${validSelectedNumbers.length} 籤)`
                     : `確認開獎 (${validSelectedNumbers.length} 籤)`}
                 </Button>
               </div>

@@ -72,23 +72,23 @@ export function CardItem({
   const fallbackUrl = PLACEHOLDER_CARD_IMAGE;
   const isFrontValid = Boolean(imageUrl && typeof imageUrl === 'string' && imageUrl.trim() !== '');
   const isBackValid = Boolean(backImageUrl && typeof backImageUrl === 'string' && backImageUrl.trim() !== '');
+  const canShowBackPhoto = isBackValid && !backImgError;
 
   const shouldAutoMatte = enableAutoMatte ?? isFlippable;
 
-  // 縮圖清單模式（isFlippable=false）不透過 image-proxy 執行 Canvas 逐像素去背，大幅降低主執行緒卡頓與重複下載
   const mattedImageUrl = useAutoMatteImage(shouldAutoMatte && isFrontValid ? imageUrl : undefined, {
     darkThreshold: 45,
     trimInset: 2,
     feather: true,
   });
-  const mattedBackImageUrl = useAutoMatteImage(shouldAutoMatte && isFlippable && isBackValid ? backImageUrl : undefined, {
+  const mattedBackImageUrl = useAutoMatteImage(shouldAutoMatte && isFlippable && isFlipped && canShowBackPhoto ? backImageUrl : undefined, {
     darkThreshold: 45,
     trimInset: 2,
     feather: true,
   });
 
   const currentImageUrl = (imgError || !isFrontValid) ? fallbackUrl : (mattedImageUrl || imageUrl!.trim());
-  const currentBackImageUrl = (backImgError || !isBackValid) ? fallbackUrl : (mattedBackImageUrl || backImageUrl!.trim());
+  const currentBackImageUrl = (!canShowBackPhoto) ? fallbackUrl : (mattedBackImageUrl || backImageUrl!.trim());
 
   const handleToggleZoom = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -255,7 +255,7 @@ export function CardItem({
           onTouchMove={handleTouchMove}
           onMouseLeave={handleMouseLeave}
         >
-           {isBackValid ? (
+           {canShowBackPhoto && isFlipped ? (
              <div className="w-full h-full relative flex items-center justify-center">
                 <SafeImage
                     src={currentBackImageUrl}
@@ -307,7 +307,7 @@ export function CardItem({
       </div>
 
       {/* 右上角放大鏡切換按鈕（置於 3D 翻轉層外，避免翻面後被 preserve-3d 遮擋點擊事件） */}
-      {isFlippable && (!isFlipped || isBackValid) && (
+      {isFlippable && (!isFlipped || canShowBackPhoto) && (
         <button
           type="button"
           onClick={handleToggleZoom}

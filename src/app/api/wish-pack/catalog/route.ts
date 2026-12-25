@@ -2,8 +2,79 @@ import { NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
 import { getTaiwanDateString } from '@/lib/daily-wheel';
 import { computeDisplayCardValue, computeStandardBuybackDiamonds, getDailyFreeLockQuota, normalizeWishPackRtp } from '@/lib/wish-pack-math';
+import { getServerCache, setServerCache } from '@/lib/server-cache';
 import { fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
-import type { WishCatalogCard, WishSharedPoolItem, WishUserEnergyState } from '@/types/wish-pack';
+import type { WishCatalogCard, WishDifficulty, WishSharedPoolItem, WishUserEnergyState } from '@/types/wish-pack';
+
+interface PopularWishComboRecord {
+  difficulty: WishDifficulty;
+  cardIds: string[];
+  singlePrice: number;
+  totalDraws: number;
+}
+
+const POPULAR_COMBOS_CACHE_KEY = 'wish_popular_combos_v1';
+const POPULAR_COMBOS_TTL_MS = 3 * 60 * 1000;
+
+async function fetchPopularWishCombos(db: FirebaseFirestore.Firestore): Promise<PopularWishComboRecord[]> {
+  const cached = getServerCache<PopularWishComboRecord[]>(POPULAR_COMBOS_CACHE_KEY);
+  if (cached) return cached.value;
+
+  try {
+    const snap = await db
+      .collection('wish_draws')
+      .orderBy('createdAt', 'desc')
+      .limit(150)
+      .select('difficulty', 'selectedCardIds', 'singlePrice', 'drawCount')
+      .get();
+
+    const buckets = new Map<
+      string,
+      { difficulty: WishDifficulty; cardIds: string[]; totalDraws: number; latestPrice: number }
+    >();
+
+    snap.docs.forEach((d) => {
+      const data = d.data() || {};
+      const diff: WishDifficulty =
+        data.difficulty === 'beginner' || data.difficulty === 'advanced'
+          ? data.difficulty
+          : 'intermediate';
+      const rawIds = Array.isArray(data.selectedCardIds)
+        ? Array.from(new Set(data.selectedCardIds.map((x: any) => String(x || '').trim()).filter(Boolean)))
+        : [];
+      if (rawIds.length === 0) return;
+      const key = `${diff}::${[...rawIds].sort().join(',')}`;
+      const draws = Math.max(1, Number(data.drawCount || 1));
+      const price = Math.max(100, Math.round(Number(data.singlePrice || 0)));
+      const prev = buckets.get(key);
+      if (prev) {
+        prev.totalDraws += draws;
+      } else {
+        buckets.set(key, {
+          difficulty: diff,
+          cardIds: rawIds,
+          totalDraws: draws,
+          latestPrice: price,
+        });
+      }
+    });
+
+    const result = Array.from(buckets.values())
+      .sort((a, b) => b.totalDraws - a.totalDraws)
+      .slice(0, 36)
+      .map((item) => ({
+        difficulty: item.difficulty,
+        cardIds: item.cardIds,
+        singlePrice: item.latestPrice,
+        totalDraws: item.totalDraws,
+      }));
+
+    setServerCache(POPULAR_COMBOS_CACHE_KEY, result, POPULAR_COMBOS_TTL_MS);
+    return result;
+  } catch {
+    return [];
+  }
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -62,7 +133,7 @@ export async function GET(req: Request) {
     }
 
     const nowMsForReserve = Date.now();
-    const [catalogSnap, sharedSnap, rtpSnap] = await Promise.all([
+    const [catalogSnap, sharedSnap, rtpSnap, popularCombos] = await Promise.all([
       db
         .collection('wish_catalog')
         .where('isActive', '==', true)
@@ -102,6 +173,7 @@ export async function GET(req: Request) {
         )
         .get(),
       db.collection('systemConfig').doc('wishPackRtp').get().catch(() => null),
+      fetchPopularWishCombos(db),
     ]);
     const rtpConfig = normalizeWishPackRtp(rtpSnap?.exists ? (rtpSnap.data() as any) : null);
 
@@ -256,6 +328,7 @@ export async function GET(req: Request) {
       success: true,
       catalog,
       sharedPools,
+      popularCombos,
       rtpConfig,
       userState,
       userPoints,

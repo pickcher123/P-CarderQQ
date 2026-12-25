@@ -232,8 +232,8 @@ export default function CollectionPage() {
   const ownedCardIds = useMemo(() => {
     if (!userCards) return [];
     return userCards
-      .map(c => c.cardId)
-      .filter((id): id is string => Boolean(id && !id.startsWith('random-player-')));
+      .map(c => ((c as any).sourceCardId && String((c as any).sourceCardId).trim()) ? String((c as any).sourceCardId).trim() : c.cardId)
+      .filter((id): id is string => Boolean(id && !id.startsWith('random-player-') && !id.startsWith('random_') && !id.startsWith('wish-')));
   }, [userCards]);
 
   const cardMap = useCardTemplatesByIds(firestore, ownedCardIds);
@@ -288,8 +288,11 @@ export default function CollectionPage() {
     return userCards
       .filter(userCard => !(userCard as any).isRecycled && !(userCard as any).redeemedAsPoints && (userCard as any).status !== 'recycled')
       .map(userCard => {
-      const isExplicitRandomId = Boolean(userCard.cardId?.startsWith('random-player-'));
-      const cardDetails = !isExplicitRandomId && userCard.cardId ? cardMap.get(userCard.cardId) : undefined;
+      const isExplicitRandomId = Boolean(userCard.cardId?.startsWith('random-player-') || userCard.cardId?.startsWith('random_'));
+      const lookupMasterId = ((userCard as any).sourceCardId && String((userCard as any).sourceCardId).trim())
+        ? String((userCard as any).sourceCardId).trim()
+        : userCard.cardId;
+      const cardDetails = !isExplicitRandomId && lookupMasterId ? cardMap.get(lookupMasterId) : undefined;
 
       if (cardDetails) {
         const cleanUserCat = userCard.category && !['all', '抽賞', 'normal', 'general', '紅利'].includes(userCard.category)
@@ -508,8 +511,15 @@ export default function CollectionPage() {
   }, [filteredMergedCards, sortOption, calculateCardBuyback]);
 
   // 當卡片清單變動或切換篩選條件時，自動移除已不存在或已被篩掉隱藏的選取 ID，避免誤賣／誤出貨
+  const randomPlayerCards = useMemo(() => {
+    return mergedCards.filter(isRandomPlayerCard);
+  }, [mergedCards]);
+
   useEffect(() => {
-    const visibleIdSet = new Set(filteredMergedCards.map((c) => c.id));
+    const visibleIdSet = new Set([
+      ...filteredMergedCards.map((c) => c.id),
+      ...randomPlayerCards.map((c) => c.id),
+    ]);
     setSelectedCardIds((prev) => {
       if (prev.size === 0) return prev;
       let changed = false;
@@ -523,11 +533,7 @@ export default function CollectionPage() {
       });
       return changed ? next : prev;
     });
-  }, [filteredMergedCards]);
-
-  const randomPlayerCards = useMemo(() => {
-    return mergedCards.filter(isRandomPlayerCard);
-  }, [mergedCards]);
+  }, [filteredMergedCards, randomPlayerCards]);
 
   const randomTotalDiamonds = useMemo(() => {
     return randomPlayerCards.reduce((sum, c) => sum + calculateCardBuyback(c).diamonds, 0);
@@ -1864,7 +1870,13 @@ export default function CollectionPage() {
                         initial={{ opacity: 0, scale: 0.95 }}
                         animate={{ opacity: 1, scale: 1 }}
                         transition={{ delay: Math.min(index * 0.015, 0.25) }}
-                        onClick={() => setPreviewCard(card)}
+                        onClick={() => {
+                          if (selectedCardIds.size > 0) {
+                            handleSelectCard(card.id, !isSelected);
+                          } else {
+                            setPreviewCard(card);
+                          }
+                        }}
                         className={cn(
                           "group relative flex flex-col rounded-2xl overflow-hidden cursor-pointer transition-all duration-300 select-none",
                           viewMode === 'grid' ? "p-2 sm:p-2.5" : "p-1.5",

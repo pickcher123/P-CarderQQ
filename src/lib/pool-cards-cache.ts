@@ -20,11 +20,16 @@ export interface PoolCardTemplate {
   [key: string]: any;
 }
 
-// 跨頁面共享的模組級卡片快取：在 /draw、/draw/open、/bet、/lucky-bags 間切換時直接命中記憶體，不重複抓整座 allCards
+const CARD_CACHE_TTL_MS = 2 * 60 * 1000;
 const sharedCardsCache = new Map<string, PoolCardTemplate>();
-const fetchedCardIds = new Set<string>();
+const fetchedCardTimestamps = new Map<string, number>();
 const settledCardIds = new Set<string>();
 const inFlightCardIds = new Set<string>();
+
+function isCardCacheFresh(id: string, now: number): boolean {
+  const ts = fetchedCardTimestamps.get(id);
+  return typeof ts === 'number' && now - ts < CARD_CACHE_TTL_MS;
+}
 
 /**
  * 查詢指定的 cardId 是否已經完成抓取嘗試（無論成功找到、文件已被刪除或該批次錯誤），
@@ -108,8 +113,9 @@ export function useCardTemplatesByIdsWithState(
     };
     cacheListeners.add(onCacheUpdate);
 
+    const now = Date.now();
     const missingIds = allIds.filter(
-      (id) => !fetchedCardIds.has(id) && !inFlightCardIds.has(id)
+      (id) => !isCardCacheFresh(id, now) && !inFlightCardIds.has(id)
     );
     if (missingIds.length === 0) {
       setIsLoading(allIds.some((id) => inFlightCardIds.has(id)));
@@ -119,7 +125,7 @@ export function useCardTemplatesByIdsWithState(
       };
     }
 
-    setIsLoading(true);
+    setIsLoading(allIds.some((id) => !sharedCardsCache.has(id)));
     missingIds.forEach((id) => inFlightCardIds.add(id));
 
     // 優先走輕量後端 API（fieldMask 不下載 Base64，圖片走快取代理），單批可載入 120 張；僅在 503 時降級前端 SDK
@@ -180,23 +186,23 @@ export function useCardTemplatesByIdsWithState(
           } else {
             await fetchChunkViaClientSdk(chunk);
           }
+          const doneAt = Date.now();
           chunk.forEach((id) => {
-            fetchedCardIds.add(id);
+            fetchedCardTimestamps.set(id, doneAt);
             settledCardIds.add(id);
             inFlightCardIds.delete(id);
           });
-          // 每完成一批立即通知 UI 更新（第一批 A 賞卡秒出，不必等後面 B/C/D 賞批次）
           notifyCacheListeners();
         } catch {
           try {
             await fetchChunkViaClientSdk(chunk);
+            const fallbackDoneAt = Date.now();
             chunk.forEach((id) => {
-              fetchedCardIds.add(id);
+              fetchedCardTimestamps.set(id, fallbackDoneAt);
               settledCardIds.add(id);
               inFlightCardIds.delete(id);
             });
           } catch {
-            // 單批失敗不影響其他批次，仍標記為已結案避免 UI 永久轉圈
             chunk.forEach((id) => {
               settledCardIds.add(id);
               inFlightCardIds.delete(id);
@@ -219,8 +225,15 @@ export function useCardTemplatesByIdsWithState(
 
   const cardsMap = useMemo(() => {
     void version;
-    return new Map(sharedCardsCache);
-  }, [version]);
+    const scoped = new Map<string, PoolCardTemplate>();
+    if (!cardIdsKey) return scoped;
+    const ids = cardIdsKey.split(',').filter(Boolean);
+    for (const id of ids) {
+      const hit = sharedCardsCache.get(id);
+      if (hit) scoped.set(id, hit);
+    }
+    return scoped;
+  }, [version, cardIdsKey]);
 
   return { cardsMap, isLoading };
 }

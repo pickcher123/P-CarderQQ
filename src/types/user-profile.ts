@@ -31,6 +31,7 @@ export interface UserProfile {
   eventPoolTickets?: Record<string, number>; // 各活動卡池專屬抽卡券數量 { [poolId]: count }
   claimedWelcomeTicket?: boolean; // 是否已領取新手首登免費券
   claimedCommunityTicket?: boolean; // 是否已領取加入社群專屬免費券
+  claimedFirstDepositBonus?: boolean; // 是否已領取首儲限定免費抽卡券加碼
   claimedPromoCodes?: string[]; // 已領取的兌換碼列表
   inviteCode?: string; // 專屬邀請碼
   invitedBy?: string; // 綁定的邀請人代碼

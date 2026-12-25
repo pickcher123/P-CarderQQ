@@ -326,14 +326,19 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     </PopoverContent>
                   </Popover>
 
-                  {/* 快捷加值按鈕 (+) */}
+                  {/* 快捷加值按鈕 (+)：0 鑽且尚未領首儲禮時顯示極簡香檳金「首儲送券」提示 */}
                   <div className="border-l border-white/[0.12] h-full flex items-center">
                     <PurchasePointsDialog>
                       <button 
                         id="header-add-points-btn"
                         title="立即加值"
-                        className="h-full px-1.5 sm:px-3 flex items-center justify-center bg-white/[0.04] hover:bg-amber-400/20 active:bg-amber-400/30 active:scale-[0.97] text-[#FDE68A] hover:text-amber-200 transition-[background-color,color,transform] duration-150 group outline-none cursor-pointer"
+                        className="h-full px-1.5 sm:px-3 flex items-center justify-center gap-1 bg-white/[0.04] hover:bg-amber-400/20 active:bg-amber-400/30 active:scale-[0.97] text-[#FDE68A] hover:text-amber-200 transition-[background-color,color,transform] duration-150 group outline-none cursor-pointer"
                       >
+                        {Number(userProfile?.points ?? 0) === 0 && !(userProfile as any)?.claimedFirstDepositBonus && (
+                          <span className="hidden sm:inline text-[10px] font-black tracking-wide text-[#FDE68A] whitespace-nowrap">
+                            首儲送券
+                          </span>
+                        )}
                         <Plus className="h-3.5 w-3.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-110 transition-transform duration-150 stroke-[2.5]" />
                       </button>
                     </PurchasePointsDialog>

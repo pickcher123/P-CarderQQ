@@ -498,8 +498,9 @@ function AssignAgentDialog({ user, onUpdate }: { user: UserProfile, onUpdate: ()
     const firestore = useFirestore();
     const { toast } = useToast();
 
-    const agentsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'agents')) : null, [firestore]);
-    const { data: agents } = useCollection<{ id: string; name: string }>(agentsQuery);
+    // 僅在開啟指派視窗時單次快取讀取業務清單，避免列表每列各自掛載 onSnapshot
+    const agentsQuery = useMemoFirebase(() => (firestore && isOpen ? query(collection(firestore, 'agents')) : null), [firestore, isOpen]);
+    const { data: agents } = useRequest<{ id: string; name: string }[]>(agentsQuery);
 
     const handleConfirm = async () => {
         if (!firestore) return;
@@ -1037,7 +1038,7 @@ function BatchGrantFreeTicketsDialog({ onComplete }: { onComplete: () => void })
         if (!firestore || !isOpen) return null;
         return query(collection(firestore, 'users'), limit(2000));
     }, [firestore, isOpen]);
-    const { data: allUsers } = useCollection<UserProfile>(usersQuery);
+    const { data: allUsers } = useRequest<UserProfile[]>(usersQuery);
 
     const targetUsers = useMemo(() => {
         if (!allUsers) return [];
@@ -1555,8 +1556,8 @@ export default function UsersAdminPage() {
     }
   };
 
-  const usersQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'users'), limit(1000)) : null, [firestore]);
-  const { data: users, isLoading, forceRefetch } = useCollection<UserProfile>(usersQuery);
+  const usersQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'users'), limit(2000)) : null, [firestore]);
+  const { data: users, isLoading, forceRefetch } = useRequest<UserProfile[]>(usersQuery);
 
   const poolsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'cardPools'), limit(200)) : null, [firestore]);
   const { data: allPools } = useRequest<any[]>(poolsQuery);

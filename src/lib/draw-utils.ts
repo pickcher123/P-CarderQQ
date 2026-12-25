@@ -177,14 +177,25 @@ export function drawKujiTickets(
     : [];
   const drawn: DrawnPrize[] = [];
 
-  // 確定要抽的號碼
+  const isCardAlreadySold = (cardId?: string) => {
+    if (!cardId) return false;
+    const cardDetails = cardsMap instanceof Map
+      ? cardsMap.get(cardId)
+      : (cardsMap ? (cardsMap as Record<string, CardMapItem>)[cardId] : undefined);
+    return Boolean(
+      ((cardDetails as any)?.isSold || (cardDetails as any)?.status === 'sold') &&
+      !(cardDetails as any)?.isRecycled
+    );
+  };
+
   let targetNumbers: number[] = [];
   if (selectedNumbers && selectedNumbers.length > 0) {
     targetNumbers = [...selectedNumbers];
   } else {
-    // 未指定號碼，從未開出 (isDrawn === false) 的號碼中隨機挑選 count 個（部分 Fisher-Yates，僅消耗 count 個亂數）
     const randInt = (max: number) => (rng ? rng.int(max) : secureRandomInt(max));
-    const availableNumbers = currentTickets.filter(t => !t.isDrawn).map(t => t.number);
+    const availableNumbers = currentTickets
+      .filter((t) => !t.isDrawn && !isCardAlreadySold(t.cardId))
+      .map((t) => t.number);
     const take = Math.min(count, availableNumbers.length);
     for (let i = 0; i < take; i++) {
       const j = i + randInt(availableNumbers.length - i);
@@ -268,6 +279,10 @@ export function drawKujiTickets(
         ? cardDetails.category
         : '一般';
       const resolvedTier = (poolData.cardTiers?.[ticket.cardId] as HybridTierCode | undefined);
+      const customSpBuyback =
+        resolvedTier === 'SP'
+          ? Number((poolData as any).spBuybackPoints?.[ticket.cardId] || (cardDetails as any)?.buybackPoints || 0)
+          : Number((cardDetails as any)?.buybackPoints || 0);
 
       drawn.push({
         id: cardDetails?.id || ticket.cardId,
@@ -283,6 +298,7 @@ export function drawKujiTickets(
         ticketNumber: ticket.number,
         ...(resolvedTier ? { tierCode: resolvedTier } : {}),
         ...(resolvedTier === 'SP' ? { isHiddenSp: true } : {}),
+        ...(Number.isFinite(customSpBuyback) && customSpBuyback > 0 ? { buybackPoints: customSpBuyback } : {}),
       } as any);
     } else if (ticket.pointPrizeId) {
       const pointEntry = updatedPointPrizes.find(p => p.prizeId === ticket.pointPrizeId);

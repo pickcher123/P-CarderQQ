@@ -2,14 +2,14 @@ import type { SystemConfig, AppVersionConfig } from '@/types/system';
 
 /**
  * @fileOverview 全站版本編號管理
- * 預設版本為 OPEN BETA 15.0，支援從後台 SystemConfig 動態即時切換「公測版 / 正式版」與自訂版本號。
+ * 預設版本為 OPEN BETA 15.9.3，支援從後台 SystemConfig 動態即時切換「公測版 / 正式版」與自訂版本號。
  */
-export const DEFAULT_APP_VERSION = "OPEN BETA 15.0";
+export const DEFAULT_APP_VERSION = "OPEN BETA 15.9.3";
 
 export const DEFAULT_VERSION_CONFIG: AppVersionConfig = {
   stage: 'beta',
-  versionNumber: '15.0',
-  customDisplay: 'OPEN BETA 15.0'
+  versionNumber: '15.9.3',
+  customDisplay: 'OPEN BETA 15.9.3'
 };
 
 /**

@@ -348,50 +348,81 @@ export function DailyBingoPanel() {
       ? activeHistoryDraw.winners.filter((w) => Boolean(w.displayName))
       : activeHistoryDraw.winners
     : [];
+  const fillPercent = Math.min(100, Math.round((data.pickedCount / Math.max(1, totalNumbers)) * 100));
 
   return (
     <div className="space-y-3">
-      {/* 0. 頂部檢視切換（本期選號盤 × 近 3 期開獎名單） */}
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/50 p-1 border border-white/[0.08]">
-        <button
-          type="button"
-          onClick={() => setViewTab('board')}
-          className={cn(
-            'flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition cursor-pointer',
-            viewTab === 'board'
-              ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm'
-              : 'text-slate-400 hover:text-white'
-          )}
-        >
-          <Grid3X3 className="w-3.5 h-3.5 shrink-0" />
-          <span className="tabular-nums">本期選號（{data.dateStr.slice(5)}）</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setViewTab('history');
-            setSelectedHistoryIdx(0);
-          }}
-          className={cn(
-            'flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition cursor-pointer',
-            viewTab === 'history'
-              ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-sm'
-              : 'text-slate-400 hover:text-white'
-          )}
-        >
-          <History className="w-3.5 h-3.5 shrink-0" />
-          <span>近 3 期開獎名單</span>
-          {recentDraws.length > 0 && (
+      {/* 0. 頂部輕量工具列：左邊期別狀態與即時進度條 × 右邊低調次級切換（不與主標題金條搶戲） */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/[0.08] px-2.5 py-1 text-[11px] font-black text-[#FDE68A] tabular-nums">
             <span
               className={cn(
-                'px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums',
-                viewTab === 'history' ? 'bg-[#120d02]/15 text-[#120d02]' : 'bg-white/[0.08] text-amber-200'
+                'h-1.5 w-1.5 rounded-full',
+                data.status === 'open' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-300'
               )}
-            >
-              {recentDraws.length}
+            />
+            <span>{data.dateStr.slice(5)} 期</span>
+          </span>
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-300 tabular-nums">
+            <span className="font-bold text-slate-200">
+              已搶 <strong className="text-[#FDE68A]">{data.pickedCount}</strong>/{totalNumbers}
             </span>
-          )}
-        </button>
+            <div className="hidden sm:block w-16 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 transition-[width] duration-300"
+                style={{ width: `${Math.max(4, fillPercent)}%` }}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => fetchStatus(true)}
+              disabled={refreshing}
+              title="重新整理盤面"
+              className="p-1 rounded-md text-slate-400 hover:text-[#FDE68A] hover:bg-white/[0.05] transition-colors cursor-pointer"
+            >
+              <RefreshCw className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')} />
+            </button>
+          </div>
+        </div>
+
+        {/* 克制次級分頁切換（曜石玻璃，不再與頂部主分頁疊出雙金條） */}
+        <div className="inline-flex items-center gap-0.5 rounded-full bg-black/50 p-0.5 border border-white/[0.08]">
+          <button
+            type="button"
+            onClick={() => setViewTab('board')}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold transition-[background-color,color,border-color] duration-150 cursor-pointer',
+              viewTab === 'board'
+                ? 'bg-white/[0.11] text-[#FDE68A] border border-amber-300/35'
+                : 'text-slate-400 hover:text-white border border-transparent'
+            )}
+          >
+            <Grid3X3 className="w-3 h-3 shrink-0" />
+            <span>選號盤</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setViewTab('history');
+              setSelectedHistoryIdx(0);
+            }}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold transition-[background-color,color,border-color] duration-150 cursor-pointer',
+              viewTab === 'history'
+                ? 'bg-white/[0.11] text-[#FDE68A] border border-amber-300/35'
+                : 'text-slate-400 hover:text-white border border-transparent'
+            )}
+          >
+            <History className="w-3 h-3 shrink-0" />
+            <span>近 3 期名單</span>
+            {recentDraws.length > 0 && (
+              <span className="px-1.5 py-0 rounded-full text-[9.5px] font-mono tabular-nums bg-amber-400/15 text-[#FDE68A]">
+                {recentDraws.length}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
       {viewTab === 'history' ? (
@@ -562,31 +593,38 @@ export function DailyBingoPanel() {
         </div>
       ) : (
       <>
-      {/* 1. 本期鑽石獎池一覽 */}
-      <div className="grid grid-cols-4 gap-1.5">
+      {/* 1. 本期鑽石獎池一覽（頭獎香檳金主位 × 曜石玻璃獎項卡） */}
+      <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
         {data.config.prizes.map((tier, idx) => (
           <div
             key={tier.id}
             className={cn(
-              'rounded-xl border px-2 py-2 text-center tabular-nums',
+              'relative rounded-xl border px-2 py-2 sm:py-2.5 text-center tabular-nums overflow-hidden',
               idx === 0
-                ? 'border-amber-300/55 bg-gradient-to-b from-amber-400/[0.16] to-amber-400/[0.04]'
-                : 'border-white/[0.09] bg-white/[0.03]'
+                ? 'border-amber-300/60 bg-gradient-to-b from-amber-400/[0.18] via-amber-400/[0.07] to-[#0a0f1c] shadow-[inset_0_1px_0_rgba(253,230,138,0.35),0_8px_20px_rgba(251,191,36,0.12)]'
+                : 'border-white/[0.08] bg-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]'
             )}
           >
-            <div
-              className={cn(
-                'text-[10px] font-bold',
-                idx === 0 ? 'text-[#FDE68A]' : 'text-slate-400'
-              )}
-            >
-              {tier.tierName} · {tier.count}名
-            </div>
-            <div className="mt-0.5 flex items-center justify-center gap-0.5">
-              <DiamondIcon className="w-3 h-3 text-cyan-300 shrink-0" />
+            {idx === 0 && (
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A] to-transparent" />
+            )}
+            <div className="flex items-center justify-center gap-1">
+              {idx === 0 && <Trophy className="w-3 h-3 text-[#FDE68A] shrink-0" />}
               <span
                 className={cn(
-                  'text-sm sm:text-base font-black leading-none',
+                  'text-[10px] sm:text-[11px] font-bold',
+                  idx === 0 ? 'text-[#FDE68A]' : 'text-slate-400'
+                )}
+              >
+                {tier.tierName}
+              </span>
+              <span className="text-[9.5px] text-slate-500 font-semibold">×{tier.count}</span>
+            </div>
+            <div className="mt-1 flex items-center justify-center gap-1">
+              <DiamondIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+              <span
+                className={cn(
+                  'text-base sm:text-lg font-black font-mono leading-none tracking-tight',
                   idx === 0 ? 'text-[#FDE68A]' : 'text-white'
                 )}
               >
@@ -597,58 +635,29 @@ export function DailyBingoPanel() {
         ))}
       </div>
 
-      {/* 2. 期數狀態與參與人數列 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/45 border border-white/[0.08] px-3 py-2 text-[11px]">
-        <div className="flex items-center gap-1.5 text-slate-300">
-          <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-          <span>
-            {isOvernightOpen ? '每晚' : '每日'}{' '}
-            <strong className="text-[#FDE68A] tabular-nums">{openTimeText}</strong> 開放搶號
-            <span className="text-slate-500 mx-1">·</span>
-            <strong className="text-[#FDE68A] tabular-nums">{drawTimeText}</strong> 開獎
-            <span className="text-slate-500 mx-1">·</span>
-            固定機率 <strong className="text-white tabular-nums">1/{totalNumbers}</strong>
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="font-bold text-amber-200 tabular-nums">
-            已搶 {data.pickedCount} / {totalNumbers} 號
-          </span>
-          <button
-            type="button"
-            onClick={() => fetchStatus(true)}
-            disabled={refreshing}
-            title="重新整理盤面"
-            className="text-slate-400 hover:text-amber-200 transition cursor-pointer"
-          >
-            <RefreshCw className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')} />
-          </button>
-        </div>
-      </div>
-
-      {/* 3. 個人狀態橫幅（未開放倒數 / 截單鎖盤 / 中獎慶祝 / 已選號 / 未登入 / 補填姓名電話） */}
+      {/* 2. 個人票券／開獎狀態橫幅（精簡為單一條理清晰的焦點狀態欄，零重複資訊） */}
       {data.status === 'upcoming' ? (
-        <div className="rounded-xl border border-amber-300/45 bg-gradient-to-r from-amber-400/[0.14] via-amber-400/[0.06] to-black/40 px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <div className="rounded-xl border border-amber-300/45 bg-gradient-to-r from-amber-400/[0.14] via-amber-400/[0.05] to-black/35 px-3.5 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Clock className="w-4 h-4 text-[#FDE68A] shrink-0" />
             <div className="min-w-0">
               <div className="text-xs font-black text-[#FDE68A] tabular-nums">
-                今日 {openTimeText} 準時開放選號（剩餘 {untilOpenLabel}）
+                今日 {openTimeText} 準時開放搶號（剩餘 {untilOpenLabel}）
               </div>
               <div className="text-[11px] text-slate-300">
-                開放後免費選 1 號，每晚 {drawTimeText} 準時開獎送鑽石！
+                免費選 1 號，每晚 {drawTimeText} 自動開獎送鑽石
               </div>
             </div>
           </div>
-          <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-[10px] font-bold text-[#FDE68A] shrink-0">
+          <span className="px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-[10px] font-bold text-[#FDE68A] shrink-0">
             即將開放
           </span>
         </div>
       ) : data.status === 'locked' && !data.myNumber ? (
-        <div className="rounded-xl border border-white/[0.12] bg-white/[0.03] px-3 py-2 flex items-center justify-between gap-2 text-xs">
+        <div className="rounded-xl border border-white/[0.1] bg-white/[0.03] px-3 py-2 flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 text-slate-200">
-            <Lock className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>本期已截止選號，將於 <strong className="text-[#FDE68A] tabular-nums">{drawTimeText}</strong> 準時開獎</span>
+            <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span>本期已截單，將於 <strong className="text-[#FDE68A] tabular-nums">{drawTimeText}</strong> 準時開獎</span>
           </div>
           <span className="text-[10.5px] text-slate-400 shrink-0">{isOvernightOpen ? `今晚 ${openTimeText} 開下期` : `明日 ${openTimeText} 開放`}</span>
         </div>
@@ -667,24 +676,29 @@ export function DailyBingoPanel() {
           </div>
         </div>
       ) : data.myNumber ? (
-        <div className="rounded-xl border border-amber-300/40 bg-amber-400/[0.08] px-3 py-2 flex items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#FDE68A] shrink-0" />
-            <span className="text-slate-200">
-              本期已鎖定{' '}
-              <strong className="text-[#FDE68A] text-sm font-black tabular-nums">
-                第 {data.myNumber} 號
-              </strong>
+        <div className="relative rounded-xl border border-amber-300/40 bg-gradient-to-r from-amber-400/[0.12] via-[#10182b] to-[#0a0f1c] px-3.5 py-2 flex items-center justify-between gap-2 overflow-hidden">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="inline-flex h-7 min-w-[34px] items-center justify-center rounded-lg bg-gradient-to-br from-[#FFF3C4] via-[#FDE68A] to-amber-400 px-2 font-mono text-xs font-black text-[#120d02] shadow-[0_2px_10px_rgba(251,191,36,0.35)] tabular-nums shrink-0">
+              #{data.myNumber}
             </span>
+            <div className="min-w-0 leading-tight">
+              <div className="text-xs font-black text-white flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>本期已鎖定幸運號碼</span>
+              </div>
+              <div className="text-[10.5px] text-slate-400 tabular-nums mt-0.5">
+                固定機率 1/{totalNumbers} · {data.status === 'drawn' ? '本期未中獎，下期再拚！' : `${data.dateStr} ${drawTimeText} 自動開獎`}
+              </div>
+            </div>
           </div>
-          <span className="text-[10.5px] text-slate-400 tabular-nums">
-            {data.status === 'drawn' ? '本期未中獎，下期再拚！' : `${data.dateStr} ${drawTimeText} 自動開獎`}
+          <span className="hidden sm:inline-flex items-center rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300 shrink-0">
+            已參賽
           </span>
         </div>
       ) : !user ? (
         <div className="rounded-xl border border-white/[0.1] bg-white/[0.03] px-3 py-2 flex items-center justify-between gap-2 text-xs">
           <span className="text-slate-300">
-            登入並填寫姓名＋電話，即可免費選 1 號拚 {data.config.prizes[0]?.diamonds ?? 300} 鑽！
+            登入並完成姓名＋電話，即可免費選 1 號拚 <strong className="text-[#FDE68A]">{data.config.prizes[0]?.diamonds ?? 500} 鑽</strong>！
           </span>
           <Link
             href="/login"
@@ -831,19 +845,19 @@ export function DailyBingoPanel() {
         </div>
       )}
 
-      {/* 6. 區間切換分頁（1-50 / 51-100 / 101-150 / 151-200）+ 隨機選號 */}
-      <div className="flex items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1 flex-1 rounded-xl bg-black/45 p-1 border border-white/[0.08]">
+      {/* 6. 盤面控制列：區間切換 + 圖例說明 + 隨機選號 */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+        <div className="inline-flex items-center gap-1 rounded-xl bg-black/50 p-1 border border-white/[0.08]">
           {ranges.map((r, idx) => (
             <button
               key={r.label}
               type="button"
               onClick={() => setActiveRangeIdx(idx)}
               className={cn(
-                'flex-1 rounded-lg py-1.5 text-[11px] font-bold tabular-nums transition cursor-pointer',
+                'rounded-lg px-3.5 sm:px-4 py-1 text-[11px] font-black font-mono tabular-nums transition-[background-color,color,border-color] duration-150 cursor-pointer',
                 activeRangeIdx === idx
-                  ? 'bg-amber-400/20 text-[#FDE68A] border border-amber-300/45'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-amber-400/[0.18] text-[#FDE68A] border border-amber-300/50 shadow-[inset_0_1px_0_rgba(253,230,138,0.2)]'
+                  : 'text-slate-400 hover:text-white border border-transparent'
               )}
             >
               {r.label}
@@ -851,76 +865,93 @@ export function DailyBingoPanel() {
           ))}
         </div>
 
-        {data.status === 'open' && !data.myNumber && (
-          <button
-            type="button"
-            onClick={handleRandomPick}
-            className="inline-flex items-center gap-1 rounded-xl border border-amber-300/40 bg-amber-400/12 hover:bg-amber-400/20 px-2.5 py-2 text-[11px] font-bold text-[#FDE68A] transition shrink-0 cursor-pointer"
-            title="隨機幫我挑一個空號"
-          >
-            <Dices className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">隨機</span>
-          </button>
-        )}
-      </div>
-
-      {/* 7. 50 格數字盤面（每頁 50 號，點擊空號可選、點擊已選號可看玩家名稱與會員編號） */}
-      <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
-        {Array.from(
-          { length: activeRange.end - activeRange.start + 1 },
-          (_, i) => activeRange.start + i
-        ).map((num) => {
-          const picked = data.picks[String(num)];
-          const isMine = data.myNumber === num;
-          const isPending = pendingPickNumber === num;
-          const isInspected = inspectedNumber === num;
-          const winInfo = winnerByNumber.get(num);
-
-          return (
+        <div className="flex items-center gap-2.5 text-[10.5px] text-slate-400">
+          <span className="hidden sm:inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-sm border border-white/25 bg-white/[0.06]" />
+            <span>可選</span>
+          </span>
+          <span className="hidden sm:inline-flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400/80" />
+            <span>已搶（點看藏家）</span>
+          </span>
+          <span className="hidden sm:inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-sm bg-gradient-to-r from-[#FDE68A] to-amber-400" />
+            <span>我的號碼</span>
+          </span>
+          {data.status === 'open' && !data.myNumber && (
             <button
-              key={num}
               type="button"
-              onClick={() => handleCellClick(num)}
-              className={cn(
-                'relative h-9 sm:h-9 rounded-lg border text-xs font-black tabular-nums transition-all cursor-pointer flex items-center justify-center select-none',
-                winInfo
-                  ? 'border-amber-300 bg-gradient-to-b from-amber-300/35 to-amber-500/15 text-[#FFFBEB] ring-1 ring-amber-300/70 shadow-[0_0_12px_rgba(251,191,36,0.35)]'
-                  : isMine
-                  ? 'border-amber-200 bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_12px_rgba(251,191,36,0.35)]'
-                  : isPending
-                  ? 'border-amber-300 bg-amber-400/25 text-[#FDE68A] scale-105'
-                  : picked
-                  ? isInspected
-                    ? 'border-amber-300/70 bg-white/[0.1] text-amber-200'
-                    : 'border-white/[0.06] bg-white/[0.06] text-slate-400 hover:border-amber-300/40 hover:text-slate-200'
-                  : 'border-white/[0.1] bg-white/[0.025] text-slate-200 hover:border-amber-300/60 hover:bg-amber-400/[0.1] hover:text-[#FDE68A]'
-              )}
-              title={
-                picked
-                  ? `第 ${num} 號：${picked.displayName} (${picked.memberCode})`
-                  : `第 ${num} 號（可選擇）`
-              }
+              onClick={handleRandomPick}
+              className="inline-flex items-center gap-1 rounded-lg border border-amber-300/45 bg-amber-400/15 hover:bg-amber-400/25 active:scale-[0.96] px-2.5 py-1 text-[11px] font-black text-[#FDE68A] transition cursor-pointer"
+              title="隨機幫我挑一個空號"
             >
-              <span>{num}</span>
-              {/* 已佔格右上角小金點（方便一眼看出哪些號碼已被搶走，點擊看玩家） */}
-              {picked && !isMine && !winInfo && (
-                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-400/75" />
-              )}
-              {winInfo && (
-                <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-300 text-[#120d02] text-[8px] font-black flex items-center justify-center shadow">
-                  ★
-                </span>
-              )}
+              <Dices className="w-3.5 h-3.5" />
+              <span>隨機選號</span>
             </button>
-          );
-        })}
+          )}
+        </div>
       </div>
 
-      {/* 8. 底部規則說明 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10.5px] text-slate-400 border-t border-white/[0.07]">
-        <span className="inline-flex items-center gap-1">
+      {/* 7. 50 格曜石數字矩陣盤面 */}
+      <div className="rounded-xl border border-white/[0.07] bg-black/35 p-2 sm:p-2.5 shadow-[inset_0_2px_12px_rgba(0,0,0,0.55)]">
+        <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
+          {Array.from(
+            { length: activeRange.end - activeRange.start + 1 },
+            (_, i) => activeRange.start + i
+          ).map((num) => {
+            const picked = data.picks[String(num)];
+            const isMine = data.myNumber === num;
+            const isPending = pendingPickNumber === num;
+            const isInspected = inspectedNumber === num;
+            const winInfo = winnerByNumber.get(num);
+
+            return (
+              <button
+                key={num}
+                type="button"
+                onClick={() => handleCellClick(num)}
+                className={cn(
+                  'relative h-9 sm:h-9 rounded-lg border text-xs font-mono font-black tabular-nums transition-[transform,border-color,background-color,box-shadow,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.94] cursor-pointer flex items-center justify-center select-none',
+                  winInfo
+                    ? 'border-amber-300 bg-gradient-to-b from-amber-300/35 to-amber-500/15 text-[#FFFBEB] ring-1 ring-amber-300/70 shadow-[0_0_14px_rgba(251,191,36,0.4)]'
+                    : isMine
+                    ? 'border-[#FFFBEB]/80 bg-gradient-to-br from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] shadow-[0_0_18px_rgba(251,191,36,0.45)]'
+                    : isPending
+                    ? 'border-amber-300 bg-amber-400/25 text-[#FDE68A] scale-[1.04] shadow-[0_0_14px_rgba(251,191,36,0.28)]'
+                    : picked
+                    ? isInspected
+                      ? 'border-amber-300/70 bg-white/[0.11] text-amber-200'
+                      : 'border-white/[0.05] bg-white/[0.045] text-slate-500 hover:border-amber-300/35 hover:text-slate-200'
+                    : 'border-white/[0.09] bg-[#0e1526]/85 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:border-amber-300/60 hover:bg-amber-400/[0.12] hover:text-[#FDE68A]'
+                )}
+                title={
+                  picked
+                    ? `第 ${num} 號：${picked.displayName} (${picked.memberCode})`
+                    : `第 ${num} 號（可選擇）`
+                }
+              >
+                <span>{num}</span>
+                {picked && !isMine && !winInfo && (
+                  <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-400/80" />
+                )}
+                {winInfo && (
+                  <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-300 text-[#120d02] text-[8px] font-black flex items-center justify-center shadow">
+                    ★
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 8. 單行極簡開獎規則與公平驗證列 */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[10.5px] text-slate-400">
+        <span className="inline-flex items-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          <span>{isOvernightOpen ? '每晚' : '每日'} {openTimeText} 開放搶號・{cutoffTimeText} 截單・{drawTimeText} 準時開獎（點擊金點可看玩家）</span>
+          <span className="tabular-nums">
+            {isOvernightOpen ? '每晚' : '每日'} {openTimeText} 開放搶號 · {cutoffTimeText} 截單 · {drawTimeText} 準時開獎
+          </span>
         </span>
         {data.drawSeedHash && (
           <span className="font-mono text-[9.5px] text-slate-500">

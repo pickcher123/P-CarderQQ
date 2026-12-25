@@ -22,6 +22,7 @@ import {
   Info,
   Lock,
   ArrowLeft,
+  ArrowUp,
   ArrowUpDown,
   Heart,
   Bookmark,
@@ -50,6 +51,7 @@ import {
 } from '@/lib/wish-pack-math';
 import { WishPackFoilCard } from '@/components/wish-pack/WishPackFoilCard';
 import { WishDifficultySelector } from '@/components/wish-pack/WishDifficultySelector';
+import { WishComboSelector, type WishComboOption } from '@/components/wish-pack/WishComboSelector';
 import type { WishDrawResponseData } from '@/components/wish-pack/WishPackOpeningModal';
 
 const PurchasePointsDialog = dynamic(
@@ -101,6 +103,13 @@ export default function WishPackPage() {
   const [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState<WishCatalogCard[]>([]);
   const [sharedPools, setSharedPools] = useState<WishSharedPoolItem[]>([]);
+  const [rawPopularCombos, setRawPopularCombos] = useState<
+    Array<{ difficulty: WishDifficulty; cardIds: string[]; singlePrice: number; totalDraws: number }>
+  >([]);
+  const [dailyRandomNonce, setDailyRandomNonce] = useState(0);
+  const [activeComboId, setActiveComboId] = useState<string | null>(null);
+  const comboHubRef = useRef<HTMLDivElement | null>(null);
+  const workbenchRef = useRef<HTMLDivElement | null>(null);
   const [rtpConfig, setRtpConfig] = useState<WishPackRtpConfig>(DEFAULT_WISH_PACK_RTP);
   const [tierModalOpen, setTierModalOpen] = useState<'B' | 'C' | 'D' | null>(null);
   const [tierModalSort, setTierModalSort] = useState<'desc' | 'asc'>('desc');
@@ -136,6 +145,8 @@ export default function WishPackPage() {
     const defaultProb = next === 'advanced' ? 15 : next === 'beginner' ? 5 : 2;
     setDifficulty(next);
     setSelectedIds([]);
+    setActiveComboId(null);
+    setDailyRandomNonce(0);
     setMobileStep(1);
     setCatalogPage(1);
     setMode('price');
@@ -150,6 +161,22 @@ export default function WishPackPage() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
+
+  const scrollToWorkbench = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        workbenchRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 40);
+    });
+  }, []);
+
+  const scrollToComboHub = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    window.requestAnimationFrame(() => {
+      comboHubRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, []);
 
   const backToDifficultyHub = () => {
     setDifficulty(null);
@@ -342,6 +369,7 @@ export default function WishPackPage() {
 
       setCatalog(list);
       setSharedPools(shList);
+      if (Array.isArray(json.popularCombos)) setRawPopularCombos(json.popularCombos);
       if (json.rtpConfig) setRtpConfig(json.rtpConfig);
       setUserState(json.userState || null);
       setUserPoints(typeof json.userPoints === 'number' ? json.userPoints : null);
@@ -474,6 +502,596 @@ export default function WishPackPage() {
 
   const lockedSport: WishSportCategory | null =
     selectedCards.length > 0 ? selectedCards[0].sport : null;
+
+  // 台灣今日日期字串（用於今日隨機組合種子與顯示）
+  const todayInfo = useMemo(() => {
+    const now = new Date();
+    const taipeiDate = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); // YYYY-MM-DD
+    const parts = taipeiDate.split('-');
+    return {
+      dateKey: taipeiDate,
+      label: parts.length === 3 ? `${parts[1]}/${parts[2]}` : taipeiDate,
+    };
+  }, []);
+
+  // 目前可選現貨卡清單（未鎖定且有庫存；若目前運動分類卡片不足則自動退回全難度現貨）
+  const comboCandidates = useMemo(() => {
+    const now = Date.now();
+    const minCards = isAdvanced ? WISH_PACK_CONFIG.ADVANCED_MIN_CARDS : 1;
+    const isAvailable = (c: WishCatalogCard) => {
+      const reservedMs = c.reservedUntil ? Date.parse(String(c.reservedUntil)) : 0;
+      const lockedByOther = Boolean(Number.isFinite(reservedMs) && reservedMs > now && !c.reservedByMe);
+      return !lockedByOther && (c.stock === -1 || c.stock > 0);
+    };
+    const sportMatched = targetPoolCatalog.filter((c) => c.sport === sportFilter && isAvailable(c));
+    if (sportMatched.length >= minCards) return sportMatched;
+    return targetPoolCatalog.filter(isAvailable);
+  }, [targetPoolCatalog, sportFilter, isAdvanced]);
+
+  // 1. 官方推薦組合（3 組：依難度與目前現貨精準配比）
+  const officialLazyPresets = useMemo<WishComboOption[]>(() => {
+    const candidates = comboCandidates;
+    if (candidates.length === 0) return [];
+
+    const maxCap = isBeginner
+      ? WISH_PACK_CONFIG.BEGINNER_MAX_TOTAL_VALUE
+      : isAdvanced
+      ? WISH_PACK_CONFIG.ADVANCED_MAX_TOTAL_VALUE
+      : WISH_PACK_CONFIG.MAX_TOTAL_VALUE;
+    const minCards = isAdvanced ? 2 : 1;
+
+    const pickWithinCap = (ordered: WishCatalogCard[], desiredCount: number): WishCatalogCard[] => {
+      const picked: WishCatalogCard[] = [];
+      let sum = 0;
+      for (const c of ordered) {
+        if (picked.length >= desiredCount) break;
+        if (sum + c.value <= maxCap || picked.length === 0) {
+          picked.push(c);
+          sum += c.value;
+        }
+      }
+      return picked.length >= minCards ? picked : [];
+    };
+
+    const byAsc = [...candidates].sort((a, b) => a.value - b.value);
+    const byDesc = [...candidates].sort((a, b) => b.value - a.value);
+    const midStart = Math.max(0, Math.floor(byDesc.length * 0.25));
+    const byMid = [...byDesc.slice(midStart), ...byDesc.slice(0, midStart)];
+
+    // 高級・決戰場：A+B 混搭 100% 必中實體卡，依真實自訂機率（10/90、50/50、90/10）精算真實單抽鑽數
+    if (isAdvanced) {
+      if (candidates.length < WISH_PACK_CONFIG.ADVANCED_MIN_CARDS) return [];
+      const aDesc = byDesc.filter((c) => c.rewardTier === 'A');
+      const aAsc = byAsc.filter((c) => c.rewardTier === 'A');
+      const bAsc = byAsc.filter((c) => c.rewardTier === 'B');
+      const bDesc = byDesc.filter((c) => c.rewardTier === 'B');
+      const hasBothTiers = aDesc.length > 0 && bAsc.length > 0;
+
+      const pickPair = (
+        primary: WishCatalogCard | undefined,
+        secondaryPool: WishCatalogCard[]
+      ): [WishCatalogCard, WishCatalogCard] | null => {
+        const p = primary || byDesc[0];
+        if (!p) return null;
+        const s =
+          secondaryPool.find((c) => c.id !== p.id && p.value + c.value <= maxCap) ||
+          byAsc.find((c) => c.id !== p.id && p.value + c.value <= maxCap);
+        if (!s) return null;
+        return [p, s];
+      };
+
+      const buildAdvancedPreset = (
+        id: string,
+        name: string,
+        tagline: string,
+        badgeText: string,
+        pair: [WishCatalogCard, WishCatalogCard] | null,
+        primaryPct: number
+      ): WishComboOption | null => {
+        if (!pair) return null;
+        const [primary, secondary] = pair;
+        const nextProbs: Record<string, number> = {
+          [primary.id]: primaryPct,
+          [secondary.id]: 100 - primaryPct,
+        };
+        try {
+          const calc = calculateAdvancedCustomPack(
+            [primary, secondary],
+            nextProbs,
+            WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP
+          );
+          return {
+            id,
+            name,
+            tagline,
+            badgeText,
+            cards: [primary, secondary],
+            price: calc.singlePrice,
+            customProbs: nextProbs,
+          };
+        } catch {
+          return null;
+        }
+      };
+
+      const aTop = aDesc[0] || byDesc[0];
+      const aMid = aDesc[Math.floor(aDesc.length * 0.45)] || aTop;
+      const aEntry = aAsc[0] || aMid;
+      const bLow = bAsc[0] || byAsc[0];
+      const bMid = bDesc[Math.floor(bDesc.length * 0.4)] || bLow;
+
+      return [
+        buildAdvancedPreset(
+          'adv-underdog-10',
+          '以小博大・10% 狙擊',
+          hasBothTiers ? 'A 10% / B 90%・低門檻拚神卡' : '神卡 10% / 90%',
+          '低門檻',
+          pickPair(aTop, bAsc.length > 0 ? bAsc : byAsc),
+          10
+        ),
+        buildAdvancedPreset(
+          'adv-duel-50',
+          '50/50 雙星對決',
+          hasBothTiers ? 'A 50% / B 50%・經典直球對決' : '對決 50% / 50%',
+          '最刺激',
+          pickPair(aMid, bMid ? [bMid, ...bAsc] : byAsc),
+          50
+        ),
+        buildAdvancedPreset(
+          'adv-harvest-90',
+          '90% 高勝率收割',
+          hasBothTiers ? 'A 90% / B 10%・低於卡價穩收' : '穩收 90% / 10%',
+          '高勝率',
+          pickPair(aEntry, bAsc.length > 0 ? bAsc : byAsc),
+          90
+        ),
+      ].filter((p): p is WishComboOption => Boolean(p));
+    }
+
+    const buildPreset = (
+      id: string,
+      name: string,
+      tagline: string,
+      badgeText: string,
+      cards: WishCatalogCard[],
+      targetPrice: number
+    ): WishComboOption | null => {
+      if (cards.length < minCards) return null;
+      const range = getLegalPriceRange(cards, activeDifficulty, rtpConfig);
+      const snappedPrice = snapToPriceStep(
+        Math.max(range.minPrice, Math.min(range.maxPrice, targetPrice)),
+        range.minPrice,
+        range.maxPrice
+      );
+      return {
+        id,
+        name,
+        tagline,
+        badgeText,
+        cards,
+        price: snappedPrice,
+      };
+    };
+
+    return [
+      buildPreset(
+        'starter-high-win',
+        '小資高勝率試水包',
+        '低門檻輕鬆上手',
+        '新手推薦',
+        pickWithinCap(byAsc, Math.min(3, Math.max(minCards, 2))),
+        isBeginner ? 200 : 500
+      ),
+      buildPreset(
+        'star-sniper',
+        '巨星高價狙擊包',
+        '攻守平衡最耐玩',
+        '人氣平衡',
+        pickWithinCap(byMid, Math.min(3, Math.max(minCards, 2))),
+        isBeginner ? 500 : 1500
+      ),
+      buildPreset(
+        'flagship-jackpot',
+        '頂級神卡搏大獎包',
+        '鎖定全場焦點大獎',
+        '高倍拚獎',
+        pickWithinCap(byDesc, 1),
+        isBeginner ? 800 : 2500
+      ),
+    ].filter((p): p is WishComboOption => Boolean(p));
+  }, [comboCandidates, isBeginner, isAdvanced, activeDifficulty, rtpConfig]);
+
+  // 2. 玩家熱門組合（3 組：優先採用近期真實 wish_draws 熱門配方，不足 3 組時以現貨熱卡補足）
+  const playerPopularCombos = useMemo<WishComboOption[]>(() => {
+    const candidates = comboCandidates;
+    if (candidates.length === 0) return [];
+
+    const maxCap = getMaxTotalValueForDifficulty(activeDifficulty);
+    const minCards = isAdvanced ? WISH_PACK_CONFIG.ADVANCED_MIN_CARDS : 1;
+    const candidateMap = new Map(candidates.map((c) => [c.id, c]));
+
+    const usedSignatures = new Set<string>();
+    const makeSignature = (cards: WishCatalogCard[], probs?: Record<string, number>) => {
+      const ids = [...cards.map((c) => c.id)].sort().join(',');
+      if (!probs) return ids;
+      const pKey = Object.keys(probs)
+        .sort()
+        .map((k) => `${k}:${probs[k]}`)
+        .join(',');
+      return `${ids}|${pKey}`;
+    };
+    officialLazyPresets.forEach((p) => usedSignatures.add(makeSignature(p.cards, p.customProbs)));
+
+    const list: WishComboOption[] = [];
+
+    // 先從真實玩家抽卡紀錄挑選現貨依然齊全的熱門組合
+    const liveRecords = rawPopularCombos.filter((r) => r.difficulty === activeDifficulty);
+    for (let i = 0; i < liveRecords.length && list.length < 3; i++) {
+      const rec = liveRecords[i];
+      const matched: WishCatalogCard[] = [];
+      let sumVal = 0;
+      for (const id of rec.cardIds) {
+        const card = candidateMap.get(id);
+        if (!card) continue;
+        if (matched.length >= maxCardsForDiff) break;
+        if (sumVal + card.value > maxCap && matched.length > 0) continue;
+        matched.push(card);
+        sumVal += card.value;
+      }
+      if (matched.length < minCards) continue;
+
+      if (isAdvanced) {
+        const sorted = [...matched].sort((a, b) => b.value - a.value);
+        let nextProbs = buildEvenCustomProbs(sorted.map((c) => c.id));
+        if (sorted.length === 2 && sorted[0].value > sorted[1].value && rec.singlePrice > 0) {
+          const estPct = Math.round(
+            ((rec.singlePrice * WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP - sorted[1].value) /
+              (sorted[0].value - sorted[1].value)) *
+              100
+          );
+          const clamped = Math.max(10, Math.min(90, Math.round(estPct / 5) * 5));
+          nextProbs = { [sorted[0].id]: clamped, [sorted[1].id]: 100 - clamped };
+        }
+        const sig = makeSignature(sorted, nextProbs);
+        if (usedSignatures.has(sig)) continue;
+        try {
+          const calc = calculateAdvancedCustomPack(sorted, nextProbs, WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP);
+          usedSignatures.add(sig);
+          const leadPct = nextProbs[sorted[0].id] || 50;
+          list.push({
+            id: `popular-live-${list.length + 1}`,
+            name:
+              list.length === 0
+                ? '本週人氣王牌組'
+                : list.length === 1
+                ? '卡友熱抽爆擊組'
+                : '實戰回購愛選組',
+            tagline: `主卡 ${leadPct}%・共 ${sorted.length} 張實戰配置`,
+            badgeText: `🔥 ${rec.totalDraws} 抽`,
+            cards: sorted,
+            price: calc.singlePrice,
+            customProbs: nextProbs,
+          });
+        } catch {
+          // skip invalid
+        }
+      } else {
+        const sig = makeSignature(matched);
+        if (usedSignatures.has(sig)) continue;
+        const range = getLegalPriceRange(matched, activeDifficulty, rtpConfig);
+        const snappedPrice = snapToPriceStep(
+          Math.max(range.minPrice, Math.min(range.maxPrice, rec.singlePrice || range.minPrice)),
+          range.minPrice,
+          range.maxPrice
+        );
+        usedSignatures.add(sig);
+        list.push({
+          id: `popular-live-${list.length + 1}`,
+          name:
+            list.length === 0
+              ? '本週人氣王牌組'
+              : list.length === 1
+              ? '卡友熱抽爆擊組'
+              : '實戰回購愛選組',
+          tagline: `卡友實戰偏好・共 ${matched.length} 張`,
+          badgeText: `🔥 ${rec.totalDraws} 抽`,
+          cards: matched,
+          price: snappedPrice,
+        });
+      }
+    }
+
+    // 若實戰紀錄不足 3 組，以現貨不同卡片與配置補足滿 3 組，確保介面完整飽滿
+    const byDesc = [...candidates].sort((a, b) => b.value - a.value);
+    const byAsc = [...candidates].sort((a, b) => a.value - b.value);
+    const aDesc = byDesc.filter((c) => c.rewardTier === 'A');
+    const bDesc = byDesc.filter((c) => c.rewardTier === 'B');
+    const bAsc = byAsc.filter((c) => c.rewardTier === 'B');
+
+    const fallbackSpecs: Array<{
+      id: string;
+      name: string;
+      tagline: string;
+      badgeText: string;
+      cards: WishCatalogCard[];
+      advPct?: number;
+      targetPrice?: number;
+    }> = isAdvanced
+      ? [
+          {
+            id: 'popular-fb-1',
+            name: '人氣雙星 30/70 拚法',
+            tagline: '主卡 30% / 副卡 70%・卡友最愛小博大',
+            badgeText: '熱搜組合',
+            cards: [
+              aDesc[Math.min(1, Math.max(0, aDesc.length - 1))] || byDesc[0],
+              bDesc[0] || byAsc[0],
+            ].filter(Boolean) as WishCatalogCard[],
+            advPct: 30,
+          },
+          {
+            id: 'popular-fb-2',
+            name: '70% 穩中攻防組合',
+            tagline: '主卡 70% / 副卡 30%・高勝率實戰流',
+            badgeText: '卡友推薦',
+            cards: [
+              aDesc[Math.min(2, Math.max(0, aDesc.length - 1))] || byDesc[0],
+              bAsc[Math.min(1, Math.max(0, bAsc.length - 1))] || byAsc[0],
+            ].filter(Boolean) as WishCatalogCard[],
+            advPct: 70,
+          },
+          {
+            id: 'popular-fb-3',
+            name: '三卡均分大亂鬥',
+            tagline: '3 張現貨卡均分機率・張張實體必中',
+            badgeText: '人氣玩法',
+            cards: byDesc.slice(0, 3),
+          },
+        ]
+      : [
+          {
+            id: 'popular-fb-1',
+            name: '熱搜人氣雙星包',
+            tagline: '兩張人氣卡鎖定・命中體感佳',
+            badgeText: '熱搜組合',
+            cards: byDesc.slice(0, Math.min(2, byDesc.length)),
+            targetPrice: isBeginner ? 350 : 1200,
+          },
+          {
+            id: 'popular-fb-2',
+            name: '五張大滿足全餐包',
+            tagline: '多卡分散風險・獎項超豐富',
+            badgeText: '卡友推薦',
+            cards: byAsc.slice(0, Math.min(5, byAsc.length)),
+            targetPrice: isBeginner ? 300 : 800,
+          },
+          {
+            id: 'popular-fb-3',
+            name: '中價黑馬狙擊包',
+            tagline: 'CP 值最高的人氣黑馬區間',
+            badgeText: '人氣玩法',
+            cards: byDesc.slice(
+              Math.min(2, Math.max(0, byDesc.length - 2)),
+              Math.min(5, byDesc.length)
+            ),
+            targetPrice: isBeginner ? 600 : 2000,
+          },
+        ];
+
+    for (const spec of fallbackSpecs) {
+      if (list.length >= 3) break;
+      const picked: WishCatalogCard[] = [];
+      let sum = 0;
+      const seen = new Set<string>();
+      for (const c of spec.cards) {
+        if (!c || seen.has(c.id)) continue;
+        if (sum + c.value > maxCap && picked.length > 0) continue;
+        seen.add(c.id);
+        picked.push(c);
+        sum += c.value;
+      }
+      if (picked.length < minCards) {
+        for (const c of byAsc) {
+          if (picked.length >= minCards) break;
+          if (seen.has(c.id)) continue;
+          if (sum + c.value > maxCap && picked.length > 0) continue;
+          seen.add(c.id);
+          picked.push(c);
+          sum += c.value;
+        }
+      }
+      if (picked.length < minCards) continue;
+
+      if (isAdvanced) {
+        const nextProbs =
+          picked.length === 2 && spec.advPct
+            ? { [picked[0].id]: spec.advPct, [picked[1].id]: 100 - spec.advPct }
+            : buildEvenCustomProbs(picked.map((c) => c.id));
+        const sig = makeSignature(picked, nextProbs);
+        if (usedSignatures.has(sig)) continue;
+        try {
+          const calc = calculateAdvancedCustomPack(picked, nextProbs, WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP);
+          usedSignatures.add(sig);
+          list.push({
+            id: spec.id,
+            name: spec.name,
+            tagline: spec.tagline,
+            badgeText: spec.badgeText,
+            cards: picked,
+            price: calc.singlePrice,
+            customProbs: nextProbs,
+          });
+        } catch {
+          // skip
+        }
+      } else {
+        const sig = makeSignature(picked);
+        if (usedSignatures.has(sig)) continue;
+        const range = getLegalPriceRange(picked, activeDifficulty, rtpConfig);
+        const snappedPrice = snapToPriceStep(
+          Math.max(range.minPrice, Math.min(range.maxPrice, spec.targetPrice || range.minPrice)),
+          range.minPrice,
+          range.maxPrice
+        );
+        usedSignatures.add(sig);
+        list.push({
+          id: spec.id,
+          name: spec.name,
+          tagline: spec.tagline,
+          badgeText: spec.badgeText,
+          cards: picked,
+          price: snappedPrice,
+        });
+      }
+    }
+
+    return list;
+  }, [
+    comboCandidates,
+    rawPopularCombos,
+    officialLazyPresets,
+    activeDifficulty,
+    isBeginner,
+    isAdvanced,
+    maxCardsForDiff,
+    rtpConfig,
+  ]);
+
+  // 3. 今日隨機組合（依台灣日期＋難度＋運動穩定隨機，支援「換一組」重抽）
+  const dailyRandomCombo = useMemo<WishComboOption | null>(() => {
+    const candidates = comboCandidates;
+    const minCards = isAdvanced ? WISH_PACK_CONFIG.ADVANCED_MIN_CARDS : 1;
+    if (candidates.length < minCards) return null;
+
+    const maxCap = getMaxTotalValueForDifficulty(activeDifficulty);
+    const seedStr = `${todayInfo.dateKey}|${activeDifficulty}|${sportFilter}|${dailyRandomNonce}`;
+    let h = 2166136261;
+    for (let i = 0; i < seedStr.length; i++) {
+      h ^= seedStr.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    let state = h >>> 0;
+    const nextRand = () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+
+    const shuffled = [...candidates];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRand() * (i + 1));
+      const tmp = shuffled[i];
+      shuffled[i] = shuffled[j];
+      shuffled[j] = tmp;
+    }
+
+    if (isAdvanced) {
+      const aPool = shuffled.filter((c) => c.rewardTier === 'A');
+      const bPool = shuffled.filter((c) => c.rewardTier === 'B');
+      let pair: [WishCatalogCard, WishCatalogCard] | null = null;
+      if (aPool.length > 0 && bPool.length > 0) {
+        for (const a of aPool) {
+          const b = bPool.find((x) => x.id !== a.id && a.value + x.value <= maxCap);
+          if (b) {
+            pair = [a, b];
+            break;
+          }
+        }
+      }
+      if (!pair) {
+        const p = shuffled[0];
+        const s = shuffled.find((x) => x.id !== p.id && p.value + x.value <= maxCap);
+        if (p && s) pair = p.value >= s.value ? [p, s] : [s, p];
+      }
+      if (!pair) return null;
+
+      const splitChoices = [15, 25, 40, 50, 65, 80];
+      const primaryPct = splitChoices[Math.floor(nextRand() * splitChoices.length)];
+      const nextProbs: Record<string, number> = {
+        [pair[0].id]: primaryPct,
+        [pair[1].id]: 100 - primaryPct,
+      };
+      try {
+        const calc = calculateAdvancedCustomPack(pair, nextProbs, WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP);
+        return {
+          id: `daily-random-${todayInfo.dateKey}-${dailyRandomNonce}`,
+          name: '今日隨機組合',
+          tagline: `主卡 ${primaryPct}% / 副卡 ${100 - primaryPct}%`,
+          cards: pair,
+          price: calc.singlePrice,
+          customProbs: nextProbs,
+        };
+      } catch {
+        return null;
+      }
+    }
+
+    const desiredCount = Math.min(candidates.length, 2 + Math.floor(nextRand() * 2)); // 2~3 張
+    const picked: WishCatalogCard[] = [];
+    let sumVal = 0;
+    for (const c of shuffled) {
+      if (picked.length >= desiredCount) break;
+      if (sumVal + c.value <= maxCap || picked.length === 0) {
+        picked.push(c);
+        sumVal += c.value;
+      }
+    }
+    if (picked.length < minCards) return null;
+
+    const range = getLegalPriceRange(picked, activeDifficulty, rtpConfig);
+    const priceChoices = isBeginner ? [200, 300, 500, 800] : [500, 1000, 1500, 2000];
+    const target = priceChoices[Math.floor(nextRand() * priceChoices.length)];
+    const snappedPrice = snapToPriceStep(
+      Math.max(range.minPrice, Math.min(range.maxPrice, target)),
+      range.minPrice,
+      range.maxPrice
+    );
+
+    return {
+      id: `daily-random-${todayInfo.dateKey}-${dailyRandomNonce}`,
+      name: '今日隨機組合',
+      tagline: '每日幸運推薦配置',
+      cards: picked,
+      price: snappedPrice,
+    };
+  }, [comboCandidates, activeDifficulty, isBeginner, isAdvanced, sportFilter, todayInfo.dateKey, dailyRandomNonce, rtpConfig]);
+
+  const handleApplyOfficialPreset = (preset: WishComboOption) => {
+    const ids = preset.cards.map((c) => c.id);
+    setActiveComboId(preset.id);
+    if (preset.cards[0]?.sport && preset.cards[0].sport !== sportFilter) {
+      setSportFilter(preset.cards[0].sport);
+      setShowFavoritesOnly(false);
+    }
+    setSelectedIds(ids);
+    setMobileStep(1);
+    if (isAdvanced && preset.customProbs) {
+      setCustomProbs(preset.customProbs);
+      setPackPulseKey((k) => k + 1);
+      showToast(
+        'success',
+        `已套用「${preset.name}」：帶入 ${ids.length} 張卡片與機率，單抽 ${preset.price.toLocaleString()} 鑽！`
+      );
+    } else {
+      setMode('price');
+      setSinglePrice(preset.price);
+      setSinglePriceInput(String(preset.price));
+      setPackPulseKey((k) => k + 1);
+      showToast(
+        'success',
+        `已套用「${preset.name}」：帶入 ${ids.length} 張現貨卡，單抽 ${preset.price.toLocaleString()} 鑽！`
+      );
+    }
+    scrollToWorkbench();
+  };
+
+  const handleSelectCustomCombo = () => {
+    setActiveComboId(null);
+    setSelectedIds([]);
+    setMobileStep(1);
+    scrollToWorkbench();
+  };
 
   const activeSharedSport: WishSportCategory = lockedSport || sportFilter;
 
@@ -668,6 +1286,7 @@ export default function WishPackPage() {
   };
 
   const toggleCard = (card: WishCatalogCard, sourceEl?: HTMLElement | null) => {
+    setActiveComboId(null);
     if (selectedIds.includes(card.id)) {
       setSelectedIds((prev) => prev.filter((id) => id !== card.id));
       return;
@@ -995,6 +1614,7 @@ export default function WishPackPage() {
             ? `已套用分享組合「${sharedName}」（共 ${sameSportIds.length} 張）`
             : `已套用分享組合（共 ${sameSportIds.length} 張）`
         );
+        scrollToWorkbench();
       }
       setSharedUrlApplied(true);
     } catch {
@@ -1255,32 +1875,77 @@ export default function WishPackPage() {
         </div>
       )}
 
-      {/* 主內容：桌面雙欄一屏緊湊工作台 / 手機兩步 */}
-      <div className="mx-auto max-w-7xl px-3 sm:px-4 pt-1.5 sm:pt-2">
+      {/* 第一區：選擇組合（官方推薦 1~3 / 玩家熱門 1~3 / 今日隨機組合 / 自己來好了） */}
+      <div ref={comboHubRef} className="scroll-mt-16">
+        <WishComboSelector
+          difficulty={difficulty}
+          sportFilter={sportFilter}
+          sportFilters={SPORT_FILTERS}
+          onChangeSport={(sp) => {
+            setSportFilter(sp);
+            setShowFavoritesOnly(false);
+            setCatalogPage(1);
+          }}
+          officialCombos={officialLazyPresets}
+          popularCombos={playerPopularCombos}
+          dailyRandomCombo={dailyRandomCombo}
+          todayLabel={todayInfo.label}
+          activeComboId={activeComboId}
+          availableCount={comboCandidates.length}
+          loading={loading}
+          onSelectCombo={handleApplyOfficialPreset}
+          onRerollDailyRandom={() => setDailyRandomNonce((n) => n + 1)}
+          onSelectCustom={handleSelectCustomCombo}
+        />
+      </div>
+
+      {/* 區塊平滑過渡分隔線 */}
+      <div className="mx-auto max-w-7xl px-3 sm:px-4">
+        <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-amber-300/35 to-transparent" />
+      </div>
+
+      {/* 主內容：桌面雙欄一屏緊湊工作台 / 手機兩步（點選上方組合後自動滑動至此） */}
+      <div ref={workbenchRef} className="mx-auto max-w-7xl px-3 sm:px-4 pt-4 sm:pt-6 scroll-mt-14 sm:scroll-mt-16">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-stretch">
           {/* 左欄：A 賞卡庫挑選區 */}
           <div className={`lg:col-span-7 flex flex-col justify-between gap-2 ${mobileStep === 2 ? 'hidden lg:flex' : 'flex'}`}>
-            {/* STEP 1 步驟提示（僅電腦版顯示，手機版省略以騰出更多選卡視野） */}
-            <div className="hidden lg:flex items-center gap-2 mt-1.5 mb-1">
-              <span className="shrink-0 whitespace-nowrap inline-flex items-center rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-3 py-0.5 text-xs font-black tracking-wider text-[#120d02]">
-                STEP 1
-              </span>
-              <div className="flex items-center gap-1 leading-snug">
-                <span className="font-bold text-white text-sm">
-                  {isBeginner
-                    ? '自由搭配 B＋C 賞卡片'
-                    : isAdvanced
-                    ? '挑選 A＋B 賞卡片'
-                    : '挑選 A 賞卡片'}
+            {/* STEP 1 步驟提示 + 快速返回選組合 */}
+            <div className="flex items-center justify-between gap-2 mt-1 mb-1">
+              <div className="hidden lg:flex items-center gap-2 min-w-0">
+                <span className="shrink-0 whitespace-nowrap inline-flex items-center rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-3 py-0.5 text-xs font-black tracking-wider text-[#120d02]">
+                  STEP 1
                 </span>
-                <span className="text-sm font-medium text-slate-300 tabular-nums">
-                  {isBeginner
-                    ? '（1～10 張，總值上限 NT$50,000・純搭實體 D 賞）'
-                    : isAdvanced
-                    ? '（2～10 張混搭，總值上限 NT$300,000・單張最高 90%）'
-                    : '（1～10 張，總值上限 NT$150,000）'}
-                </span>
+                <div className="flex items-center gap-1 leading-snug min-w-0">
+                  <span className="font-bold text-white text-sm shrink-0">
+                    {isBeginner
+                      ? '自由搭配 B＋C 賞卡片'
+                      : isAdvanced
+                      ? '挑選 A＋B 賞卡片'
+                      : '挑選 A 賞卡片'}
+                  </span>
+                  <span className="text-sm font-medium text-slate-300 tabular-nums truncate">
+                    {isBeginner
+                      ? '（1～10 張，總值上限 NT$50,000・純搭實體 D 賞）'
+                      : isAdvanced
+                      ? '（2～10 張混搭，總值上限 NT$300,000・單張最高 90%）'
+                      : '（1～10 張，總值上限 NT$150,000）'}
+                  </span>
+                </div>
               </div>
+              <span className="lg:hidden inline-flex items-center gap-1.5 text-xs font-black text-white">
+                <span className="rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2 py-0.5 text-[10px] font-black text-[#120d02]">
+                  STEP 1
+                </span>
+                <span>開始選擇卡牌</span>
+              </span>
+              <button
+                type="button"
+                onClick={scrollToComboHub}
+                className="shrink-0 inline-flex items-center gap-1 rounded-full border border-amber-300/30 bg-amber-400/[0.08] px-2.5 py-1 text-[11px] font-bold text-[#FDE68A] hover:bg-amber-400/[0.16] transition-colors cursor-pointer"
+              >
+                <ArrowUp className="h-3 w-3" />
+                <span>重選組合</span>
+              </button>
             </div>
 
             {/* 手機版精簡組合工具列（僅在有選卡或已存組合時出現，未選卡時 0 佔位） */}

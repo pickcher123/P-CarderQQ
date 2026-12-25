@@ -177,32 +177,39 @@ export async function POST(req: Request) {
                 }
             }
 
-            // 預先讀取卡池關聯的所有實體卡片主檔（供原子鎖定 isSold 與完整資訊寫入）
             const txCardsMap = new Map<string, Card>();
             const existingAllCardIds = new Set<string>();
             const referencedCardIds = new Set<string>();
 
             if (Array.isArray(poolData.cards)) {
                 poolData.cards.forEach((c: any) => {
-                    if (c?.cardId) referencedCardIds.add(String(c.cardId));
+                    if (c?.cardId && (c.quantity === undefined || Number(c.quantity) > 0)) referencedCardIds.add(String(c.cardId));
                 });
             }
             if (Array.isArray(poolData.kujiTickets)) {
                 poolData.kujiTickets.forEach((t: any) => {
-                    if (t?.cardId) referencedCardIds.add(String(t.cardId));
+                    if (t?.cardId && !t.isDrawn) referencedCardIds.add(String(t.cardId));
                 });
             }
-            if (poolData.lastPrizeCardId) {
+            if (poolData.lastPrizeCardId && !(poolData as any).lastPrizeClaimed) {
                 referencedCardIds.add(String(poolData.lastPrizeCardId));
             }
 
             if (referencedCardIds.size > 0) {
                 const cardRefs = Array.from(referencedCardIds).map((cid) => adminDb.collection('allCards').doc(cid));
-                const fetchedCardSnaps = await Promise.all(cardRefs.map((ref) => transaction.get(ref)));
+                const fetchedCardSnaps = await transaction.getAll(...cardRefs, {
+                    fieldMask: ['name', 'sellPrice', 'price', 'value', 'marketValue', 'rarity', 'category', 'serialNumber', 'inventoryCode', 'isSold', 'status', 'isRecycled', 'buybackPoints', 'hasBackImage'],
+                });
                 fetchedCardSnaps.forEach((cSnap: any) => {
                     if (cSnap.exists) {
+                        const raw = cSnap.data() || {};
                         existingAllCardIds.add(cSnap.id);
-                        txCardsMap.set(cSnap.id, { id: cSnap.id, ...cSnap.data() } as Card);
+                        txCardsMap.set(cSnap.id, {
+                            id: cSnap.id,
+                            ...raw,
+                            imageUrl: `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(cSnap.id)}&side=front`,
+                            backImageUrl: raw.hasBackImage === false ? '' : `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(cSnap.id)}&side=back`,
+                        } as Card);
                     }
                 });
             }
@@ -393,7 +400,7 @@ export async function POST(req: Request) {
                     drawn.push({
                         id: lpId,
                         name: lpDetails?.name || '最後賞限定大獎',
-                        imageUrl: lpDetails?.imageUrl || '',
+                        imageUrl: lpDetails?.imageUrl || `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(lpId)}&side=front`,
                         backImageUrl: lpDetails?.backImageUrl || '',
                         serialNumber: '',
                         imageHint: lpDetails?.name || '最後賞限定大獎',
@@ -401,7 +408,8 @@ export async function POST(req: Request) {
                         rarity: 'legendary',
                         sellPrice: lpDetails?.sellPrice || 0,
                         type: 'last-prize',
-                    });
+                        tierCode: 'LAST',
+                    } as any);
                     claimLastPrize = true;
                 }
             }
@@ -449,8 +457,12 @@ export async function POST(req: Request) {
                     : {
                         cardId: rawId,
                         name: prize.name || '典藏球員卡',
-                        imageUrl: prize.imageUrl || '',
-                        backImageUrl: prize.backImageUrl || '',
+                        imageUrl: (typeof prize.imageUrl === 'string' && !prize.imageUrl.startsWith('data:'))
+                            ? prize.imageUrl
+                            : (rawId ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(rawId)}&side=front` : ''),
+                        backImageUrl: (typeof prize.backImageUrl === 'string' && !prize.backImageUrl.startsWith('data:'))
+                            ? prize.backImageUrl
+                            : '',
                         sellPrice: Number(prize.sellPrice || 0),
                         userId: uid,
                         category: (prize.category && !['抽賞', 'all', 'normal'].includes(prize.category)) ? prize.category : '一般',
@@ -461,7 +473,8 @@ export async function POST(req: Request) {
                         poolId,
                         poolName: poolData.name || '',
                         serialNumber,
-                        ...(prize.tierCode ? { tierCode: prize.tierCode } : {}),
+                        ...(prize.tierCode ? { tierCode: prize.tierCode } : (prize.type === 'last-prize' ? { tierCode: 'LAST' } : {})),
+                        ...(poolData.isHybridBlindSpMode ? { isHybridBlindSpMode: true } : {}),
                         ...(prize.buybackPoints ? { buybackPoints: prize.buybackPoints } : {}),
                         createdAt: FieldValue.serverTimestamp(),
                     };

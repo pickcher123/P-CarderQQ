@@ -8,6 +8,17 @@ export const dynamic = 'force-dynamic';
 const SHIPPING_FEE = 60;
 const ALLOWED_SHIPPING_METHODS = new Set(['7-11', '郵寄', '黑貓宅急便', '宅配', '面交自取']);
 
+function sanitizeOrderImageUrl(rawUrl: unknown, masterCardId: string, side: 'front' | 'back'): string {
+  const s = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!s) return '';
+  if (!s.startsWith('data:')) return s;
+  const cleanId = String(masterCardId || '').trim();
+  if (!cleanId || cleanId.startsWith('random-player-') || cleanId.startsWith('random_') || cleanId.startsWith('wish-')) {
+    return '';
+  }
+  return `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(cleanId)}&side=${side}`;
+}
+
 export async function POST(req: Request) {
   try {
     const authResult = await verifyUserRequest(req);
@@ -78,13 +89,17 @@ export async function POST(req: Request) {
         if (c.isRecycled || c.redeemedAsPoints || c.status === 'recycled') {
           throw new Error('部分選擇的卡片已完成轉點，無法重複出貨，請重新整理後再試。');
         }
+        const resolvedImageMasterId =
+          typeof c.sourceCardId === 'string' && c.sourceCardId.trim()
+            ? c.sourceCardId.trim()
+            : String(c.cardId || '').trim();
         verifiedCards.push({
           cardId: c.cardId || snap.id,
           ...(c.sourceCardId ? { sourceCardId: c.sourceCardId } : {}),
           ...(c.inventoryCode ? { inventoryCode: c.inventoryCode } : {}),
           name: c.name || '典藏球員卡',
-          imageUrl: c.imageUrl || '',
-          backImageUrl: c.backImageUrl || '',
+          imageUrl: sanitizeOrderImageUrl(c.imageUrl, resolvedImageMasterId, 'front'),
+          backImageUrl: sanitizeOrderImageUrl(c.backImageUrl, resolvedImageMasterId, 'back'),
           sellPrice: Number(c.sellPrice || 0),
           ...(typeof c.buybackPoints === 'number' ? { buybackPoints: c.buybackPoints } : {}),
           rarity: c.rarity || 'common',

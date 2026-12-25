@@ -77,7 +77,8 @@ service cloud.firestore {
                'wishEnergyExpiresAt', 'wishEnergyExpiryNotifiedAt', 'savedPayUniCard',
                'lastLoginAt', 'lastLoginTime', 'lastSessionLoggedAt', 'lastActiveAt',
                'lastLoginIp', 'lastLoginDevice', 'lastLoginMethod',
-               'memberNumber', 'memberNo', 'memberCode', 'memberNumberAssignedAt'
+               'memberNumber', 'memberNo', 'memberCode', 'memberNumberAssignedAt',
+               'claimedFirstDepositBonus', 'firstDepositBonusAt'
              ]);
     }
 
@@ -100,7 +101,8 @@ service cloud.firestore {
                'wishEnergyExpiresAt', 'wishEnergyExpiryNotifiedAt', 'savedPayUniCard',
                'lastLoginAt', 'lastLoginTime', 'lastSessionLoggedAt', 'lastActiveAt',
                'lastLoginIp', 'lastLoginDevice', 'lastLoginMethod',
-               'memberNumber', 'memberNo', 'memberCode', 'memberNumberAssignedAt'
+               'memberNumber', 'memberNo', 'memberCode', 'memberNumberAssignedAt',
+               'claimedFirstDepositBonus', 'firstDepositBonusAt'
              ]) &&
              // 防無限次改名繞過：禁止將 hasChangedUsername 從 true 改回 false
              (!existing().get('hasChangedUsername', false) || incoming().get('hasChangedUsername', false) == true) &&

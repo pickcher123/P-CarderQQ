@@ -20,13 +20,9 @@ const LEVEL_REBATE_RATES: Record<string, number> = {
 function isRandomPlayerCardData(cardData: any, masterCard: any): boolean {
   const name = String(cardData?.name || masterCard?.name || '');
   const cardId = String(cardData?.cardId || '');
-  const rarity = String(cardData?.rarity || '').toLowerCase();
   if (Boolean(cardData?.isPoints)) return true;
   if (cardId === 'random-player-card' || cardId.startsWith('random-player-') || cardId.startsWith('random_')) return true;
   if (name.includes('隨機球員')) return true;
-  if (!masterCard && rarity === 'common' && cardData?.source === 'draw' && !cardData?.tierCode) {
-    return name.includes('普') || name.includes('特');
-  }
   return false;
 }
 
@@ -58,9 +54,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: '請輸入正確的普特卡轉點數量。' }, { status: 400 });
     }
 
-    // 僅在回收具體卡片（selected 模式）時預讀 betting-items，避免隨機球員卡回收無意義全表掃描
+    // 僅在回收具體卡片（selected 模式）時以輕量 .select() 預讀 betting-items
     const bettingItemDocs = mode === 'selected'
-      ? (await db.collection('betting-items').get()).docs
+      ? (await db.collection('betting-items').select('allCardIds', 'soldCardIds', 'status').get()).docs
       : [];
 
     const result = await db.runTransaction(async (tx) => {
@@ -94,8 +90,14 @@ export async function POST(req: Request) {
         const snaps = await Promise.all(refs.map((r) => tx.get(r)));
         targetUserCardSnaps = snaps.filter((s) => s.exists);
       } else {
-        const allUserCardsSnap = await tx.get(db.collection('users').doc(uid).collection('userCards'));
-        const randomDocs = allUserCardsSnap.docs.filter((d) => isRandomPlayerCardData(d.data(), null));
+        const pointsSnap = await tx.get(
+          db.collection('users').doc(uid).collection('userCards').where('isPoints', '==', true).limit(requestedCount + 25)
+        );
+        let randomDocs = pointsSnap.docs.filter((d) => isRandomPlayerCardData(d.data(), null));
+        if (randomDocs.length < requestedCount) {
+          const allUserCardsSnap = await tx.get(db.collection('users').doc(uid).collection('userCards'));
+          randomDocs = allUserCardsSnap.docs.filter((d) => isRandomPlayerCardData(d.data(), null));
+        }
         targetUserCardSnaps = randomDocs.slice(0, requestedCount);
       }
 
@@ -181,7 +183,7 @@ export async function POST(req: Request) {
         let cardPPoints = 0;
         const rawPoints = Number(uc.points);
 
-        if (Boolean(uc.isPoints) && Number.isFinite(rawPoints) && rawPoints >= 50) {
+        if (Boolean(uc.isPoints) && Number.isFinite(rawPoints) && rawPoints > 50) {
           cardDiamonds = Math.max(0, Math.round(rawPoints));
           cardPPoints = 0;
         } else if (isRandom) {
@@ -288,8 +290,8 @@ export async function POST(req: Request) {
             });
             for (const itemDoc of bettingItemDocs) {
               const itemData = itemDoc.data();
-              if (Array.isArray(itemData?.soldCardIds) && itemData.soldCardIds.includes(uc.cardId)) {
-                queueBettingItemUpdate(itemDoc, uc.cardId, { removeSold: true });
+              if (Array.isArray(itemData?.soldCardIds) && itemData.soldCardIds.includes(resolvedMasterId)) {
+                queueBettingItemUpdate(itemDoc, resolvedMasterId, { removeSold: true });
               }
             }
           } else {
@@ -316,10 +318,10 @@ export async function POST(req: Request) {
             if (isBettingCard) {
               for (const itemDoc of bettingItemDocs) {
                 const itemData = itemDoc.data();
-                const shouldRemoveAll = Array.isArray(itemData?.allCardIds) && itemData.allCardIds.includes(uc.cardId);
-                const shouldRemoveSold = Array.isArray(itemData?.soldCardIds) && itemData.soldCardIds.includes(uc.cardId);
+                const shouldRemoveAll = Array.isArray(itemData?.allCardIds) && itemData.allCardIds.includes(resolvedMasterId);
+                const shouldRemoveSold = Array.isArray(itemData?.soldCardIds) && itemData.soldCardIds.includes(resolvedMasterId);
                 if (shouldRemoveAll || shouldRemoveSold) {
-                  queueBettingItemUpdate(itemDoc, uc.cardId, {
+                  queueBettingItemUpdate(itemDoc, resolvedMasterId, {
                     removeAll: shouldRemoveAll,
                     removeSold: shouldRemoveSold,
                   });
@@ -415,7 +417,7 @@ export async function POST(req: Request) {
     if (result.wishRelistRefs.length > 0 || result.releasedAllCardIds.length > 0) {
       try {
         const [poolsSnap, activeBettingSnap] = await Promise.all([
-          db.collection('cardPools').select('cards', 'kujiTickets', 'lastPrizeCardId', 'lastPrizeClaimed', 'status').get().catch(() => null),
+          db.collection('cardPools').where('isActive', '==', true).select('cards', 'kujiTickets', 'lastPrizeCardId', 'lastPrizeClaimed', 'status').get().catch(() => null),
           db.collection('betting-items').select('allCardIds', 'soldCardIds').get().catch(() => null),
         ]);
         const occupiedInOtherPools = new Set<string>();
