@@ -1639,39 +1639,23 @@ export default function UnifiedMemberCenterPage() {
                                 </div>
                                 <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-400">
                                     {memberCodeDisplay && (
-                                        <>
-                                            <button
-                                                type="button"
-                                                onClick={handleCopyMemberNo}
-                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/10 hover:bg-amber-400/20 border border-amber-300/35 font-mono tabular-nums text-[10.5px] font-bold text-[#FDE68A] transition-colors cursor-pointer"
-                                                title="點擊複製永久會員編號"
-                                            >
-                                                <span>{memberCodeDisplay}</span>
-                                                {isCopiedMemberNo ? (
-                                                    <Check className="w-3 h-3 text-emerald-400" />
-                                                ) : (
-                                                    <Copy className="w-2.5 h-2.5 opacity-75" />
-                                                )}
-                                            </button>
-                                            <span className="text-slate-600">·</span>
-                                        </>
+                                        <button
+                                            type="button"
+                                            onClick={handleCopyMemberNo}
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/10 hover:bg-amber-400/20 border border-amber-300/35 font-mono tabular-nums text-[10.5px] font-bold text-[#FDE68A] transition-colors cursor-pointer"
+                                            title="點擊複製永久會員編號"
+                                        >
+                                            <span>{memberCodeDisplay}</span>
+                                            {isCopiedMemberNo ? (
+                                                <Check className="w-3 h-3 text-emerald-400" />
+                                            ) : (
+                                                <Copy className="w-2.5 h-2.5 opacity-75" />
+                                            )}
+                                        </button>
                                     )}
-                                    <button
-                                        type="button"
-                                        onClick={handleCopyUid}
-                                        className="inline-flex items-center gap-1 font-mono text-[10.5px] text-slate-400 hover:text-[#FDE68A] transition-colors cursor-pointer"
-                                        title="點擊複製會員 UID"
-                                    >
-                                        <span>ID: {userProfile.id.slice(0, 10)}…</span>
-                                        {isCopiedUid ? (
-                                            <Check className="w-3 h-3 text-emerald-400" />
-                                        ) : (
-                                            <Copy className="w-3 h-3 opacity-70" />
-                                        )}
-                                    </button>
                                     {stats.daysJoined > 0 && (
                                         <>
-                                            <span className="text-slate-600">·</span>
+                                            {memberCodeDisplay && <span className="text-slate-600">·</span>}
                                             <span className="tabular-nums">加入第 {stats.daysJoined} 天</span>
                                         </>
                                     )}
@@ -1721,72 +1705,6 @@ export default function UnifiedMemberCenterPage() {
                             </Button>
                         </div>
                     </div>
-                </div>
-
-                {/* 1B. 下半部：黑金資產銘牌列（鑽石餘額 × P+ 紅利 × 我的卡庫） */}
-                <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.07] border-t border-amber-300/15 bg-black/35">
-                    {/* 鑽石餘額 + 快速儲值 */}
-                    <div className="px-4 py-3 sm:px-6 sm:py-3.5 flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                            <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
-                                <DiamondIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                                <span>可用鑽石餘額</span>
-                            </span>
-                            <div className="text-lg sm:text-xl font-black font-mono text-white tabular-nums mt-0.5 leading-tight">
-                                {Number(userProfile.points ?? userProfile.diamondBalance ?? 0).toLocaleString()}
-                            </div>
-                        </div>
-                        <PurchasePointsDialog>
-                            <button
-                                type="button"
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] text-[11px] font-black shadow-[0_4px_14px_rgba(251,191,36,0.22)] transition cursor-pointer shrink-0"
-                            >
-                                <Plus className="w-3.5 h-3.5 stroke-[2.75]" />
-                                <span>儲值</span>
-                            </button>
-                        </PurchasePointsDialog>
-                    </div>
-
-                    {/* P+ 紅利點數 */}
-                    <div className="px-4 py-3 sm:px-6 sm:py-3.5 flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                            <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
-                                <PPlusIcon className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
-                                <span>P+ 紅利點數</span>
-                            </span>
-                            <div className="text-lg sm:text-xl font-black font-mono text-[#FDE68A] tabular-nums mt-0.5 leading-tight">
-                                {Number(userProfile.bonusPoints ?? 0).toLocaleString()}
-                            </div>
-                        </div>
-                        <Link
-                            href="/wish-pack"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-amber-400/15 border border-white/[0.08] hover:border-amber-300/40 text-[11px] font-bold text-amber-200/90 transition shrink-0"
-                        >
-                            <span>換實卡</span>
-                            <ChevronRight className="w-3 h-3" />
-                        </Link>
-                    </div>
-
-                    {/* 收藏庫張數 */}
-                    <Link
-                        href="/collection"
-                        className="group px-4 py-3 sm:px-6 sm:py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors"
-                    >
-                        <div className="min-w-0">
-                            <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
-                                <Library className="w-3.5 h-3.5 text-amber-300/80 shrink-0" />
-                                <span>我的收藏庫</span>
-                            </span>
-                            <div className="text-lg sm:text-xl font-black font-mono text-white tabular-nums mt-0.5 leading-tight">
-                                {(userCards?.length ?? 0).toLocaleString()}
-                                <span className="text-xs font-sans font-semibold text-slate-400 ml-1">張</span>
-                            </div>
-                        </div>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 group-hover:text-[#FDE68A] transition-colors shrink-0">
-                            <span>進入卡庫</span>
-                            <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                        </span>
-                    </Link>
                 </div>
 
             </div>

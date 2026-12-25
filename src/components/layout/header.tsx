@@ -34,6 +34,7 @@ import { SafeImage } from '@/components/safe-image';
 import { BonusDoubleTicker } from '@/components/events/bonus-double-banner';
 import { DEFAULT_DAILY_BINGO_CONFIG, resolveDailyBingoSchedule } from '@/lib/daily-bingo';
 import { resolveMemberCashbackRate } from '@/lib/member-cashback';
+import { extractMemberCode } from '@/lib/member-number';
 import { isSuperAdminEmail, useIsAdmin } from '@/hooks/use-is-admin';
 
 const navLinks = [
@@ -394,29 +395,39 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     <DropdownMenuContent className="min-w-[240px] p-2 bg-[#090d19]/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-[0_12px_40px_rgba(0,0,0,0.85)]" align="end" sideOffset={8}>
                       {/* 用戶資訊 Header */}
                       <DropdownMenuLabel className="font-normal p-2.5 pb-2">
-                          <div className="flex items-center gap-3">
-                              {userProfile?.photoURL ? (
-                                <div className="w-11 h-11 rounded-full shrink-0 relative overflow-hidden">
-                                  <SafeImage 
-                                    src={userProfile.photoURL} 
-                                    alt={userProfile?.username || user?.displayName || 'User'} 
-                                    fill
-                                    sizes="44px"
-                                    className="rounded-full object-cover" 
-                                  />
+                          {(() => {
+                            const memberCode = extractMemberCode(userProfile);
+                            return (
+                              <div className="flex items-center gap-3">
+                                <div className="flex flex-col items-center gap-1 shrink-0">
+                                  {userProfile?.photoURL ? (
+                                    <div className="w-11 h-11 rounded-full shrink-0 relative overflow-hidden">
+                                      <SafeImage 
+                                        src={userProfile.photoURL} 
+                                        alt={userProfile?.username || user?.displayName || 'User'} 
+                                        fill
+                                        sizes="44px"
+                                        className="rounded-full object-cover" 
+                                      />
+                                    </div>
+                                  ) : (
+                                    <LevelIcon className={cn("w-11 h-11 shrink-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]", levelInfo.color)} />
+                                  )}
+                                  <Badge variant="outline" className={cn("text-[9px] font-black uppercase tracking-tighter px-1.5 h-4 border leading-none", levelInfo.border, levelInfo.color)}>
+                                    {userProfile?.userLevel || '新手收藏家'}
+                                  </Badge>
                                 </div>
-                              ) : (
-                                <LevelIcon className={cn("w-11 h-11 shrink-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]", levelInfo.color)} />
-                              )}
-                              <div className="flex flex-col min-w-0">
-                                  <p className="text-xs font-black text-white truncate">{userProfile?.username || user.displayName || '球卡玩家'}</p>
-                                  <div className="flex items-center gap-1 mt-0.5">
-                                    <Badge variant="outline" className={cn("text-[9px] font-black uppercase tracking-tighter px-1.5 h-4 border", levelInfo.border, levelInfo.color)}>
-                                        {userProfile?.userLevel || '新手收藏家'}
-                                    </Badge>
-                                  </div>
+                                <div className="flex flex-col min-w-0 justify-center">
+                                  <p className="text-sm font-black text-white truncate">{userProfile?.username || user.displayName || '球卡玩家'}</p>
+                                  {memberCode && (
+                                    <span className="mt-1 inline-flex items-center self-start rounded-full border border-amber-300/35 bg-amber-400/10 px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#FDE68A] tabular-nums">
+                                      {memberCode}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
-                          </div>
+                            );
+                          })()}
                       </DropdownMenuLabel>
 
                       <DropdownMenuSeparator className="bg-white/10" />

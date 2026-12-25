@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
-import { X, MessageCircleCode, Radio, Users, Bell, Headphones } from 'lucide-react';
+import { X, MessageCircleCode, Radio, Users, Bell, Headphones, Gift } from 'lucide-react';
 import type { SystemConfig } from '@/types/system';
 import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
@@ -127,16 +127,39 @@ export function FloatingLineButton({ systemConfig }: { systemConfig: SystemConfi
             </span>
           </Link>
 
-          {/* LINE 社群 */}
+          {/* LINE 社群（未領券時以香檳金提示「加入領免費抽卡券」） */}
           <Link
             href={communityLineUrl}
             target="_blank"
             rel="noopener noreferrer"
             onClick={handleCommunityClick}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] hover:border-amber-300/40 text-xs font-bold text-slate-100 transition-colors whitespace-nowrap"
+            className={cn(
+              'w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors whitespace-nowrap',
+              !isCommunityClaimed
+                ? 'bg-gradient-to-r from-amber-400/[0.12] via-amber-400/[0.06] to-white/[0.03] hover:from-amber-400/[0.18] hover:to-amber-400/[0.08] border-amber-300/45 text-white'
+                : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08] hover:border-amber-300/40 text-slate-100'
+            )}
           >
-            <Users className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
-            <span>LINE 社群</span>
+            <span className="flex items-center gap-2.5">
+              <Users className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+              <span className="flex flex-col leading-tight">
+                <span>LINE 社群</span>
+                <span
+                  className={cn(
+                    'text-[9.5px] font-medium',
+                    !isCommunityClaimed ? 'text-amber-200/90' : 'text-slate-400'
+                  )}
+                >
+                  {!isCommunityClaimed ? '加入送 1 張抽卡券' : '卡友交流・已領券'}
+                </span>
+              </span>
+            </span>
+            {!isCommunityClaimed && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-[9.5px] font-black leading-none shrink-0 shadow-[0_2px_8px_rgba(251,191,36,0.3)]">
+                <Gift className="w-2.5 h-2.5 stroke-[2.5]" />
+                <span>領券</span>
+              </span>
+            )}
           </Link>
 
           {/* 站內公告 */}
