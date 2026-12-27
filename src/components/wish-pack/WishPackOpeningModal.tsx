@@ -3,8 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import confetti from 'canvas-confetti';
-import { ArrowLeft, Check, Gem, Loader2, Sparkles, X, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Gem, Loader2, ShieldCheck, Sparkles, X, Zap } from 'lucide-react';
 import { doc } from 'firebase/firestore';
 import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import {
@@ -110,6 +109,7 @@ export function WishPackOpeningModal({
       (userProfile?.termsAcceptedVersion === CURRENT_TERMS_VERSION || hasLocalLegalConsent(user.uid))
   );
   const [agreedTerms, setAgreedTerms] = useState(false);
+  const [highlightTermsError, setHighlightTermsError] = useState(false);
 
   useEffect(() => {
     if (user && userProfile?.termsAcceptedVersion === CURRENT_TERMS_VERSION) {
@@ -148,6 +148,7 @@ export function WishPackOpeningModal({
       setPendingRedrawCount(null);
       setShowLegalTerms(false);
       setAgreedTerms(hasSavedLegalConsent);
+      setHighlightTermsError(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialDrawCount, singleDrawOnly]);
@@ -232,21 +233,26 @@ export function WishPackOpeningModal({
   const currentPrize = currentBatchPrizes[currentIdx] || null;
 
   const triggerCelebration = () => {
-    try {
-      confetti({
-        particleCount: 90,
-        spread: 75,
-        origin: { y: 0.55 },
-        colors: ['#FDE68A', '#F59E0B', '#38BDF8', '#FFFFFF'],
+    import('canvas-confetti')
+      .then(({ default: confetti }) => {
+        confetti({
+          particleCount: 90,
+          spread: 75,
+          origin: { y: 0.55 },
+          colors: ['#FDE68A', '#F59E0B', '#38BDF8', '#FFFFFF'],
+        });
+      })
+      .catch(() => {
+        // ignore
       });
-    } catch {
-      // ignore
-    }
   };
 
   const handleConfirmDraw = async (countToDraw: 1 | 3 | 10 = drawCount) => {
     if (submittingRef.current) return;
-    if (!agreedTerms) return;
+    if (!agreedTerms) {
+      setHighlightTermsError(true);
+      return;
+    }
     submittingRef.current = true;
     setDrawCount(countToDraw);
     setSubmitting(true);
@@ -351,244 +357,330 @@ export function WishPackOpeningModal({
     }
   };
 
-  // === 階段 1：確認開抽（輕巧確認框） ===
+  // === 階段 1：確認開抽（暗黑曜石 × 香檳金精煉確認艙，適用初／中／高級三難度） ===
   if (stage === 'confirm') {
+    const isBeginnerModal = !singleDrawOnly && tierLabel.includes('B');
+    const difficultyTag = singleDrawOnly
+      ? { label: '高級・決戰場', cls: 'border-rose-400/45 bg-rose-500/15 text-rose-200' }
+      : isBeginnerModal
+      ? { label: '初級・小資場', cls: 'border-cyan-300/40 bg-cyan-400/12 text-cyan-200' }
+      : { label: '中級・經典場', cls: 'border-amber-300/40 bg-amber-400/12 text-[#FDE68A]' };
+    const isInsufficient = userPoints !== null && userPoints < totalCost;
+    const afterBalance = userPoints !== null ? Math.max(0, userPoints - totalCost) : null;
+    const perDrawEnergy = energyPerMiss ?? Math.round(singlePrice * (energyRatePct / 100));
+
     return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-3 sm:p-4 backdrop-blur-md">
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-3 sm:p-4 backdrop-blur-md">
         <div
-          className={`relative flex max-h-[94vh] w-full ${
-            selectedCardProbs.length > 0 ? 'max-w-xl' : 'max-w-sm'
-          } flex-col overflow-hidden rounded-2xl border border-amber-300/40 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#060912] shadow-[0_28px_80px_rgba(0,0,0,0.95)]`}
+          className={`relative flex max-h-[92dvh] w-full ${
+            selectedCardProbs.length > 0 ? 'max-w-[500px]' : 'max-w-sm'
+          } flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0a0f1c] shadow-[0_28px_80px_rgba(0,0,0,0.92)]`}
         >
-          <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none" />
-          <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-2.5">
-            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-white">
-              <Sparkles className="h-4 w-4 text-amber-300" />
-              <span>確認開抽專屬許願卡包</span>
+          {/* 頂部香檳金極細光線 */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/85 to-transparent z-20" />
+
+          {/* 1. 精簡頂部標題列（帶難度徽章） */}
+          <div className="relative flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 sm:px-5 py-3.5 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-[3px] h-5 rounded-full bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-600 shrink-0" aria-hidden="true" />
+              <span className="text-sm sm:text-base font-black text-white tracking-wide truncate">
+                確認開抽
+              </span>
+              <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${difficultyTag.cls}`}>
+                {difficultyTag.label}
+              </span>
             </div>
             {!submitting && (
-              <button onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="關閉視窗"
+                className="rounded-lg p-1 text-slate-400 [@media(hover:hover)]:hover:bg-white/[0.06] [@media(hover:hover)]:hover:text-white transition-colors cursor-pointer"
+              >
                 <X className="h-4 w-4 sm:h-5 sm:w-5" />
               </button>
             )}
           </div>
 
-          <div className="overflow-y-auto p-3 sm:p-4 flex flex-col items-center gap-2.5 sm:gap-3">
-            <div className={`w-full flex flex-row items-stretch gap-2.5 sm:gap-3.5 ${selectedCardProbs.length === 0 ? 'justify-center' : ''}`}>
-              {/* 有自選卡片時，全裝置皆隱藏左側卡包，把完整寬度留給目標大獎卡片展示 */}
-              {selectedCardProbs.length === 0 && (
-                <div className="shrink-0 flex items-center justify-center">
-                  <div className="w-[152px] shrink-0">
-                    <WishPackFoilCard
-                      sport={sport}
-                      topCard={topCard}
-                      selectedCount={selectedCount}
-                      singlePrice={singlePrice}
-                      probAPct={probAPct}
-                      tierLabel={tierLabel}
-                      clickable={false}
-                      compact
-                    />
-                  </div>
+          {/* 2. 中央目標大獎展台（去框降噪，放大球卡實圖） */}
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-3.5 space-y-3">
+            {selectedCardProbs.length === 0 ? (
+              <div className="flex justify-center py-2">
+                <div className="w-[152px] shrink-0">
+                  <WishPackFoilCard
+                    sport={sport}
+                    topCard={topCard}
+                    selectedCount={selectedCount}
+                    singlePrice={singlePrice}
+                    probAPct={probAPct}
+                    tierLabel={tierLabel}
+                    clickable={false}
+                    compact
+                  />
                 </div>
-              )}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between text-xs gap-2">
+                  <span className="font-bold text-slate-200">
+                    目標大獎
+                    <span className="ml-1.5 font-mono text-[11px] font-semibold text-slate-400 tabular-nums">
+                      {selectedCardProbs.length} 張
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/35 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-black text-[#FDE68A] tabular-nums">
+                    {singleDrawOnly ? '全池必中 100%' : `總命中率 ${probAPct.toFixed(2)}%`}
+                  </span>
+                </div>
 
-              {selectedCardProbs.length > 0 && (
-                <div className="flex-1 min-w-0 flex flex-col rounded-xl border border-white/[0.08] bg-white/[0.03] p-2.5 sm:p-3">
-                  <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-white/[0.08] text-xs gap-1">
-                    <span className="font-bold text-amber-200 truncate">
-                      目標大獎（{selectedCardProbs.length}張）
-                    </span>
-                    <span className="text-xs font-black text-[#FDE68A] tabular-nums shrink-0">
-                      總機率 {probAPct.toFixed(2)}%
-                    </span>
-                  </div>
-                  <div
-                    className={`flex-1 max-h-[260px] sm:max-h-[280px] overflow-y-auto grid gap-2 pr-0.5 content-start ${
-                      selectedCardProbs.length === 1
-                        ? 'grid-cols-1'
-                        : selectedCardProbs.length === 2
-                        ? 'grid-cols-2 max-w-[340px] mx-auto w-full'
-                        : selectedCardProbs.length === 3
-                        ? 'grid-cols-3'
-                        : 'grid-cols-3 sm:grid-cols-4'
-                    }`}
-                  >
-                    {selectedCardProbs.map((item) => {
-                      const matched = selectedCards.find((c) => c.id === item.cardId);
-                      const imgUrl = matched?.imageUrl || '';
-                      return (
-                        <div
-                          key={item.cardId}
-                          className={`flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-black/40 p-1.5 ${
-                            selectedCardProbs.length === 1 ? 'w-[156px] mx-auto' : ''
-                          }`}
-                        >
-                          <div className="aspect-[3/4] w-full rounded bg-white/[0.02] flex items-center justify-center overflow-hidden">
-                            {imgUrl ? (
-                              <img
-                                src={imgUrl}
-                                alt={item.title}
-                                className="h-full w-full object-contain"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <Sparkles className="h-4 w-4 text-amber-300/30" />
-                            )}
+                <div
+                  className={`max-h-[248px] sm:max-h-[272px] overflow-y-auto overscroll-contain grid gap-2.5 pr-0.5 content-start ${
+                    selectedCardProbs.length === 1
+                      ? 'grid-cols-1'
+                      : selectedCardProbs.length === 2
+                      ? 'grid-cols-2 max-w-[340px] mx-auto w-full'
+                      : selectedCardProbs.length === 3
+                      ? 'grid-cols-3'
+                      : 'grid-cols-3 sm:grid-cols-4'
+                  }`}
+                >
+                  {selectedCardProbs.map((item) => {
+                    const matched = selectedCards.find((c) => c.id === item.cardId);
+                    const imgUrl = matched?.imageUrl || '';
+                    return (
+                      <div
+                        key={item.cardId}
+                        className={`relative flex flex-col items-center rounded-xl border border-white/[0.07] bg-gradient-to-b from-white/[0.04] to-black/35 p-2 ${
+                          selectedCardProbs.length === 1 ? 'w-[164px] mx-auto' : ''
+                        }`}
+                      >
+                        {(singleDrawOnly || isBeginnerModal) && matched?.rewardTier && (
+                          <span
+                            className={`absolute top-1.5 left-1.5 z-10 rounded px-1.5 py-[1px] text-[8.5px] font-black border backdrop-blur-md ${
+                              matched.rewardTier === 'C'
+                                ? 'bg-[#0a0f1c]/85 border-emerald-400/45 text-emerald-300'
+                                : matched.rewardTier === 'B'
+                                ? 'bg-[#0a0f1c]/85 border-cyan-300/45 text-cyan-200'
+                                : 'bg-[#0a0f1c]/85 border-amber-300/50 text-[#FDE68A]'
+                            }`}
+                          >
+                            {matched.rewardTier}賞
+                          </span>
+                        )}
+                        <div className="aspect-[3/4] w-full flex items-center justify-center overflow-hidden">
+                          {imgUrl ? (
+                            <img
+                              src={imgUrl}
+                              alt={item.title}
+                              className="h-full w-full object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.75)]"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <Sparkles className="h-5 w-5 text-amber-300/30" />
+                          )}
+                        </div>
+                        <div className="mt-2 w-full pt-1.5 border-t border-white/[0.06] text-center leading-tight tabular-nums">
+                          <div className="truncate text-[10.5px] font-medium text-slate-300">
+                            NT${item.value.toLocaleString()}
                           </div>
-                          <div className="mt-1.5 text-center leading-tight tabular-nums">
-                            <div className="truncate text-[10.5px] font-semibold text-slate-200">
-                              NT${item.value.toLocaleString()}
-                            </div>
-                            <div className="mt-0.5 text-xs font-black text-[#FDE68A]">
-                              {(item.probability * 100).toFixed(2)}%
-                            </div>
+                          <div className="mt-0.5 font-numbers text-xs sm:text-[13px] font-black text-[#FDE68A]">
+                            {(item.probability * 100).toFixed(singleDrawOnly ? 0 : 2)}%
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* 抽數切換（初／中級：1 / 3 / 10 抽，折扣內嵌不撞框；高級：精簡單抽說明） */}
+            {singleDrawOnly ? (
+              <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px]">
+                <span className="font-bold text-[#FDE68A]">高級決戰場・單抽限定</span>
+                <span className="text-slate-400">全池皆自選實卡（無 D 賞）</span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                {([1, 3, 10] as const).map((cnt) => {
+                  const discounted = getWishDrawTotalCost(singlePrice, cnt);
+                  const discountLabel = getWishDrawDiscountLabel(cnt);
+                  const insufficient = userPoints !== null && userPoints < discounted;
+                  const isActiveCount = drawCount === cnt;
+                  return (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => setDrawCount(cnt)}
+                      className={`relative rounded-xl border px-2 py-2.5 text-center transition-[transform,border-color,background-color,box-shadow] duration-150 ease-out-expo active:scale-[0.97] cursor-pointer ${
+                        isActiveCount
+                          ? 'border-amber-300/75 bg-gradient-to-b from-amber-300/[0.16] to-amber-400/[0.04] shadow-[inset_0_1px_0_rgba(255,251,235,0.28),0_6px_18px_rgba(245,158,11,0.14)]'
+                          : 'border-white/[0.08] bg-white/[0.03] [@media(hover:hover)]:hover:border-white/20 [@media(hover:hover)]:hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-center gap-1">
+                        <span className={`text-xs sm:text-sm font-black ${isActiveCount ? 'text-[#FDE68A]' : 'text-white'}`}>
+                          {cnt} 抽
+                        </span>
+                        {discountLabel && (
+                          <span className="rounded-full bg-amber-300/20 border border-amber-300/40 px-1.5 py-[1px] text-[9px] font-black text-[#FDE68A] leading-none">
+                            {discountLabel}
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className={`mt-1 font-numbers text-[11px] font-bold tabular-nums ${
+                          insufficient
+                            ? 'text-rose-400'
+                            : isActiveCount
+                            ? 'text-amber-100'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {discounted.toLocaleString()} 鑽
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* 3. 精簡結帳艙（消耗＋開抽後餘額＋合規勾選＋金箔主按鈕） */}
+          <div className="relative z-10 border-t border-white/[0.08] bg-black/45 px-4 sm:px-5 py-3.5 space-y-2.5 shrink-0">
+            {/* 消耗與餘額預覽 */}
+            <div className="space-y-1.5 tabular-nums">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-400">本次消耗</span>
+                <div className="flex items-baseline gap-1.5 flex-wrap justify-end">
+                  <span className="inline-flex items-center gap-1 font-numbers text-base sm:text-lg font-black text-[#FDE68A] leading-none">
+                    <Gem className="h-3.5 w-3.5 text-cyan-300 shrink-0 self-center" />
+                    <span>{totalCost.toLocaleString()} 鑽</span>
+                  </span>
+                  {userPoints !== null && (
+                    <span className={`text-[11px] font-medium ${isInsufficient ? 'text-rose-400 font-bold' : 'text-slate-400'}`}>
+                      {isInsufficient
+                        ? `· 餘額不足（剩 ${userPoints.toLocaleString()}）`
+                        : `· 餘額 ${userPoints.toLocaleString()} → ${afterBalance?.toLocaleString()}`}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {!singleDrawOnly && perDrawEnergy > 0 && (
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="inline-flex items-center gap-1 text-emerald-300/90 font-medium">
+                    <Zap className="h-3 w-3 text-amber-300 shrink-0" />
+                    <span>未中大獎保底回饋 {Math.round(energyRatePct)}% P+ 紅利</span>
+                  </span>
+                  <span className="font-mono font-bold text-[#FDE68A]">
+                    +{perDrawEnergy.toLocaleString()} P+ / 抽
+                  </span>
                 </div>
               )}
             </div>
 
-            <div className="w-full space-y-2.5">
-              {singleDrawOnly ? (
-                <div className="flex items-center justify-between rounded-xl border border-amber-300/35 bg-amber-400/10 px-3.5 py-2 text-xs">
-                  <span className="font-bold text-[#FDE68A]">高階自選實卡池・單抽限定</span>
-                  <span className="text-[11px] font-semibold text-slate-300">全池僅含自選 A＋B 賞實卡</span>
-                </div>
-              ) : (
-                <div className="grid grid-cols-3 gap-2">
-                  {([1, 3, 10] as const).map((cnt) => {
-                    const discounted = getWishDrawTotalCost(singlePrice, cnt);
-                    const discountLabel = getWishDrawDiscountLabel(cnt);
-                    const insufficient = userPoints !== null && userPoints < discounted;
-                    return (
-                      <button
-                        key={cnt}
-                        type="button"
-                        onClick={() => setDrawCount(cnt)}
-                        className={`relative rounded-xl border py-2 text-center transition cursor-pointer ${
-                          drawCount === cnt
-                            ? 'border-amber-300 bg-amber-400/20 text-[#FDE68A]'
-                            : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
-                        } ${insufficient ? 'opacity-75' : ''}`}
-                      >
-                        {discountLabel && (
-                          <span className="absolute -top-2 right-1.5 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-1.5 py-0.5 text-[9px] font-black text-[#120d02] shadow-sm leading-none">
-                            {discountLabel}
-                          </span>
-                        )}
-                        <div className="text-xs sm:text-sm font-black">{cnt} 抽</div>
-                        <div className={`text-[11px] tabular-nums ${insufficient ? 'text-rose-400 font-bold' : 'opacity-90'}`}>
-                          {discounted.toLocaleString()} 鑽
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="rounded-xl border border-white/[0.08] bg-black/40 px-3.5 py-2 text-xs tabular-nums space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">本次消耗鑽石</span>
-                  <span className="flex items-center gap-1 text-sm sm:text-base font-black text-[#FDE68A]">
-                    <Gem className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-cyan-300" />
-                    {totalCost.toLocaleString()} 鑽
-                    {userPoints !== null && (
-                      <span className={`ml-1 text-[11px] font-normal ${userPoints < totalCost ? 'text-rose-400 font-semibold' : 'text-slate-400'}`}>
-                        （{userPoints < totalCost ? `餘額不足・剩 ${userPoints.toLocaleString()}` : `餘額 ${userPoints.toLocaleString()}`}）
-                      </span>
-                    )}
-                  </span>
-                </div>
-                {!singleDrawOnly && (energyPerMiss ?? Math.round(singlePrice * (energyRatePct / 100))) > 0 && (
-                  <div className="flex items-center justify-between border-t border-white/[0.06] pt-1 text-[11px]">
-                    <span className="inline-flex items-center gap-1 text-emerald-300/90 font-semibold">
-                      <Zap className="h-3 w-3 text-amber-300" />
-                      <span>未中大獎保底回饋 {Math.round(energyRatePct)}% P+ 紅利</span>
-                    </span>
-                    <span className="font-bold text-[#FDE68A]">
-                      +{(energyPerMiss ?? Math.round(singlePrice * (energyRatePct / 100))).toLocaleString()} P+ / 抽
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* 開抽前主動勾選同意無七日鑑賞期與服務條款（每次開包皆明確顯示） */}
-              <label className="flex items-start gap-2 rounded-xl border border-amber-300/35 bg-amber-400/[0.07] px-3 py-2 cursor-pointer select-none text-left">
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={agreedTerms}
-                  onClick={() => setAgreedTerms((prev) => !prev)}
-                  className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
-                    agreedTerms
-                      ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
-                      : 'bg-black/50 border-amber-300/50 text-transparent'
-                  }`}
+            {/* 開抽前合規勾選列（去除多餘厚框，整合條款摘要連結） */}
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={agreedTerms}
+              onClick={() => {
+                setAgreedTerms((prev) => !prev);
+                setHighlightTermsError(false);
+              }}
+              className={`w-full flex items-start gap-2 rounded-xl px-2 py-1.5 text-left transition-colors cursor-pointer select-none border ${
+                highlightTermsError && !agreedTerms
+                  ? 'bg-rose-500/10 border-rose-400/50'
+                  : agreedTerms
+                  ? 'bg-transparent border-transparent'
+                  : 'bg-white/[0.025] border-white/[0.07] [@media(hover:hover)]:hover:border-amber-300/35'
+              }`}
+            >
+              <span
+                className={`mt-0.5 w-4 h-4 rounded-[5px] flex items-center justify-center border transition-colors shrink-0 ${
+                  agreedTerms
+                    ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
+                    : highlightTermsError
+                    ? 'bg-rose-500/15 border-rose-400 text-transparent'
+                    : 'bg-white/[0.04] border-amber-300/50 text-transparent'
+                }`}
+              >
+                <Check className="w-3 h-3 stroke-[3]" />
+              </span>
+              <span className="text-[10.5px] text-slate-300 leading-snug">
+                我已滿 18 歲並同意{' '}
+                <Link
+                  href="/legal"
+                  target="_blank"
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-[#FDE68A] underline underline-offset-2 font-semibold"
                 >
-                  <Check className="w-3 h-3 stroke-[3]" />
-                </button>
-                <span className="text-[10.5px] text-slate-200 leading-snug">
-                  我已滿 18 歲並同意{' '}
-                  <Link
-                    href="/legal"
-                    target="_blank"
-                    onClick={(e) => e.stopPropagation()}
-                    className="text-[#FDE68A] underline underline-offset-2 font-bold"
-                  >
-                    服務條款與隱私權政策
-                  </Link>
-                  ，確認線上開抽屬一經提供即完成之數位服務，開抽後不適用 7 日鑑賞期。
-                </span>
-              </label>
-
-              {userPoints !== null && userPoints < totalCost ? (
-                <button
-                  type="button"
-                  onClick={() => onGoTopUp?.(Math.max(0, totalCost - userPoints))}
-                  className="w-full rounded-xl border border-rose-400/50 bg-gradient-to-r from-rose-500/90 via-rose-500 to-amber-500/90 py-2.5 sm:py-3 text-xs sm:text-sm font-black text-white shadow-[0_8px_24px_rgba(244,63,94,0.3)] hover:brightness-110 flex items-center justify-center gap-2 cursor-pointer transition"
-                >
-                  <Gem className="h-4 w-4 text-white" />
-                  <span>
-                    鑽石餘額不足（還差 {(totalCost - userPoints).toLocaleString()} 鑽）· 前往儲值 →
-                  </span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={submitting || !agreedTerms}
-                  onClick={() => handleConfirmDraw(drawCount)}
-                  className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 sm:py-3 text-xs sm:text-sm font-black text-[#120d02] shadow-[0_8px_28px_rgba(251,191,36,0.35)] hover:brightness-105 disabled:opacity-45 flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>SHA-256 加密開獎中...</span>
-                    </>
-                  ) : (
-                    <span>確認開抽（{drawCount} 抽・{totalCost.toLocaleString()} 鑽）</span>
-                  )}
-                </button>
-              )}
-
-              {/* 法律條款與消保免責聲明（點擊彈出置中視窗或前往完整頁） */}
-              <div className="text-center text-[10px] text-slate-400 leading-relaxed">
-                詳閱{' '}
-                <button
-                  type="button"
-                  onClick={() => setShowLegalTerms(true)}
-                  className="text-amber-200/90 underline underline-offset-2 hover:text-[#FDE68A] cursor-pointer"
-                >
-                  許願池條款摘要
-                </button>
-                {' · '}
-                <Link href="/legal" target="_blank" className="text-amber-200/90 underline underline-offset-2 hover:text-[#FDE68A]">
-                  完整服務條款與隱私權政策
+                  服務條款
                 </Link>
-              </div>
+                {' · '}
+                <span
+                  role="button"
+                  tabIndex={0}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowLegalTerms(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setShowLegalTerms(true);
+                    }
+                  }}
+                  className="text-amber-200/90 underline underline-offset-2 font-semibold [@media(hover:hover)]:hover:text-[#FDE68A]"
+                >
+                  條款摘要
+                </span>
+                <span className="text-slate-400">（數位開抽不適用 7 日鑑賞期）</span>
+                {highlightTermsError && !agreedTerms && (
+                  <span className="block text-[10.5px] font-bold text-rose-400 mt-0.5">
+                    請先勾選同意條款以繼續開抽
+                  </span>
+                )}
+              </span>
+            </button>
+
+            {/* 主行動按鈕 */}
+            {isInsufficient && userPoints !== null ? (
+              <button
+                type="button"
+                onClick={() => onGoTopUp?.(Math.max(0, totalCost - userPoints))}
+                className="w-full h-11 rounded-xl bg-gradient-to-r from-rose-500 via-rose-500 to-amber-500 text-xs sm:text-sm font-black text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_8px_24px_rgba(244,63,94,0.3)] [@media(hover:hover)]:hover:brightness-110 active:scale-[0.98] transition-[transform,filter] duration-150 ease-out-expo flex items-center justify-center gap-1.5 cursor-pointer tabular-nums"
+              >
+                <Gem className="h-4 w-4 text-white shrink-0" />
+                <span>餘額不足（差 {(totalCost - userPoints).toLocaleString()} 鑽）· 立即儲值</span>
+                <ArrowRight className="h-4 w-4 stroke-[2.5] shrink-0" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => handleConfirmDraw(drawCount)}
+                className="w-full h-11 rounded-xl bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-xs sm:text-sm font-black text-[#120d02] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_10px_28px_rgba(245,158,11,0.34)] [@media(hover:hover)]:hover:brightness-105 active:scale-[0.98] disabled:opacity-50 transition-[transform,filter,box-shadow] duration-150 ease-out-expo flex items-center justify-center gap-1.5 cursor-pointer tabular-nums"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>SHA-256 加密開獎中…</span>
+                  </>
+                ) : (
+                  <>
+                    <span>確認開抽 · {drawCount} 抽（{totalCost.toLocaleString()} 鑽）</span>
+                    <ArrowRight className="h-4 w-4 stroke-[2.5]" />
+                  </>
+                )}
+              </button>
+            )}
+
+            <div className="flex items-center justify-center gap-1.5 text-[10px] text-slate-400">
+              <ShieldCheck className="h-3 w-3 text-emerald-400 shrink-0" />
+              <span>每抽獨立隨機 · SHA-256 公開公平驗證</span>
             </div>
           </div>
         </div>

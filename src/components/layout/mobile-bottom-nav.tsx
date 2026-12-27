@@ -57,20 +57,24 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
   const activePath = (pendingHref || pathname).split('?')[0];
 
   return (
-    <div className="fixed bottom-2.5 sm:bottom-4 left-0 right-0 z-50 lg:hidden pointer-events-none px-2.5 sm:px-3 flex justify-center pb-[max(env(safe-area-inset-bottom),0px)]">
-      {/* 懸浮導覽膠囊 - 暗黑曜石 × 香檳金 */}
+    <div className="fixed bottom-3 sm:bottom-4 left-0 right-0 z-50 lg:hidden pointer-events-none px-3 flex justify-center pb-[max(env(safe-area-inset-bottom),0px)]">
+      {/* 旗艦級曜石浮空膠囊導覽列（原生 App 手感 × 香檳金頂部微光） */}
       <div
         className={cn(
-          "pointer-events-auto relative w-full rounded-full transition-[max-width] duration-200 ease-out-expo",
-          count <= 4 ? "max-w-[340px]" : "max-w-[400px]"
+          "pointer-events-auto relative w-full rounded-[28px] transition-[max-width] duration-200 ease-out-expo",
+          count <= 4 ? "max-w-[348px]" : "max-w-[404px]"
         )}
       >
-        <div className="relative w-full rounded-full bg-[#0a0f1c]/95 backdrop-blur-xl border border-amber-300/35 shadow-[0_14px_36px_rgba(0,0,0,0.82)] p-1 sm:p-1.5 overflow-hidden">
-          {/* 頂部細微香檳金高光線 */}
-          <div className="pointer-events-none absolute inset-x-10 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-200/50 to-transparent" />
+        <div className="relative w-full rounded-[28px] bg-[#080d19]/92 backdrop-blur-2xl border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_42px_rgba(0,0,0,0.88)] px-1.5 py-1.5 overflow-hidden">
+          {/* 頂部中央香檳金細光暈線 */}
+          <div
+            className="pointer-events-none absolute inset-x-12 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/65 to-transparent"
+            aria-hidden="true"
+          />
+
           <nav
             aria-label="行動版主導覽"
-            className="grid items-center justify-between gap-0.5 relative z-10"
+            className="grid items-center gap-0.5 relative z-10"
             style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
           >
             {visibleLinks.map((link) => {
@@ -93,28 +97,39 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
                   id={`mobile-nav-${link.id}`}
                   aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    "relative flex flex-col items-center justify-center py-1 px-1 rounded-full transition-[transform,background-color,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.94] group select-none min-h-[46px] touch-manipulation",
+                    "relative flex flex-col items-center justify-center rounded-[22px] py-1.5 px-1 transition-[transform,background-color,color] duration-200 ease-out-expo active:scale-[0.92] group select-none min-h-[48px] touch-manipulation overflow-hidden",
                     isActive
-                      ? "bg-gradient-to-b from-amber-300/[0.18] to-amber-400/[0.06] border border-amber-300/50 shadow-[inset_0_1px_0_rgba(255,251,235,0.32),0_0_14px_rgba(253,230,138,0.14)]"
-                      : "border border-transparent [@media(hover:hover)]:hover:bg-white/[0.04]"
+                      ? "bg-gradient-to-b from-amber-300/[0.16] via-amber-400/[0.07] to-transparent"
+                      : "[@media(hover:hover)]:hover:bg-white/[0.04]"
                   )}
                 >
-                  <div className="relative z-10 flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 my-0.5">
+                  {/* 選中態頂部極細香檳光條（取代笨重內層框線） */}
+                  {isActive && (
+                    <span
+                      className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-6 h-[2px] rounded-full bg-gradient-to-r from-transparent via-[#FDE68A] to-transparent shadow-[0_0_8px_rgba(253,230,138,0.85)]"
+                      aria-hidden="true"
+                    />
+                  )}
+
+                  {/* 圖示 */}
+                  <div className="relative z-10 flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6">
                     <Icon
                       className={cn(
-                        "w-[18px] h-[18px] sm:w-[20px] sm:h-[20px] transition-[transform,color] duration-200 ease-out-expo",
+                        "w-[19px] h-[19px] sm:w-[20px] sm:h-[20px] transition-[transform,color,filter] duration-200 ease-out-expo",
                         isActive
-                          ? "text-[#FDE68A] scale-105"
-                          : "text-slate-400 [@media(hover:hover)]:group-hover:text-slate-200"
+                          ? "text-[#FDE68A] scale-105 drop-shadow-[0_0_8px_rgba(253,230,138,0.45)]"
+                          : "text-slate-400/90 [@media(hover:hover)]:group-hover:text-slate-200"
                       )}
                     />
                   </div>
+
+                  {/* 標籤文字 */}
                   <span
                     className={cn(
-                      "relative z-10 text-[10px] tracking-tight transition-colors duration-150 text-center leading-none whitespace-nowrap mt-0.5",
+                      "relative z-10 text-[10px] tracking-[0.02em] transition-colors duration-150 text-center leading-none whitespace-nowrap mt-1",
                       isActive
                         ? "font-black text-[#FDE68A]"
-                        : "font-medium text-slate-400 [@media(hover:hover)]:group-hover:text-slate-200"
+                        : "font-medium text-slate-400/90 [@media(hover:hover)]:group-hover:text-slate-200"
                     )}
                   >
                     {link.label}

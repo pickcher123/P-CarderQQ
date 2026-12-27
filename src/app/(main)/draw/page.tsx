@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { SafeImage } from '@/components/safe-image';
 import { Button } from '@/components/ui/button';
-import { Gem, Package, Disc3, Sparkles, ChevronRight, Settings, Search, X, Heart, BellRing, ArrowUpDown, Eye, Gift, LayoutGrid, ArrowLeft, Crown, Flame } from 'lucide-react';
+import { Gem, Package, Disc3, Sparkles, ChevronRight, Settings, Search, X, Heart, BellRing, ArrowUpDown, Eye, Gift, LayoutGrid, ArrowLeft, Crown, Flame, HelpCircle } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCollection, useFirestore, useMemoFirebase, useDoc, useUser } from "@/firebase";
 import { collection, query, orderBy, doc, where } from "firebase/firestore";
@@ -16,6 +16,7 @@ import { useFavoritePools } from "@/hooks/use-favorite-pools";
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { DrawRevolvingStage } from '@/components/draw/draw-revolving-stage';
+import { GodPackIntroGate } from '@/components/draw/GodPackIntroGate';
 import { DrawModeSwitcher } from '@/components/draw/DrawModeSwitcher';
 import { SportCategoryIcon, resolveSportCategoryKey, type SportCategoryKey } from '@/components/icons';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
@@ -66,6 +67,7 @@ interface CategoryWithCount extends DrawCategory {
 // 模組級記憶體快取：切換分頁回到抽卡頁時 0ms 秒開主題卡池與全部卡池，不再閃爍或等待
 let cachedDrawCategories: CategoryWithCount[] = [];
 let cachedCardPools: CardPool[] = [];
+const GODPACK_INTRO_DISMISSED_KEY = 'pcarder_godpack_intro_dismissed_v1';
 
 export default function DrawPage() {
   const firestore = useFirestore();
@@ -82,6 +84,19 @@ export default function DrawPage() {
   const [viewMode, setViewMode] = useState<'stage' | 'grid'>('stage');
   const [focusedPoolId, setFocusedPoolId] = useState<string | null>(null);
   const [showGodPackArea, setShowGodPackArea] = useState<boolean>(true);
+  // 新手教學導覽閘門（checking = 讀取本地略過設定，show = 顯示圖像導覽，dismissed = 進入一番賞卡池）
+  const [introGate, setIntroGate] = useState<'checking' | 'show' | 'dismissed'>('checking');
+
+  const handleContinueFromIntro = useCallback((dontShowAgain: boolean) => {
+    if (dontShowAgain && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(GODPACK_INTRO_DISMISSED_KEY, '1');
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+    setIntroGate('dismissed');
+  }, []);
 
   // 位於雙模式入口 Hub（尚未點進 God Pack）時，暫停訂閱 God Pack 的 Firestore 查詢，減少首屏流量與讀取費用
   const shouldLoadGodPack = !isWishPackEnabled || showGodPackArea;
@@ -123,11 +138,16 @@ export default function DrawPage() {
       if (pid) {
         setFocusedPoolId(pid);
         setShowGodPackArea(true);
-      } else if (mode === 'god-pack') {
-        setShowGodPackArea(true);
+        setIntroGate('dismissed');
       } else {
         setShowGodPackArea(true);
         setFocusedPoolId(null);
+        try {
+          const dismissed = window.localStorage.getItem(GODPACK_INTRO_DISMISSED_KEY) === '1';
+          setIntroGate(dismissed ? 'dismissed' : 'show');
+        } catch {
+          setIntroGate('show');
+        }
       }
     };
     syncFromUrl();
@@ -377,8 +397,12 @@ export default function DrawPage() {
     <div className="container pt-6 sm:pt-3 md:pt-4 pb-28 sm:pb-12 relative overflow-hidden px-3 sm:px-4 md:px-8 max-w-6xl mx-auto">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[500px] bg-gradient-to-b from-amber-500/10 via-cyan-500/5 to-transparent blur-[120px] pointer-events-none" />
         
-        {/* 全部卡池專區（一體化暗黑曜石 × 香檳金展櫃） */}
-        {finalIsLoading ? (
+        {/* 首次進入一番賞（無指定 poolId 且未勾選略過）先呈現三步驟圖像化新手導覽 */}
+        {!focusedPoolId && introGate === 'checking' ? (
+          <div className="min-h-[calc(100dvh-160px)]" />
+        ) : !focusedPoolId && introGate === 'show' ? (
+          <GodPackIntroGate onContinue={handleContinueFromIntro} />
+        ) : finalIsLoading ? (
             <div className="relative rounded-2xl border border-amber-300/20 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
                 <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/70 to-transparent pointer-events-none" />
                 <div className="p-4 sm:p-6 bg-black/30 border-b border-amber-300/15 space-y-3.5">
@@ -645,8 +669,20 @@ export default function DrawPage() {
                             )}
                         </div>
 
-                        {/* 右側：旋轉門 / 列表 視圖切換按鈕（僅電腦版顯示，手機版維持旋轉門） */}
-                        <div className="hidden lg:flex items-center shrink-0">
+                        {/* 右側：新手教學回看 ＋ 電腦版 旋轉門／列表 視圖切換 */}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setFocusedPoolId(null);
+                                    setIntroGate('show');
+                                }}
+                                className="h-8 px-2 sm:px-2.5 rounded-xl border border-white/[0.1] bg-white/[0.04] [@media(hover:hover)]:hover:bg-white/[0.08] [@media(hover:hover)]:hover:border-amber-300/40 text-[11px] font-bold text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                                title="查看一番賞新手教學"
+                            >
+                                <HelpCircle className="w-3.5 h-3.5 text-[#FDE68A]" />
+                                <span className="hidden sm:inline">教學</span>
+                            </button>
                             <button
                                 type="button"
                                 onClick={() => {
@@ -654,7 +690,7 @@ export default function DrawPage() {
                                     setViewMode((prev) => (prev === 'stage' ? 'grid' : 'stage'));
                                 }}
                                 className={cn(
-                                    "h-8 px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 transition-all cursor-pointer",
+                                    "hidden lg:inline-flex h-8 px-2.5 rounded-xl border text-[11px] font-bold items-center gap-1.5 shrink-0 transition-all cursor-pointer",
                                     viewMode === 'grid'
                                         ? "bg-amber-400/15 border-amber-300/50 text-[#FDE68A]"
                                         : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.1] hover:border-amber-300/40 text-slate-200"
@@ -684,36 +720,34 @@ export default function DrawPage() {
                         const focusedPool = focusedPoolId ? (displayPools.find((p) => p.id === focusedPoolId) || allPools.find((p) => p.id === focusedPoolId)) : null;
                         if (focusedPool) {
                             return (
-                                <div className="max-w-lg lg:max-w-4xl mx-auto space-y-2.5 animate-fade-in-up">
-                                    <div className="flex items-center justify-between gap-2">
+                                <div className="max-w-lg lg:max-w-5xl mx-auto space-y-3 animate-fade-in-up">
+                                    <div className="flex items-center justify-between gap-2.5 flex-wrap">
                                         <button
                                             type="button"
                                             onClick={() => setFocusedPoolId(null)}
-                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-amber-300/30 text-xs font-bold text-[#FDE68A] transition-all cursor-pointer"
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] [@media(hover:hover)]:hover:bg-white/[0.09] border border-white/[0.12] [@media(hover:hover)]:hover:border-amber-300/45 text-xs font-bold text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer"
                                         >
-                                            <ArrowLeft className="w-3.5 h-3.5" />
+                                            <ArrowLeft className="w-3.5 h-3.5 text-[#FDE68A]" />
                                             <span>返回卡池選擇</span>
                                         </button>
-                                        {focusedPool.description?.trim() && (
-                                            <span
-                                                title={focusedPool.description.trim()}
-                                                className="text-[11px] font-bold text-slate-400 truncate max-w-[260px]"
-                                            >
-                                                {focusedPool.description.trim().length > 20
-                                                    ? `${focusedPool.description.trim().slice(0, 20)}…`
-                                                    : focusedPool.description.trim()}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <div ref={focusedCardRef} className="relative w-full pt-2">
-                                        {focusedPool.isFeatured && (
-                                            <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
-                                                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-[10.5px] tracking-wider ring-2 ring-[#0a0f1c] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_6px_16px_rgba(245,158,11,0.35)] whitespace-nowrap">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            {focusedPool.isFeatured && (
+                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] font-black text-[10.5px] tracking-wide shadow-sm whitespace-nowrap shrink-0">
                                                     <Sparkles className="w-3 h-3 fill-[#120d02] stroke-[#120d02]" />
                                                     <span>精選卡池</span>
-                                                </div>
-                                            </div>
-                                        )}
+                                                </span>
+                                            )}
+                                            {focusedPool.description?.trim() && (
+                                                <span
+                                                    title={focusedPool.description.trim()}
+                                                    className="inline-flex items-center rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 text-[11px] font-medium text-slate-300 truncate max-w-[240px] sm:max-w-[320px]"
+                                                >
+                                                    {focusedPool.description.trim()}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div ref={focusedCardRef} className="relative w-full">
                                         <PoolCard
                                             pool={focusedPool}
                                             allCardsMap={allCardsMap}

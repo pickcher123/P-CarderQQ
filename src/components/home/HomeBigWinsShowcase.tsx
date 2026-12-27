@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import {
   Trophy,
@@ -9,6 +9,7 @@ import {
   Target,
   Clock,
   ShieldCheck,
+  ChevronLeft,
   ChevronRight,
   Gem,
   ArrowRight,
@@ -33,6 +34,77 @@ function formatRelativeTime(tsMs: number, nowMs: number | null): string {
   if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小時前`;
   if (diffSec < 86400 * 30) return `${Math.floor(diffSec / 86400)} 天前`;
   return '近期';
+}
+
+function HorizontalCardTrack({
+  resetKey,
+  children,
+}: {
+  resetKey: string;
+  children: React.ReactNode;
+}) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [canPrev, setCanPrev] = useState(false);
+  const [canNext, setCanNext] = useState(false);
+
+  const syncEdges = useCallback(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    setCanPrev(el.scrollLeft > 8);
+    setCanNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
+  }, []);
+
+  useEffect(() => {
+    const el = trackRef.current;
+    if (el) el.scrollTo({ left: 0 });
+    const frame = requestAnimationFrame(syncEdges);
+    window.addEventListener('resize', syncEdges);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', syncEdges);
+    };
+  }, [resetKey, syncEdges]);
+
+  const scrollByStep = (dir: -1 | 1) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const step = Math.max(280, Math.round(el.clientWidth * 0.78));
+    el.scrollBy({ left: dir * step, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="relative group/track">
+      {canPrev && (
+        <button
+          type="button"
+          onClick={() => scrollByStep(-1)}
+          aria-label="向左滑動"
+          className="hidden md:flex absolute -left-3 lg:-left-5 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border border-amber-300/40 bg-[#0a0f1c]/95 text-[#FDE68A] shadow-[0_10px_28px_rgba(0,0,0,0.85)] backdrop-blur-md [@media(hover:hover)]:hover:border-amber-300 [@media(hover:hover)]:hover:bg-amber-400/20 active:scale-[0.94] transition-[transform,border-color,background-color] duration-150 cursor-pointer"
+        >
+          <ChevronLeft className="h-5 w-5" />
+        </button>
+      )}
+
+      <div
+        ref={trackRef}
+        onScroll={syncEdges}
+        className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory pb-2 -mx-3 px-3 sm:mx-0 sm:px-0 scrollbar-none scroll-smooth"
+      >
+        {children}
+      </div>
+
+      {canNext && (
+        <button
+          type="button"
+          onClick={() => scrollByStep(1)}
+          aria-label="向右滑動"
+          className="hidden md:flex absolute -right-3 lg:-right-5 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border border-amber-300/40 bg-[#0a0f1c]/95 text-[#FDE68A] shadow-[0_10px_28px_rgba(0,0,0,0.85)] backdrop-blur-md [@media(hover:hover)]:hover:border-amber-300 [@media(hover:hover)]:hover:bg-amber-400/20 active:scale-[0.94] transition-[transform,border-color,background-color] duration-150 cursor-pointer"
+        >
+          <ChevronRight className="h-5 w-5" />
+        </button>
+      )}
+    </div>
+  );
 }
 
 export function HomeBigWinsShowcase() {
@@ -140,11 +212,11 @@ export function HomeBigWinsShowcase() {
 
         {/* 載入骨架 */}
         {loading ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="flex gap-3 sm:gap-4 overflow-hidden">
             {Array.from({ length: 4 }).map((_, i) => (
               <div
                 key={i}
-                className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c]/90 p-3 space-y-3"
+                className="w-[244px] sm:w-[260px] lg:w-[272px] shrink-0 rounded-2xl border border-white/[0.08] bg-[#0a0f1c]/90 p-3 space-y-3"
               >
                 <div className="flex justify-between gap-2">
                   <Skeleton className="h-5 w-20 rounded-full bg-white/10" />
@@ -157,10 +229,10 @@ export function HomeBigWinsShowcase() {
             ))}
           </div>
         ) : activeTab === 'wish' ? (
-          /* ================= 許願池爆擊戰績分頁 ================= */
+          /* ================= 許願池爆擊戰績分頁（單排左右滑動） ================= */
           hasWishWins ? (
-            <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-3 px-3 sm:mx-0 sm:px-0 md:grid md:grid-cols-2 lg:grid-cols-4 md:overflow-visible md:gap-4 scrollbar-none">
-              {wishPackWins.slice(0, 8).map((item) => {
+            <HorizontalCardTrack resetKey={`wish-${wishPackWins.length}`}>
+              {wishPackWins.map((item) => {
                 const isUltraHit = item.multiplier >= 15 || item.hitProbPct <= 5;
                 return (
                   <button
@@ -168,7 +240,7 @@ export function HomeBigWinsShowcase() {
                     type="button"
                     onClick={() => setSelectedWish(item)}
                     className={cn(
-                      'group relative flex flex-col text-left w-[248px] shrink-0 snap-start md:w-auto rounded-2xl border bg-[#0a0f1c]/65 backdrop-blur-md p-3 transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.5)]',
+                      'group relative flex flex-col text-left w-[244px] sm:w-[260px] lg:w-[272px] shrink-0 snap-start rounded-2xl border bg-[#0a0f1c]/65 backdrop-blur-md p-3 transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.5)]',
                       isUltraHit
                         ? 'border-amber-300/45 [@media(hover:hover)]:hover:border-amber-300/80'
                         : 'border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/45'
@@ -248,7 +320,7 @@ export function HomeBigWinsShowcase() {
                   </button>
                 );
               })}
-            </div>
+            </HorizontalCardTrack>
           ) : (
             /* 尚無真實許願大獎紀錄時：誠實呈現「首殺席位挑戰預覽」，使用真實在庫卡，不造假中獎人 */
             <div className="space-y-4">
@@ -267,12 +339,12 @@ export function HomeBigWinsShowcase() {
               </div>
 
               {previewTargets.length > 0 && (
-                <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-3 px-3 sm:mx-0 sm:px-0 md:grid md:grid-cols-2 lg:grid-cols-4 md:overflow-visible md:gap-4 scrollbar-none">
+                <HorizontalCardTrack resetKey={`preview-${previewTargets.length}`}>
                   {previewTargets.map((card) => (
                     <Link
                       key={card.id}
                       href="/wish-pack"
-                      className="group relative flex flex-col w-[240px] shrink-0 snap-start md:w-auto rounded-2xl border border-white/[0.1] hover:border-amber-300/55 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] p-3 transition-all duration-200 overflow-hidden shadow-[0_14px_38px_rgba(0,0,0,0.55)]"
+                      className="group relative flex flex-col w-[244px] sm:w-[260px] lg:w-[272px] shrink-0 snap-start rounded-2xl border border-white/[0.1] hover:border-amber-300/55 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] p-3 transition-all duration-200 overflow-hidden shadow-[0_14px_38px_rgba(0,0,0,0.55)]"
                     >
                       <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300/60 to-transparent" />
                       <div className="flex items-center justify-between gap-1.5 mb-2.5">
@@ -314,12 +386,12 @@ export function HomeBigWinsShowcase() {
                       </div>
                     </Link>
                   ))}
-                </div>
+                </HorizontalCardTrack>
               )}
             </div>
           )
         ) : (
-          /* ================= GodPack 一番賞大獎牆分頁 ================= */
+          /* ================= GodPack 一番賞大獎牆分頁（單排左右滑動） ================= */
           hasGodPackWins ? (
             <div className="space-y-3">
               {godPackWins.some((g) => g.isSealed) && (
@@ -328,14 +400,14 @@ export function HomeBigWinsShowcase() {
                   <span>為避免劇透影響抽卡樂趣，進行中卡池開出的大獎將以「神秘金包」封印，卡池完售後自動解封真實卡面</span>
                 </div>
               )}
-              <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-3 px-3 sm:mx-0 sm:px-0 md:grid md:grid-cols-2 lg:grid-cols-4 md:overflow-visible md:gap-4 scrollbar-none">
-                {godPackWins.slice(0, 8).map((item) => (
+              <HorizontalCardTrack resetKey={`godpack-${godPackWins.length}`}>
+                {godPackWins.map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setSelectedGodPack(item)}
                     className={cn(
-                      'group relative flex flex-col text-left w-[240px] shrink-0 snap-start md:w-auto rounded-2xl border bg-[#0a0f1c]/65 backdrop-blur-md p-3 transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.5)]',
+                      'group relative flex flex-col text-left w-[244px] sm:w-[260px] lg:w-[272px] shrink-0 snap-start rounded-2xl border bg-[#0a0f1c]/65 backdrop-blur-md p-3 transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.5)]',
                       item.isSealed
                         ? 'border-amber-300/40 [@media(hover:hover)]:hover:border-amber-300/75'
                         : 'border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/55'
@@ -446,7 +518,7 @@ export function HomeBigWinsShowcase() {
                     </div>
                   </button>
                 ))}
-              </div>
+              </HorizontalCardTrack>
             </div>
           ) : (
             <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c]/90 p-8 text-center space-y-3">

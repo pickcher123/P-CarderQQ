@@ -145,56 +145,63 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
       {/* 底部細微香檳金光線 */}
       <div className="absolute bottom-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-amber-300/40 to-transparent pointer-events-none" />
 
-      <div className="container flex h-14 sm:h-16 items-center justify-between px-2.5 sm:px-6 md:px-8 gap-1.5 sm:gap-4 min-w-0">
-        <div className="flex items-center min-w-0 shrink">
+      <div className="container flex h-14 sm:h-16 items-center justify-between px-2.5 sm:px-6 md:px-8 gap-1.5 sm:gap-3 min-w-0">
+        {/* 左區：品牌 Logo ＋ 靠左主導覽 */}
+        <div className="flex items-center min-w-0 shrink gap-3 xl:gap-5">
           <Logo className="shrink-0" />
-          <nav className="ml-3 lg:ml-5 hidden items-center space-x-1 lg:space-x-2 xl:space-x-3 text-xs lg:text-sm font-medium lg:flex">
+
+          <nav
+            aria-label="主導覽"
+            className="hidden lg:flex items-center gap-0.5 xl:gap-1 rounded-full bg-white/[0.025] border border-white/[0.06] p-1 text-xs xl:text-sm font-medium"
+          >
             {navLinks
-                .filter(link => {
-                    if (link.flag && !isFeatureEnabled(link.flag)) return false;
-                    return true;
-                })
-                .map((link) => {
-              const Icon = link.icon;
-              const activePath = (pendingHref || pathname).split('?')[0];
-              const basePath = link.href.split('?')[0];
-              const isActive = activePath.startsWith(basePath);
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  prefetch={true}
-                  onMouseEnter={() => router.prefetch(link.href)}
-                  onClick={() => {
-                    if (!pathname.startsWith(basePath)) {
-                      setPendingHref(link.href);
-                    }
-                  }}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={cn(
-                    "relative flex items-center gap-1.5 transition-[color,background-color,transform] duration-150 ease-out-expo active:scale-[0.97] whitespace-nowrap py-1.5 px-2.5 rounded-xl [@media(hover:hover)]:hover:bg-white/[0.04]",
-                    isActive ? "text-[#FDE68A] font-semibold" : "text-slate-300/80 [@media(hover:hover)]:hover:text-white"
-                  )}
-                >
-                  {isActive && (
-                    <span
-                      className="absolute inset-0 rounded-xl bg-gradient-to-b from-amber-300/[0.14] to-amber-400/[0.05] border border-amber-300/40 shadow-[inset_0_1px_0_rgba(255,251,235,0.22)] -z-10 transition-opacity duration-150"
-                      aria-hidden="true"
+              .filter((link) => !link.flag || isFeatureEnabled(link.flag))
+              .map((link) => {
+                const Icon = link.icon;
+                const activePath = (pendingHref || pathname).split('?')[0];
+                const basePath = link.href.split('?')[0];
+                const isActive = activePath.startsWith(basePath);
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    prefetch={true}
+                    onMouseEnter={() => router.prefetch(link.href)}
+                    onClick={() => {
+                      if (!pathname.startsWith(basePath)) {
+                        setPendingHref(link.href);
+                      }
+                    }}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={cn(
+                      "relative flex items-center gap-1.5 transition-[color,background-color,transform] duration-150 ease-out-expo active:scale-[0.97] whitespace-nowrap py-1.5 px-3 xl:px-3.5 rounded-full",
+                      isActive
+                        ? "text-[#FDE68A] font-semibold"
+                        : "text-slate-300/80 [@media(hover:hover)]:hover:text-white [@media(hover:hover)]:hover:bg-white/[0.04]"
+                    )}
+                  >
+                    {isActive && (
+                      <span
+                        className="absolute inset-0 rounded-full bg-gradient-to-b from-amber-300/[0.16] to-amber-400/[0.06] border border-amber-300/45 shadow-[inset_0_1px_0_rgba(255,251,235,0.25),0_2px_10px_rgba(251,191,36,0.12)] -z-10"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <Icon
+                      className={cn(
+                        "h-3.5 w-3.5 transition-colors duration-150",
+                        isActive ? link.color : "text-slate-400"
+                      )}
                     />
-                  )}
-                  <Icon className={cn(
-                    "h-3.5 w-3.5 transition-colors duration-150", 
-                    isActive ? link.color : "text-muted-foreground"
-                  )} />
-                  <span>{link.label}</span>
-                </Link>
-              );
-            })}
+                    <span>{link.label}</span>
+                  </Link>
+                );
+              })}
           </nav>
         </div>
-        
-        <div className="flex items-center justify-end gap-1 sm:gap-2.5 shrink-0 ml-auto">
-            {/* 電腦版會員中心快速入口（管理員後台入口已收納於右側頭像下拉選單） */}
+
+        {/* 右區：輕量快捷入口 ＋ 鑽石膠囊 ＋ VIP 頭像 */}
+        <div className="flex items-center justify-end gap-1 sm:gap-2 shrink-0 ml-auto">
+            {/* 電腦版會員中心（無重框輕量膠囊，減少框框排排站） */}
             {user && (
               <Link
                 href="/profile"
@@ -207,28 +214,28 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                 }}
                 aria-current={(pendingHref || pathname).startsWith('/profile') ? 'page' : undefined}
                 className={cn(
-                  "hidden lg:flex items-center justify-center gap-1.5 h-8 sm:h-9 px-3 rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_1px_2px_rgba(0,0,0,0.4)] transition-[background-color,border-color,color,transform] duration-150 ease-out-expo active:scale-[0.97] shrink-0 whitespace-nowrap",
+                  "hidden lg:flex items-center justify-center gap-1.5 h-8 sm:h-9 px-3 rounded-full transition-[background-color,color,transform] duration-150 ease-out-expo active:scale-[0.97] shrink-0 whitespace-nowrap",
                   (pendingHref || pathname).startsWith('/profile')
-                    ? "bg-gradient-to-b from-amber-300/[0.16] to-amber-400/[0.06] border-amber-300/55 text-[#FDE68A] font-semibold"
-                    : "bg-white/[0.04] [@media(hover:hover)]:hover:bg-white/[0.08] border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/40 text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A]"
+                    ? "bg-amber-400/[0.14] text-[#FDE68A] font-semibold"
+                    : "text-slate-300 [@media(hover:hover)]:hover:bg-white/[0.06] [@media(hover:hover)]:hover:text-[#FDE68A]"
                 )}
               >
-                <User className="h-3.5 w-3.5 text-[#FDE68A] shrink-0" />
+                <User className="h-3.5 w-3.5 text-[#FDE68A]/90 shrink-0" />
                 <span className="text-xs font-medium tracking-wide">會員中心</span>
               </Link>
             )}
 
-            {/* 每日抽獎按鈕（含每日 Bingo 與 VIP 寶箱） */}
+            {/* 每日抽獎按鈕（平常無框輕量；未領今日免費抽時亮起香檳微框與提示點） */}
             <div className="relative shrink-0">
               <button
                 type="button"
                 id="header-free-ticket-btn"
                 onClick={() => setIsPromoModalOpen(true)}
                 className={cn(
-                  "relative flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_8px_rgba(0,0,0,0.35)] transition-[background-color,border-color,color,transform] duration-150 ease-out-expo active:scale-[0.97] group cursor-pointer shrink-0",
+                  "relative flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3 rounded-full transition-[background-color,border-color,color,transform] duration-150 ease-out-expo active:scale-[0.97] group cursor-pointer shrink-0",
                   showWheelReminder
-                    ? "bg-gradient-to-b from-amber-300/[0.14] to-amber-400/[0.06] [@media(hover:hover)]:hover:from-amber-300/[0.2] border-amber-300/50 [@media(hover:hover)]:hover:border-amber-300/75 text-amber-100"
-                    : "bg-white/[0.05] [@media(hover:hover)]:hover:bg-white/[0.09] border-white/[0.12] [@media(hover:hover)]:hover:border-amber-300/45 text-slate-100 [@media(hover:hover)]:hover:text-white"
+                    ? "bg-amber-400/[0.1] [@media(hover:hover)]:hover:bg-amber-400/[0.18] border border-amber-300/45 text-[#FDE68A]"
+                    : "border border-white/[0.08] sm:border-transparent bg-white/[0.04] sm:bg-transparent [@media(hover:hover)]:hover:bg-white/[0.06] text-slate-300 [@media(hover:hover)]:hover:text-white"
                 )}
                 title="每日抽獎"
               >
@@ -247,15 +254,19 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
               </button>
             </div>
 
-            {/* 點數區塊 (曜石鉑金香檳膠囊) */}
+            {user && (
+              <span className="hidden lg:block h-4 w-px bg-white/[0.1] mx-0.5 shrink-0" aria-hidden="true" />
+            )}
+
+            {/* 點數區塊 (曜石香檳膠囊 ＋ 內嵌微金儲值圓鈕) */}
             {user && (
               <div className="flex items-center min-w-0">
-                <div className="flex items-center h-8 sm:h-9 bg-[#0a0f1c]/95 rounded-full border border-white/[0.15] hover:border-amber-300/50 shadow-[0_4px_16px_rgba(0,0,0,0.5)] backdrop-blur-xl overflow-hidden group/capsule transition-[border-color,box-shadow] duration-150 ease-out-expo">
+                <div className="flex items-center h-8 sm:h-9 bg-[#0a0f1c]/95 rounded-full border border-white/[0.12] [@media(hover:hover)]:hover:border-amber-300/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_16px_rgba(0,0,0,0.45)] backdrop-blur-xl p-0.5 pl-1 sm:pl-1.5 gap-0.5 group/capsule transition-[border-color,box-shadow] duration-150 ease-out-expo">
                   <Popover>
                     <PopoverTrigger asChild>
                       <button 
                         id="header-points-trigger"
-                        className="flex items-center justify-center gap-1 sm:gap-2 px-1.5 sm:px-3 h-full hover:bg-white/[0.06] active:bg-white/[0.1] active:scale-[0.97] transition-[background-color,transform] duration-150 group outline-none cursor-pointer"
+                        className="flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 h-full rounded-full [@media(hover:hover)]:hover:bg-white/[0.06] active:scale-[0.97] transition-[background-color,transform] duration-150 group outline-none cursor-pointer"
                       >
                         <div className="relative flex items-center justify-center shrink-0">
                           <DiamondIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-110 transition-transform duration-150" />
@@ -345,20 +356,25 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     </PopoverContent>
                   </Popover>
 
-                  {/* 快捷加值按鈕 (+)：0 鑽且尚未領首儲禮時顯示極簡香檳金「首儲送券」提示 */}
-                  <div className="border-l border-white/[0.12] h-full flex items-center">
+                  {/* 快捷加值按鈕 (+)：內嵌微金圓點，0 鑽未領首儲禮時顯示「首儲送券」 */}
+                  <div className="h-full flex items-center">
                     <PurchasePointsDialog>
                       <button 
                         id="header-add-points-btn"
-                        title="立即加值"
-                        className="h-full px-1.5 sm:px-3 flex items-center justify-center gap-1 bg-white/[0.04] hover:bg-amber-400/20 active:bg-amber-400/30 active:scale-[0.97] text-[#FDE68A] hover:text-amber-200 transition-[background-color,color,transform] duration-150 group outline-none cursor-pointer"
+                        title="立即儲值"
+                        className={cn(
+                          "flex items-center justify-center gap-1 rounded-full bg-amber-300/18 [@media(hover:hover)]:hover:bg-gradient-to-r [@media(hover:hover)]:hover:from-[#FFF3C4] [@media(hover:hover)]:hover:via-[#FDE68A] [@media(hover:hover)]:hover:to-amber-400 text-[#FDE68A] [@media(hover:hover)]:hover:text-[#120d02] active:scale-[0.94] transition-[background-color,color,transform] duration-150 group outline-none cursor-pointer",
+                          Number(userProfile?.points ?? 0) === 0 && !(userProfile as any)?.claimedFirstDepositBonus
+                            ? "h-6 sm:h-7 px-2"
+                            : "h-6 w-6 sm:h-7 sm:w-7"
+                        )}
                       >
                         {Number(userProfile?.points ?? 0) === 0 && !(userProfile as any)?.claimedFirstDepositBonus && (
-                          <span className="hidden sm:inline text-[10px] font-black tracking-wide text-[#FDE68A] whitespace-nowrap">
+                          <span className="hidden sm:inline text-[10px] font-black tracking-wide whitespace-nowrap">
                             首儲送券
                           </span>
                         )}
-                        <Plus className="h-3.5 w-3.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-110 transition-transform duration-150 stroke-[2.5]" />
+                        <Plus className="h-3.5 w-3.5 stroke-[2.6]" />
                       </button>
                     </PurchasePointsDialog>
                   </div>

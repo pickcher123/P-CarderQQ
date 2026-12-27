@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, HelpCircle } from 'lucide-react';
 import type { WishDifficulty } from '@/types/wish-pack';
 
 interface WishDifficultySelectorProps {
   onSelect: (difficulty: WishDifficulty) => void;
+  onOpenIntro?: () => void;
 }
 
 /** 專屬訂製金屬浮雕級別徽章（暗黑曜石 × 冰鉑／香檳金／黑金紅寶） */
@@ -275,7 +276,7 @@ function TierEmblem({ difficulty }: { difficulty: WishDifficulty }) {
   );
 }
 
-export function WishDifficultySelector({ onSelect }: WishDifficultySelectorProps) {
+export function WishDifficultySelector({ onSelect, onOpenIntro }: WishDifficultySelectorProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [activeSlide, setActiveSlide] = useState(1);
 
@@ -413,6 +414,16 @@ export function WishDifficultySelector({ onSelect }: WishDifficultySelectorProps
         <p className="text-xs sm:text-sm text-slate-400">
           <span className="md:hidden">左右滑動切換難度・</span>依預算與刺激度自由挑選戰場
         </p>
+        {onOpenIntro && (
+          <button
+            type="button"
+            onClick={onOpenIntro}
+            className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.04] [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-[#FDE68A] px-3 py-1 text-[11px] font-semibold text-slate-300 transition-colors cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-[#FDE68A]" />
+            <span>新手教學與玩法介紹</span>
+          </button>
+        )}
       </div>
 
       {/* 三張難度選擇卡片：手機版橫向左右滑動（snap-x），電腦版三欄並排 */}

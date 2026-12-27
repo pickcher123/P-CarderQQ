@@ -45,7 +45,7 @@ function formatCompactValue(value: number): string {
   return `$${Math.round(value).toLocaleString()}`;
 }
 
-/** 奢華曜石展台卡扇（純展示實體卡圖，含地面倒影光暈與柔順展扇互動） */
+/** 無內框曜石光學卡扇（大圖主視覺、柔順懸浮展扇、真實投影） */
 function CardFanShowcase({
   cards,
   size = 'md',
@@ -59,40 +59,40 @@ function CardFanShowcase({
 
   const cardSizeCls =
     size === 'sm'
-      ? 'h-[48px] w-[34px] md:h-[60px] md:w-[43px]'
+      ? 'h-[50px] w-[36px] md:h-[60px] md:w-[43px]'
       : count >= 3
-      ? 'h-[62px] w-[44px] sm:h-[74px] sm:w-[53px] md:h-[92px] md:w-[66px] xl:h-[100px] xl:w-[72px]'
-      : 'h-[66px] w-[47px] sm:h-[78px] sm:w-[56px] md:h-[96px] md:w-[69px] xl:h-[104px] xl:w-[74px]';
+      ? 'h-[72px] w-[52px] sm:h-[82px] sm:w-[59px] lg:h-[106px] lg:w-[76px] xl:h-[114px] xl:w-[82px]'
+      : 'h-[76px] w-[55px] sm:h-[86px] sm:w-[62px] lg:h-[112px] lg:w-[80px] xl:h-[120px] xl:w-[86px]';
 
   const getFanStyle = (idx: number) => {
     if (count === 1) {
-      return 'z-20 [@media(hover:hover)]:group-hover:-translate-y-1 [@media(hover:hover)]:group-hover:scale-[1.04]';
+      return 'z-20 [@media(hover:hover)]:group-hover:-translate-y-1.5 [@media(hover:hover)]:group-hover:scale-[1.04]';
     }
     if (count === 2) {
       return idx === 0
-        ? 'z-10 -rotate-[6deg] translate-x-2 [@media(hover:hover)]:group-hover:-rotate-[9.5deg] [@media(hover:hover)]:group-hover:translate-x-1 [@media(hover:hover)]:group-hover:-translate-y-0.5'
-        : 'z-20 rotate-[6deg] -translate-x-2 [@media(hover:hover)]:group-hover:rotate-[9.5deg] [@media(hover:hover)]:group-hover:-translate-x-1 [@media(hover:hover)]:group-hover:-translate-y-1';
+        ? 'z-10 -rotate-[6deg] translate-x-2 [@media(hover:hover)]:group-hover:-rotate-[10deg] [@media(hover:hover)]:group-hover:translate-x-1 [@media(hover:hover)]:group-hover:-translate-y-1'
+        : 'z-20 rotate-[6deg] -translate-x-2 [@media(hover:hover)]:group-hover:rotate-[10deg] [@media(hover:hover)]:group-hover:-translate-x-1 [@media(hover:hover)]:group-hover:-translate-y-1.5';
     }
     if (idx === 0) {
-      return 'z-10 -rotate-[9deg] translate-x-3.5 md:translate-x-4 translate-y-0.5 [@media(hover:hover)]:group-hover:-rotate-[13deg] [@media(hover:hover)]:group-hover:translate-x-2';
+      return 'z-10 -rotate-[9deg] translate-x-3.5 lg:translate-x-4 translate-y-1 [@media(hover:hover)]:group-hover:-rotate-[13deg] [@media(hover:hover)]:group-hover:translate-x-2';
     }
     if (idx === 1) {
-      return 'z-30 -translate-y-0.5 scale-[1.04] [@media(hover:hover)]:group-hover:-translate-y-1.5 [@media(hover:hover)]:group-hover:scale-[1.07]';
+      return 'z-30 -translate-y-0.5 scale-[1.04] [@media(hover:hover)]:group-hover:-translate-y-2 [@media(hover:hover)]:group-hover:scale-[1.07]';
     }
-    return 'z-20 rotate-[9deg] -translate-x-3.5 md:-translate-x-4 translate-y-0.5 [@media(hover:hover)]:group-hover:rotate-[13deg] [@media(hover:hover)]:group-hover:-translate-x-2';
+    return 'z-20 rotate-[9deg] -translate-x-3.5 lg:-translate-x-4 translate-y-1 [@media(hover:hover)]:group-hover:rotate-[13deg] [@media(hover:hover)]:group-hover:-translate-x-2';
   };
 
   return (
     <div className="relative flex items-center justify-center">
       {/* 展台底部真實投影 */}
       <div
-        className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 h-2.5 w-[82%] rounded-full bg-black/80 blur-sm"
+        className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 h-3 w-[84%] rounded-full bg-black/85 blur-md"
         aria-hidden="true"
       />
       {preview.map((card, idx) => (
         <div
           key={card.id}
-          className={`relative ${cardSizeCls} rounded-md md:rounded-lg overflow-hidden border border-white/25 bg-[#050811] shadow-[0_8px_18px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-out-expo shrink-0 ${getFanStyle(
+          className={`relative ${cardSizeCls} rounded-lg overflow-hidden border border-white/25 bg-[#050811] shadow-[0_12px_24px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-out-expo shrink-0 ${getFanStyle(
             idx
           )}`}
         >
@@ -109,13 +109,12 @@ function CardFanShowcase({
               CARD
             </div>
           )}
-          {/* 卡面頂部微光斜射 */}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.04] to-white/[0.16]" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.04] to-white/[0.18]" />
         </div>
       ))}
 
       {extraCount > 0 && (
-        <span className="absolute -bottom-1 -right-1 z-40 rounded-full border border-amber-300/50 bg-[#0a0f1c]/95 px-1 md:px-1.5 py-[1px] text-[8.5px] md:text-[10px] font-black text-[#FDE68A] tabular-nums shadow-md">
+        <span className="absolute -bottom-1 -right-1 z-40 rounded-full border border-amber-300/50 bg-[#0a0f1c]/95 px-1.5 py-[1px] text-[9px] md:text-[10px] font-black text-[#FDE68A] tabular-nums shadow-md">
           +{extraCount}
         </span>
       )}
@@ -123,103 +122,21 @@ function CardFanShowcase({
   );
 }
 
-interface CardPalette {
-  surface: string;
-  hoverSurface: string;
-  topLine: string;
-  stageBg: string;
-  stageSpotlight: string;
-  horizonLine: string;
-  numberBadge: string;
-  pillBadge: string;
+/** 統一暗黑曜石 × 香檳金克制光影系統（不混雜多種飽和色塊） */
+function getCardAccent(accent: 'gold' | 'popular', index: number) {
+  if (accent === 'gold' && index === 0) {
+    return {
+      topLine: 'via-cyan-300/55',
+      spotlight: 'radial-gradient(ellipse at 50% 52%, rgba(56,189,248,0.14) 0%, transparent 66%)',
+      pill: 'border-cyan-300/30 bg-cyan-400/[0.08] text-cyan-200',
+    };
+  }
+  return {
+    topLine: 'via-[#FDE68A]/70',
+    spotlight: 'radial-gradient(ellipse at 50% 52%, rgba(251,191,36,0.14) 0%, transparent 66%)',
+    pill: 'border-amber-300/35 bg-amber-400/[0.1] text-[#FDE68A]',
+  };
 }
-
-const OFFICIAL_PALETTES: CardPalette[] = [
-  // 01 冰鉑曜石（親民入門）
-  {
-    surface:
-      'border-cyan-300/25 bg-gradient-to-br from-[#0e233a]/72 via-[#0a1426]/65 to-[#070b15]/70',
-    hoverSurface:
-      '[@media(hover:hover)]:hover:border-cyan-300/60 [@media(hover:hover)]:hover:from-[#122e4a]/80',
-    topLine: 'via-cyan-300/75',
-    stageBg: 'border-cyan-300/[0.12] bg-[#06111e]/55',
-    stageSpotlight: 'radial-gradient(ellipse at 50% 58%, rgba(56,189,248,0.2) 0%, transparent 68%)',
-    horizonLine: 'via-cyan-300/40',
-    numberBadge:
-      'bg-gradient-to-r from-cyan-100 via-cyan-300 to-sky-400 text-[#061722] shadow-[0_2px_8px_rgba(34,211,238,0.3)]',
-    pillBadge: 'border-cyan-300/35 bg-cyan-400/[0.1] text-cyan-200',
-  },
-  // 02 皇家香檳金（平衡主力）
-  {
-    surface:
-      'border-amber-300/35 bg-gradient-to-br from-[#281e0c]/75 via-[#13131e]/68 to-[#080c16]/72',
-    hoverSurface:
-      '[@media(hover:hover)]:hover:border-amber-300/70 [@media(hover:hover)]:hover:from-[#36270e]/82',
-    topLine: 'via-[#FDE68A]/90',
-    stageBg: 'border-amber-300/[0.15] bg-[#100d07]/55',
-    stageSpotlight: 'radial-gradient(ellipse at 50% 58%, rgba(251,191,36,0.24) 0%, transparent 68%)',
-    horizonLine: 'via-amber-300/45',
-    numberBadge:
-      'bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] shadow-[0_2px_10px_rgba(251,191,36,0.35)]',
-    pillBadge: 'border-amber-300/40 bg-amber-400/[0.12] text-[#FDE68A]',
-  },
-  // 03 黑金紅寶（殿堂神卡）
-  {
-    surface:
-      'border-rose-400/35 bg-gradient-to-br from-[#2f111f]/76 via-[#16101e]/68 to-[#090a15]/72',
-    hoverSurface:
-      '[@media(hover:hover)]:hover:border-rose-300/70 [@media(hover:hover)]:hover:from-[#3e1628]/82',
-    topLine: 'via-rose-400/85',
-    stageBg: 'border-rose-400/[0.14] bg-[#14080e]/55',
-    stageSpotlight: 'radial-gradient(ellipse at 50% 58%, rgba(244,63,94,0.22) 0%, transparent 68%)',
-    horizonLine: 'via-rose-400/45',
-    numberBadge:
-      'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-rose-400 text-[#1c060c] shadow-[0_2px_10px_rgba(244,63,94,0.32)]',
-    pillBadge: 'border-rose-400/40 bg-rose-500/[0.12] text-rose-200',
-  },
-];
-
-const POPULAR_PALETTES: CardPalette[] = [
-  // 01 熔金琥珀（熱度冠軍）
-  {
-    surface:
-      'border-amber-400/35 bg-gradient-to-br from-[#2d1a0a]/76 via-[#16121b]/68 to-[#090b15]/72',
-    hoverSurface:
-      '[@media(hover:hover)]:hover:border-amber-300/70 [@media(hover:hover)]:hover:from-[#3c220c]/82',
-    topLine: 'via-amber-400/85',
-    stageBg: 'border-amber-400/[0.14] bg-[#130d06]/55',
-    stageSpotlight: 'radial-gradient(ellipse at 50% 58%, rgba(245,158,11,0.22) 0%, transparent 68%)',
-    horizonLine: 'via-amber-400/40',
-    numberBadge: 'border border-amber-300/50 bg-amber-400/20 text-[#FDE68A]',
-    pillBadge: 'border-amber-300/40 bg-amber-400/[0.12] text-[#FDE68A]',
-  },
-  // 02 祖母綠曜石（爆擊黑馬）
-  {
-    surface:
-      'border-emerald-400/30 bg-gradient-to-br from-[#0b2720]/74 via-[#0c1620]/68 to-[#070c15]/72',
-    hoverSurface:
-      '[@media(hover:hover)]:hover:border-emerald-300/65 [@media(hover:hover)]:hover:from-[#0e342a]/82',
-    topLine: 'via-emerald-400/80',
-    stageBg: 'border-emerald-400/[0.13] bg-[#061410]/55',
-    stageSpotlight: 'radial-gradient(ellipse at 50% 58%, rgba(16,185,129,0.2) 0%, transparent 68%)',
-    horizonLine: 'via-emerald-400/40',
-    numberBadge: 'border border-emerald-300/45 bg-emerald-400/15 text-emerald-200',
-    pillBadge: 'border-emerald-400/35 bg-emerald-500/[0.1] text-emerald-200',
-  },
-  // 03 深邃藍寶曜石（藏家回購）
-  {
-    surface:
-      'border-indigo-300/30 bg-gradient-to-br from-[#161e3c]/76 via-[#0f1428]/68 to-[#080c16]/72',
-    hoverSurface:
-      '[@media(hover:hover)]:hover:border-indigo-300/65 [@media(hover:hover)]:hover:from-[#1d284f]/82',
-    topLine: 'via-indigo-300/80',
-    stageBg: 'border-indigo-300/[0.13] bg-[#090d1e]/55',
-    stageSpotlight: 'radial-gradient(ellipse at 50% 58%, rgba(129,140,248,0.2) 0%, transparent 68%)',
-    horizonLine: 'via-indigo-300/40',
-    numberBadge: 'border border-indigo-300/45 bg-indigo-400/15 text-indigo-200',
-    pillBadge: 'border-indigo-300/35 bg-indigo-400/[0.1] text-indigo-200',
-  },
-];
 
 function ComboOptionCard({
   index,
@@ -236,11 +153,7 @@ function ComboOptionCard({
   difficulty: WishDifficulty;
   onSelect: () => void;
 }) {
-  const numberLabel = String(index + 1).padStart(2, '0');
-  const palette =
-    accent === 'gold'
-      ? OFFICIAL_PALETTES[index % OFFICIAL_PALETTES.length]
-      : POPULAR_PALETTES[index % POPULAR_PALETTES.length];
+  const tone = getCardAccent(accent, index);
   const maxCardValue = combo.cards.reduce((m, c) => Math.max(m, Number(c.value || 0)), 0);
   const advProbBadge =
     difficulty === 'advanced' && combo.customProbs && combo.cards.length === 2
@@ -257,102 +170,75 @@ function ComboOptionCard({
     <button
       type="button"
       onClick={onSelect}
-      className={`group relative w-full text-left rounded-xl md:rounded-2xl border p-1.5 sm:p-2 md:px-3 md:py-2.5 backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] cursor-pointer overflow-hidden flex flex-col justify-between ${
+      className={`group relative w-full h-full text-left rounded-2xl border p-3 lg:px-4 lg:py-3.5 backdrop-blur-xl transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] cursor-pointer overflow-hidden flex flex-col justify-between ${
         isActive
-          ? 'border-amber-300/80 bg-gradient-to-br from-amber-400/[0.22] via-[#13182b]/80 to-[#080d18]/80 shadow-[inset_0_1px_0_rgba(253,230,138,0.35),0_12px_30px_rgba(251,191,36,0.22)]'
-          : `${palette.surface} ${palette.hoverSurface} shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_24px_rgba(0,0,0,0.48)] [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_16px_34px_rgba(0,0,0,0.68)]`
+          ? 'border-amber-300/75 bg-gradient-to-b from-amber-400/[0.15] via-[#101627]/88 to-[#090d18]/92 shadow-[inset_0_1px_0_rgba(255,251,235,0.3),0_14px_34px_rgba(245,158,11,0.18)]'
+          : 'border-white/[0.09] bg-[#0a0f1c]/75 [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:bg-[#0e1526]/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_28px_rgba(0,0,0,0.48)] [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:shadow-[inset_0_1px_0_rgba(253,230,138,0.16),0_18px_36px_rgba(0,0,0,0.65)]'
       }`}
     >
-      {/* 頂部細緻分級光線邊條 */}
+      {/* 頂部細微光線邊條 */}
       <div
         className={`pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent ${
-          isActive ? 'via-[#FDE68A]' : palette.topLine
-        } to-transparent opacity-80 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity duration-200`}
+          isActive ? 'via-[#FDE68A]' : tone.topLine
+        } to-transparent opacity-65 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity duration-200`}
       />
 
-      {/* 頂部標題列 */}
-      <div className="flex items-center justify-between gap-1 md:gap-2 mb-1.5 md:mb-2">
-        <div className="flex items-center gap-1 md:gap-1.5 min-w-0">
-          <span
-            className={`hidden md:inline-flex h-5 min-w-[22px] items-center justify-center rounded-full px-1.5 text-[10px] font-black font-mono tabular-nums shrink-0 ${palette.numberBadge}`}
-          >
-            {numberLabel}
-          </span>
-          <h3 className="text-[10.5px] sm:text-xs md:text-sm font-black tracking-tight text-white truncate [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-colors w-full text-center md:text-left">
-            {combo.name}
-          </h3>
-        </div>
+      {/* 頂部：簡潔組合名 ＋ 單一核心標籤（去除多餘 01/02 序號） */}
+      <div className="relative z-10 flex items-center justify-between gap-2">
+        <h3 className="text-xs sm:text-[13px] lg:text-sm font-black tracking-tight text-white truncate [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-colors">
+          {combo.name}
+        </h3>
         {isActive ? (
-          <span className="hidden md:inline-flex items-center gap-0.5 shrink-0 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2 py-0.5 text-[10px] font-black text-[#120d02]">
-            <Check className="h-3 w-3 stroke-[3]" />
-            <span>已套用</span>
+          <span className="inline-flex items-center gap-0.5 shrink-0 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2 py-0.5 text-[9.5px] lg:text-[10px] font-black text-[#120d02]">
+            <Check className="h-2.5 w-2.5 lg:h-3 lg:w-3 stroke-[3]" />
+            <span className="hidden sm:inline">已套用</span>
           </span>
         ) : (
-          desktopPillText && (
+          (mobilePillText || desktopPillText) && (
             <span
-              className={`hidden md:inline-flex items-center gap-1 shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap tabular-nums ${palette.pillBadge}`}
+              className={`inline-flex items-center shrink-0 rounded-full border px-2 py-0.5 text-[9.5px] lg:text-[10px] font-bold whitespace-nowrap tabular-nums ${tone.pill}`}
             >
-              {desktopPillText}
+              <span className="lg:hidden">{mobilePillText}</span>
+              <span className="hidden lg:inline">{desktopPillText}</span>
             </span>
           )
         )}
       </div>
 
-      {/* 中央奢華光學展台 */}
-      <div
-        className={`relative rounded-lg md:rounded-xl border ${palette.stageBg} pt-2 pb-3 px-1 md:pt-2.5 md:pb-3.5 md:px-2 flex items-center justify-center min-h-[84px] sm:min-h-[98px] md:min-h-[116px] xl:min-h-[124px] overflow-hidden`}
-      >
-        {isActive ? (
-          <span className="md:hidden absolute top-1 right-1 z-40 inline-flex h-4 w-4 items-center justify-center rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02] shadow">
-            <Check className="h-2.5 w-2.5 stroke-[3]" />
-          </span>
-        ) : (
-          mobilePillText && (
-            <span
-              className={`md:hidden absolute top-1 right-1 z-40 rounded-full border px-1.5 py-[1px] text-[8.5px] font-bold leading-tight tabular-nums backdrop-blur-md ${palette.pillBadge}`}
-            >
-              {mobilePillText}
-            </span>
-          )
-        )}
-
+      {/* 中央無框光學展台（移除框中框，卡片更大更聚焦） */}
+      <div className="relative flex-1 flex items-center justify-center py-3 lg:py-4 min-h-[104px] sm:min-h-[114px] lg:min-h-[136px]">
         <div
           className="pointer-events-none absolute inset-0 opacity-75 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity duration-200"
-          style={{ background: palette.stageSpotlight }}
+          style={{ background: tone.spotlight }}
         />
-
-        <div
-          className={`pointer-events-none absolute inset-x-4 bottom-2 h-[1px] bg-gradient-to-r from-transparent ${palette.horizonLine} to-transparent`}
-          aria-hidden="true"
-        />
-
         <CardFanShowcase cards={combo.cards} size="md" />
-
-        {maxCardValue > 0 && (
-          <span className="hidden sm:inline-flex items-center gap-0.5 absolute bottom-1 right-1.5 z-40 rounded-full border border-white/[0.12] bg-[#060a14]/90 px-1.5 py-[1px] text-[9.5px] font-bold text-slate-300 tabular-nums backdrop-blur-md">
-            <span className="text-amber-300/85">最高</span>
-            <span className="text-white font-mono">{formatCompactValue(maxCardValue)}</span>
-          </span>
-        )}
       </div>
 
-      {/* 底部單抽價格與直覺行動膠囊 */}
-      <div className="mt-1.5 md:mt-2 flex items-center justify-center md:justify-between gap-1 md:gap-2">
-        <div className="flex items-baseline gap-0.5 md:gap-1 font-mono tabular-nums whitespace-nowrap">
-          <span className="text-xs sm:text-sm md:text-lg font-black text-[#FDE68A] drop-shadow-[0_1px_8px_rgba(253,230,138,0.2)]">
-            {combo.price.toLocaleString()}
-          </span>
-          <span className="text-[9px] md:text-[11px] font-bold text-cyan-300">💎/抽</span>
+      {/* 底部：價格＋最高大獎價值（清楚對比，不遮卡片）＋統一風格選擇按鈕 */}
+      <div className="relative z-10 pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
+        <div className="min-w-0 flex flex-col">
+          <div className="flex items-baseline gap-1 font-mono tabular-nums whitespace-nowrap">
+            <span className="text-sm lg:text-lg font-black text-[#FDE68A] leading-none">
+              {combo.price.toLocaleString()}
+            </span>
+            <span className="text-[9.5px] lg:text-[11px] font-bold text-cyan-300">💎/抽</span>
+          </div>
+          {maxCardValue > 0 && (
+            <span className="hidden sm:inline-block mt-0.5 text-[10px] font-medium text-slate-400 tabular-nums whitespace-nowrap">
+              最高 <span className="text-slate-200 font-mono font-semibold">{formatCompactValue(maxCardValue)}</span>
+            </span>
+          )}
         </div>
+
         <span
-          className={`hidden md:inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-[11px] font-black transition-[background-color,border-color,color,transform] duration-150 ${
+          className={`shrink-0 inline-flex items-center gap-0.5 rounded-full px-2.5 lg:px-3 py-1 text-[10.5px] lg:text-[11px] font-black transition-[background-color,border-color,color,transform] duration-150 ${
             isActive
-              ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_3px_10px_rgba(251,191,36,0.28)]'
-              : 'border border-white/10 bg-white/[0.04] text-slate-200 [@media(hover:hover)]:group-hover:border-amber-300/60 [@media(hover:hover)]:group-hover:bg-gradient-to-r [@media(hover:hover)]:group-hover:from-[#FDE68A] [@media(hover:hover)]:group-hover:via-amber-300 [@media(hover:hover)]:group-hover:to-amber-400 [@media(hover:hover)]:group-hover:text-[#120d02]'
+              ? 'bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] shadow-[0_4px_12px_rgba(251,191,36,0.28)]'
+              : 'border border-white/[0.12] bg-white/[0.04] text-slate-200 [@media(hover:hover)]:group-hover:border-amber-300/60 [@media(hover:hover)]:group-hover:bg-gradient-to-r [@media(hover:hover)]:group-hover:from-[#FFF3C4] [@media(hover:hover)]:group-hover:via-[#FDE68A] [@media(hover:hover)]:group-hover:to-amber-400 [@media(hover:hover)]:group-hover:text-[#120d02]'
           }`}
         >
           <span>{isActive ? '已選擇' : '選擇'}</span>
-          <ChevronRight className="h-3.5 w-3.5 transition-transform duration-150 [@media(hover:hover)]:group-hover:translate-x-0.5" />
+          <ChevronRight className="h-3 w-3 lg:h-3.5 lg:w-3.5 transition-transform duration-150 [@media(hover:hover)]:group-hover:translate-x-0.5" />
         </span>
       </div>
     </button>
@@ -387,14 +273,23 @@ export function WishComboSelector({
   const dailyMaxVal = dailyRandomCombo
     ? dailyRandomCombo.cards.reduce((m, c) => Math.max(m, Number(c.value || 0)), 0)
     : 0;
+  const dailyAdvProb =
+    dailyRandomCombo &&
+    difficulty === 'advanced' &&
+    dailyRandomCombo.customProbs &&
+    dailyRandomCombo.cards.length === 2
+      ? `${dailyRandomCombo.customProbs[dailyRandomCombo.cards[0].id] ?? 50}% / ${
+          dailyRandomCombo.customProbs[dailyRandomCombo.cards[1].id] ?? 50
+        }%`
+      : null;
 
   return (
     <section className="mx-auto max-w-7xl px-2.5 sm:px-4 pt-1.5 md:pt-2 pb-4 md:pb-5">
-      <div className="relative space-y-2.5 md:space-y-3">
-        {/* 極簡單排標題列 + 曜石深槽運動分類切換器 */}
-        <div className="relative flex items-center justify-between gap-2 pb-2 md:pb-2.5 border-b border-white/[0.08]">
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            <span className="w-[3px] h-5 sm:h-6 rounded-full bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-600 shrink-0 shadow-[0_0_10px_rgba(253,230,138,0.5)]" />
+      <div className="relative space-y-3 md:space-y-3.5">
+        {/* 頂部標題列 + 曜石深槽運動分類切換器 */}
+        <div className="relative flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="w-[3px] h-5 sm:h-6 rounded-full bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-600 shrink-0 shadow-[0_0_10px_rgba(253,230,138,0.45)]" />
             <h2 className="text-sm sm:text-base md:text-lg font-black tracking-wide text-white whitespace-nowrap">
               選擇組合
             </h2>
@@ -422,40 +317,29 @@ export function WishComboSelector({
         </div>
 
         {loading ? (
-          <div className="space-y-2.5">
-            <div className="grid grid-cols-3 gap-1.5 md:gap-3">
-              {[1, 2, 3].map((n) => (
-                <div
-                  key={n}
-                  className="h-32 md:h-44 rounded-xl md:rounded-2xl border border-white/[0.08] bg-white/[0.03] animate-pulse"
-                />
-              ))}
-            </div>
-            <div className="grid grid-cols-3 gap-1.5 md:gap-3">
-              {[4, 5, 6].map((n) => (
-                <div
-                  key={n}
-                  className="h-32 md:h-44 rounded-xl md:rounded-2xl border border-white/[0.08] bg-white/[0.03] animate-pulse"
-                />
-              ))}
-            </div>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-4">
+            {[1, 2, 3].map((col) => (
+              <div key={col} className="grid grid-cols-2 lg:grid-cols-1 gap-2.5 lg:gap-3.5">
+                <div className="h-40 lg:h-52 rounded-2xl border border-white/[0.08] bg-white/[0.03] animate-pulse" />
+                <div className="h-40 lg:h-52 rounded-2xl border border-white/[0.08] bg-white/[0.03] animate-pulse" />
+              </div>
+            ))}
           </div>
         ) : (
-          <>
-            {/* 1. 官方推薦組合 */}
+          /* 電腦版三直行對稱呈現（官方推薦｜玩家熱門｜隨機與自由組包）；手機維持兩欄＋單欄橫條 */
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 lg:gap-4 lg:items-stretch">
+            {/* 直行 1：官方推薦組合 */}
             {officialCombos.length > 0 && (
-              <div className="space-y-1.5 md:space-y-2">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-5 w-5 md:h-6 md:w-6 items-center justify-center rounded-md border border-amber-300/35 bg-gradient-to-b from-amber-300/20 to-amber-500/5 text-[#FDE68A] shrink-0">
-                    <Sparkles className="h-3 w-3 md:h-3.5 md:w-3.5" />
-                  </div>
+              <div className="flex flex-col gap-2.5">
+                <div className="flex items-center gap-2 px-0.5">
+                  <Sparkles className="h-3.5 w-3.5 text-[#FDE68A] shrink-0" />
                   <h3 className="text-xs md:text-sm font-black tracking-wide text-[#FDE68A] shrink-0">
-                    官方推薦組合
+                    官方推薦
                   </h3>
-                  <div className="h-[1px] flex-1 bg-gradient-to-r from-amber-300/25 via-white/[0.06] to-transparent" />
+                  <div className="h-[1px] flex-1 bg-gradient-to-r from-amber-300/25 via-white/[0.05] to-transparent" />
                 </div>
-                <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 md:gap-3">
-                  {officialCombos.slice(0, 3).map((combo, idx) => (
+                <div className="flex-1 grid grid-cols-2 lg:grid-cols-1 lg:grid-rows-2 gap-2.5 lg:gap-3.5">
+                  {officialCombos.slice(0, 2).map((combo, idx) => (
                     <ComboOptionCard
                       key={combo.id}
                       index={idx}
@@ -470,20 +354,18 @@ export function WishComboSelector({
               </div>
             )}
 
-            {/* 2. 玩家熱門組合 */}
+            {/* 直行 2：玩家熱門組合 */}
             {popularCombos.length > 0 && (
-              <div className="space-y-1.5 md:space-y-2">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-5 w-5 md:h-6 md:w-6 items-center justify-center rounded-md border border-white/15 bg-white/[0.05] text-amber-300 shrink-0">
-                    <Flame className="h-3 w-3 md:h-3.5 md:w-3.5" />
-                  </div>
+              <div className="flex flex-col gap-2.5">
+                <div className="flex items-center gap-2 px-0.5">
+                  <Flame className="h-3.5 w-3.5 text-amber-300 shrink-0" />
                   <h3 className="text-xs md:text-sm font-black tracking-wide text-slate-100 shrink-0">
-                    玩家熱門組合
+                    玩家熱門
                   </h3>
                   <div className="h-[1px] flex-1 bg-gradient-to-r from-white/[0.12] via-white/[0.05] to-transparent" />
                 </div>
-                <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 md:gap-3">
-                  {popularCombos.slice(0, 3).map((combo, idx) => (
+                <div className="flex-1 grid grid-cols-2 lg:grid-cols-1 lg:grid-rows-2 gap-2.5 lg:gap-3.5">
+                  {popularCombos.slice(0, 2).map((combo, idx) => (
                     <ComboOptionCard
                       key={combo.id}
                       index={idx}
@@ -498,139 +380,175 @@ export function WishComboSelector({
               </div>
             )}
 
-            {/* 3. 今日隨機組合 + 4. 自己來好了 */}
-            <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5 md:gap-3 pt-0.5">
-              {/* 今日隨機組合 */}
-              {dailyRandomCombo && (
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onSelectCombo(dailyRandomCombo)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onSelectCombo(dailyRandomCombo);
-                    }
-                  }}
-                  className={`group relative rounded-xl md:rounded-2xl border p-2.5 md:px-4 md:py-2.5 backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-3 overflow-hidden ${
-                    activeComboId === dailyRandomCombo.id
-                      ? 'border-amber-300/80 bg-gradient-to-r from-[#36260c]/85 via-[#181622]/78 to-[#0a0e19]/75 shadow-[inset_0_1px_0_rgba(253,230,138,0.32),0_12px_32px_rgba(251,191,36,0.2)]'
-                      : 'border-amber-300/40 bg-gradient-to-r from-[#2c1f0b]/78 via-[#14141f]/70 to-[#090d17]/70 shadow-[inset_0_1px_0_rgba(253,230,138,0.18),0_10px_24px_rgba(0,0,0,0.48)] [@media(hover:hover)]:hover:border-amber-300/70 [@media(hover:hover)]:hover:from-[#38270d]/85 [@media(hover:hover)]:hover:-translate-y-0.5'
-                  }`}
-                >
-                  <div className="flex md:hidden items-center justify-between gap-1">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-black text-[#FDE68A] truncate">
-                      <Dices className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">今日隨機</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleRerollClick}
-                      className="inline-flex items-center gap-0.5 rounded-full border border-white/15 bg-black/55 px-1.5 py-0.5 text-[9.5px] font-bold text-slate-200 active:scale-[0.95] shrink-0 cursor-pointer"
-                      title="換一組"
-                    >
-                      <RefreshCw
-                        className={`h-2.5 w-2.5 transition-transform duration-200 ${
-                          rerollSpinning ? 'rotate-180' : ''
-                        }`}
-                      />
-                      <span>換</span>
-                    </button>
-                  </div>
+            {/* 直行 3：隨機與自由組包 */}
+            <div className="flex flex-col gap-2.5">
+              <div className="hidden lg:flex items-center gap-2 px-0.5">
+                <Dices className="h-3.5 w-3.5 text-[#FDE68A] shrink-0" />
+                <h3 className="text-sm font-black tracking-wide text-slate-100 shrink-0">
+                  隨機與自選
+                </h3>
+                <div className="h-[1px] flex-1 bg-gradient-to-r from-white/[0.12] via-white/[0.05] to-transparent" />
+              </div>
 
-                  <div className="flex items-center gap-2 md:gap-3 min-w-0">
-                    <div
-                      key={dailyRandomCombo.id}
-                      className="rounded-lg border border-white/[0.08] bg-black/50 px-2 py-1 md:px-2.5 md:py-1 shrink-0 transition-transform duration-200"
-                    >
-                      <CardFanShowcase cards={dailyRandomCombo.cards} size="sm" />
-                    </div>
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="hidden md:flex items-center gap-1.5 flex-wrap">
-                        <span className="inline-flex items-center gap-1 text-sm font-black text-[#FDE68A]">
-                          <Dices className="h-3.5 w-3.5 shrink-0" />
-                          <span>今日隨機組合</span>
-                        </span>
-                        <span className="rounded-full border border-amber-300/30 bg-black/45 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-200 tabular-nums">
+              <div className="flex-1 grid grid-cols-1 lg:grid-rows-2 gap-2.5 lg:gap-3.5">
+                {/* 上卡：今日隨機組合（與左中兩欄完全統一卡片語彙，無框中框） */}
+                {dailyRandomCombo && (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onSelectCombo(dailyRandomCombo)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectCombo(dailyRandomCombo);
+                      }
+                    }}
+                    className={`group relative w-full h-full rounded-2xl border p-3 lg:px-4 lg:py-3.5 backdrop-blur-xl transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] cursor-pointer flex flex-row lg:flex-col items-center lg:items-stretch justify-between gap-2.5 lg:gap-0 overflow-hidden ${
+                      activeComboId === dailyRandomCombo.id
+                        ? 'border-amber-300/75 bg-gradient-to-b from-amber-400/[0.15] via-[#101627]/88 to-[#090d18]/92 shadow-[inset_0_1px_0_rgba(255,251,235,0.3),0_14px_34px_rgba(245,158,11,0.18)]'
+                        : 'border-white/[0.09] bg-[#0a0f1c]/75 [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:bg-[#0e1526]/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_28px_rgba(0,0,0,0.48)] [@media(hover:hover)]:hover:-translate-y-0.5'
+                    }`}
+                  >
+                    <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/70 to-transparent opacity-70" />
+
+                    {/* 電腦版頂部標題列 */}
+                    <div className="hidden lg:flex relative z-10 items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <h3 className="text-sm font-black tracking-tight text-white truncate [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-colors">
+                          今日隨機組合
+                        </h3>
+                        <span className="text-[10px] font-mono font-bold text-slate-400 tabular-nums shrink-0">
                           {todayLabel}
                         </span>
                       </div>
-                      <div className="flex items-baseline gap-1.5 flex-wrap font-mono tabular-nums">
-                        <span className="whitespace-nowrap">
-                          <span className="text-sm md:text-lg font-black text-white">
+                      <button
+                        type="button"
+                        onClick={handleRerollClick}
+                        className="inline-flex items-center gap-1 rounded-full border border-white/[0.12] bg-white/[0.04] px-2.5 py-0.5 text-[10px] font-bold text-slate-200 [@media(hover:hover)]:hover:border-amber-300/55 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.95] transition cursor-pointer shrink-0"
+                        title="換一組隨機組合"
+                      >
+                        <RefreshCw
+                          className={`h-2.5 w-2.5 transition-transform duration-200 ${
+                            rerollSpinning ? 'rotate-180' : ''
+                          }`}
+                        />
+                        <span>換一組</span>
+                      </button>
+                    </div>
+
+                    {/* 電腦版無框光學展台 */}
+                    <div
+                      key={dailyRandomCombo.id}
+                      className="hidden lg:flex relative flex-1 items-center justify-center py-4 min-h-[136px]"
+                    >
+                      <div
+                        className="pointer-events-none absolute inset-0 opacity-75 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity duration-200"
+                        style={{ background: 'radial-gradient(ellipse at 50% 52%, rgba(251,191,36,0.14) 0%, transparent 66%)' }}
+                      />
+                      <CardFanShowcase cards={dailyRandomCombo.cards} size="md" />
+                    </div>
+
+                    {/* 電腦版底部價格與統一風格選擇鈕 */}
+                    <div className="hidden lg:flex relative z-10 pt-2 border-t border-white/[0.06] items-center justify-between gap-2">
+                      <div className="min-w-0 flex flex-col">
+                        <div className="flex items-baseline gap-1 font-mono tabular-nums whitespace-nowrap">
+                          <span className="text-lg font-black text-[#FDE68A] leading-none">
                             {dailyRandomCombo.price.toLocaleString()}
                           </span>
-                          <span className="ml-0.5 text-[9.5px] md:text-[11px] font-bold text-cyan-300">
-                            💎/抽
-                          </span>
+                          <span className="text-[11px] font-bold text-cyan-300">💎/抽</span>
+                        </div>
+                        <span className="mt-0.5 text-[10px] font-medium text-slate-400 tabular-nums whitespace-nowrap">
+                          {dailyAdvProb ? (
+                            <>機率 <span className="text-amber-200 font-mono font-semibold">{dailyAdvProb}</span></>
+                          ) : dailyMaxVal > 0 ? (
+                            <>最高 <span className="text-slate-200 font-mono font-semibold">{formatCompactValue(dailyMaxVal)}</span></>
+                          ) : null}
                         </span>
-                        {dailyMaxVal > 0 && (
-                          <span className="hidden lg:inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-400">
-                            <span>·</span>
-                            <span className="text-amber-300/80">最高</span>
-                            <span className="text-slate-200">{formatCompactValue(dailyMaxVal)}</span>
-                          </span>
-                        )}
                       </div>
-                      <span className="md:hidden inline-flex items-center gap-0.5 text-[9.5px] font-bold text-amber-200/90">
-                        <span>點此套用</span>
-                        <ArrowDown className="h-2.5 w-2.5" />
+                      <span
+                        className={`shrink-0 inline-flex items-center gap-0.5 rounded-full px-3 py-1 text-[11px] font-black transition-[background-color,border-color,color,transform] duration-150 ${
+                          activeComboId === dailyRandomCombo.id
+                            ? 'bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] shadow-[0_4px_12px_rgba(251,191,36,0.28)]'
+                            : 'border border-white/[0.12] bg-white/[0.04] text-slate-200 [@media(hover:hover)]:group-hover:border-amber-300/60 [@media(hover:hover)]:group-hover:bg-gradient-to-r [@media(hover:hover)]:group-hover:from-[#FFF3C4] [@media(hover:hover)]:group-hover:via-[#FDE68A] [@media(hover:hover)]:group-hover:to-amber-400 [@media(hover:hover)]:group-hover:text-[#120d02]'
+                        }`}
+                      >
+                        <span>{activeComboId === dailyRandomCombo.id ? '已選擇' : '選擇'}</span>
+                        <ChevronRight className="h-3.5 w-3.5 transition-transform duration-150 [@media(hover:hover)]:group-hover:translate-x-0.5" />
+                      </span>
+                    </div>
+
+                    {/* 手機／平板端精簡橫條 */}
+                    <div className="flex lg:hidden items-center gap-2.5 min-w-0">
+                      <div key={`m-${dailyRandomCombo.id}`} className="shrink-0 py-0.5 px-1">
+                        <CardFanShowcase cards={dailyRandomCombo.cards} size="sm" />
+                      </div>
+                      <div className="min-w-0 space-y-0.5">
+                        <span className="inline-flex items-center gap-1 text-xs font-black text-white whitespace-nowrap">
+                          <Dices className="h-3.5 w-3.5 text-[#FDE68A] shrink-0" />
+                          <span>今日隨機組合</span>
+                        </span>
+                        <div className="flex items-baseline gap-1 font-mono tabular-nums whitespace-nowrap">
+                          <span className="text-sm font-black text-[#FDE68A]">
+                            {dailyRandomCombo.price.toLocaleString()}
+                          </span>
+                          <span className="text-[10px] font-bold text-cyan-300">💎/抽</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleRerollClick}
+                        className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-bold text-slate-200 active:scale-[0.96] transition cursor-pointer whitespace-nowrap"
+                        title="換一組隨機組合"
+                      >
+                        <RefreshCw
+                          className={`h-3 w-3 transition-transform duration-200 ${
+                            rerollSpinning ? 'rotate-180' : ''
+                          }`}
+                        />
+                        <span>換</span>
+                      </button>
+                      <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-300/45 bg-amber-400/15 px-3 py-1.5 text-[11px] font-black text-[#FDE68A] whitespace-nowrap">
+                        <span>選擇</span>
+                        <ChevronRight className="h-3 w-3" />
                       </span>
                     </div>
                   </div>
+                )}
 
-                  <div className="hidden md:flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleRerollClick}
-                      className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/50 px-2.5 py-1.5 text-[11px] font-bold text-slate-200 [@media(hover:hover)]:hover:border-amber-300/55 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.96] transition-[border-color,color,transform] duration-150 cursor-pointer"
-                      title="換一組隨機組合"
-                    >
-                      <RefreshCw
-                        className={`h-3 w-3 transition-transform duration-200 ${
-                          rerollSpinning ? 'rotate-180' : ''
-                        }`}
-                      />
-                      <span>換一組</span>
-                    </button>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-3 py-1.5 text-[11px] font-black text-[#120d02] shadow-[0_4px_14px_rgba(251,191,36,0.28)]">
-                      <span>選擇</span>
-                      <ArrowDown className="h-3 w-3 transition-transform duration-150 [@media(hover:hover)]:group-hover:translate-y-0.5" />
-                    </span>
+                {/* 下卡：自己來好了（克制虛線曜石自訂槽，不搶主推組合視覺焦點） */}
+                <button
+                  type="button"
+                  onClick={onSelectCustom}
+                  className={`group relative w-full h-full rounded-2xl border border-dashed border-white/[0.16] bg-white/[0.02] [@media(hover:hover)]:hover:border-amber-300/55 [@media(hover:hover)]:hover:bg-amber-400/[0.05] [@media(hover:hover)]:hover:-translate-y-0.5 active:scale-[0.985] backdrop-blur-md px-3.5 py-3 lg:px-5 lg:py-5 transition-[transform,border-color,background-color] duration-200 ease-out-expo cursor-pointer flex flex-row lg:flex-col items-center justify-between lg:justify-center gap-3 lg:gap-4 text-left lg:text-center overflow-hidden ${
+                    !dailyRandomCombo ? 'lg:row-span-2' : ''
+                  }`}
+                >
+                  <div className="flex items-center lg:flex-col gap-3 lg:gap-2.5 min-w-0">
+                    <div className="flex h-10 w-10 lg:h-12 lg:w-12 items-center justify-center rounded-xl lg:rounded-2xl border border-white/[0.12] bg-white/[0.04] text-[#FDE68A] shrink-0 [@media(hover:hover)]:group-hover:border-amber-300/55 [@media(hover:hover)]:group-hover:bg-amber-400/12 [@media(hover:hover)]:group-hover:scale-105 transition-[transform,border-color,background-color] duration-200">
+                      <SlidersHorizontal className="h-4.5 w-4.5 lg:h-5 lg:w-5" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5 lg:space-y-1">
+                      <h3 className="text-sm lg:text-base font-black text-white [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-colors truncate">
+                        自己來好了
+                      </h3>
+                      <p className="text-[11px] lg:text-xs text-slate-400 truncate tabular-nums">
+                        {typeof availableCount === 'number' && availableCount > 0
+                          ? `${availableCount} 張現貨自由搭配`
+                          : '自選卡片・自訂勝率'}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              )}
-
-              {/* 自己來好了 */}
-              <button
-                type="button"
-                onClick={onSelectCustom}
-                className={`group relative rounded-xl md:rounded-2xl border border-slate-300/20 bg-gradient-to-r from-[#182238]/76 via-[#0f1628]/70 to-[#080c16]/72 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_10px_24px_rgba(0,0,0,0.48)] [@media(hover:hover)]:hover:border-amber-300/55 [@media(hover:hover)]:hover:from-[#1f2c46]/82 [@media(hover:hover)]:hover:-translate-y-0.5 active:scale-[0.985] p-2.5 md:px-4 md:py-2.5 transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out-expo cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-3 text-left ${
-                  !dailyRandomCombo ? 'col-span-2' : ''
-                }`}
-              >
-                <div className="flex items-center gap-2 md:gap-3 min-w-0">
-                  <div className="flex h-8 w-8 md:h-11 md:w-11 items-center justify-center rounded-lg md:rounded-xl border border-white/12 bg-black/50 text-[#FDE68A] shrink-0 [@media(hover:hover)]:group-hover:border-amber-300/50 transition-colors">
-                    <SlidersHorizontal className="h-4 w-4 md:h-5 md:w-5" />
-                  </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <h3 className="text-xs md:text-base font-black text-white [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-colors truncate">
-                      自己來好了
-                    </h3>
-                    <p className="text-[9.5px] md:text-xs text-slate-400 truncate tabular-nums">
-                      {typeof availableCount === 'number' && availableCount > 0
-                        ? `自由挑卡・${availableCount} 張現貨可選`
-                        : '自由挑卡・自訂金額'}
-                    </p>
-                  </div>
-                </div>
-                <span className="w-full md:w-auto shrink-0 inline-flex items-center justify-center gap-1 md:gap-1.5 rounded-lg md:rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-2.5 py-1.5 md:px-3.5 md:py-2 text-[11px] md:text-xs font-black text-[#120d02] shadow-[0_4px_14px_rgba(251,191,36,0.26)] [@media(hover:hover)]:group-hover:brightness-105 transition">
-                  <span>自由挑卡</span>
-                  <ArrowDown className="h-3 w-3 md:h-3.5 md:w-3.5 transition-transform duration-150 [@media(hover:hover)]:group-hover:translate-y-0.5" />
-                </span>
-              </button>
+                  <span className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full border border-amber-300/45 bg-amber-400/[0.1] [@media(hover:hover)]:group-hover:bg-gradient-to-r [@media(hover:hover)]:group-hover:from-[#FFF3C4] [@media(hover:hover)]:group-hover:via-[#FDE68A] [@media(hover:hover)]:group-hover:to-amber-400 [@media(hover:hover)]:group-hover:text-[#120d02] [@media(hover:hover)]:group-hover:border-transparent px-4 lg:px-6 py-1.5 lg:py-2 text-xs font-black text-[#FDE68A] transition-[background-color,color,border-color] duration-150 whitespace-nowrap">
+                    <span>自由挑卡</span>
+                    <ArrowDown className="h-3.5 w-3.5 transition-transform duration-150 [@media(hover:hover)]:group-hover:translate-y-0.5" />
+                  </span>
+                </button>
+              </div>
             </div>
-          </>
+          </div>
         )}
       </div>
     </section>
