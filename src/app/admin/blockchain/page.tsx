@@ -172,7 +172,7 @@ export default function AdminBlockchainAnchorPage() {
             <CardTitle className="text-xs font-bold text-slate-500 uppercase flex items-center justify-between">
               <span>目前公鏈環境</span>
               <Badge variant={data?.wallet?.chain === 'base' ? 'default' : 'secondary'}>
-                {data?.wallet?.chainLabel || 'Base Sepolia 測試網'}
+                {data?.wallet?.chainLabel || 'Base 主網'}
               </Badge>
             </CardTitle>
           </CardHeader>

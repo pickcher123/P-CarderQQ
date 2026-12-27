@@ -28,11 +28,13 @@ export function getActiveAnchorChain(): AnchorChainKey {
   const envVal = (
     process.env.NEXT_PUBLIC_ANCHOR_CHAIN ||
     process.env.ANCHOR_CHAIN ||
-    'base-sepolia'
+    'base'
   )
     .trim()
     .toLowerCase();
-  return envVal === 'base' || envVal === 'mainnet' ? 'base' : 'base-sepolia';
+  return envVal === 'base-sepolia' || envVal === 'sepolia' || envVal === 'testnet'
+    ? 'base-sepolia'
+    : 'base';
 }
 
 export function getAnchorChainMeta(chain: AnchorChainKey = getActiveAnchorChain()) {

@@ -841,7 +841,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                         type="button"
                                         onClick={() => setDailySection('bingo')}
                                         className={cn(
-                                            'h-8 px-3.5 rounded-full text-xs font-black transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
+                                            'h-8 px-3.5 rounded-full text-xs font-black transition-[background-color,color,box-shadow,transform] duration-150 ease-out-expo active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
                                             dailySection === 'bingo'
                                                 ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_3px_12px_rgba(251,191,36,0.3)]'
                                                 : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'
@@ -854,7 +854,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                         type="button"
                                         onClick={() => setDailySection('vip-chest')}
                                         className={cn(
-                                            'h-8 px-3.5 rounded-full text-xs font-black transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
+                                            'h-8 px-3.5 rounded-full text-xs font-black transition-[background-color,color,box-shadow,transform] duration-150 ease-out-expo active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
                                             dailySection === 'vip-chest'
                                                 ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_3px_12px_rgba(251,191,36,0.3)]'
                                                 : 'text-slate-300 hover:text-white hover:bg-white/[0.05]'

@@ -74,6 +74,13 @@ export function PackPreview({
         }
     }, [user, userProfile?.termsAcceptedVersion]);
 
+    // 已同意過現行版本條款的老玩家：保留可見勾選框並自動預勾，連抽不卡手；新玩家仍須主動勾選
+    useEffect(() => {
+        if (hasSavedLegalConsent) {
+            setAgreedTerms(true);
+        }
+    }, [hasSavedLegalConsent]);
+
     const isEventExclusive = !!(cardPool.isEventPool && cardPool.exclusiveTicketOnly);
     const isEventMode = isUsingEventTicket || isEventExclusive;
 

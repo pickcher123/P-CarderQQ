@@ -238,19 +238,33 @@ function LoginContent() {
               (adminSnap && adminSnap.exists())
             );
 
-            const redirectParam = searchParams.get('redirect');
-            if (redirectParam && redirectParam.startsWith('/')) {
-              router.push(redirectParam);
+            const rawRedirect = searchParams.get('redirect') || searchParams.get('next');
+            const safeRedirect =
+              rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+                ? rawRedirect
+                : null;
+            if (safeRedirect) {
+              router.push(safeRedirect);
             } else if (isAdminUser) {
               router.push('/admin');
             } else {
               router.push('/profile');
             }
           } catch {
-            router.push('/profile');
+            const rawRedirect = searchParams.get('redirect') || searchParams.get('next');
+            const safeRedirect =
+              rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+                ? rawRedirect
+                : '/profile';
+            router.push(safeRedirect);
           }
         } else {
-          router.push('/profile');
+          const rawRedirect = searchParams.get('redirect') || searchParams.get('next');
+          const safeRedirect =
+            rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+              ? rawRedirect
+              : '/profile';
+          router.push(safeRedirect);
         }
       })
       .catch((error) => {
@@ -334,13 +348,17 @@ function LoginContent() {
             void recordUserLoginEvent(user.uid, user.email, user.displayName, user.photoURL, 'google');
         }
         
-        const redirectParam = searchParams.get('redirect');
+        const rawRedirect = searchParams.get('redirect') || searchParams.get('next');
+        const safeRedirect =
+          rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+            ? rawRedirect
+            : null;
         const userDocData = userSnap.data();
         const role = userDocData?.role?.toLowerCase();
         const isAdminUser = Boolean(isSuper || role === 'admin' || role === 'superadmin' || userDocData?.isAdmin === true);
 
-        if (redirectParam && redirectParam.startsWith('/')) {
-            router.push(redirectParam);
+        if (safeRedirect) {
+            router.push(safeRedirect);
         } else if (isAdminUser) {
             router.push('/admin');
         } else {
@@ -443,7 +461,12 @@ function LoginContent() {
             title: "註冊成功",
             description: "歡迎加入 P+Carder！",
         });
-        router.push('/profile');
+        const rawRedirect = searchParams.get('redirect') || searchParams.get('next');
+        const safeRedirect =
+          rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+            ? rawRedirect
+            : '/profile';
+        router.push(safeRedirect);
     } catch (error) {
         toast({
             variant: "destructive",

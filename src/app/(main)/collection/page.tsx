@@ -69,7 +69,11 @@ import { cn } from '@/lib/utils';
 import { PPlusIcon, CrossedCardsIcon, DiamondIcon } from '@/components/icons';
 import { RefinedPoints } from '@/components/ui/refined-points';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ClaimWonPrizeDialog, type WonPrizeClaim } from '@/components/prize-wheel-dialog';
+import type { WonPrizeClaim } from '@/components/prize-wheel-dialog';
+const ClaimWonPrizeDialog = dynamic(
+  () => import('@/components/prize-wheel-dialog').then((m) => m.ClaimWonPrizeDialog),
+  { ssr: false }
+);
 import { SafeImage } from '@/components/safe-image';
 
 type Rarity = 'common' | 'rare' | 'legendary';
@@ -1034,7 +1038,7 @@ export default function CollectionPage() {
         </p>
       </div>
       <Button asChild className="h-10 px-6 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-sm">
-        <Link href="/login">前往會員登入</Link>
+        <Link href="/login?redirect=%2Fcollection">前往會員登入</Link>
       </Button>
     </div>
   );
@@ -1066,20 +1070,13 @@ export default function CollectionPage() {
             </h1>
           </div>
 
-          {/* === UNIFIED PRIVATE COLLECTOR VAULT CABINET === */}
-          <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_28px_80px_rgba(0,0,0,0.82)] overflow-hidden">
-            {/* 頂部與底部香檳金光線邊條 */}
-            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
-            <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/30 to-transparent pointer-events-none z-20" />
-            {/* 整體內嵌金框與四角精雕角標 */}
-            <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
-            <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
-            <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
-            <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
-            <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
+          {/* === UNIFIED PRIVATE COLLECTOR VAULT (半透曜石星空融合風) === */}
+          <div className="relative rounded-2xl border border-white/[0.1] bg-[#0a0f1c]/70 backdrop-blur-xl shadow-[0_24px_64px_rgba(0,0,0,0.65)] overflow-hidden">
+            {/* 頂部細緻香檳金光線邊條 */}
+            <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/75 to-transparent pointer-events-none z-20" />
 
             {/* 1. INTEGRATED VAULT CONTROL BAR */}
-            <div className="relative z-10 bg-black/35 border-b border-white/[0.07] px-3 sm:px-7 py-2.5 sm:py-3.5 space-y-2 sm:space-y-2.5">
+            <div className="relative z-10 bg-black/30 border-b border-white/[0.07] px-3 sm:px-6 py-2.5 sm:py-3.5 space-y-2 sm:space-y-2.5">
               {/* Top Row: Search, Sort, View Mode & Select All */}
               <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full">
                 {/* Search Bar */}
@@ -1166,11 +1163,15 @@ export default function CollectionPage() {
 
                 {/* Bulk Selection Actions */}
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto flex-wrap justify-end">
-                  {selectedCardIds.size > 0 && (
+                  {selectedCardIds.size > 0 ? (
                     <span className="text-xs text-[#FDE68A] font-bold font-code tabular-nums">
                       已選 {selectedCardIds.size} 張
                     </span>
-                  )}
+                  ) : sortedMergedCards.length > 0 ? (
+                    <span className="hidden md:inline text-[11px] text-slate-400">
+                      勾選卡片可多張回收換鑽或寄送到府
+                    </span>
+                  ) : null}
                   {dTierVisibleCards.length > 0 && (
                     <Button
                       variant="ghost"

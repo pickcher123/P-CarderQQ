@@ -9,7 +9,6 @@ import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { claimCommunityFreeDraw } from '@/lib/promo-draw-service';
-import confetti from 'canvas-confetti';
 import { useSiteAnnouncements } from '@/components/site-announcements';
 
 /**
@@ -64,11 +63,15 @@ export function FloatingLineButton({ systemConfig }: { systemConfig: SystemConfi
     try {
       const res = await claimCommunityFreeDraw(firestore, user.uid, '官方社群');
       if (res.success && !res.alreadyClaimed) {
-        confetti({
-          particleCount: 60,
-          spread: 70,
-          origin: { y: 0.7 },
-        });
+        import('canvas-confetti')
+          .then(({ default: confetti }) => {
+            confetti({
+              particleCount: 60,
+              spread: 70,
+              origin: { y: 0.7 },
+            });
+          })
+          .catch(() => {});
         toast({
           title: '🎉 加入社群成功領取！',
           description: '感謝加入社群！已為您發送免費抽卡券 1 張，快去抽卡吧！',
@@ -191,11 +194,11 @@ export function FloatingLineButton({ systemConfig }: { systemConfig: SystemConfi
         aria-label={isExpanded ? '關閉快捷服務選單' : '開啟快捷服務選單'}
         title="客服・公告・社群"
         className={cn(
-          'relative flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-full transition-all duration-200 cursor-pointer active:scale-95',
-          'bg-[#0a0f1c]/95 backdrop-blur-2xl border shadow-[0_12px_32px_rgba(0,0,0,0.75)]',
+          'relative flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-full transition-[transform,border-color,box-shadow,background-color] duration-200 ease-out-expo cursor-pointer active:scale-[0.94]',
+          'bg-[#0a0f1c]/95 backdrop-blur-2xl border shadow-[inset_0_1px_0_rgba(255,251,235,0.22),0_12px_32px_rgba(0,0,0,0.78)]',
           isExpanded
-            ? 'border-amber-300/70 text-[#FDE68A]'
-            : 'border-amber-300/40 hover:border-amber-300/75 text-[#FDE68A]'
+            ? 'border-amber-300/75 text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,251,235,0.28),0_0_20px_rgba(253,230,138,0.18),0_12px_32px_rgba(0,0,0,0.82)]'
+            : 'border-amber-300/40 [@media(hover:hover)]:hover:border-amber-300/75 [@media(hover:hover)]:hover:bg-[#11182c]/95 text-[#FDE68A]'
         )}
       >
         {isExpanded ? (

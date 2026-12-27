@@ -4,45 +4,45 @@
 
 @layer base {
   :root {
-    --background: 215 41% 9%; /* Darker Shade */
+    --background: 222 48% 5%; /* #070b14 Obsidian Void */
     --foreground: 210 40% 98%; /* slate-50 */
-    
-    --card: 215 28% 17%; /* slate-800 */
+
+    --card: 223 47% 7%; /* #0a0f1c Obsidian Base */
     --card-foreground: 210 40% 98%; /* slate-50 */
-    
-    --popover: 222 84% 5%; /* slate-950 */
+
+    --popover: 223 50% 6%; /* Deep Obsidian Popover */
     --popover-foreground: 210 40% 98%; /* slate-50 */
-    
-    --primary: 190 95% 43%; /* #06B6D4 */
-    --primary-foreground: 210 40% 9.8%; /* slate-900 */
-    
-    --secondary: 217 33% 17%; /* slate-800 */
-    --secondary-foreground: 210 40% 98%; /* slate-50 */
-    
-    --muted: 217 33% 17%; /* slate-800 */
+
+    --primary: 43 96% 68%; /* Champagne Gold */
+    --primary-foreground: 41 80% 4%; /* #120d02 High-contrast Espresso */
+
+    --secondary: 220 28% 14%; /* Elevated Obsidian */
+    --secondary-foreground: 210 40% 98%;
+
+    --muted: 220 26% 14%;
     --muted-foreground: 215 20% 65%; /* slate-400 */
-    
-    --accent: 45 93% 47%; /* #EAB308 */
-    --accent-foreground: 222 47% 11%; /* slate-900 */
-    
-    --destructive: 327 72% 52%; /* #DB2777 */
-    --destructive-foreground: 210 40% 98%; /* slate-50 */
-    
-    --border: 217 33% 27%; /* slate-700 */
-    --input: 217 33% 27%; /* slate-700 */
-    --ring: 190 95% 43%; /* primary color */
-    
-    --radius: 0.5rem;
+
+    --accent: 43 96% 68%; /* Champagne Gold */
+    --accent-foreground: 41 80% 4%;
+
+    --destructive: 350 84% 60%; /* Restrained Rose #F43F5E */
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 220 22% 17%;
+    --input: 220 22% 17%;
+    --ring: 43 96% 68%; /* Champagne Gold Focus Ring */
+
+    --radius: 0.75rem;
 
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
-    --chart-1: 190 95% 43%;
-    --chart-2: 45 93% 47%;
-    --chart-3: 327 72% 52%;
-    --chart-4: 217 91% 60%;
-    --chart-5: 12 76% 61%;
+    --chart-1: 43 96% 68%;
+    --chart-2: 190 85% 58%;
+    --chart-3: 158 64% 52%;
+    --chart-4: 350 84% 60%;
+    --chart-5: 224 76% 68%;
   }
 
   .light {
@@ -100,6 +100,40 @@
   button, a, [role="button"] {
     touch-action: manipulation;
   }
+  button, [role="button"] {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  input, textarea {
+    caret-color: #FDE68A;
+  }
+  ::selection {
+    background-color: rgba(253, 230, 138, 0.26);
+    color: #FFFBEB;
+  }
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(253, 230, 138, 0.22);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(253, 230, 138, 0.45);
+  }
+  .no-scrollbar,
+  .scrollbar-none {
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar,
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
   @media (pointer: coarse) {
     input, textarea, select {
       font-size: 16px;
@@ -119,35 +153,6 @@
 }
 
 @layer utilities {
-  .animation-delay-2000 {
-    animation-delay: 2s;
-  }
-  .animation-delay-4000 {
-    animation-delay: 4s;
-  }
-  .animate-shimmer {
-    background: linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0) 0%,
-      rgba(255, 255, 255, 0.1) 50%,
-      rgba(255, 255, 255, 0) 100%
-    );
-    background-size: 200% 100%;
-    animation: shimmer 2s infinite;
-  }
-
-  .clip-path-reveal-bottom {
-    clip-path: inset(0 0 var(--reveal-percent, 0%) 0);
-  }
-  .animate-bounce-right {
-    animation: bounce-right 1s infinite;
-  }
-  .animate-pulse-slow {
-    animation: pulse-slow 6s infinite;
-  }
-  .animate-pulse-slowest {
-    animation: pulse-slow 8s infinite;
-  }
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
   }
@@ -156,50 +161,25 @@
     scrollbar-width: none;
   }
 
-  /* Custom Cyberpunk Dark Scrollbar */
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  ::-webkit-scrollbar-track {
-    background: #080d1a;
-    border-radius: 9999px;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: #1e293b;
-    border-radius: 9999px;
-    border: 2px solid #080d1a;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: #06b6d4;
-  }
-
   .custom-scrollbar::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
   }
   .custom-scrollbar::-webkit-scrollbar-track {
-    background: #0b101e;
-    border-radius: 9999px;
+    background: transparent;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: #1e293b;
+    background: rgba(253, 230, 138, 0.2);
     border-radius: 9999px;
-    border: 2px solid #0b101e;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: #06b6d4;
+    background: rgba(253, 230, 138, 0.48);
   }
   .custom-scrollbar {
     scrollbar-width: thin;
-    scrollbar-color: #1e293b #0b101e;
+    scrollbar-color: rgba(253, 230, 138, 0.24) transparent;
   }
-  .animate-blob {
-    animation: blob 7s infinite;
-  }
-  .animate-glow-burst {
-    animation: glow-burst 3s ease-out infinite;
-  }
+
   .animate-firework {
     animation: firework 1s ease-out forwards;
   }
@@ -208,29 +188,6 @@
 @keyframes shimmer {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(100%); }
-}
-
-@keyframes bounce-right {
-  0%, 100% { transform: translateX(-25%); }
-  50% { transform: translateX(0); }
-}
-
-@keyframes pulse-slow {
-  0%, 100% { opacity: 0.3; transform: scale(1); }
-  50% { opacity: 0.6; transform: scale(1.05); }
-}
-
-@keyframes blob {
-  0% { transform: translate(0px, 0px) scale(1); }
-  33% { transform: translate(30px, -50px) scale(1.1); }
-  66% { transform: translate(-20px, 20px) scale(0.9); }
-  100% { transform: translate(0px, 0px) scale(1); }
-}
-
-@keyframes glow-burst {
-  0% { opacity: 0; transform: scale(0.9); }
-  50% { opacity: 0.85; transform: scale(1.1); }
-  100% { opacity: 0; transform: scale(1.3); }
 }
 
 @keyframes firework {
@@ -273,60 +230,12 @@
   }
 }
 
-@keyframes move-twink-back {
-    from {background-position:0 0;}
-    to {background-position:-10000px 5000px;}
-}
-
-/* 環狀 LED 炫彩流光霓虹動畫 */
-@keyframes led-spin {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
-}
-
-/* 循環環繞式 LED 柔光巡航動畫 (溫潤流暢、護眼不刺眼) */
-@keyframes led-orbit-smooth {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-led-flow {
-  animation: led-spin 4.5s linear infinite;
-}
-
-.animate-led-orbit {
-  animation: led-orbit-smooth 7.5s linear infinite;
-}
-
-.animate-led-flow-fast {
-  animation: led-spin 3s linear infinite;
-}
-
-.animate-led-glow {
-  animation: led-spin 6s linear infinite;
-}
-
 /* 精緻數字專用字體與排版系統 (Ultra-Refined Tabular Figures) */
 .font-numbers {
   font-family: 'Outfit', 'Rajdhani', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-feature-settings: "tnum" 1, "cv01" 1, "zero" 1;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
-}
-
-.font-numbers-cyber {
-  font-family: 'Rajdhani', 'Chakra Petch', monospace;
-  font-feature-settings: "tnum" 1, "zero" 1;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
 }
 
 /* 鑽石晶鑽奢華金屬光影漸層 */
@@ -345,7 +254,7 @@
   filter: drop-shadow(0 1px 3px rgba(245, 158, 11, 0.45));
 }
 
-/* 🎴 卡牌超真實反重力懸浮動態系統 (Card Levitation Physics System) */
+/* 🎴 卡牌反重力懸浮動態系統 */
 @keyframes card-levitate-float {
   0%, 100% {
     transform: translateY(0px) rotate(0deg);
@@ -366,93 +275,6 @@
   }
 }
 
-@keyframes card-levitate-beam {
-  0%, 100% {
-    opacity: 0.45;
-    transform: scaleX(0.95);
-  }
-  50% {
-    opacity: 0.85;
-    transform: scaleX(1.06);
-  }
-}
-
-@keyframes card-energy-pulse {
-  0%, 100% {
-    transform: scale(0.96);
-    opacity: 0.55;
-  }
-  50% {
-    transform: scale(1.05);
-    opacity: 0.95;
-  }
-}
-
-.animate-card-levitate {
-  animation: card-levitate-float 4.2s ease-in-out infinite;
-}
-
-.animate-card-shadow {
-  animation: card-levitate-shadow 4.2s ease-in-out infinite;
-}
-
-.animate-levitate-beam {
-  animation: card-levitate-beam 4.2s ease-in-out infinite;
-}
-
-.animate-energy-ring {
-  animation: card-energy-pulse 2.8s ease-in-out infinite;
-}
-
-/* 🌟 卡池科技動態背景系統 (Card Pool Ambient Cyber Animations) */
-@keyframes cyber-scanline {
-  0% {
-    transform: translateY(-100%);
-    opacity: 0;
-  }
-  15% {
-    opacity: 0.65;
-  }
-  85% {
-    opacity: 0.65;
-  }
-  100% {
-    transform: translateY(1000%);
-    opacity: 0;
-  }
-}
-
-@keyframes cyber-circuit-dash {
-  0% {
-    stroke-dashoffset: 100;
-  }
-  100% {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes cyber-orb-drift-1 {
-  0%, 100% {
-    transform: translate(0px, 0px) scale(1);
-    opacity: 0.35;
-  }
-  50% {
-    transform: translate(15px, -20px) scale(1.15);
-    opacity: 0.55;
-  }
-}
-
-@keyframes cyber-orb-drift-2 {
-  0%, 100% {
-    transform: translate(0px, 0px) scale(1);
-    opacity: 0.3;
-  }
-  50% {
-    transform: translate(-20px, 15px) scale(1.1);
-    opacity: 0.5;
-  }
-}
-
 @keyframes cyber-particle-float {
   0% {
     transform: translateY(0px) scale(0.8);
@@ -468,21 +290,12 @@
   }
 }
 
-.animate-cyber-scan {
-  animation: cyber-scanline 7s ease-in-out infinite;
+.animate-card-levitate {
+  animation: card-levitate-float 4.2s ease-in-out infinite;
 }
 
-.animate-circuit-dash {
-  stroke-dasharray: 20 60;
-  animation: cyber-circuit-dash 12s linear infinite;
-}
-
-.animate-orb-1 {
-  animation: cyber-orb-drift-1 9s ease-in-out infinite;
-}
-
-.animate-orb-2 {
-  animation: cyber-orb-drift-2 11s ease-in-out infinite;
+.animate-card-shadow {
+  animation: card-levitate-shadow 4.2s ease-in-out infinite;
 }
 
 .animate-particle-1 {
@@ -497,42 +310,7 @@
   animation: cyber-particle-float 6.2s ease-in-out infinite 2.8s;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    scroll-behavior: auto !important;
-  }
-  .animate-card-levitate,
-  .animate-card-shadow,
-  .animate-levitate-beam,
-  .animate-energy-ring,
-  .animate-led-flow,
-  .animate-led-orbit,
-  .animate-led-flow-fast,
-  .animate-led-glow,
-  .animate-cyber-scan,
-  .animate-circuit-dash,
-  .animate-orb-1,
-  .animate-orb-2,
-  .animate-particle-1,
-  .animate-particle-2,
-  .animate-particle-3,
-  .animate-pulse-slow,
-  .animate-pulse-slowest,
-  .animate-float,
-  .animate-blob,
-  .animate-ping,
-  .animate-bounce {
-    animation: none !important;
-  }
-}
-
-/* 離屏區塊延遲排版與繪製，顯著提升長頁面滑動幀率 */
-.cv-auto {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 480px;
-}
-
-/* 手機底部導覽列：克制的香檳金細框呼吸微光 */
+/* 克制的香檳金細框呼吸微光 */
 @keyframes champagne-border-breathe {
   0%, 100% {
     border-color: rgba(253, 230, 138, 0.22);
@@ -548,27 +326,20 @@
   animation: champagne-border-breathe 4.2s ease-in-out infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .animate-champagne-breathe,
-  .animate-page-enter {
-    animation: none !important;
-  }
-}
-
-/* 前台路由切換進場微浮出轉場（純 GPU 合成層，零重排） */
+/* 前台路由切換絲滑進場轉場（純 GPU 合成層，零重排） */
 @keyframes page-enter-fade-up {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    transform: translate3d(0, 6px, 0) scale(0.996);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .animate-page-enter {
-  animation: page-enter-fade-up 210ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: page-enter-fade-up 240ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) backwards;
 }
 
 /* 精選卡包：低調奢華香檳金斜向流光掃過效果 */
@@ -592,6 +363,24 @@
 
 .animate-foil-sweep {
   animation: foil-featured-sweep 3.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+  }
+  .animate-card-levitate,
+  .animate-card-shadow,
+  .animate-particle-1,
+  .animate-particle-2,
+  .animate-particle-3,
+  .animate-champagne-breathe,
+  .animate-page-enter,
+  .animate-foil-sweep,
+  .animate-ping,
+  .animate-bounce {
+    animation: none !important;
+  }
 }
 
 /* 老手機滑動效能優化：限制重度毛玻璃模糊半徑，大幅降低 GPU 離屏重繪延遲 */

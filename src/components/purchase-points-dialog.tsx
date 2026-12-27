@@ -27,7 +27,6 @@ import {
   setLocalLegalConsent,
   submitUserLegalConsent,
 } from '@/lib/legal-consent';
-import confetti from 'canvas-confetti';
 
 // 儲值包方案定義
 const pointPackages = [
@@ -129,6 +128,7 @@ export function PurchasePointsDialog({
   const [isProcessing, setIsProcessing] = useState(false);
   const [rememberCard, setRememberCard] = useState(true);
   const [agreedTerms, setAgreedTerms] = useState(false);
+  const [highlightTermsError, setHighlightTermsError] = useState(false);
   const [isUnbindingCard, setIsUnbindingCard] = useState(false);
   const [activeCoupons, setActiveCoupons] = useState<
     Array<{ id: string; label: string; bonusRate: number; maxBonus: number; expiresAt: string }>
@@ -174,6 +174,7 @@ export function PurchasePointsDialog({
   useEffect(() => {
     if (isOpen) {
       setAgreedTerms(false);
+      setHighlightTermsError(false);
     }
   }, [isOpen]);
 
@@ -242,11 +243,15 @@ export function PurchasePointsDialog({
       const creditedPoints = pendingOrder.expectedPoints;
       setPendingOrder(null);
       setIsOpen(false);
-      confetti({
-        particleCount: 80,
-        spread: 75,
-        origin: { y: 0.6 },
-      });
+      import('canvas-confetti')
+        .then(({ default: confetti }) => {
+          confetti({
+            particleCount: 80,
+            spread: 75,
+            origin: { y: 0.6 },
+          });
+        })
+        .catch(() => {});
       toast({
         title: '🎉 儲值成功！鑽石已即時入帳',
         description: `已入帳 ${creditedPoints.toLocaleString()} 鑽石，您可直接於本頁繼續抽卡！`,
@@ -366,14 +371,15 @@ export function PurchasePointsDialog({
       toast({ variant: 'destructive', title: '錯誤', description: '您必須先登入才能儲值。' });
       return;
     }
-      if (!agreedTerms) {
-        toast({
-          variant: 'destructive',
-          title: '請先勾選同意條款',
-          description: '儲值前請勾選確認已年滿 18 歲並同意服務條款、點數退費規則與隱私權政策。',
-        });
-        return;
-      }
+    if (!agreedTerms) {
+      setHighlightTermsError(true);
+      toast({
+        variant: 'destructive',
+        title: '請先勾選同意條款',
+        description: '儲值前請先勾選同意服務條款與退費規則。',
+      });
+      return;
+    }
     setIsProcessing(true);
 
     // 同步於點擊事件中開啟置中付款小視窗（避開瀏覽器彈窗攔截），原頁面完全不跳離
@@ -445,41 +451,34 @@ export function PurchasePointsDialog({
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       {children ? <DialogTrigger asChild>{children}</DialogTrigger> : null}
-      <DialogContent className="w-[calc(100vw-24px)] sm:w-full max-w-[480px] max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden rounded-2xl bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] backdrop-blur-2xl border border-amber-300/25 shadow-[0_28px_80px_rgba(0,0,0,0.92)] text-white">
-        {/* 頂部香檳金光線邊條 + 細緻角標 */}
-        <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-30" />
-        <span className="absolute top-2 left-2 w-3 h-3 border-t border-l border-amber-300/45 rounded-tl-[3px] pointer-events-none z-30" aria-hidden="true" />
-        <span className="absolute top-2 right-2 w-3 h-3 border-t border-r border-amber-300/45 rounded-tr-[3px] pointer-events-none z-30" aria-hidden="true" />
+      <DialogContent className="w-[calc(100vw-24px)] sm:w-full max-w-[440px] max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden rounded-2xl bg-[#0a0f1c] backdrop-blur-2xl border border-white/[0.1] shadow-[0_24px_64px_rgba(0,0,0,0.88)] text-white">
+        {/* 頂部香檳金極細光線 */}
+        <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/80 to-transparent pointer-events-none z-30" />
 
-        {/* 1. 精簡頂部標題列（內嵌目前鑽石餘額膠囊，釋放首屏空間） */}
-        <div className="relative px-4 sm:px-5 pt-4 pb-3 border-b border-white/[0.08] overflow-hidden shrink-0">
-          <div className="absolute -top-14 -left-10 w-60 h-28 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.12)_0%,transparent_70%)] pointer-events-none" />
-          <DialogHeader className="relative z-10 text-left pr-9">
+        {/* 1. 極簡頂部標題列 */}
+        <div className="relative px-4 sm:px-5 pt-4 pb-3 border-b border-white/[0.07] shrink-0">
+          <div className="absolute -top-12 -left-10 w-56 h-24 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.1)_0%,transparent_70%)] pointer-events-none" />
+          <DialogHeader className="relative z-10 text-left pr-8">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-300/[0.16] via-[#12192c] to-black/80 border border-amber-300/40 flex items-center justify-center shrink-0">
-                  <DiamondIcon className="h-4.5 w-4.5 drop-shadow-[0_0_8px_rgba(34,211,238,0.5)]" />
-                </div>
+                <span className="w-[3px] h-7 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" aria-hidden="true" />
                 <div className="min-w-0">
                   <DialogTitle className="text-base sm:text-lg font-black font-headline tracking-wide leading-tight flex items-center gap-1">
                     <span className="text-white">鑽石</span>
-                    <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
-                      儲值
-                    </span>
+                    <span className="text-[#FDE68A]">儲值</span>
                   </DialogTitle>
                   <DialogDescription className="text-slate-400 text-[11px] leading-tight mt-0.5">
                     {isBonusActive && bonusMultiplier > 1 ? (
                       <span className="text-[#FDE68A] font-bold">限時 {bonusMultiplier}X 加贈中</span>
                     ) : (
-                      <>最高享 <span className="text-[#FDE68A] font-bold tabular-nums">{maxBonusPct}%</span> 加贈 · 即時入帳</>
+                      <>最高加贈 <span className="text-[#FDE68A] font-bold tabular-nums">{maxBonusPct}%</span> · 即時入帳</>
                     )}
                   </DialogDescription>
                 </div>
               </div>
 
               {user && (
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 border border-white/[0.1] shrink-0">
-                  <span className="text-[10px] text-slate-400 hidden sm:inline">餘額</span>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] shrink-0">
                   <DiamondIcon className="w-3.5 h-3.5 shrink-0" />
                   <RefinedPoints
                     value={userProfile?.points ?? 0}
@@ -492,32 +491,26 @@ export function PurchasePointsDialog({
             </div>
           </DialogHeader>
 
-          {isFirstDepositEligible && (
-            <div className="relative z-10 mt-2.5 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-400/[0.14] via-amber-400/[0.08] to-transparent border border-amber-300/45 flex items-center justify-between gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 font-black text-[#FDE68A] min-w-0">
-                <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <span className="truncate">首儲限定：首次儲值不限金額，免費加贈抽卡券 ×1</span>
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02] text-[10px] font-black whitespace-nowrap shrink-0">
-                自動入帳
-              </span>
-            </div>
-          )}
-
-          {safeShortfall > 0 && (
-            <div className="relative z-10 mt-2.5 px-3 py-1.5 rounded-xl bg-amber-400/[0.1] border border-amber-300/40 flex items-center justify-between gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 font-bold text-[#FDE68A] tabular-nums">
+          {/* 精簡單行提醒條（首儲加贈／餘額缺口，無厚重雙層外框） */}
+          {safeShortfall > 0 ? (
+            <div className="relative z-10 mt-2.5 flex items-center justify-between gap-2 text-[11px] text-[#FDE68A] bg-amber-400/[0.08] rounded-lg px-2.5 py-1.5">
+              <span className="inline-flex items-center gap-1.5 font-bold tabular-nums">
                 <Zap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 <span>還差 {safeShortfall.toLocaleString()} 鑽即可開抽</span>
               </span>
-              <span className="text-[10px] font-semibold text-amber-200/80 whitespace-nowrap">已自動推薦</span>
+              <span className="text-[10px] font-semibold text-amber-200/80 whitespace-nowrap">已選最佳方案</span>
             </div>
-          )}
+          ) : isFirstDepositEligible ? (
+            <div className="relative z-10 mt-2.5 flex items-center gap-1.5 text-[11px] font-bold text-[#FDE68A] bg-amber-400/[0.08] rounded-lg px-2.5 py-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span className="truncate">首儲限定：不限金額自動加贈抽卡券 ×1</span>
+            </div>
+          ) : null}
         </div>
 
-        {/* 2. 六方案一屏全覽格（3×2 精煉留白，完整呈現不截斷） */}
-        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.03),transparent_70%)]">
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-3 pt-1">
+        {/* 2. 六方案精簡 3×2 選擇格（零重疊、無巢狀膠囊、基準線對齊） */}
+        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-3.5">
+          <div className="grid grid-cols-3 gap-2.5">
             {effectivePackages.map((pkg) => {
               const isSelected = selectedPackage.price === pkg.price;
               const isRecommended = recommendedPkgPrice === pkg.price;
@@ -527,73 +520,79 @@ export function PurchasePointsDialog({
                   type="button"
                   onClick={() => setSelectedPackage({ ...pkg, bonus: pkg.bonus ?? 0 })}
                   className={cn(
-                    'group relative flex flex-col items-center justify-between px-2 sm:px-2.5 pt-3.5 pb-2.5 rounded-xl border transition-all duration-200 text-center outline-none cursor-pointer min-h-[104px]',
+                    'group relative flex flex-col justify-between p-2.5 rounded-xl border text-center outline-none cursor-pointer transition-[transform,background-color,border-color,box-shadow] duration-150 ease-out-expo active:scale-[0.97]',
                     isSelected
-                      ? 'bg-gradient-to-b from-amber-400/[0.15] via-[#121a2e] to-[#0a0f1c] border-amber-300/75 shadow-[inset_0_1px_0_rgba(253,230,138,0.32),0_10px_24px_rgba(245,158,11,0.16)]'
+                      ? 'bg-gradient-to-b from-amber-300/[0.15] via-amber-400/[0.06] to-white/[0.02] border-amber-300/70 shadow-[inset_0_1px_0_rgba(255,251,235,0.28),0_8px_22px_rgba(245,158,11,0.14)]'
                       : isRecommended
-                      ? 'bg-amber-400/[0.06] border-amber-300/45 hover:border-amber-300/65'
-                      : 'bg-white/[0.03] border-white/[0.08] hover:border-amber-300/35 hover:bg-white/[0.05]'
+                      ? 'bg-amber-400/[0.05] border-amber-300/40 [@media(hover:hover)]:hover:border-amber-300/65'
+                      : 'bg-white/[0.03] border-white/[0.08] [@media(hover:hover)]:hover:border-white/[0.2] [@media(hover:hover)]:hover:bg-white/[0.05]'
                   )}
                 >
-                  {/* 加贈／推薦角標 */}
-                  {(pkg.bonus || isRecommended) ? (
-                    <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-10">
-                      <div className={cn(
-                        'text-[10px] font-black px-2 py-0.5 rounded-full shadow border whitespace-nowrap tracking-wide leading-none tabular-nums',
-                        pkg.isDoubleEvent
-                          ? 'bg-gradient-to-r from-amber-400 to-rose-500 text-white border-amber-200/60'
-                          : 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200/80'
-                      )}>
+                  {/* 頂列：左角標（內嵌不跨行撞框）＋右選中勾 */}
+                  <div className="flex items-center justify-between h-4 mb-1.5">
+                    {(pkg.bonus || isRecommended) ? (
+                      <span
+                        className={cn(
+                          'text-[9.5px] font-black px-1.5 py-0.5 rounded-full leading-none tabular-nums tracking-tight whitespace-nowrap',
+                          pkg.isDoubleEvent
+                            ? 'bg-gradient-to-r from-amber-400 to-rose-500 text-white'
+                            : 'bg-amber-300/20 text-[#FDE68A] border border-amber-300/35'
+                        )}
+                      >
                         {isRecommended
-                          ? (pkg.bonus ? `推薦 +${pkg.bonus}%` : '剛好夠抽')
+                          ? (pkg.bonus ? `推薦 +${pkg.bonus}%` : '推薦')
                           : pkg.isDoubleEvent
-                          ? `+${pkg.bonus}% (${bonusMultiplier}X)`
+                          ? `+${pkg.bonus}%`
                           : `+${pkg.bonus}%`}
-                      </div>
-                    </div>
-                  ) : null}
+                      </span>
+                    ) : (
+                      <span />
+                    )}
 
-                  {/* 選中勾選標記 */}
-                  {isSelected && (
-                    <div className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[#FDE68A] text-[#120d02] flex items-center justify-center shadow">
-                      <Check className="w-2.5 h-2.5 stroke-[3.2]" />
-                    </div>
-                  )}
-
-                  {/* 鑽石總數 */}
-                  <div className="flex items-center justify-center gap-1 mt-1">
-                    <RefinedPoints
-                      value={pkg.points}
-                      currency="diamond"
-                      size="base"
-                      variant="luxury"
-                      className="font-black"
-                    />
-                    <DiamondIcon className={cn(
-                      'w-3.5 h-3.5 shrink-0 transition-transform duration-200',
-                      isSelected ? 'drop-shadow-[0_0_8px_rgba(34,211,238,0.75)] scale-105' : 'opacity-85'
-                    )} />
-                  </div>
-
-                  {/* 有加贈才顯示金色贈鑽字，一般方案留白更俐落 */}
-                  <div className="h-3.5 flex items-center justify-center mt-0.5 w-full">
-                    {pkg.bonusPoints > 0 && (
-                      <span className={cn(
-                        'text-[10px] font-bold tabular-nums whitespace-nowrap',
-                        isSelected ? 'text-[#FDE68A]' : 'text-amber-300/85'
-                      )}>
-                        +{pkg.bonusPoints.toLocaleString()} 鑽
+                    {isSelected && (
+                      <span className="w-4 h-4 rounded-full bg-[#FDE68A] text-[#120d02] flex items-center justify-center shrink-0">
+                        <Check className="w-2.5 h-2.5 stroke-[3.2]" />
                       </span>
                     )}
                   </div>
 
-                  {/* NT$ 金額膠囊 */}
+                  {/* 中央主數值（六格水平對齊） */}
+                  <div className="flex flex-col items-center justify-center py-0.5">
+                    <div className="flex items-center justify-center gap-1">
+                      <RefinedPoints
+                        value={pkg.points}
+                        currency="diamond"
+                        size="base"
+                        variant="luxury"
+                        className="font-black"
+                      />
+                      <DiamondIcon
+                        className={cn(
+                          'w-3.5 h-3.5 shrink-0 transition-transform duration-150',
+                          isSelected ? 'scale-105' : 'opacity-80'
+                        )}
+                      />
+                    </div>
+                    <span
+                      className={cn(
+                        'h-3.5 mt-0.5 text-[10px] font-bold tabular-nums leading-tight',
+                        pkg.bonusPoints > 0
+                          ? (isSelected ? 'text-[#FDE68A]' : 'text-amber-300/80')
+                          : 'text-transparent select-none'
+                      )}
+                      aria-hidden={pkg.bonusPoints <= 0}
+                    >
+                      {pkg.bonusPoints > 0 ? `+${pkg.bonusPoints.toLocaleString()} 鑽` : '—'}
+                    </span>
+                  </div>
+
+                  {/* 底部純粹金額（移除巢狀黑底膠囊，更乾淨） */}
                   <div
                     className={cn(
-                      'w-full text-[11px] font-numbers font-bold mt-2 py-1 rounded-lg transition-colors tabular-nums border',
+                      'mt-2 pt-1.5 border-t text-[11px] font-numbers font-bold tabular-nums transition-colors',
                       isSelected
-                        ? 'bg-amber-400/15 text-[#FDE68A] border-amber-300/45'
-                        : 'bg-black/40 text-slate-300 border-white/[0.07] group-hover:border-white/15'
+                        ? 'border-amber-300/30 text-[#FDE68A]'
+                        : 'border-white/[0.06] text-slate-300 [@media(hover:hover)]:group-hover:text-white'
                     )}
                   >
                     NT$ {pkg.price.toLocaleString()}
@@ -604,25 +603,24 @@ export function PurchasePointsDialog({
           </div>
         </div>
 
-        {/* 3. 極簡底部結帳與安全支付艙 */}
-        <div className="relative z-10 bg-black/45 border-t border-white/[0.08] px-4 sm:px-5 py-3.5 space-y-2.5 shrink-0">
-          {/* 本次實得精簡摘要 */}
-          <div className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-1.5 text-slate-300 min-w-0">
-              <Sparkles className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
-              <span className="font-semibold shrink-0">本次實得</span>
+        {/* 3. 精簡結帳區（去框降噪、單側勾選對齊、即時引導） */}
+        <div className="relative z-10 bg-black/40 border-t border-white/[0.07] px-4 sm:px-5 py-3.5 space-y-2.5 shrink-0">
+          {/* 實得摘要 */}
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-1.5 text-slate-300 min-w-0 flex-wrap">
+              <span className="font-semibold text-slate-400 shrink-0">實得</span>
               {(currentSelectedPkg.bonusPoints + vipExtraDiamonds + couponExtraDiamonds) > 0 && (
-                <span className="text-[10.5px] font-bold text-[#FDE68A] bg-amber-400/12 border border-amber-300/30 rounded-full px-2 py-0.5 tabular-nums truncate">
+                <span className="text-[10px] font-bold text-[#FDE68A] bg-amber-400/12 rounded-full px-1.5 py-0.5 tabular-nums whitespace-nowrap">
                   含贈 +{(currentSelectedPkg.bonusPoints + vipExtraDiamonds + couponExtraDiamonds).toLocaleString()}
                 </span>
               )}
               {isFirstDepositEligible && (
-                <span className="text-[10.5px] font-black text-emerald-300 bg-emerald-500/15 border border-emerald-400/35 rounded-full px-2 py-0.5 whitespace-nowrap shrink-0">
-                  + 免費券 ×1
+                <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/12 rounded-full px-1.5 py-0.5 whitespace-nowrap">
+                  + 抽卡券 ×1
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               <RefinedPoints
                 value={totalReceiveDiamonds}
                 currency="diamond"
@@ -635,13 +633,11 @@ export function PurchasePointsDialog({
           </div>
 
           {pendingOrder && (
-            <div className="rounded-xl bg-amber-400/[0.08] border border-amber-300/40 px-3 py-2 flex items-center justify-between gap-2">
+            <div className="rounded-xl bg-amber-400/[0.08] border border-amber-300/35 px-3 py-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <Loader2 className="w-4 h-4 text-[#FDE68A] animate-spin shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-xs font-black text-[#FDE68A] truncate">
-                    等待付款完成入帳中…
-                  </p>
+                  <p className="text-xs font-bold text-[#FDE68A] truncate">等待付款入帳中…</p>
                   <p className="text-[10px] text-slate-300 truncate tabular-nums">
                     NT$ {pendingOrder.price.toLocaleString()} → {pendingOrder.expectedPoints.toLocaleString()} 鑽
                   </p>
@@ -651,7 +647,7 @@ export function PurchasePointsDialog({
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
+                  variant="glass"
                   onClick={() => {
                     if (popupRef.current && !popupRef.current.closed) {
                       popupRef.current.focus();
@@ -659,7 +655,7 @@ export function PurchasePointsDialog({
                       setPendingOrder(null);
                     }
                   }}
-                  className="h-7 px-2 rounded-lg border-amber-300/40 bg-amber-400/15 hover:bg-amber-400/25 text-[#FDE68A] text-[11px] font-bold cursor-pointer gap-1"
+                  className="h-7 px-2 text-[11px] gap-1"
                 >
                   <ExternalLink className="w-3 h-3" />
                   <span>視窗</span>
@@ -669,7 +665,7 @@ export function PurchasePointsDialog({
                   size="sm"
                   variant="ghost"
                   onClick={() => setPendingOrder(null)}
-                  className="h-7 px-2 rounded-lg text-slate-400 hover:text-white text-[11px] cursor-pointer"
+                  className="h-7 px-2 text-slate-400 text-[11px]"
                 >
                   取消
                 </Button>
@@ -690,22 +686,21 @@ export function PurchasePointsDialog({
               ? Math.max(1, Math.ceil((new Date(activeCoupon.expiresAt).getTime() - Date.now()) / 3600000))
               : 0;
             return (
-              <div className="rounded-xl bg-amber-400/[0.1] border border-amber-300/40 px-3 py-2 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[11px] font-black text-[#FDE68A] truncate tabular-nums">
-                    🎟️ {activeCoupon.label} · 剩 {remainHours}h {selectedCouponId ? `(+${estBonus.toLocaleString()} 鑽)` : ''}
-                  </div>
+              <div className="rounded-xl bg-amber-400/[0.08] border border-amber-300/35 px-3 py-1.5 flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold text-[#FDE68A] truncate tabular-nums">
+                  {activeCoupon.label} · 剩 {remainHours}h {selectedCouponId ? `(+${estBonus.toLocaleString()} 鑽)` : ''}
                 </div>
                 <button
                   type="button"
                   onClick={() =>
                     setSelectedCouponId((prev) => (prev ? null : activeCoupon.id))
                   }
-                  className={`shrink-0 px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition-colors cursor-pointer ${
+                  className={cn(
+                    'shrink-0 px-2 py-0.5 rounded-lg text-[10.5px] font-bold border transition-colors cursor-pointer',
                     selectedCouponId
-                      ? 'bg-amber-400/20 border-amber-300/60 text-[#FDE68A]'
-                      : 'bg-white/[0.04] border-white/[0.12] text-slate-400 hover:text-white'
-                  }`}
+                      ? 'bg-amber-400/20 border-amber-300/55 text-[#FDE68A]'
+                      : 'bg-white/[0.04] border-white/[0.12] text-slate-400 [@media(hover:hover)]:hover:text-white'
+                  )}
                 >
                   {selectedCouponId ? '已套用' : '套用'}
                 </button>
@@ -713,90 +708,111 @@ export function PurchasePointsDialog({
             );
           })()}
 
-          {/* 精簡單行記憶卡號切換 */}
-          {savedCard?.card4No ? (
-            <div className="rounded-xl bg-white/[0.03] border border-amber-300/25 px-3 py-1.5 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0 text-[11px] text-slate-200 font-medium truncate tabular-nums">
-                <CreditCard className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
-                <span className="truncate">
-                  已記憶卡號 •••• {savedCard.card4No}
-                  {savedCard.cardBankName ? ` (${savedCard.cardBankName})` : ''}
+          {/* 精簡勾選列：記憶卡號 ＋ 服務條款統一靠左對齊，去除多餘外框 */}
+          <div className="space-y-1.5 pt-0.5">
+            {savedCard?.card4No ? (
+              <div className="flex items-center justify-between gap-2 px-1 py-0.5 text-[11px] text-slate-300">
+                <span className="flex items-center gap-1.5 min-w-0 truncate tabular-nums">
+                  <CreditCard className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+                  <span className="truncate">
+                    已記憶 •••• {savedCard.card4No}
+                    {savedCard.cardBankName ? ` (${savedCard.cardBankName})` : ''}
+                  </span>
                 </span>
+                <button
+                  type="button"
+                  onClick={handleUnbindCard}
+                  disabled={isUnbindingCard}
+                  className="shrink-0 inline-flex items-center gap-1 text-[10.5px] font-semibold text-slate-400 [@media(hover:hover)]:hover:text-rose-300 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isUnbindingCard ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
+                  <span>解除</span>
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleUnbindCard}
-                disabled={isUnbindingCard}
-                className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10.5px] font-bold text-slate-400 hover:text-rose-300 transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {isUnbindingCard ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
-                <span>解除</span>
-              </button>
-            </div>
-          ) : (
-            <label className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.025] border border-white/[0.07] hover:border-amber-300/30 px-3 py-2 cursor-pointer select-none transition-colors">
-              <div className="flex items-center gap-2 min-w-0 text-[11px] text-slate-300">
-                <CreditCard className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
-                <span className="truncate">記住卡號加速下次結帳（PAYUNi 加密）</span>
-              </div>
+            ) : (
               <button
                 type="button"
                 role="checkbox"
                 aria-checked={rememberCard}
                 onClick={() => setRememberCard((prev) => !prev)}
-                className={cn(
-                  'w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0',
-                  rememberCard
-                    ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
-                    : 'bg-black/40 border-white/25 text-transparent'
-                )}
+                className="w-full flex items-center gap-2 px-1 py-0.5 text-left text-[11px] text-slate-400 [@media(hover:hover)]:hover:text-slate-200 transition-colors cursor-pointer select-none"
               >
-                <Check className="w-3 h-3 stroke-[3]" />
+                <span
+                  className={cn(
+                    'w-4 h-4 rounded-[5px] flex items-center justify-center border transition-colors shrink-0',
+                    rememberCard
+                      ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
+                      : 'bg-white/[0.04] border-white/25 text-transparent'
+                  )}
+                >
+                  <Check className="w-3 h-3 stroke-[3]" />
+                </span>
+                <span className="truncate">記住卡號加速下次結帳（PAYUNi 加密）</span>
               </button>
-            </label>
-          )}
+            )}
 
-          {/* 儲值前主動勾選同意條款（每次儲值皆明確呈現以符合金流與消保規範） */}
-          <label className="flex items-start gap-2 rounded-xl bg-amber-400/[0.06] border border-amber-300/35 px-3 py-2 cursor-pointer select-none">
+            {/* 儲值前主動勾選同意條款（維持每次開啟需主動勾選） */}
             <button
               type="button"
               role="checkbox"
               aria-checked={agreedTerms}
-              onClick={() => setAgreedTerms((prev) => !prev)}
+              onClick={() => {
+                setAgreedTerms((prev) => !prev);
+                setHighlightTermsError(false);
+              }}
               className={cn(
-                'mt-0.5 w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0',
-                agreedTerms
-                  ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
-                  : 'bg-black/50 border-amber-300/50 text-transparent'
+                'w-full flex items-start gap-2 rounded-xl px-2 py-1.5 text-left transition-colors cursor-pointer select-none border',
+                highlightTermsError && !agreedTerms
+                  ? 'bg-rose-500/10 border-rose-400/50'
+                  : agreedTerms
+                  ? 'bg-transparent border-transparent'
+                  : 'bg-white/[0.025] border-white/[0.07] [@media(hover:hover)]:hover:border-amber-300/35'
               )}
             >
-              <Check className="w-3 h-3 stroke-[3]" />
-            </button>
-            <span className="text-[10.5px] text-slate-200 leading-snug">
-              我已滿 18 歲並同意{' '}
-              <Link
-                href="/legal"
-                target="_blank"
-                onClick={(e) => e.stopPropagation()}
-                className="text-[#FDE68A] underline underline-offset-2 font-bold"
+              <span
+                className={cn(
+                  'mt-0.5 w-4 h-4 rounded-[5px] flex items-center justify-center border transition-colors shrink-0',
+                  agreedTerms
+                    ? 'bg-[#FDE68A] border-[#FDE68A] text-[#120d02]'
+                    : highlightTermsError
+                    ? 'bg-rose-500/15 border-rose-400 text-transparent'
+                    : 'bg-white/[0.04] border-amber-300/50 text-transparent'
+                )}
               >
-                服務條款、點數退費規則與隱私權政策
-              </Link>
-              （了解線上抽卡屬數位完成服務不適用 7 日鑑賞期）
-            </span>
-          </label>
+                <Check className="w-3 h-3 stroke-[3]" />
+              </span>
+              <span className="text-[11px] text-slate-300 leading-snug">
+                我已滿 18 歲並同意{' '}
+                <Link
+                  href="/legal"
+                  target="_blank"
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-[#FDE68A] underline underline-offset-2 font-semibold"
+                >
+                  服務條款與退費規則
+                </Link>
+                <span className="text-slate-400">（數位抽卡不適用 7 日鑑賞期）</span>
+                {highlightTermsError && !agreedTerms && (
+                  <span className="block text-[10.5px] font-bold text-rose-400 mt-0.5">
+                    請先勾選此項以繼續支付
+                  </span>
+                )}
+              </span>
+            </button>
+          </div>
 
-          {/* 主支付按鈕 */}
+          {/* 主支付按鈕：常駐清晰香檳金箔質感，未勾選點擊時精準引導不死灰 */}
           <Button
+            variant="luxury"
             onClick={handlePurchase}
-            disabled={isProcessing || !agreedTerms}
-            className="w-full h-11 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-sm shadow-[0_10px_28px_rgba(245,158,11,0.28)] transition-[filter,transform] active:scale-[0.98] disabled:opacity-45 cursor-pointer"
+            disabled={isProcessing}
+            className="w-full h-11 text-sm"
           >
             {isProcessing ? (
-              <div className="flex items-center gap-1.5">
+              <span className="flex items-center gap-1.5">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>開啟安全付款視窗中...</span>
-              </div>
+                <span>連線安全金流中…</span>
+              </span>
             ) : (
               <span className="flex items-center justify-center gap-1.5 tabular-nums">
                 <span>立即支付 NT$ {currentSelectedPkg.price.toLocaleString()}</span>
@@ -805,13 +821,10 @@ export function PurchasePointsDialog({
             )}
           </Button>
 
-          {/* 精簡單行金流與安全說明 */}
-          <div className="flex items-center justify-center gap-1.5 text-[10.5px] text-slate-400 pt-0.5 flex-wrap">
+          {/* 精簡單行金流信任標記 */}
+          <div className="flex items-center justify-center gap-1.5 text-[10.5px] text-slate-400">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>信用卡 · Apple Pay · ATM ｜ PAYUNi 安全入帳 ·</span>
-            <Link href="/legal" target="_blank" className="text-amber-200/80 hover:text-[#FDE68A] underline underline-offset-2">
-              退費與條款
-            </Link>
+            <span>信用卡 · Apple Pay · ATM · PAYUNi 安全加密入帳</span>
           </div>
         </div>
       </DialogContent>

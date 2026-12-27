@@ -92,7 +92,7 @@ function CardFanShowcase({
       {preview.map((card, idx) => (
         <div
           key={card.id}
-          className={`relative ${cardSizeCls} rounded-md md:rounded-lg overflow-hidden border border-white/25 bg-[#050811] shadow-[0_8px_18px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] shrink-0 ${getFanStyle(
+          className={`relative ${cardSizeCls} rounded-md md:rounded-lg overflow-hidden border border-white/25 bg-[#050811] shadow-[0_8px_18px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-out-expo shrink-0 ${getFanStyle(
             idx
           )}`}
         >
@@ -257,7 +257,7 @@ function ComboOptionCard({
     <button
       type="button"
       onClick={onSelect}
-      className={`group relative w-full text-left rounded-xl md:rounded-2xl border p-1.5 sm:p-2 md:px-3 md:py-2.5 backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.985] cursor-pointer overflow-hidden flex flex-col justify-between ${
+      className={`group relative w-full text-left rounded-xl md:rounded-2xl border p-1.5 sm:p-2 md:px-3 md:py-2.5 backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] cursor-pointer overflow-hidden flex flex-col justify-between ${
         isActive
           ? 'border-amber-300/80 bg-gradient-to-br from-amber-400/[0.22] via-[#13182b]/80 to-[#080d18]/80 shadow-[inset_0_1px_0_rgba(253,230,138,0.35),0_12px_30px_rgba(251,191,36,0.22)]'
           : `${palette.surface} ${palette.hoverSurface} shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_24px_rgba(0,0,0,0.48)] [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_16px_34px_rgba(0,0,0,0.68)]`
@@ -298,11 +298,10 @@ function ComboOptionCard({
         )}
       </div>
 
-      {/* 中央奢華光學展台（對應各卡片專屬金屬底色光暈＋純卡圖） */}
+      {/* 中央奢華光學展台 */}
       <div
         className={`relative rounded-lg md:rounded-xl border ${palette.stageBg} pt-2 pb-3 px-1 md:pt-2.5 md:pb-3.5 md:px-2 flex items-center justify-center min-h-[84px] sm:min-h-[98px] md:min-h-[116px] xl:min-h-[124px] overflow-hidden`}
       >
-        {/* 手機版右上角微型徽章／勾選 */}
         {isActive ? (
           <span className="md:hidden absolute top-1 right-1 z-40 inline-flex h-4 w-4 items-center justify-center rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02] shadow">
             <Check className="h-2.5 w-2.5 stroke-[3]" />
@@ -317,13 +316,11 @@ function ComboOptionCard({
           )
         )}
 
-        {/* 對應色系柔和背光聚光燈 */}
         <div
           className="pointer-events-none absolute inset-0 opacity-75 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity duration-200"
           style={{ background: palette.stageSpotlight }}
         />
 
-        {/* 展台水平微光地平線 */}
         <div
           className={`pointer-events-none absolute inset-x-4 bottom-2 h-[1px] bg-gradient-to-r from-transparent ${palette.horizonLine} to-transparent`}
           aria-hidden="true"
@@ -331,7 +328,6 @@ function ComboOptionCard({
 
         <CardFanShowcase cards={combo.cards} size="md" />
 
-        {/* 最大賞價值微標 */}
         {maxCardValue > 0 && (
           <span className="hidden sm:inline-flex items-center gap-0.5 absolute bottom-1 right-1.5 z-40 rounded-full border border-white/[0.12] bg-[#060a14]/90 px-1.5 py-[1px] text-[9.5px] font-bold text-slate-300 tabular-nums backdrop-blur-md">
             <span className="text-amber-300/85">最高</span>
@@ -394,7 +390,6 @@ export function WishComboSelector({
 
   return (
     <section className="mx-auto max-w-7xl px-2.5 sm:px-4 pt-1.5 md:pt-2 pb-4 md:pb-5">
-      {/* 無外框沉浸式排版：背景星空與流星直接穿透融合 */}
       <div className="relative space-y-2.5 md:space-y-3">
         {/* 極簡單排標題列 + 曜石深槽運動分類切換器 */}
         <div className="relative flex items-center justify-between gap-2 pb-2 md:pb-2.5 border-b border-white/[0.08]">
@@ -413,7 +408,7 @@ export function WishComboSelector({
                   key={sp.id}
                   type="button"
                   onClick={() => onChangeSport(sp.id)}
-                  className={`shrink-0 rounded-full px-2.5 py-1 md:px-3 md:py-1 text-[11px] md:text-xs font-bold transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.96] cursor-pointer ${
+                  className={`shrink-0 rounded-full px-2.5 py-1 md:px-3 md:py-1 text-[11px] md:text-xs font-bold transition-[background-color,color,box-shadow,transform] duration-150 ease-out-expo active:scale-[0.96] cursor-pointer ${
                     active
                       ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_2px_10px_rgba(251,191,36,0.32)]'
                       : 'text-slate-300 [@media(hover:hover)]:hover:text-white [@media(hover:hover)]:hover:bg-white/[0.05]'
@@ -517,13 +512,12 @@ export function WishComboSelector({
                       onSelectCombo(dailyRandomCombo);
                     }
                   }}
-                  className={`group relative rounded-xl md:rounded-2xl border p-2.5 md:px-4 md:py-2.5 backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.985] cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-3 overflow-hidden ${
+                  className={`group relative rounded-xl md:rounded-2xl border p-2.5 md:px-4 md:py-2.5 backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-3 overflow-hidden ${
                     activeComboId === dailyRandomCombo.id
                       ? 'border-amber-300/80 bg-gradient-to-r from-[#36260c]/85 via-[#181622]/78 to-[#0a0e19]/75 shadow-[inset_0_1px_0_rgba(253,230,138,0.32),0_12px_32px_rgba(251,191,36,0.2)]'
                       : 'border-amber-300/40 bg-gradient-to-r from-[#2c1f0b]/78 via-[#14141f]/70 to-[#090d17]/70 shadow-[inset_0_1px_0_rgba(253,230,138,0.18),0_10px_24px_rgba(0,0,0,0.48)] [@media(hover:hover)]:hover:border-amber-300/70 [@media(hover:hover)]:hover:from-[#38270d]/85 [@media(hover:hover)]:hover:-translate-y-0.5'
                   }`}
                 >
-                  {/* 手機版頂列 */}
                   <div className="flex md:hidden items-center justify-between gap-1">
                     <span className="inline-flex items-center gap-1 text-[11px] font-black text-[#FDE68A] truncate">
                       <Dices className="h-3.5 w-3.5 shrink-0" />
@@ -544,7 +538,6 @@ export function WishComboSelector({
                     </button>
                   </div>
 
-                  {/* 卡片與金額 */}
                   <div className="flex items-center gap-2 md:gap-3 min-w-0">
                     <div
                       key={dailyRandomCombo.id}
@@ -586,7 +579,6 @@ export function WishComboSelector({
                     </div>
                   </div>
 
-                  {/* 桌機版右側並排操作 */}
                   <div className="hidden md:flex items-center gap-2 shrink-0">
                     <button
                       type="button"
@@ -613,7 +605,7 @@ export function WishComboSelector({
               <button
                 type="button"
                 onClick={onSelectCustom}
-                className={`group relative rounded-xl md:rounded-2xl border border-slate-300/20 bg-gradient-to-r from-[#182238]/76 via-[#0f1628]/70 to-[#080c16]/72 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_10px_24px_rgba(0,0,0,0.48)] [@media(hover:hover)]:hover:border-amber-300/55 [@media(hover:hover)]:hover:from-[#1f2c46]/82 [@media(hover:hover)]:hover:-translate-y-0.5 active:scale-[0.985] p-2.5 md:px-4 md:py-2.5 transition-[transform,border-color,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-3 text-left ${
+                className={`group relative rounded-xl md:rounded-2xl border border-slate-300/20 bg-gradient-to-r from-[#182238]/76 via-[#0f1628]/70 to-[#080c16]/72 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_10px_24px_rgba(0,0,0,0.48)] [@media(hover:hover)]:hover:border-amber-300/55 [@media(hover:hover)]:hover:from-[#1f2c46]/82 [@media(hover:hover)]:hover:-translate-y-0.5 active:scale-[0.985] p-2.5 md:px-4 md:py-2.5 transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out-expo cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-3 text-left ${
                   !dailyRandomCombo ? 'col-span-2' : ''
                 }`}
               >

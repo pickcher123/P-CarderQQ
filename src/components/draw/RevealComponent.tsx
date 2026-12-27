@@ -81,7 +81,7 @@ export function RevealComponent({
             )}
 
             <div className={cn(
-                "relative p-1 bg-slate-900 border-[4px] md:border-[5px] rounded-[2.2rem] shadow-2xl overflow-hidden w-full transition-[border-color,transform] duration-250 ease-[cubic-bezier(0.23,1,0.32,1)]",
+                "relative p-1 bg-slate-900 border-[4px] md:border-[5px] rounded-[2.2rem] shadow-2xl overflow-hidden w-full transition-[border-color,transform] duration-250 ease-out-expo",
                 isLegendaryRevealed
                     ? "border-amber-400 shadow-[0_0_85px_rgba(245,158,11,1),0_0_160px_rgba(251,191,36,0.75),inset_0_0_30px_rgba(254,240,138,0.85)] ring-4 ring-amber-300/90 scale-[1.03]"
                     : (step === 'revealing' && revealPercent === 100 && visual.glow),
@@ -154,7 +154,7 @@ export function RevealComponent({
                             "absolute inset-0 z-30 bg-[#0a0f1c] rounded-[1.1rem] sm:rounded-[1.3rem] border-2 sm:border-[3px] border-amber-300/45 flex flex-col items-center justify-center pointer-events-none select-none shadow-[inset_0_0_24px_rgba(251,191,36,0.16)]",
                             isSqueezing || isChanging
                                 ? "transition-none"
-                                : "transition-[clip-path,opacity] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                                : "transition-[clip-path,opacity] duration-400 ease-out-smooth",
                             revealPercent >= 100 ? "opacity-0 invisible" : "opacity-100"
                         )} 
                         style={{ clipPath: peelGeo.coverClipPath }} 
@@ -193,7 +193,7 @@ export function RevealComponent({
                                 "absolute inset-0 z-40 pointer-events-none select-none",
                                 isSqueezing
                                     ? "transition-none"
-                                    : "transition-[clip-path,opacity] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                                    : "transition-[clip-path,opacity] duration-400 ease-out-smooth"
                             )}
                             style={{
                                 clipPath: peelGeo.flapClipPath,
@@ -208,7 +208,7 @@ export function RevealComponent({
                     variant="ghost" 
                     size="sm" 
                     onClick={completeReveal}
-                    className="mt-4 h-8 px-6 rounded-full bg-white/10 border border-white/20 text-[10px] font-black text-primary uppercase tracking-[0.2em] hover:bg-primary/20 transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] shadow-xl"
+                    className="mt-4 h-8 px-6 rounded-full bg-white/10 border border-white/20 text-[10px] font-black text-primary uppercase tracking-[0.2em] hover:bg-primary/20 transition-[background-color,color,transform] duration-150 ease-out-expo active:scale-[0.97] shadow-xl"
                 >
                     <FastForward className="w-3 h-3 mr-1.5" /> 快速開獎 SKIP
                 </Button>

@@ -1348,7 +1348,6 @@ export default function UnifiedMemberCenterPage() {
     const [phone, setPhone] = useState('');
     const [address, setAddress] = useState('');
     const [isSaving, setIsSaving] = useState(false);
-    const [isCopiedUid, setIsCopiedUid] = useState(false);
     const [isCopiedMemberNo, setIsCopiedMemberNo] = useState(false);
     const [activeTab, setActiveTab] = useState<string>('vip');
 
@@ -1549,14 +1548,6 @@ export default function UnifiedMemberCenterPage() {
         setTimeout(() => setIsCopiedMemberNo(false), 2000);
     };
 
-    const handleCopyUid = () => {
-        if (!userProfile?.id) return;
-        navigator.clipboard.writeText(userProfile.id);
-        setIsCopiedUid(true);
-        toast({ title: "已複製 UID", description: userProfile.id });
-        setTimeout(() => setIsCopiedUid(false), 2000);
-    };
-
     if (!isMounted || isUserLoading || isProfileLoading) {
         return (
             <div className="container py-32 text-center flex flex-col items-center gap-4">
@@ -1601,147 +1592,204 @@ export default function UnifiedMemberCenterPage() {
                 </h1>
             </div>
 
-            {/* === 區塊一（一體化）：尊榮會員名片 × 資產銘牌 × 四欄數據列 === */}
-            <div className="relative z-10 rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.8)] overflow-hidden">
-                {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
-                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
-                <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
-                <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
-                <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
-                <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
-                <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
-                <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
+            {/* === 主體版面：手機上下堆疊 / 電腦版左右分欄（左側固定會員側欄 + 右側主控台） === */}
+            <div className="relative z-10 flex flex-col gap-4 sm:gap-6 lg:grid lg:grid-cols-[268px_minmax(0,1fr)] lg:gap-6 lg:items-start">
+                {/* 左欄：半透曜石星空會員名片 + 電腦版垂直導覽 */}
+                <aside className="lg:sticky lg:top-20 rounded-2xl border border-white/[0.1] bg-[#0a0f1c]/75 backdrop-blur-xl shadow-[0_20px_54px_rgba(0,0,0,0.6)] overflow-hidden">
+                    <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/75 to-transparent pointer-events-none z-20" />
 
-                {/* 1A. 上半部：會員身分與資產操作（手機版壓縮緊湊） */}
-                <div className="relative p-3.5 sm:p-6 overflow-hidden">
-                    <div className="absolute -top-20 -left-12 w-80 h-44 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.12)_0%,transparent_70%)] pointer-events-none" />
+                    {/* 1A. 會員身分區 */}
+                    <div className="relative p-3.5 sm:p-5 overflow-hidden">
+                        <div className="absolute -top-20 -left-12 w-72 h-40 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.12)_0%,transparent_70%)] pointer-events-none" />
 
-                    <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-5">
-                        {/* 左側：會員身分 */}
-                        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                            <div className="relative shrink-0 scale-95 sm:scale-100 origin-left">
-                                <MemberLevelCrown level={userProfile.userLevel} size="sm" />
-                            </div>
-                            <div className="min-w-0 space-y-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                    <h1 className="text-lg sm:text-2xl font-black text-white tracking-tight truncate">
-                                        {userProfile.username}
-                                    </h1>
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[10.5px] sm:text-[11px] font-black text-[#FDE68A] shrink-0">
-                                        <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
-                                        <span>{currentLevel}</span>
-                                        {effectiveRebateRate > 0 && (
-                                            <span className="text-amber-200/90 font-mono tabular-nums pl-1 sm:pl-1.5 border-l border-amber-300/35">
-                                                +{effectiveRebateRate}% 回饋
-                                            </span>
-                                        )}
-                                    </span>
+                        <div className="relative z-10 flex flex-col gap-3 sm:gap-4">
+                            <div className="flex items-center lg:flex-col lg:items-center lg:text-center gap-3 sm:gap-3.5 min-w-0">
+                                <div className="relative shrink-0 scale-95 sm:scale-100 origin-left lg:origin-center">
+                                    <MemberLevelCrown level={userProfile.userLevel} size="sm" />
                                 </div>
-                                <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-400">
-                                    {memberCodeDisplay && (
-                                        <button
-                                            type="button"
-                                            onClick={handleCopyMemberNo}
-                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/10 hover:bg-amber-400/20 border border-amber-300/35 font-mono tabular-nums text-[10.5px] font-bold text-[#FDE68A] transition-colors cursor-pointer"
-                                            title="點擊複製永久會員編號"
-                                        >
-                                            <span>{memberCodeDisplay}</span>
-                                            {isCopiedMemberNo ? (
-                                                <Check className="w-3 h-3 text-emerald-400" />
-                                            ) : (
-                                                <Copy className="w-2.5 h-2.5 opacity-75" />
+                                <div className="min-w-0 space-y-1.5 lg:w-full">
+                                    <div className="flex items-center lg:flex-col gap-2 lg:gap-1.5 flex-wrap lg:justify-center">
+                                        <h2 className="text-lg sm:text-xl font-black text-white tracking-tight truncate max-w-full">
+                                            {userProfile.username}
+                                        </h2>
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[10.5px] sm:text-[11px] font-black text-[#FDE68A] shrink-0">
+                                            <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
+                                            <span>{currentLevel}</span>
+                                            {effectiveRebateRate > 0 && (
+                                                <span className="text-amber-200/90 font-mono tabular-nums pl-1 sm:pl-1.5 border-l border-amber-300/35">
+                                                    +{effectiveRebateRate}% 回饋
+                                                </span>
                                             )}
-                                        </button>
-                                    )}
-                                    {stats.daysJoined > 0 && (
-                                        <>
-                                            {memberCodeDisplay && <span className="text-slate-600">·</span>}
-                                            <span className="tabular-nums">加入第 {stats.daysJoined} 天</span>
-                                        </>
-                                    )}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center lg:justify-center gap-2 flex-wrap text-[11px] text-slate-400">
+                                        {memberCodeDisplay && (
+                                            <button
+                                                type="button"
+                                                onClick={handleCopyMemberNo}
+                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/10 [@media(hover:hover)]:hover:bg-amber-400/20 border border-amber-300/35 font-mono tabular-nums text-[10.5px] font-bold text-[#FDE68A] transition-colors cursor-pointer"
+                                                title="點擊複製永久會員編號"
+                                            >
+                                                <span>{memberCodeDisplay}</span>
+                                                {isCopiedMemberNo ? (
+                                                    <Check className="w-3 h-3 text-emerald-400" />
+                                                ) : (
+                                                    <Copy className="w-2.5 h-2.5 opacity-75" />
+                                                )}
+                                            </button>
+                                        )}
+                                        {stats.daysJoined > 0 && (
+                                            <>
+                                                {memberCodeDisplay && <span className="text-slate-600">·</span>}
+                                                <span className="tabular-nums">加入第 {stats.daysJoined} 天</span>
+                                            </>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
-                        </div>
 
-                        {/* 右側：兌換碼與榮耀排行榜入口 */}
-                        <div className="grid grid-cols-3 gap-1.5 w-full md:w-auto md:flex md:items-center md:gap-2 shrink-0">
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setIsRedeemModalOpen(true)}
-                                className="w-full md:w-auto h-8 sm:h-9 px-2.5 sm:px-3.5 text-[11px] sm:text-xs font-bold text-[#FDE68A] hover:text-amber-200 bg-amber-400/[0.08] hover:bg-amber-400/[0.15] border border-amber-300/35 hover:border-amber-300/60 rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center"
-                                title="兌換活動代碼"
-                            >
-                                <Ticket className="w-3.5 h-3.5 text-[#FDE68A] mr-1 shrink-0" />
-                                <span>兌換碼</span>
-                            </Button>
-
-                            <LeaderboardDialog
-                                currentUser={leaderboardCurrentUser}
-                                currentUserAP={currentUnlockedAP}
-                                isUserAdmin={isUserAdmin}
-                            >
-                                <Button size="sm" variant="ghost" className="w-full md:w-auto h-8 sm:h-9 px-2.5 sm:px-3.5 text-[11px] sm:text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-amber-300/40 rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center" title="消費實力排行榜">
-                                    <ListOrdered className="w-3.5 h-3.5 text-[#FDE68A] mr-1 shrink-0" />
-                                    <span>排行榜</span>
+                            {/* 手機／平板端快捷操作列（電腦版移至下方分欄按鈕區） */}
+                            <div className="grid grid-cols-3 gap-1.5 w-full md:flex md:items-center md:gap-2 lg:hidden shrink-0">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => setIsRedeemModalOpen(true)}
+                                    className="w-full md:w-auto h-8 sm:h-9 px-2.5 sm:px-3.5 text-[11px] sm:text-xs font-bold text-[#FDE68A] hover:text-amber-200 bg-amber-400/[0.08] hover:bg-amber-400/[0.15] border border-amber-300/35 hover:border-amber-300/60 rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center"
+                                    title="兌換活動代碼"
+                                >
+                                    <Ticket className="w-3.5 h-3.5 text-[#FDE68A] mr-1 shrink-0" />
+                                    <span>兌換碼</span>
                                 </Button>
-                            </LeaderboardDialog>
 
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setActiveTab('vip')}
-                                className={cn(
-                                    "md:hidden w-full h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs font-bold rounded-xl border transition-all cursor-pointer whitespace-nowrap justify-center",
-                                    activeTab === 'vip'
-                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent font-black shadow-sm"
-                                        : "text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.09]"
-                                )}
-                            >
-                                <Crown className={cn("w-3.5 h-3.5 mr-1 shrink-0", activeTab === 'vip' ? "text-[#120d02]" : "text-[#FDE68A]")} />
-                                <span>VIP 階級</span>
-                            </Button>
+                                <LeaderboardDialog
+                                    currentUser={leaderboardCurrentUser}
+                                    currentUserAP={currentUnlockedAP}
+                                    isUserAdmin={isUserAdmin}
+                                >
+                                    <Button size="sm" variant="ghost" className="w-full md:w-auto h-8 sm:h-9 px-2.5 sm:px-3.5 text-[11px] sm:text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-amber-300/40 rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center" title="消費實力排行榜">
+                                        <ListOrdered className="w-3.5 h-3.5 text-[#FDE68A] mr-1 shrink-0" />
+                                        <span>排行榜</span>
+                                    </Button>
+                                </LeaderboardDialog>
+
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => setActiveTab('vip')}
+                                    className={cn(
+                                        "md:hidden w-full h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs font-bold rounded-xl border transition-all cursor-pointer whitespace-nowrap justify-center",
+                                        activeTab === 'vip'
+                                            ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-transparent font-black shadow-sm"
+                                            : "text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.09]"
+                                    )}
+                                >
+                                    <Crown className={cn("w-3.5 h-3.5 mr-1 shrink-0", activeTab === 'vip' ? "text-[#120d02]" : "text-[#FDE68A]")} />
+                                    <span>VIP 階級</span>
+                                </Button>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-            </div>
+                    {/* 1B. 電腦版垂直分頁選單 */}
+                    <nav aria-label="會員中心分頁" className="hidden lg:flex flex-col gap-1 p-3 border-t border-white/[0.07]">
+                        {[
+                            { value: 'vip', label: 'VIP 階級', icon: Crown },
+                            { value: 'profile', label: '基本資料', icon: UserIcon },
+                            { value: 'transactions', label: '帳務紀錄', icon: History },
+                            { value: 'shipping', label: '出貨管理', icon: Truck },
+                        ].map((item) => {
+                            const Icon = item.icon;
+                            const isActive = activeTab === item.value;
+                            return (
+                                <button
+                                    key={item.value}
+                                    type="button"
+                                    onClick={() => setActiveTab(item.value)}
+                                    aria-current={isActive ? 'page' : undefined}
+                                    className={cn(
+                                        'group w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-sm transition-[transform,background-color,color,box-shadow] duration-150 ease-out-expo active:scale-[0.98] cursor-pointer select-none',
+                                        isActive
+                                            ? 'bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] font-black shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_6px_18px_rgba(245,158,11,0.22)]'
+                                            : 'text-slate-300 font-semibold [@media(hover:hover)]:hover:bg-white/[0.05] [@media(hover:hover)]:hover:text-white'
+                                    )}
+                                >
+                                    <span className="flex items-center gap-2.5">
+                                        <Icon
+                                            className={cn(
+                                                'w-4 h-4 shrink-0 transition-colors',
+                                                isActive ? 'text-[#120d02]' : 'text-amber-300/80 [@media(hover:hover)]:group-hover:text-[#FDE68A]'
+                                            )}
+                                        />
+                                        <span>{item.label}</span>
+                                    </span>
+                                    {isActive && (
+                                        <span className="w-1.5 h-1.5 rounded-full bg-[#120d02]/70 shrink-0" />
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </nav>
 
-            {/* === 區塊二（一體化）：會員功能主控台（分頁導覽 × 內容展艙） === */}
-            <div className="relative z-10 rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.8)] overflow-hidden">
-                {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
-                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
-                <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
-                <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
-                <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
-                <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
-                <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
-                <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
+                    {/* 1C. 電腦版快捷操作（兌換碼＋排行榜） */}
+                    <div className="hidden lg:grid grid-cols-2 gap-2 p-3 border-t border-white/[0.07] bg-black/25">
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="glass"
+                            onClick={() => setIsRedeemModalOpen(true)}
+                            className="h-9 px-2.5 text-xs font-bold text-[#FDE68A] border-amber-300/30 bg-amber-400/[0.07] justify-center"
+                            title="兌換活動代碼"
+                        >
+                            <Ticket className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+                            <span>兌換碼</span>
+                        </Button>
 
-                <Tabs value={activeTab} onValueChange={setActiveTab} className="relative z-10">
-                    {/* 內嵌分頁控制列：手機版顯示 3 項（基本資料／帳務紀錄／出貨管理），桌機版完整 4 項 */}
-                    <div className="bg-black/40 border-b border-amber-300/15 p-2 sm:p-3">
-                        <TabsList className="grid w-full grid-cols-3 md:grid-cols-4 bg-black/40 p-1 rounded-xl h-11 sm:h-12 border border-white/[0.07]">
-                            <TabsTrigger value="vip" className="hidden md:flex rounded-lg data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] data-[state=active]:font-black text-slate-400 hover:text-white font-bold text-xs sm:text-sm transition-all items-center justify-center gap-1.5 cursor-pointer">
-                                <Crown className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                                <span className="truncate">VIP 階級</span>
-                            </TabsTrigger>
-                            <TabsTrigger value="profile" className="rounded-lg data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] data-[state=active]:font-black text-slate-400 hover:text-white font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer">
-                                <UserIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                                <span className="truncate">基本資料</span>
-                            </TabsTrigger>
-                            <TabsTrigger value="transactions" className="rounded-lg data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] data-[state=active]:font-black text-slate-400 hover:text-white font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer">
-                                <History className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                                <span className="truncate">帳務紀錄</span>
-                            </TabsTrigger>
-                            <TabsTrigger value="shipping" className="rounded-lg data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] data-[state=active]:font-black text-slate-400 hover:text-white font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer">
-                                <Truck className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                                <span className="truncate">出貨管理</span>
-                            </TabsTrigger>
-                        </TabsList>
+                        <LeaderboardDialog
+                            currentUser={leaderboardCurrentUser}
+                            currentUserAP={currentUnlockedAP}
+                            isUserAdmin={isUserAdmin}
+                        >
+                            <Button
+                                size="sm"
+                                variant="glass"
+                                className="w-full h-9 px-2.5 text-xs font-bold text-slate-200 justify-center"
+                                title="消費實力排行榜"
+                            >
+                                <ListOrdered className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+                                <span>排行榜</span>
+                            </Button>
+                        </LeaderboardDialog>
                     </div>
+                </aside>
+
+                {/* 右欄：半透曜石會員功能主控台 */}
+                <div className="relative min-w-0 rounded-2xl border border-white/[0.1] bg-[#0a0f1c]/70 backdrop-blur-xl shadow-[0_24px_64px_rgba(0,0,0,0.65)] overflow-hidden">
+                    <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/75 to-transparent pointer-events-none z-20" />
+
+                    <Tabs value={activeTab} onValueChange={setActiveTab} className="relative z-10">
+                        {/* 手機／平板端內嵌分頁控制列（電腦版由左側導覽接管，釋放上方垂直空間） */}
+                        <div className="lg:hidden bg-black/40 border-b border-amber-300/15 p-2 sm:p-3">
+                            <TabsList className="grid w-full grid-cols-3 md:grid-cols-4 bg-black/40 p-1 rounded-xl h-11 sm:h-12 border border-white/[0.07]">
+                                <TabsTrigger value="vip" className="hidden md:flex rounded-lg data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] data-[state=active]:font-black text-slate-400 hover:text-white font-bold text-xs sm:text-sm transition-all items-center justify-center gap-1.5 cursor-pointer">
+                                    <Crown className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                                    <span className="truncate">VIP 階級</span>
+                                </TabsTrigger>
+                                <TabsTrigger value="profile" className="rounded-lg data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] data-[state=active]:font-black text-slate-400 hover:text-white font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                                    <UserIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                                    <span className="truncate">基本資料</span>
+                                </TabsTrigger>
+                                <TabsTrigger value="transactions" className="rounded-lg data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] data-[state=active]:font-black text-slate-400 hover:text-white font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                                    <History className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                                    <span className="truncate">帳務紀錄</span>
+                                </TabsTrigger>
+                                <TabsTrigger value="shipping" className="rounded-lg data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#FDE68A] data-[state=active]:via-amber-300 data-[state=active]:to-amber-400 data-[state=active]:text-[#120d02] data-[state=active]:font-black text-slate-400 hover:text-white font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                                    <Truck className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                                    <span className="truncate">出貨管理</span>
+                                </TabsTrigger>
+                            </TabsList>
+                        </div>
 
                     {/* 分頁 1: VIP 榮耀階級圖譜 */}
                     <TabsContent value="vip" className="mt-0 p-4 sm:p-6 animate-in fade-in duration-300">
@@ -1837,7 +1885,7 @@ export default function UnifiedMemberCenterPage() {
                                             </div>
                                         </div>
 
-                                        {/* 帳戶識別資訊卡（綁定信箱 + 安全 UID） */}
+                                        {/* 帳戶識別資訊卡（綁定信箱 + 會員編號） */}
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-4 border-t border-white/[0.06]">
                                             <div className="p-3.5 bg-black/40 rounded-xl border border-white/[0.08] space-y-1.5">
                                                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
@@ -1851,20 +1899,24 @@ export default function UnifiedMemberCenterPage() {
                                                 <div className="min-w-0 space-y-1">
                                                     <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
                                                         <Shield className="w-3.5 h-3.5 text-[#FDE68A]" />
-                                                        <span>帳戶安全標籤 (UID)</span>
+                                                        <span>會員編號</span>
                                                     </div>
-                                                    <code className="text-xs font-mono text-slate-200 block truncate">{userProfile.id}</code>
+                                                    <code className="text-xs font-mono font-bold tabular-nums text-[#FDE68A] block truncate">
+                                                        {memberCodeDisplay || '系統派號中'}
+                                                    </code>
                                                 </div>
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={handleCopyUid}
-                                                    className="h-8 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs text-[#FDE68A] shrink-0 cursor-pointer"
-                                                >
-                                                    {isCopiedUid ? <Check className="w-3.5 h-3.5 text-emerald-400 mr-1" /> : <Copy className="w-3.5 h-3.5 mr-1" />}
-                                                    {isCopiedUid ? '已複製' : '複製'}
-                                                </Button>
+                                                {memberCodeDisplay && (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={handleCopyMemberNo}
+                                                        className="h-8 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs text-[#FDE68A] shrink-0 cursor-pointer"
+                                                    >
+                                                        {isCopiedMemberNo ? <Check className="w-3.5 h-3.5 text-emerald-400 mr-1" /> : <Copy className="w-3.5 h-3.5 mr-1" />}
+                                                        {isCopiedMemberNo ? '已複製' : '複製'}
+                                                    </Button>
+                                                )}
                                             </div>
                                         </div>
 
@@ -1913,6 +1965,7 @@ export default function UnifiedMemberCenterPage() {
                         <ShippingOrdersTab userId={user.uid} />
                     </TabsContent>
                 </Tabs>
+                </div>
             </div>
 
             {isRedeemModalOpen && (

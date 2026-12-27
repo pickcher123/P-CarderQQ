@@ -3,8 +3,7 @@
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui/button';
-import { ChevronRight, Trophy, Sparkles, Newspaper, Calendar, ShieldCheck, Zap, Target, Megaphone, Users2, Disc3, ArrowRight, Flame, Gift, Image as ImageIcon, FileText, Radio, ExternalLink } from 'lucide-react';
-import { LuckyBagIcon } from '@/components/icons';
+import { ChevronRight, Sparkles, Calendar, Megaphone, ArrowRight, Flame } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUser, useRequest, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy, limit, doc } from 'firebase/firestore';
@@ -14,10 +13,8 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { useState, useMemo, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { SafeImage } from '@/components/safe-image';
 import { HeroStageFloor } from '@/components/hero-stage-floor';
-import { PLACEHOLDER_CARD_IMAGE } from '@/lib/placeholders';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from '@/components/ui/carousel';
 import type { CardPool, CardItem } from '@/types';
 import { useToast } from '@/hooks/use-toast';
@@ -30,7 +27,6 @@ const NewsPopup = dynamic(() => import('@/components/news-popup').then(m => m.Ne
 const NewsHeroPopupModal = dynamic(() => import('@/components/news/OpeningKobeDmBanner').then(m => m.NewsHeroPopupModal), { ssr: false });
 const FloatingCardsBackground = dynamic(() => import('@/components/floating-cards-background').then(m => m.FloatingCardsBackground), { ssr: false });
 const PoolCard = dynamic(() => import('@/components/pool-card').then(m => m.PoolCard), { ssr: false });
-const PromoRedeemModal = dynamic(() => import('@/components/events/PromoRedeemModal').then(m => m.PromoRedeemModal), { ssr: false });
 const WhyChooseBentoGrid = dynamic(() => import('@/components/home/WhyChooseBentoGrid').then(m => m.WhyChooseBentoGrid), { ssr: false });
 const HomeBigWinsShowcase = dynamic(() => import('@/components/home/HomeBigWinsShowcase').then(m => m.HomeBigWinsShowcase), { ssr: false });
 const GetYourPackModal = dynamic(() => import('@/components/home/GetYourPackModal').then(m => m.GetYourPackModal), { ssr: false });
@@ -47,21 +43,11 @@ interface NewsItem {
     isDeleted?: boolean;
 }
 
-interface Partner {
-    id: string;
-    name: string;
-    logoUrl: string;
-    websiteUrl?: string;
-    order: number;
-}
-
 export default function Home() {
   const { user } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
   const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
-  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
-  const [isPromoModalOpen, setIsPromoModalOpen] = useState(false);
   const [isPackChoiceOpen, setIsPackChoiceOpen] = useState(false);
   const [isClaimingCommunity, setIsClaimingCommunity] = useState(false);
   const [newsApi, setNewsApi] = useState<CarouselApi>();
@@ -281,27 +267,27 @@ export default function Home() {
             </p>
           </div>
           
-          {/* 快捷操作按鈕組：精巧發金光 CTA */}
+          {/* 快捷操作按鈕組：克制奢華香檳金箔主 CTA */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 animate-fade-in-up pt-3 sm:pt-4 max-w-xl mx-auto">
             <div className="relative inline-flex items-center justify-center">
-              {/* 外層呼吸金光暈 */}
+              {/* 低調外圍香檳柔光暈 */}
               <div
-                className="pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-r from-amber-300/60 via-[#FDE68A]/70 to-amber-500/60 blur-lg opacity-75 animate-pulse"
+                className="pointer-events-none absolute -inset-1 rounded-full bg-gradient-to-r from-amber-300/35 via-[#FDE68A]/45 to-amber-400/35 blur-md opacity-70"
                 aria-hidden="true"
               />
               <button
                 type="button"
                 onClick={() => setIsPackChoiceOpen(true)}
-                className="group relative overflow-hidden h-11 sm:h-12 px-7 sm:px-8 rounded-full font-black text-sm sm:text-base tracking-wide bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] ring-1 ring-[#FFFBEB]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_0_24px_rgba(251,191,36,0.55),0_6px_18px_rgba(245,158,11,0.4)] hover:brightness-105 hover:scale-[1.03] active:scale-[0.97] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="group relative overflow-hidden h-11 sm:h-12 px-7 sm:px-8 rounded-full font-black text-sm sm:text-base tracking-wide bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] ring-1 ring-[#FFFBEB]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.88),0_10px_28px_rgba(245,158,11,0.36),0_2px_8px_rgba(0,0,0,0.45)] [@media(hover:hover)]:hover:brightness-105 [@media(hover:hover)]:hover:-translate-y-0.5 active:scale-[0.97] active:translate-y-0 transition-[transform,filter,box-shadow] duration-200 ease-out-expo flex items-center justify-center gap-2 cursor-pointer"
               >
                 {/* 表面斜向流光掃過 */}
                 <span
-                  className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-white/55 to-transparent skew-x-[-20deg] animate-[shimmer_2.6s_ease-in-out_infinite]"
+                  className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-white/55 to-transparent skew-x-[-20deg] animate-[shimmer_2.8s_ease-in-out_infinite]"
                   aria-hidden="true"
                 />
                 <Sparkles className="relative z-10 w-4 h-4 fill-[#120d02] stroke-[#120d02] shrink-0" />
                 <span className="relative z-10">Get Your Pack</span>
-                <ArrowRight className="relative z-10 w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
+                <ArrowRight className="relative z-10 w-4 h-4 shrink-0 transition-transform duration-200 ease-out-expo [@media(hover:hover)]:group-hover:translate-x-0.5" />
               </button>
             </div>
           </div>
@@ -329,7 +315,7 @@ export default function Home() {
               </div>
             </div>
 
-            <Button variant="ghost" asChild className="hover:bg-slate-800/80 h-9 px-3.5 rounded-xl font-bold text-amber-400 hover:text-amber-300 text-xs sm:text-sm shrink-0">
+            <Button variant="ghost" asChild className="h-9 px-4 rounded-full bg-[#0a0f1c]/60 backdrop-blur-md [@media(hover:hover)]:hover:bg-amber-400/[0.14] border border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/45 font-bold text-[#FDE68A] [@media(hover:hover)]:hover:text-amber-200 text-xs sm:text-sm shrink-0">
               <Link href="/draw" className="flex items-center gap-1 whitespace-nowrap">
                 <span>查看全部</span>
                 <ChevronRight className="h-4 w-4" />
@@ -370,20 +356,20 @@ export default function Home() {
       {/* 實戰大獎榮耀榜（許願池爆擊機率與賠率專區 × GodPack 一番賞大獎） */}
       <HomeBigWinsShowcase />
 
-      {/* 最新消息 */}
-      <section className="relative py-10 sm:py-16 bg-[#060912]/80 border-y border-white/[0.06] overflow-hidden">
+      {/* 最新消息（無實心厚底色，與星空背景自然融合） */}
+      <section className="relative py-12 sm:py-20 border-t border-white/[0.06] overflow-hidden">
         <div className="container relative z-10 px-3 sm:px-4 max-w-6xl mx-auto">
             
             {/* 區塊標題列（置中對齊，呼應上方標題視覺） */}
-            <div className="flex flex-col items-center justify-center text-center gap-3 pb-5 mb-6 sm:mb-8 border-b border-white/[0.08]">
-                <h2 className="text-3xl sm:text-5xl font-black font-headline tracking-tight text-white leading-none">
+            <div className="flex flex-col items-center justify-center text-center gap-3 pb-5 mb-6 sm:mb-8">
+                <h2 className="text-3xl sm:text-5xl font-black font-headline tracking-[-0.02em] text-white leading-none">
                     最新<span className="text-[#FDE68A]">消息</span>
                 </h2>
 
                 <Button
                     variant="ghost"
                     asChild
-                    className="h-9 px-4 rounded-full bg-white/[0.04] hover:bg-amber-400/[0.12] border border-white/[0.1] hover:border-amber-300/45 font-bold text-[#FDE68A] hover:text-amber-200 text-xs sm:text-sm shrink-0 transition-colors"
+                    className="h-9 px-4 rounded-full bg-[#0a0f1c]/60 backdrop-blur-md hover:bg-amber-400/[0.14] border border-white/[0.1] hover:border-amber-300/45 font-bold text-[#FDE68A] hover:text-amber-200 text-xs sm:text-sm shrink-0 transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97]"
                 >
                     <Link href="/news" className="flex items-center gap-1 whitespace-nowrap">
                         <span>查看全部消息</span>
@@ -438,8 +424,8 @@ export default function Home() {
                                       aria-label={cleanTitle}
                                     >
                                         <div className={cn(
-                                          "overflow-hidden bg-[#0a0f1c]/95 border border-white/[0.08] hover:border-amber-400/50 transition-colors duration-200 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.45)]",
-                                          !hasCoverImage && "border-t-2 border-t-amber-400/45 flex flex-col justify-between"
+                                          "overflow-hidden bg-[#0a0f1c]/65 backdrop-blur-md border border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/55 transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] rounded-2xl shadow-[0_14px_34px_rgba(0,0,0,0.48)]",
+                                          !hasCoverImage && "border-t-2 border-t-amber-300/55 flex flex-col justify-between"
                                         )}>
                                             
                                             {hasCoverImage ? (
@@ -628,20 +614,6 @@ export default function Home() {
         <GetYourPackModal
           open={isPackChoiceOpen}
           onOpenChange={setIsPackChoiceOpen}
-        />
-      )}
-
-      {/* 🎁 開幕免費領券中心 / 兌換碼彈窗（點擊開啟時才動態載入） */}
-      {isPromoModalOpen && (
-        <PromoRedeemModal
-          open={isPromoModalOpen}
-          onOpenChange={setIsPromoModalOpen}
-          onApplyReward={(targetEvent, freePlays) => {
-            toast({
-              title: '🎉 兌換成功！',
-              description: `已成功兌換 ${freePlays} 次免費試玩機會！`,
-            });
-          }}
         />
       )}
     </div>

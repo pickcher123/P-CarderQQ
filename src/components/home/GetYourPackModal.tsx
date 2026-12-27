@@ -372,16 +372,27 @@ export function GetYourPackModal({ open, onOpenChange }: GetYourPackModalProps) 
               </button>
             </div>
           ) : (
-            <div className="flex items-center justify-center gap-4 py-2 px-3 rounded-xl bg-black/40 border border-white/[0.08] text-[11px] text-slate-400">
-              <span className="inline-flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#FDE68A]" />
-                <span>許願卡包</span>
-              </span>
-              <span className="text-slate-600">×</span>
-              <span className="inline-flex items-center gap-1.5">
-                <Package className="w-3.5 h-3.5 text-[#FDE68A]" />
-                <span>一番賞池</span>
-              </span>
+            <div className="flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-xl bg-black/40 border border-white/[0.08] text-[11px] text-slate-400">
+              <span className="text-[10.5px] text-slate-400 pl-1 hidden sm:inline">或直接前往：</span>
+              <div className="flex items-center justify-center gap-2 flex-1 sm:flex-initial">
+                <button
+                  type="button"
+                  onClick={() => navigateNow(DESTINATIONS['wish-pack'].href)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:text-[#FDE68A] hover:bg-amber-400/[0.12] border border-transparent hover:border-amber-300/35 transition-colors cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#FDE68A]" />
+                  <span>許願卡包</span>
+                </button>
+                <span className="text-slate-600">｜</span>
+                <button
+                  type="button"
+                  onClick={() => navigateNow(DESTINATIONS['god-pack'].href)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:text-[#FDE68A] hover:bg-amber-400/[0.12] border border-transparent hover:border-amber-300/35 transition-colors cursor-pointer"
+                >
+                  <Package className="w-3.5 h-3.5 text-[#FDE68A]" />
+                  <span>一番賞池</span>
+                </button>
+              </div>
             </div>
           )}
         </div>

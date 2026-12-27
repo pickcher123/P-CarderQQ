@@ -911,7 +911,7 @@ export function DailyBingoPanel() {
                 type="button"
                 onClick={() => handleCellClick(num)}
                 className={cn(
-                  'relative h-9 sm:h-9 rounded-lg border text-xs font-mono font-black tabular-nums transition-[transform,border-color,background-color,box-shadow,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.94] cursor-pointer flex items-center justify-center select-none',
+                  'relative h-9 sm:h-9 rounded-lg border text-xs font-mono font-black tabular-nums transition-[transform,border-color,background-color,box-shadow,color] duration-150 ease-out-expo active:scale-[0.94] cursor-pointer flex items-center justify-center select-none',
                   winInfo
                     ? 'border-amber-300 bg-gradient-to-b from-amber-300/35 to-amber-500/15 text-[#FFFBEB] ring-1 ring-amber-300/70 shadow-[0_0_14px_rgba(251,191,36,0.4)]'
                     : isMine

@@ -2062,7 +2062,7 @@ export default function OpenPackPage() {
                                                 "absolute inset-0 z-30 bg-[#0a0f1c] rounded-[1.1rem] sm:rounded-[1.3rem] border-2 sm:border-3 border-amber-300/45 flex flex-col items-center justify-center pointer-events-none select-none shadow-[inset_0_0_24px_rgba(251,191,36,0.16)]",
                                                 isSqueezing || isChanging
                                                     ? "transition-none"
-                                                    : "transition-[clip-path,opacity] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                                                    : "transition-[clip-path,opacity] duration-400 ease-out-smooth",
                                                 revealPercent >= 100 ? "opacity-0 invisible" : "opacity-100"
                                             )} 
                                             style={{ clipPath: peelGeo.coverClipPath }} 
@@ -2104,7 +2104,7 @@ export default function OpenPackPage() {
                                                     "absolute inset-0 z-40 pointer-events-none select-none drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)]",
                                                     isSqueezing
                                                         ? "transition-none"
-                                                        : "transition-[clip-path,opacity] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                                                        : "transition-[clip-path,opacity] duration-400 ease-out-smooth"
                                                 )}
                                                 style={{
                                                     clipPath: peelGeo.flapClipPath,

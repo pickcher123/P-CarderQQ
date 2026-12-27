@@ -147,9 +147,16 @@ export function WishPackOpeningModal({
       setPreviewCard(null);
       setPendingRedrawCount(null);
       setShowLegalTerms(false);
-      setAgreedTerms(false);
+      setAgreedTerms(hasSavedLegalConsent);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialDrawCount, singleDrawOnly]);
+
+  useEffect(() => {
+    if (open && hasSavedLegalConsent) {
+      setAgreedTerms(true);
+    }
+  }, [open, hasSavedLegalConsent]);
 
   const mapOutcomesToPrizes = (outcomes: WishDrawOutcomeItem[]) =>
     outcomes.map((o) => {

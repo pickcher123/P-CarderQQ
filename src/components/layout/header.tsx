@@ -16,7 +16,6 @@ import type { SystemConfig } from '@/types/system';
 import { userLevels } from '@/components/member-level-crown';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Badge } from '@/components/ui/badge';
-import { useSiteAnnouncements } from '@/components/site-announcements';
 
 const PurchasePointsDialog = dynamic(
   () => import('@/components/purchase-points-dialog').then((m) => m.PurchasePointsDialog),
@@ -26,12 +25,15 @@ const PromoRedeemModal = dynamic(
   () => import('@/components/events/PromoRedeemModal').then((m) => m.PromoRedeemModal),
   { ssr: false }
 );
+const BonusDoubleTicker = dynamic(
+  () => import('@/components/events/bonus-double-banner').then((m) => m.BonusDoubleTicker),
+  { ssr: false }
+);
 import { syncLocalPromoClaimsToFirestore } from '@/lib/promo-draw-service';
 import { useToast } from '@/hooks/use-toast';
 import { useFeatureFlags } from '@/hooks/use-feature-flags';
 import { RefinedPoints } from '@/components/ui/refined-points';
 import { SafeImage } from '@/components/safe-image';
-import { BonusDoubleTicker } from '@/components/events/bonus-double-banner';
 import { DEFAULT_DAILY_BINGO_CONFIG, resolveDailyBingoSchedule } from '@/lib/daily-bingo';
 import { resolveMemberCashbackRate } from '@/lib/member-cashback';
 import { extractMemberCode } from '@/lib/member-number';
@@ -52,8 +54,13 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
   const pathname = usePathname();
   const { toast } = useToast();
   const [isPromoModalOpen, setIsPromoModalOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const { isFeatureEnabled } = useFeatureFlags(systemConfig);
-  const { unreadCount: unreadAnnouncementCount, openCenterModal: openAnnouncementCenter } = useSiteAnnouncements();
+
+  // 路由切換完成後清除即時點擊高光狀態
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
 
   const handleLogout = async () => {
     if (auth) {
@@ -69,23 +76,36 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
 
   const { data: userProfile, isLoading: isProfileLoading } = useDoc<UserProfile>(userProfileRef);
 
-  // 閒置時預載核心導覽頁面，讓區域切換更即時
+  // 閒置時統一預載核心導覽頁面一次（含網路省流檢查，避免手機與桌機重複預載）
   useEffect(() => {
-    const enabledRoutes = navLinks
-      .filter((link) => !link.flag || isFeatureEnabled(link.flag))
-      .map((link) => link.href);
+    const conn = (navigator as any)?.connection;
+    if (conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g') {
+      return;
+    }
+    const enabledRoutes = [
+      ...navLinks
+        .filter((link) => !link.flag || isFeatureEnabled(link.flag))
+        .map((link) => link.href),
+      '/profile',
+    ];
 
     const prefetchRoutes = () => {
       enabledRoutes.forEach((href) => {
-        router.prefetch(href);
+        if (href.split('?')[0] !== window.location.pathname) {
+          try {
+            router.prefetch(href);
+          } catch {
+            // ignore
+          }
+        }
       });
     };
 
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-      const idleId = (window as any).requestIdleCallback(prefetchRoutes, { timeout: 1500 });
+      const idleId = (window as any).requestIdleCallback(prefetchRoutes, { timeout: 2000 });
       return () => (window as any).cancelIdleCallback(idleId);
     }
-    const timer = setTimeout(prefetchRoutes, 600);
+    const timer = setTimeout(prefetchRoutes, 1200);
     return () => clearTimeout(timer);
   }, [router, isFeatureEnabled]);
 
@@ -136,22 +156,29 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                 })
                 .map((link) => {
               const Icon = link.icon;
+              const activePath = (pendingHref || pathname).split('?')[0];
               const basePath = link.href.split('?')[0];
-              const isActive = pathname.startsWith(basePath);
+              const isActive = activePath.startsWith(basePath);
               return (
                 <Link
                   key={link.href}
                   href={link.href}
                   prefetch={true}
                   onMouseEnter={() => router.prefetch(link.href)}
+                  onClick={() => {
+                    if (!pathname.startsWith(basePath)) {
+                      setPendingHref(link.href);
+                    }
+                  }}
+                  aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    "relative flex items-center gap-1.5 transition-[color,opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] hover:opacity-100 whitespace-nowrap py-1.5 px-2.5 rounded-lg hover:bg-white/[0.04]",
-                    isActive ? "text-[#FDE68A] font-semibold" : "text-slate-300/80 hover:text-white"
+                    "relative flex items-center gap-1.5 transition-[color,background-color,transform] duration-150 ease-out-expo active:scale-[0.97] whitespace-nowrap py-1.5 px-2.5 rounded-xl [@media(hover:hover)]:hover:bg-white/[0.04]",
+                    isActive ? "text-[#FDE68A] font-semibold" : "text-slate-300/80 [@media(hover:hover)]:hover:text-white"
                   )}
                 >
                   {isActive && (
                     <span
-                      className="absolute inset-0 rounded-lg bg-amber-400/[0.1] border border-amber-300/35 -z-10 transition-opacity duration-150"
+                      className="absolute inset-0 rounded-xl bg-gradient-to-b from-amber-300/[0.14] to-amber-400/[0.05] border border-amber-300/40 shadow-[inset_0_1px_0_rgba(255,251,235,0.22)] -z-10 transition-opacity duration-150"
                       aria-hidden="true"
                     />
                   )}
@@ -160,11 +187,6 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     isActive ? link.color : "text-muted-foreground"
                   )} />
                   <span>{link.label}</span>
-                  {'badge' in link && Boolean((link as any).badge) && (
-                    <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 shadow-[0_0_8px_rgba(244,63,94,0.3)]">
-                      {(link as any).badge}
-                    </span>
-                  )}
                 </Link>
               );
             })}
@@ -178,11 +200,17 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                 href="/profile"
                 prefetch={true}
                 onMouseEnter={() => router.prefetch('/profile')}
+                onClick={() => {
+                  if (!pathname.startsWith('/profile')) {
+                    setPendingHref('/profile');
+                  }
+                }}
+                aria-current={(pendingHref || pathname).startsWith('/profile') ? 'page' : undefined}
                 className={cn(
-                  "hidden lg:flex items-center justify-center gap-1.5 h-8 sm:h-9 px-3 rounded-lg border shadow-[0_1px_2px_rgba(0,0,0,0.4)] transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] shrink-0 whitespace-nowrap",
-                  pathname.startsWith('/profile')
-                    ? "bg-amber-400/[0.14] border-amber-300/55 text-[#FDE68A] font-semibold"
-                    : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.1] hover:border-amber-300/40 text-slate-200 hover:text-[#FDE68A]"
+                  "hidden lg:flex items-center justify-center gap-1.5 h-8 sm:h-9 px-3 rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_1px_2px_rgba(0,0,0,0.4)] transition-[background-color,border-color,color,transform] duration-150 ease-out-expo active:scale-[0.97] shrink-0 whitespace-nowrap",
+                  (pendingHref || pathname).startsWith('/profile')
+                    ? "bg-gradient-to-b from-amber-300/[0.16] to-amber-400/[0.06] border-amber-300/55 text-[#FDE68A] font-semibold"
+                    : "bg-white/[0.04] [@media(hover:hover)]:hover:bg-white/[0.08] border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/40 text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A]"
                 )}
               >
                 <User className="h-3.5 w-3.5 text-[#FDE68A] shrink-0" />
@@ -197,15 +225,15 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                 id="header-free-ticket-btn"
                 onClick={() => setIsPromoModalOpen(true)}
                 className={cn(
-                  "relative flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2 sm:px-3.5 rounded-lg border shadow-[0_1px_2px_rgba(0,0,0,0.4)] transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] group cursor-pointer shrink-0",
+                  "relative flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_8px_rgba(0,0,0,0.35)] transition-[background-color,border-color,color,transform] duration-150 ease-out-expo active:scale-[0.97] group cursor-pointer shrink-0",
                   showWheelReminder
-                    ? "bg-amber-400/[0.08] hover:bg-amber-400/[0.14] border-amber-300/45 hover:border-amber-300/70 text-amber-100"
-                    : "bg-white/[0.05] hover:bg-white/[0.09] border-white/[0.12] hover:border-amber-300/40 text-slate-100 hover:text-white"
+                    ? "bg-gradient-to-b from-amber-300/[0.14] to-amber-400/[0.06] [@media(hover:hover)]:hover:from-amber-300/[0.2] border-amber-300/50 [@media(hover:hover)]:hover:border-amber-300/75 text-amber-100"
+                    : "bg-white/[0.05] [@media(hover:hover)]:hover:bg-white/[0.09] border-white/[0.12] [@media(hover:hover)]:hover:border-amber-300/45 text-slate-100 [@media(hover:hover)]:hover:text-white"
                 )}
                 title="每日抽獎"
               >
                 <div className="relative flex items-center justify-center">
-                  <CheckInTicketIcon className="h-4 w-4 text-amber-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-rotate-6 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]" />
+                  <CheckInTicketIcon className="h-4 w-4 text-amber-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-rotate-6 transition-transform duration-150 ease-out-expo" />
                   {showWheelReminder && (
                     <span className="absolute -top-1 -right-1 flex h-2 w-2">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-75" />
@@ -213,27 +241,16 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     </span>
                   )}
                 </div>
-                <span className="text-xs font-medium tracking-wide hidden sm:inline">每日抽獎</span>
+                <span className="text-xs font-medium tracking-wide hidden sm:inline">
+                  {showWheelReminder ? '今日免費抽' : '每日抽獎'}
+                </span>
               </button>
-
-              {/* 未參加今日抽獎時的簡短提醒氣泡（桌機＋手機同步顯示） */}
-              {showWheelReminder && (
-                <button
-                  type="button"
-                  onClick={() => setIsPromoModalOpen(true)}
-                  className="flex items-center gap-1 absolute left-1/2 -translate-x-1/2 top-[calc(100%+6px)] sm:top-[calc(100%+7px)] z-50 whitespace-nowrap rounded-full border border-amber-300/50 bg-[#0a0f1c]/95 px-2 sm:px-2.5 py-0.5 text-[9px] sm:text-[10px] font-bold text-[#FDE68A] shadow-[0_6px_20px_rgba(0,0,0,0.75)] hover:bg-amber-400/20 transition-colors cursor-pointer"
-                >
-                  <span className="absolute -top-1 left-1/2 -translate-x-1/2 h-2 w-2 rotate-45 border-l border-t border-amber-300/50 bg-[#0a0f1c]" />
-                  <span className="sm:hidden">每日抽獎✦</span>
-                  <span className="hidden sm:inline">今日免費抽 ✦</span>
-                </button>
-              )}
             </div>
 
             {/* 點數區塊 (曜石鉑金香檳膠囊) */}
             {user && (
               <div className="flex items-center min-w-0">
-                <div className="flex items-center h-8 sm:h-9 bg-[#0a0f1c]/95 rounded-full border border-white/[0.15] hover:border-amber-300/50 shadow-[0_4px_16px_rgba(0,0,0,0.5)] backdrop-blur-xl overflow-hidden group/capsule transition-[border-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]">
+                <div className="flex items-center h-8 sm:h-9 bg-[#0a0f1c]/95 rounded-full border border-white/[0.15] hover:border-amber-300/50 shadow-[0_4px_16px_rgba(0,0,0,0.5)] backdrop-blur-xl overflow-hidden group/capsule transition-[border-color,box-shadow] duration-150 ease-out-expo">
                   <Popover>
                     <PopoverTrigger asChild>
                       <button 
@@ -318,7 +335,8 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                         <PurchasePointsDialog>
                           <Button 
                             id="popover-recharge-btn"
-                            className="w-full h-9 rounded-xl font-black text-xs bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-[0_6px_18px_rgba(245,158,11,0.28)] transition-[filter,transform] duration-150"
+                            variant="luxury"
+                            className="w-full h-9 text-xs"
                           >
                             <Plus className="w-3.5 h-3.5 mr-1 text-[#120d02] stroke-[3]" /> 前往儲值 / 加值
                           </Button>
@@ -359,7 +377,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     <DropdownMenuTrigger asChild>
                     <button 
                       id="header-avatar-trigger"
-                      className="relative flex items-center justify-center [@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-[0.97] transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none group ml-0.5 sm:ml-1 cursor-pointer"
+                      className="relative flex items-center justify-center [@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-[0.97] transition-transform duration-150 ease-out-expo outline-none group ml-0.5 sm:ml-1 cursor-pointer"
                     >
                       <div className="relative flex items-center justify-center transition-all duration-150 group-hover:brightness-110">
                         {/* 頭像／等級徽章主體 */}
@@ -470,19 +488,34 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     </DropdownMenuContent>
                 </DropdownMenu>
               ) : (
-                <Button asChild size="sm" className="h-8 sm:h-9 px-3 sm:px-4 rounded-xl font-black bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_6px_18px_rgba(245,158,11,0.28)] hover:brightness-105">
-                  <Link href="/login">
-                    <LogIn className="mr-1.5 h-4 w-4" />
-                    登入
-                  </Link>
+                <Button
+                  size="sm"
+                  variant="luxury"
+                  onClick={() => {
+                    const currentPath =
+                      typeof window !== 'undefined'
+                        ? `${window.location.pathname}${window.location.search}`
+                        : pathname || '/';
+                    if (currentPath && currentPath !== '/' && !currentPath.startsWith('/login')) {
+                      router.push(`/login?redirect=${encodeURIComponent(currentPath)}`);
+                    } else {
+                      router.push('/login');
+                    }
+                  }}
+                  className="h-8 sm:h-9 px-3 sm:px-4 rounded-xl"
+                >
+                  <LogIn className="mr-1.5 h-4 w-4" />
+                  登入
                 </Button>
               )}
           </div>
         </div>
       </div>
 
-      {/* 🔥 全站頂部紅利加倍即時跑馬燈活動廣播條 */}
-      <BonusDoubleTicker onOpenDetail={() => setIsPromoModalOpen(true)} />
+      {/* 🔥 全站頂部紅利加倍即時跑馬燈（僅在後台開啟活動時按需動態載入） */}
+      {systemConfig?.bonusEvent?.isActive === true && (
+        <BonusDoubleTicker onOpenDetail={() => setIsPromoModalOpen(true)} />
+      )}
 
       {/* 🎁 全站開幕領券中心 / 兌換碼彈窗（按需掛載，未開啟時 0 JS 與 0 Firestore 讀取） */}
       {isPromoModalOpen && (

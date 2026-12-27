@@ -1065,7 +1065,8 @@ export default function WishPackPage() {
       setShowFavoritesOnly(false);
     }
     setSelectedIds(ids);
-    setMobileStep(1);
+    // 手機版選完現成組合直接跳進 Step 2 檢視卡包並開抽（減少多按一步）；點左上「返回選卡」仍可自由微調
+    setMobileStep(isMobileViewport ? 2 : 1);
     if (isAdvanced && preset.customProbs) {
       setCustomProbs(preset.customProbs);
       setPackPulseKey((k) => k + 1);
@@ -2560,17 +2561,53 @@ export default function WishPackPage() {
                       </div>
                     ) : (
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[10.5px]">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
                           <span className="text-slate-300 font-semibold">
-                            拖動滑桿自由配比（單張 1%～90%）
+                            拖動滑桿或一鍵套用主卡勝率
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => setCustomProbs(buildEvenCustomProbs(liveSelectedIds))}
-                            className="rounded-md border border-amber-300/35 bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold text-[#FDE68A] hover:bg-amber-400/20 cursor-pointer"
-                          >
-                            一鍵均分
-                          </button>
+                          <div className="flex items-center gap-1">
+                            {[10, 50, 90].map((quickPct) => {
+                              const primaryId = liveSelectedIds[0];
+                              const othersCount = Math.max(1, selectedCards.length - 1);
+                              const minPrimary = Math.max(
+                                WISH_PACK_CONFIG.ADVANCED_MIN_SINGLE_PROB_PCT,
+                                100 - othersCount * WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT
+                              );
+                              const maxPrimary = Math.min(
+                                WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT,
+                                100 - othersCount * WISH_PACK_CONFIG.ADVANCED_MIN_SINGLE_PROB_PCT
+                              );
+                              const validQuick = quickPct >= minPrimary && quickPct <= maxPrimary;
+                              if (!primaryId || !validQuick) return null;
+                              const isCurrentQuick = (customProbs[primaryId] ?? 0) === quickPct;
+                              return (
+                                <button
+                                  key={quickPct}
+                                  type="button"
+                                  onClick={() =>
+                                    setCustomProbs((prev) =>
+                                      rebalanceCustomProbs(liveSelectedIds, prev, primaryId, quickPct)
+                                    )
+                                  }
+                                  className={`rounded-md border px-1.5 py-0.5 text-[10px] font-black font-mono tabular-nums transition-colors cursor-pointer ${
+                                    isCurrentQuick
+                                      ? 'border-amber-300 bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02]'
+                                      : 'border-white/15 bg-white/[0.04] text-slate-200 hover:border-amber-300/50 hover:text-[#FDE68A]'
+                                  }`}
+                                  title={`將首張主卡設為 ${quickPct}%`}
+                                >
+                                  {quickPct}%
+                                </button>
+                              );
+                            })}
+                            <button
+                              type="button"
+                              onClick={() => setCustomProbs(buildEvenCustomProbs(liveSelectedIds))}
+                              className="rounded-md border border-amber-300/35 bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold text-[#FDE68A] hover:bg-amber-400/20 cursor-pointer"
+                            >
+                              均分
+                            </button>
+                          </div>
                         </div>
                         <div className="max-h-[260px] space-y-1.5 overflow-y-auto pr-0.5">
                           {selectedCards.map((card) => {

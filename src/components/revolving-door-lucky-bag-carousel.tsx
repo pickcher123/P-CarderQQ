@@ -320,7 +320,7 @@ export function RevolvingDoorLuckyBagCarousel({
               key={bag.id}
               onClick={() => setCurrentIndex(idx)}
               className={cn(
-                "h-2 rounded-full transition-[width,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer",
+                "h-2 rounded-full transition-[width,background-color] duration-200 ease-out-expo cursor-pointer",
                 idx === currentIndex
                   ? "w-8 bg-gradient-to-r from-amber-400 to-yellow-300 shadow-[0_0_10px_rgba(250,204,21,0.8)]"
                   : "w-2 bg-slate-700 hover:bg-slate-500"

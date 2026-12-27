@@ -1412,7 +1412,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                 "absolute inset-x-0 top-1 bottom-1 sm:top-1.5 sm:bottom-1.5 flex flex-col items-center z-20 pointer-events-none",
                                                 isLandscape ? "justify-center px-8 sm:px-10" : "justify-center"
                                             )}>
-                                                <div className="relative w-full h-full max-h-[238px] xs:max-h-[268px] sm:max-h-[300px] flex items-center justify-center animate-card-levitate transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:scale-[1.04] [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:-translate-y-1.5">
+                                                <div className="relative w-full h-full max-h-[238px] xs:max-h-[268px] sm:max-h-[300px] flex items-center justify-center animate-card-levitate transition-transform duration-200 ease-out-expo [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:scale-[1.04] [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:-translate-y-1.5">
                                                     <div className={cn(
                                                         "relative w-full h-full flex justify-center",
                                                         isLandscape ? "items-center" : "items-center"
@@ -1681,7 +1681,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     <div className="relative h-1.5 w-full rounded-full overflow-hidden bg-black/60 border border-white/[0.08]">
                                         <div
                                             className={cn(
-                                                "h-full rounded-full transition-[width] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]",
+                                                "h-full rounded-full transition-[width] duration-300 ease-out-expo",
                                                 (hybridStats.isSnipeAlert || isLastChance)
                                                     ? "bg-gradient-to-r from-amber-400 via-orange-400 to-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.45)]"
                                                     : "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-500 shadow-[0_0_8px_rgba(253,230,138,0.4)]"
@@ -1779,7 +1779,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         <div className="h-2 w-full rounded-full overflow-hidden bg-black/60 border border-white/[0.08] p-[1px]">
                             <div 
                                 className={cn(
-                                    "h-full w-full rounded-full origin-left transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] will-change-transform",
+                                    "h-full w-full rounded-full origin-left transition-transform duration-300 ease-out-expo will-change-transform",
                                     isLastChance 
                                         ? "bg-gradient-to-r from-amber-400 via-rose-500 to-red-500 animate-pulse" 
                                         : "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-500 shadow-[0_0_8px_rgba(251,191,36,0.45)]"

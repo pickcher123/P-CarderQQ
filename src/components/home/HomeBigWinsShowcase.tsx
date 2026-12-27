@@ -92,7 +92,7 @@ export function HomeBigWinsShowcase() {
               type="button"
               onClick={() => setActiveTab('wish')}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-full px-4 sm:px-5 py-1.5 text-xs sm:text-sm font-bold transition-all cursor-pointer',
+                'inline-flex items-center gap-1.5 rounded-full px-4 sm:px-5 py-1.5 text-xs sm:text-sm font-bold transition-[background-color,color,box-shadow,transform] duration-150 ease-out-expo active:scale-[0.97] cursor-pointer',
                 activeTab === 'wish'
                   ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_16px_rgba(251,191,36,0.28)]'
                   : 'text-slate-300 hover:text-white'
@@ -116,7 +116,7 @@ export function HomeBigWinsShowcase() {
               type="button"
               onClick={() => setActiveTab('godpack')}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-full px-4 sm:px-5 py-1.5 text-xs sm:text-sm font-bold transition-all cursor-pointer',
+                'inline-flex items-center gap-1.5 rounded-full px-4 sm:px-5 py-1.5 text-xs sm:text-sm font-bold transition-[background-color,color,box-shadow,transform] duration-150 ease-out-expo active:scale-[0.97] cursor-pointer',
                 activeTab === 'godpack'
                   ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_16px_rgba(251,191,36,0.28)]'
                   : 'text-slate-300 hover:text-white'
@@ -168,10 +168,10 @@ export function HomeBigWinsShowcase() {
                     type="button"
                     onClick={() => setSelectedWish(item)}
                     className={cn(
-                      'group relative flex flex-col text-left w-[248px] shrink-0 snap-start md:w-auto rounded-2xl border bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] p-3 transition-all duration-200 cursor-pointer overflow-hidden shadow-[0_14px_38px_rgba(0,0,0,0.6)]',
+                      'group relative flex flex-col text-left w-[248px] shrink-0 snap-start md:w-auto rounded-2xl border bg-[#0a0f1c]/65 backdrop-blur-md p-3 transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.5)]',
                       isUltraHit
-                        ? 'border-amber-300/45 hover:border-amber-300/80'
-                        : 'border-white/[0.1] hover:border-amber-300/45'
+                        ? 'border-amber-300/45 [@media(hover:hover)]:hover:border-amber-300/80'
+                        : 'border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/45'
                     )}
                   >
                     {/* 頂部香檳金微光邊條 */}
@@ -335,10 +335,10 @@ export function HomeBigWinsShowcase() {
                     type="button"
                     onClick={() => setSelectedGodPack(item)}
                     className={cn(
-                      'group relative flex flex-col text-left w-[240px] shrink-0 snap-start md:w-auto rounded-2xl border bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] p-3 transition-all duration-200 cursor-pointer overflow-hidden shadow-[0_14px_38px_rgba(0,0,0,0.6)]',
+                      'group relative flex flex-col text-left w-[240px] shrink-0 snap-start md:w-auto rounded-2xl border bg-[#0a0f1c]/65 backdrop-blur-md p-3 transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.5)]',
                       item.isSealed
-                        ? 'border-amber-300/40 hover:border-amber-300/75'
-                        : 'border-white/[0.1] hover:border-amber-300/55'
+                        ? 'border-amber-300/40 [@media(hover:hover)]:hover:border-amber-300/75'
+                        : 'border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/55'
                     )}
                   >
                     <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300/65 to-transparent pointer-events-none" />
