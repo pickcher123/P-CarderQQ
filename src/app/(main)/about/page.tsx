@@ -2,7 +2,6 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
 import { 
   History, 
   Building2, 
@@ -15,8 +14,6 @@ import {
   Truck, 
   Award, 
   MessageCircle, 
-  Mail, 
-  ExternalLink,
   CheckCircle2,
   Zap,
   Copy,
@@ -24,7 +21,6 @@ import {
   FileText
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
   DialogContent,
@@ -33,7 +29,6 @@ import {
   DialogTrigger,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { SafeImage } from '@/components/safe-image';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -90,7 +85,7 @@ export default function AboutPage() {
     {
       id: 'vision',
       tag: '03 品牌願景',
-      title: '讓收藏回歸熱愛，讓每一抽都充滿真實價值',
+      title: '抽卡，從來不只是抽卡而已',
       icon: Sparkles,
       accentColor: 'text-[#FDE68A]',
       badgeBg: 'bg-amber-400/15 border-amber-300/35 text-[#FDE68A]',
@@ -208,7 +203,7 @@ export default function AboutPage() {
         <button
           type="button"
           onClick={handlePrev}
-          className="absolute -left-2 sm:-left-4 z-30 p-2 sm:p-2.5 rounded-full bg-[#0a0f1c]/90 hover:bg-[#0a0f1c] border border-white/[0.12] hover:border-amber-300/50 text-[#FDE68A] hover:text-white transition-all shadow-xl hover:scale-105 active:scale-95 cursor-pointer backdrop-blur-md"
+          className="absolute left-0 sm:-left-2 z-30 p-2 sm:p-2.5 rounded-full bg-[#0a0f1c]/90 hover:bg-[#0a0f1c] border border-white/[0.12] hover:border-amber-300/50 text-[#FDE68A] hover:text-white transition-all shadow-xl hover:scale-105 active:scale-95 cursor-pointer backdrop-blur-md"
           aria-label="上一個字卡"
         >
           <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -218,23 +213,21 @@ export default function AboutPage() {
         <button
           type="button"
           onClick={handleNext}
-          className="absolute -right-2 sm:-right-4 z-30 p-2 sm:p-2.5 rounded-full bg-[#0a0f1c]/90 hover:bg-[#0a0f1c] border border-white/[0.12] hover:border-amber-300/50 text-[#FDE68A] hover:text-white transition-all shadow-xl hover:scale-105 active:scale-95 cursor-pointer backdrop-blur-md"
+          className="absolute right-0 sm:-right-2 z-30 p-2 sm:p-2.5 rounded-full bg-[#0a0f1c]/90 hover:bg-[#0a0f1c] border border-white/[0.12] hover:border-amber-300/50 text-[#FDE68A] hover:text-white transition-all shadow-xl hover:scale-105 active:scale-95 cursor-pointer backdrop-blur-md"
           aria-label="下一個字卡"
         >
           <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
         </button>
 
-        {/* 動畫切換內容卡片 */}
+        {/* 動畫切換內容卡片（純 CSS 動畫，免拉入 framer-motion） */}
         <div className="w-full max-w-4xl px-2 sm:px-6">
-          <AnimatePresence mode="wait" custom={slideDir}>
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, x: slideDir * 32 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: slideDir * -32 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              className="w-full rounded-2xl bg-[#0a0f1c]/95 border border-white/[0.08] border-t-2 border-t-amber-300/65 p-5 sm:p-7 md:p-8 shadow-[0_24px_64px_rgba(0,0,0,0.85)] backdrop-blur-2xl relative overflow-hidden"
-            >
+          <div
+            key={activeTab}
+            className={cn(
+              "w-full rounded-2xl bg-[#0a0f1c]/95 border border-white/[0.08] border-t-2 border-t-amber-300/65 p-5 sm:p-7 md:p-8 shadow-[0_24px_64px_rgba(0,0,0,0.85)] backdrop-blur-2xl relative overflow-hidden animate-in fade-in-0 duration-200",
+              slideDir > 0 ? "slide-in-from-right-4" : "slide-in-from-left-4"
+            )}
+          >
               {/* 頂部柔和香檳金光暈 */}
               <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-16 bg-amber-400/10 blur-2xl pointer-events-none" />
 
@@ -315,29 +308,66 @@ export default function AboutPage() {
               {activeTab === 2 && (
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <h2 className="text-xl sm:text-2xl font-black font-headline text-primary flex items-center gap-2">
-                      <Sparkles className="w-5 h-5 text-amber-400" />
-                      我們的品牌願景
+                    <h2 className="text-xl sm:text-2xl font-black font-headline text-white flex items-center gap-2">
+                      <Sparkles className="w-5 h-5 text-[#FDE68A] shrink-0" />
+                      <span>抽卡，從來不只是抽卡而已</span>
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                      P+CARDER 致力於構建一個「玩家優先、安全信任」的數位卡牌生態系。我們不單單提供抽卡體驗，更致力於打造讓全台球卡收藏家自豪的交換與展覽平台。
+                      P+CARDER 致力於重新定義台灣球卡線上收藏體驗——以公開可驗證的技術建立信任，以創新玩法把選擇權還給玩家，串聯線上開包與全台線下卡展，打造讓每位藏家都能長久安心投入的球卡主場。
                     </p>
                   </div>
 
-                  <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-400/[0.12] via-amber-400/[0.04] to-transparent border border-amber-300/35 space-y-1.5">
-                    <p className="text-[#FDE68A] font-bold text-base sm:text-lg italic">
-                      「讓收藏回歸熱愛，讓每一抽都充滿真實價值。」
+                  {/* 三大願景支柱 */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {[
+                      {
+                        label: '公開信任',
+                        title: '每抽可查驗',
+                        desc: 'SHA-256 先承諾後開獎並寫入 Base 公鏈存證，徹底告別黑箱疑慮。',
+                      },
+                      {
+                        label: '價值回歸',
+                        title: '把主導權還給玩家',
+                        desc: '許願卡包自選目標與勝率、90% 即時買回與紅利保底，每一抽都看得到價值。',
+                      },
+                      {
+                        label: '生態串聯',
+                        title: '線上到線下卡展',
+                        desc: '整合全台卡展行事曆、實體寄售流通與藏家社群，讓熱愛從螢幕延伸到現場。',
+                      },
+                    ].map((pillar) => (
+                      <div
+                        key={pillar.label}
+                        className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-1"
+                      >
+                        <span className="inline-block text-[10px] font-black tracking-wider text-[#FDE68A] uppercase">
+                          {pillar.label}
+                        </span>
+                        <h3 className="text-sm font-bold text-white">{pillar.title}</h3>
+                        <p className="text-[11.5px] text-slate-400 leading-relaxed">{pillar.desc}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* 核心承諾宣言 */}
+                  <div className="relative pl-4 pr-4 py-3.5 rounded-xl bg-gradient-to-r from-amber-400/[0.1] via-amber-400/[0.03] to-transparent border border-amber-300/30">
+                    <span
+                      className="absolute left-0 top-3 bottom-3 w-[3px] rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700"
+                      aria-hidden="true"
+                    />
+                    <p className="text-[#FDE68A] font-black text-sm sm:text-base tracking-wide">
+                      「讓收藏回歸熱愛，讓每一抽都透明、有感、充滿真實價值。」
                     </p>
-                    <p className="text-xs text-slate-400 leading-relaxed">
-                      這是我們對所有卡友的承諾。無論您是資深評級卡藏家，或是剛踏入球卡領域的新人玩家，P+CARDER 隨時歡迎您的加入！
+                    <p className="text-[11.5px] text-slate-400 mt-1 leading-relaxed">
+                      無論你是追求頂級評級簽名的資深藏家，還是剛拆開人生第一包球卡的新朋友，這裡永遠為你保留最好的位置。
                     </p>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row gap-3 justify-between items-center pt-2">
-                    <p className="text-xs text-slate-400 italic">
-                      感謝您支持 P+CARDER，與我們一起開啟卡牌收藏新時代。
+                  <div className="flex flex-col sm:flex-row gap-3 justify-between items-center pt-1">
+                    <p className="text-xs text-slate-400">
+                      與 P+CARDER 一起，開啟更透明、更有溫度的球卡收藏新時代。
                     </p>
-                    <Button variant="outline" size="sm" asChild className="rounded-xl border-amber-300/35 hover:bg-amber-400/15 text-[#FDE68A] text-xs">
+                    <Button variant="outline" size="sm" asChild className="rounded-xl border-amber-300/35 hover:bg-amber-400/15 text-[#FDE68A] text-xs shrink-0">
                       <Link href="/changelog">
                         <History className="mr-1.5 h-3.5 w-3.5" /> 查看系統進化日誌
                       </Link>
@@ -522,8 +552,7 @@ export default function AboutPage() {
                   </div>
                 </div>
               )}
-            </motion.div>
-          </AnimatePresence>
+          </div>
         </div>
       </div>
 

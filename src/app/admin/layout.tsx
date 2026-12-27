@@ -4,9 +4,10 @@ import { initiateGoogleSignIn } from "@/firebase/non-blocking-login";
 import { signOut } from "firebase/auth";
 import { doc } from "firebase/firestore";
 import type { UserProfile } from "@/types/user-profile";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { LoadingSpinner } from "@/components/loading-spinner";
 import Link from 'next/link';
+import { useRouter, usePathname } from 'next/navigation';
 import { cn } from "@/lib/utils";
 import {
   updateAdminAuditContext,
@@ -52,10 +53,11 @@ import {
   LogIn,
   Wrench,
   Sparkles,
-  Handshake
+  Handshake,
+  CornerDownLeft,
+  UserSearch
 } from 'lucide-react';
 import type { SystemConfig } from '@/types/system';
-import { usePathname } from 'next/navigation';
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -130,20 +132,52 @@ const sidebarNavItems: NavSection[] = [
   },
 ];
 
+interface AdminBadgeCounts {
+  pendingShipping: number;
+  unreadMessages: number;
+  unresolvedAlerts: number;
+}
+
+const SIDEBAR_COLLAPSE_KEY = 'pcarder_admin_sidebar_collapsed_v1';
+
+const EXTRA_QUICK_JUMP_ITEMS: Array<{ href: string; label: string; desc: string; category: string; permission: string | null }> = [
+  { href: '/admin/conversions', label: '轉點紀錄', desc: '卡片回收與轉點流水明細', category: '數據與財務', permission: 'orders' },
+  { href: '/admin/consignment', label: '寄售管理', desc: '寄售卡片審核與分潤對帳', category: '數據與財務', permission: 'agents' },
+  { href: '/admin/daily-wheel', label: '每日轉盤設定', desc: '轉盤獎項機率與配額管理', category: '用戶與物流', permission: 'rewards' },
+  { href: '/admin/coupons', label: '優惠券與活動碼', desc: '兌換碼建立與發放追蹤', category: '用戶與物流', permission: 'rewards' },
+  { href: '/admin/cards/area/all', label: '全部卡片資產庫', desc: '檢視、搜尋與批次管理全站卡片', category: '遊戲與卡池', permission: 'cards' },
+];
+
 function SidebarNav({ 
   isCollapsed, 
   permissions, 
   isSuperAdmin, 
   searchFilter,
+  badges,
   onItemClick 
 }: { 
   isCollapsed: boolean; 
   permissions?: string[]; 
   isSuperAdmin: boolean; 
   searchFilter?: string;
+  badges?: AdminBadgeCounts;
   onItemClick?: () => void; 
 }) {
   const pathname = usePathname();
+
+  const getBadgeForHref = (href: string): { count: number; tone: 'amber' | 'rose' } | null => {
+    if (!badges) return null;
+    if (href === '/admin/shipping' && badges.pendingShipping > 0) {
+      return { count: badges.pendingShipping, tone: 'amber' };
+    }
+    if (href === '/admin/announcements' && badges.unreadMessages > 0) {
+      return { count: badges.unreadMessages, tone: 'rose' };
+    }
+    if (href === '/admin/alerts' && badges.unresolvedAlerts > 0) {
+      return { count: badges.unresolvedAlerts, tone: 'rose' };
+    }
+    return null;
+  };
 
   const canView = (permission: string | null) => {
     if (isSuperAdmin || !permission) return true;
@@ -196,12 +230,13 @@ function SidebarNav({
                     pathname.startsWith(item.href + '/') &&
                     !hasMoreSpecificMatch);
                 const IconComponent = item.icon;
+                const badge = getBadgeForHref(item.href);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={onItemClick}
-                    title={isCollapsed ? `${item.label} — ${item.desc}` : item.desc}
+                    title={isCollapsed ? `${item.label}${badge ? ` (${badge.count})` : ''} — ${item.desc}` : item.desc}
                     className={cn(
                       "group relative flex items-center rounded-xl px-3 py-2.5 text-[13px] font-semibold transition-all duration-150",
                       isActive 
@@ -216,12 +251,35 @@ function SidebarNav({
                     )} />
                     
                     {!isCollapsed && (
-                      <div className="ml-3 min-w-0 flex-1 flex items-center justify-between">
+                      <div className="ml-3 min-w-0 flex-1 flex items-center justify-between gap-2">
                         <span className="truncate">{item.label}</span>
-                        {isActive && (
+                        {badge ? (
+                          <span
+                            className={cn(
+                              "inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-black tabular-nums shrink-0",
+                              badge.tone === 'rose'
+                                ? isActive
+                                  ? "bg-rose-500 text-white"
+                                  : "bg-rose-100 text-rose-700 border border-rose-200"
+                                : isActive
+                                  ? "bg-amber-400 text-slate-950"
+                                  : "bg-amber-100 text-amber-800 border border-amber-200"
+                            )}
+                          >
+                            {badge.count > 99 ? '99+' : badge.count}
+                          </span>
+                        ) : isActive ? (
                           <span className="h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0" />
-                        )}
+                        ) : null}
                       </div>
+                    )}
+                    {isCollapsed && badge && (
+                      <span
+                        className={cn(
+                          "absolute top-1.5 right-1.5 h-2 w-2 rounded-full ring-2 ring-white",
+                          badge.tone === 'rose' ? "bg-rose-500" : "bg-amber-500"
+                        )}
+                      />
                     )}
                   </Link>
                 );
@@ -234,9 +292,22 @@ function SidebarNav({
   );
 }
 
-function MobileHeader({ permissions, isSuperAdmin, isMaintenanceActive }: { permissions?: string[]; isSuperAdmin: boolean; isMaintenanceActive?: boolean }) {
+function MobileHeader({
+  permissions,
+  isSuperAdmin,
+  isMaintenanceActive,
+  badges,
+  onOpenQuickSearch,
+}: {
+  permissions?: string[];
+  isSuperAdmin: boolean;
+  isMaintenanceActive?: boolean;
+  badges?: AdminBadgeCounts;
+  onOpenQuickSearch?: () => void;
+}) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const totalAttention = (badges?.pendingShipping || 0) + (badges?.unreadMessages || 0) + (badges?.unresolvedAlerts || 0);
   const currentPage = sidebarNavItems
     .flatMap(s => s.items)
     .filter(item => item.href === pathname || (item.href !== '/admin' && pathname.startsWith(item.href + '/')))
@@ -247,8 +318,11 @@ function MobileHeader({ permissions, isSuperAdmin, isMaintenanceActive }: { perm
       <div className="flex items-center gap-3">
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-9 w-9 rounded-lg hover:bg-slate-100">
+            <Button variant="ghost" size="icon" className="relative h-9 w-9 rounded-lg hover:bg-slate-100">
               <Menu className="h-5 w-5 text-slate-800" />
+              {totalAttention > 0 && (
+                <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
+              )}
               <span className="sr-only">切換選單</span>
             </Button>
           </SheetTrigger>
@@ -265,7 +339,7 @@ function MobileHeader({ permissions, isSuperAdmin, isMaintenanceActive }: { perm
               </Link>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-              <SidebarNav isCollapsed={false} permissions={permissions} isSuperAdmin={isSuperAdmin} onItemClick={() => setOpen(false)} />
+              <SidebarNav isCollapsed={false} permissions={permissions} isSuperAdmin={isSuperAdmin} badges={badges} onItemClick={() => setOpen(false)} />
             </div>
             <div className="border-t border-slate-200 p-3 bg-slate-50">
               <Link 
@@ -285,11 +359,23 @@ function MobileHeader({ permissions, isSuperAdmin, isMaintenanceActive }: { perm
         <div className="flex items-center gap-1.5 text-xs">
           <span className="text-slate-400 font-medium">後台</span>
           <span className="text-slate-300">/</span>
-          <h1 className="font-bold text-slate-900 truncate max-w-[150px]">{currentPage?.label || '控制台'}</h1>
+          <h1 className="font-bold text-slate-900 truncate max-w-[140px]">{currentPage?.label || '控制台'}</h1>
         </div>
       </div>
       
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
+        {onOpenQuickSearch && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onOpenQuickSearch}
+            className="h-8 w-8 rounded-lg text-slate-600 hover:bg-slate-100"
+            title="快速搜尋模組或會員"
+          >
+            <Search className="h-4 w-4" />
+          </Button>
+        )}
         {isMaintenanceActive && (
           <span className="text-[10px] font-black text-amber-900 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full flex items-center gap-1">
             <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-ping" />
@@ -316,8 +402,63 @@ export default function AdminLayout({
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   const pathname = usePathname();
+  const router = useRouter();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [navSearch, setNavSearch] = useState('');
+  const [badges, setBadges] = useState<AdminBadgeCounts>({
+    pendingShipping: 0,
+    unreadMessages: 0,
+    unresolvedAlerts: 0,
+  });
+  const [isQuickSearchOpen, setIsQuickSearchOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState('');
+  const [quickSelectedIdx, setQuickSelectedIdx] = useState(0);
+  const quickInputRef = useRef<HTMLInputElement | null>(null);
+
+  // 記住側邊欄收合狀態
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === '1') {
+        setIsCollapsed(true);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setIsCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  // 全局快捷鍵 Ctrl+K / ⌘K 開啟指令搜尋列
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsQuickSearchOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        setIsQuickSearchOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (isQuickSearchOpen) {
+      setQuickQuery('');
+      setQuickSelectedIdx(0);
+      setTimeout(() => quickInputRef.current?.focus(), 20);
+    }
+  }, [isQuickSearchOpen]);
 
   const userProfileRef = useMemoFirebase(() => {
     if (!firestore || !user) return null;
@@ -416,6 +557,104 @@ export default function AdminLayout({
     userProfile?.isAdmin === true ||
     adminDoc?.isAdmin === true ||
     adminEmailDoc?.isAdmin === true
+  );
+
+  // 極省讀數：透過 Admin SDK count API 拉取側邊欄待辦紅點（出貨／站內信／異常），90 秒更新一次
+  useEffect(() => {
+    if (!user || !isUserAdmin) return;
+    let cancelled = false;
+
+    const loadBadges = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch('/api/admin/dashboard-stats?scope=badges', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const json = await res.json().catch(() => null);
+        if (!cancelled && json?.success && json.badges) {
+          setBadges({
+            pendingShipping: Number(json.badges.pendingShipping || 0),
+            unreadMessages: Number(json.badges.unreadMessages || 0),
+            unresolvedAlerts: Number(json.badges.unresolvedAlerts || 0),
+          });
+        }
+      } catch {
+        // ignore network hiccups
+      }
+    };
+
+    loadBadges();
+    const interval = setInterval(loadBadges, 90_000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [user, isUserAdmin, pathname]);
+
+  // 全局快捷搜尋項目清單（依據管理員權限動態過濾）
+  const quickJumpOptions = useMemo(() => {
+    const canView = (permission: string | null) => {
+      if (isSuperAdmin || !permission) return true;
+      if (effectivePermissions === undefined) return true;
+      return effectivePermissions.includes(permission);
+    };
+
+    const base = sidebarNavItems.flatMap((sec) =>
+      sec.items
+        .filter((it) => canView(it.permission))
+        .map((it) => ({
+          href: it.href,
+          label: it.label,
+          desc: it.desc,
+          category: sec.title,
+          isMemberSearch: false,
+        }))
+    );
+
+    const extras = EXTRA_QUICK_JUMP_ITEMS
+      .filter((it) => canView(it.permission))
+      .map((it) => ({
+        href: it.href,
+        label: it.label,
+        desc: it.desc,
+        category: it.category,
+        isMemberSearch: false,
+      }));
+
+    const all = [...base, ...extras];
+    const q = quickQuery.trim().toLowerCase();
+    if (!q) return all;
+
+    const matched = all.filter(
+      (it) =>
+        it.label.toLowerCase().includes(q) ||
+        it.desc.toLowerCase().includes(q) ||
+        it.category.toLowerCase().includes(q) ||
+        it.href.toLowerCase().includes(q)
+    );
+
+    if (canView('users')) {
+      return [
+        {
+          href: `/admin/users?search=${encodeURIComponent(quickQuery.trim())}`,
+          label: `搜尋會員：「${quickQuery.trim()}」`,
+          desc: '前往會員資訊並自動篩選姓名、會員編號、Email 或 UID',
+          category: '快速查會員',
+          isMemberSearch: true,
+        },
+        ...matched,
+      ];
+    }
+    return matched;
+  }, [isSuperAdmin, effectivePermissions, quickQuery]);
+
+  const handleQuickJumpSelect = useCallback(
+    (href: string) => {
+      setIsQuickSearchOpen(false);
+      router.push(href);
+    },
+    [router]
   );
 
   // 同步管理員操作稽核上下文 + 自動記錄管理員進入後台與後端 API 操作
@@ -718,8 +957,8 @@ export default function AdminLayout({
             </div>
             {!isCollapsed && (
               <div className="flex flex-col">
-                <span className="text-xs font-black tracking-wider text-slate-100">CARD MASTER</span>
-                <span className="text-[9px] text-slate-400 font-semibold uppercase tracking-wider">控制後台</span>
+                <span className="text-xs font-black tracking-wider text-slate-100">P+CARDER</span>
+                <span className="text-[9px] text-slate-400 font-semibold uppercase tracking-wider">後台管理中心</span>
               </div>
             )}
           </Link>
@@ -756,6 +995,7 @@ export default function AdminLayout({
             permissions={effectivePermissions} 
             isSuperAdmin={isSuperAdmin}
             searchFilter={navSearch}
+            badges={badges}
           />
         </div>
 
@@ -801,7 +1041,7 @@ export default function AdminLayout({
 
         {/* Collapse Handle */}
         <button 
-          onClick={() => setIsCollapsed(!isCollapsed)} 
+          onClick={toggleSidebarCollapsed} 
           title={isCollapsed ? "展開側邊欄" : "收合側邊欄"}
           className="absolute -right-3 top-16 h-6 w-6 rounded-full bg-white text-slate-500 flex items-center justify-center shadow-xs border border-slate-200 hover:text-slate-900 hover:bg-slate-50 transition-colors z-30 cursor-pointer"
         >
@@ -815,6 +1055,8 @@ export default function AdminLayout({
           permissions={effectivePermissions} 
           isSuperAdmin={isSuperAdmin}
           isMaintenanceActive={isMaintenanceActive}
+          badges={badges}
+          onOpenQuickSearch={() => setIsQuickSearchOpen(true)}
         />
         
         {/* Desktop Header */}
@@ -841,6 +1083,19 @@ export default function AdminLayout({
           </div>
 
           <div className="flex items-center gap-3 text-xs">
+            <button
+              type="button"
+              onClick={() => setIsQuickSearchOpen(true)}
+              className="hidden lg:inline-flex items-center gap-2 h-8 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+              title="快速跳轉頁面或搜尋會員 (Ctrl+K)"
+            >
+              <Search className="h-3.5 w-3.5 text-slate-400" />
+              <span className="text-xs font-medium">快搜功能／查會員...</span>
+              <kbd className="ml-1 inline-flex items-center rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-400">
+                Ctrl K
+              </kbd>
+            </button>
+
             {isMaintenanceActive && (
               <Link 
                 href="/admin"
@@ -892,6 +1147,131 @@ export default function AdminLayout({
           </div>
         </main>
       </div>
+
+      {/* 全局快速指令面板 (Ctrl+K / ⌘K) */}
+      {isQuickSearchOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/45 backdrop-blur-[2px] pt-[12vh] px-4"
+          onClick={() => setIsQuickSearchOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-100">
+              <Search className="h-4 w-4 text-slate-400 shrink-0" />
+              <input
+                ref={quickInputRef}
+                type="text"
+                value={quickQuery}
+                onChange={(e) => {
+                  setQuickQuery(e.target.value);
+                  setQuickSelectedIdx(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setQuickSelectedIdx((prev) =>
+                      quickJumpOptions.length > 0 ? (prev + 1) % quickJumpOptions.length : 0
+                    );
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setQuickSelectedIdx((prev) =>
+                      quickJumpOptions.length > 0
+                        ? (prev - 1 + quickJumpOptions.length) % quickJumpOptions.length
+                        : 0
+                    );
+                  } else if (e.key === 'Enter' && quickJumpOptions[quickSelectedIdx]) {
+                    e.preventDefault();
+                    handleQuickJumpSelect(quickJumpOptions[quickSelectedIdx].href);
+                  }
+                }}
+                placeholder="輸入功能名稱（如：出貨、寄售、轉點）或會員名稱／編號..."
+                className="flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none font-medium"
+              />
+              <button
+                type="button"
+                onClick={() => setIsQuickSearchOpen(false)}
+                className="text-[11px] font-mono text-slate-400 hover:text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded cursor-pointer"
+              >
+                ESC
+              </button>
+            </div>
+
+            <div className="max-h-[340px] overflow-y-auto p-2 space-y-0.5 custom-scrollbar">
+              {quickJumpOptions.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400 font-medium">
+                  找不到符合的功能模組
+                </div>
+              ) : (
+                quickJumpOptions.map((item, idx) => {
+                  const isSelected = idx === quickSelectedIdx;
+                  return (
+                    <button
+                      key={`${item.href}-${idx}`}
+                      type="button"
+                      onMouseEnter={() => setQuickSelectedIdx(idx)}
+                      onClick={() => handleQuickJumpSelect(item.href)}
+                      className={cn(
+                        "w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 transition-colors cursor-pointer",
+                        isSelected ? "bg-slate-900 text-white" : "hover:bg-slate-50 text-slate-800"
+                      )}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={cn(
+                            "h-7 w-7 rounded-lg flex items-center justify-center shrink-0",
+                            item.isMemberSearch
+                              ? isSelected
+                                ? "bg-amber-400 text-slate-950"
+                                : "bg-amber-100 text-amber-700"
+                              : isSelected
+                                ? "bg-white/15 text-amber-300"
+                                : "bg-slate-100 text-slate-500"
+                          )}
+                        >
+                          {item.isMemberSearch ? (
+                            <UserSearch className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold truncate">{item.label}</span>
+                            <span
+                              className={cn(
+                                "text-[10px] px-1.5 py-0.2 rounded font-semibold shrink-0",
+                                isSelected ? "bg-white/15 text-slate-200" : "bg-slate-100 text-slate-500"
+                              )}
+                            >
+                              {item.category}
+                            </span>
+                          </div>
+                          <p
+                            className={cn(
+                              "text-[11px] truncate mt-0.5",
+                              isSelected ? "text-slate-300" : "text-slate-400"
+                            )}
+                          >
+                            {item.desc}
+                          </p>
+                        </div>
+                      </div>
+                      {isSelected && <CornerDownLeft className="h-3.5 w-3.5 text-amber-300 shrink-0" />}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="px-4 py-2 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400 font-medium">
+              <span>↑↓ 切換項目 · Enter 立即前往</span>
+              <span>支援直接輸入會員編號 PC-xxxx 查帳號</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

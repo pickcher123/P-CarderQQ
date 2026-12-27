@@ -5,8 +5,10 @@ import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui/button';
 import { ChevronRight, Sparkles, Calendar, Megaphone, ArrowRight, Flame } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useUser, useRequest, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy, limit, doc } from 'firebase/firestore';
+import { useUser, useRequest, useFirestore, useMemoFirebase } from '@/firebase';
+import { collection, query, orderBy, limit } from 'firebase/firestore';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
+import { sanitizeHtml } from '@/lib/sanitize-html';
 import { format } from 'date-fns';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -96,7 +98,7 @@ export default function Home() {
     }).slice(0, 10);
   }, [newsItems]);
 
-  const { data: rawFeaturedPools, isLoading: isLoadingPools } = useRequest<CardPool[]>(poolsQuery);
+  const { data: rawFeaturedPools } = useRequest<CardPool[]>(poolsQuery);
   const featuredPools = useMemo(() => {
     if (!rawFeaturedPools) return [];
     const now = Math.floor(Date.now() / 1000);
@@ -131,12 +133,7 @@ export default function Home() {
   const { data: drawCategories } = useRequest<{ id: string; name: string }[]>(drawCategoriesQuery);
 
   const { systemConfig } = useSystemConfig();
-
-  const userDocRef = useMemoFirebase(() => {
-    if (!firestore || !user) return null;
-    return doc(firestore, 'users', user.uid);
-  }, [firestore, user]);
-  const { data: userProfile } = useDoc<any>(userDocRef);
+  const { userProfile } = useUserProfile();
 
   const isCommunityClaimed = Boolean(
     userProfile?.claimedCommunityTicket || 
@@ -202,7 +199,7 @@ export default function Home() {
 
   return (
     <div className="flex flex-col min-h-screen">
-      <NewsPopup />
+      <NewsPopup prefetchedNews={newsItems} />
       
       {/* 英雄區塊 (Hero Section) */}
       <section className="relative min-h-[calc(100svh-3.5rem)] md:min-h-[calc(100vh-4.5rem)] flex items-center justify-center overflow-hidden py-10 md:py-16">
@@ -582,11 +579,11 @@ export default function Home() {
 
               <Separator className="bg-white/[0.08]" />
 
-              {/* 內文區域 */}
+              {/* 內文區域（經統一 XSS 淨化處理） */}
               {selectedNews?.content && (
                 <div
                   className="prose prose-invert max-w-none text-slate-300 leading-relaxed text-xs sm:text-sm md:text-[15px] font-medium break-words space-y-3"
-                  dangerouslySetInnerHTML={{ __html: selectedNews.content }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedNews.content) }}
                 />
               )}
             </div>

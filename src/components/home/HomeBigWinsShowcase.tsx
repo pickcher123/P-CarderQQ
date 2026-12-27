@@ -718,7 +718,11 @@ export function HomeBigWinsShowcase() {
                 )}
 
                 <Link
-                  href="/draw?mode=god-pack"
+                  href={
+                    selectedGodPack.isSealed && selectedGodPack.poolId
+                      ? `/draw?poolId=${encodeURIComponent(selectedGodPack.poolId)}`
+                      : '/draw?mode=god-pack'
+                  }
                   onClick={() => setSelectedGodPack(null)}
                   className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-3 text-sm font-black text-[#120d02] shadow-[0_6px_20px_rgba(251,191,36,0.3)] hover:brightness-105 transition"
                 >

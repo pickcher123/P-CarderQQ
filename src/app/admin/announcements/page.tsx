@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useUser, useFirestore, useRequest, useMemoFirebase } from '@/firebase';
 import { collection, query, limit } from 'firebase/firestore';
 import { Button } from '@/components/ui/button';
@@ -77,6 +77,7 @@ export default function AdminSiteMessagesPage() {
   const [activeTab, setActiveTab] = useState<'compose' | 'inbox' | 'sent'>('compose');
   const [messages, setMessages] = useState<AdminSiteMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const hasAutoSelectedTabRef = useRef(false);
 
   // Compose state
   const [targetType, setTargetType] = useState<'selected' | 'all'>('selected');
@@ -105,6 +106,16 @@ export default function AdminSiteMessagesPage() {
       const data = await res.json().catch(() => null);
       if (res.ok && data?.success && Array.isArray(data.messages)) {
         setMessages(data.messages);
+        // 初次載入時若有玩家未讀來信，自動切換至收件匣，避免漏回客服訊息
+        if (!hasAutoSelectedTabRef.current) {
+          hasAutoSelectedTabRef.current = true;
+          const hasUnread = data.messages.some(
+            (m: AdminSiteMessage) => m.direction === 'user_to_admin' && !m.isRead
+          );
+          if (hasUnread) {
+            setActiveTab('inbox');
+          }
+        }
       }
     } catch {
       // ignore

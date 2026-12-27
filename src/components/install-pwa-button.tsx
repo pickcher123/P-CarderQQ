@@ -1,8 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Download, X, Smartphone, Sparkles, Share2, PlusSquare, ArrowUpRight } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Download, X, Share2, PlusSquare } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   Dialog,
@@ -107,20 +106,14 @@ export function InstallPWAButton() {
 
   return (
     <>
-      <AnimatePresence>
-        {isVisible && (
-          <motion.div
-            initial={{ opacity: 0, y: 24, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 16, scale: 0.94 }}
-            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-            className={cn(
-              "fixed z-[9999] flex items-center select-none",
-              // Mobile: positioned neatly above mobile bottom nav
-              "bottom-[calc(max(env(safe-area-inset-bottom),0px)+4.75rem)] left-3 sm:left-6 sm:bottom-6",
-              "max-w-[calc(100vw-1.5rem)] sm:max-w-[360px]"
-            )}
-          >
+      <div
+        className={cn(
+          "fixed z-[9999] flex items-center select-none animate-in fade-in-0 slide-in-from-bottom-4 duration-300",
+          // Mobile: positioned neatly above mobile bottom nav
+          "bottom-[calc(max(env(safe-area-inset-bottom),0px)+4.75rem)] left-3 sm:left-6 sm:bottom-6",
+          "max-w-[calc(100vw-1.5rem)] sm:max-w-[360px]"
+        )}
+      >
             {/* Outer Luxury Card - 暗黑曜石 × 香檳金 */}
             <div className="relative group flex items-center gap-3 p-2.5 sm:p-3 rounded-2xl bg-[#0a0f1c]/95 backdrop-blur-2xl border border-white/[0.1] border-t-amber-300/65 shadow-[0_20px_50px_rgba(0,0,0,0.88)] hover:border-amber-300/45 transition-[border-color,box-shadow] duration-200 overflow-hidden">
               {/* 頂部香檳金微光細線 */}
@@ -178,11 +171,10 @@ export function InstallPWAButton() {
                 <X className="w-3.5 h-3.5 stroke-[2.2]" />
               </button>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
 
-      {/* iOS Installation Instructions Modal - 統一暗黑曜石 × 香檳金 */}
+      {/* iOS Installation Instructions Modal - 僅點擊開啟時才掛載 */}
+      {showIOSModal && (
       <Dialog open={showIOSModal} onOpenChange={setShowIOSModal}>
         <DialogContent className="w-[calc(100vw-1.5rem)] max-w-md bg-[#0a0f1c]/95 backdrop-blur-2xl text-white border border-white/[0.1] border-t-amber-300/65 shadow-[0_24px_64px_rgba(0,0,0,0.88)] rounded-2xl p-5 sm:p-6">
           <DialogHeader>
@@ -247,6 +239,7 @@ export function InstallPWAButton() {
           </div>
         </DialogContent>
       </Dialog>
+      )}
     </>
   );
 }

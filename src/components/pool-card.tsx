@@ -9,12 +9,11 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Trophy, Clock, Zap, Star, Diamond, Layers, X, Package, Sparkles, Eye, ChevronLeft, ChevronRight, Gift, Ticket, Target, Lock, Unlock, Flame, AlertCircle, ShieldAlert, Heart, HelpCircle, ShieldCheck, TrendingUp, RefreshCw, Truck, ArrowRight, Loader2 } from 'lucide-react';
+import { Trophy, Clock, Zap, Star, Diamond, Layers, X, Package, Sparkles, Eye, ChevronLeft, ChevronRight, Gift, Ticket, Lock, Unlock, Flame, AlertCircle, ShieldAlert, Heart, HelpCircle, ShieldCheck, RefreshCw, Truck, ArrowRight, Loader2 } from 'lucide-react';
 import { PPlusIcon, DiamondIcon, SportCategoryIcon, type SportCategoryKey } from '@/components/icons';
 import { SafeImage } from '@/components/safe-image';
 import { getTaiwanDateString } from '@/lib/daily-wheel';
 import { format } from 'date-fns';
-import { CardItem } from '@/components/card-item';
 import { RandomPlayerCard } from '@/components/random-player-card';
 import { userLevels } from '@/components/member-level-crown';
 import { getEffectiveTicketCount, syncLocalPromoClaimsToFirestore } from '@/lib/promo-draw-service';
@@ -41,7 +40,6 @@ import { getBonusMultiplier } from '@/lib/bonus-event';
 
 const VerifyAgeModal = dynamic(() => import('@/components/verify-age-modal').then(m => m.VerifyAgeModal), { ssr: false });
 const PromoRedeemModal = dynamic(() => import('@/components/events/PromoRedeemModal').then(m => m.PromoRedeemModal), { ssr: false });
-const BeginnerGuideDialog = dynamic(() => import('@/components/beginner-guide-dialog').then(m => m.BeginnerGuideDialog), { ssr: false });
 const PurchasePointsDialog = dynamic(() => import('@/components/purchase-points-dialog').then(m => m.PurchasePointsDialog), { ssr: false });
 
 // (Re-adding interfaces and constants as in the file)
@@ -74,27 +72,6 @@ const rarityStyles: Record<Rarity, { text: string, bg: string, border: string, s
     label: 'C賞', 
     icon: Layers,
     badgeBg: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-  },
-};
-
-const pointPrizeStyles: Record<Rarity, { text: string, bg: string, border: string, glow: string }> = {
-  legendary: { 
-    text: 'text-amber-400', 
-    bg: 'bg-gradient-to-br from-amber-500/30 via-slate-900 to-slate-950', 
-    border: 'border-amber-400/60', 
-    glow: 'shadow-[0_0_30px_rgba(245,158,11,0.3)]' 
-  },
-  rare: { 
-    text: 'text-purple-400', 
-    bg: 'bg-gradient-to-br from-purple-500/30 via-slate-900 to-slate-950', 
-    border: 'border-purple-400/60', 
-    glow: 'shadow-[0_0_30px_rgba(168,85,247,0.3)]' 
-  },
-  common: { 
-    text: 'text-cyan-400', 
-    bg: 'bg-gradient-to-br from-cyan-500/25 via-slate-900 to-slate-950', 
-    border: 'border-cyan-400/50', 
-    glow: 'shadow-[0_0_25px_rgba(34,211,238,0.25)]' 
   },
 };
 
@@ -221,11 +198,10 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
         };
     }, [hasPortalModalOpen]);
     const [pendingDraws, setPendingDraws] = useState<number>(0);
-    const [isUsingTicketForPending, setIsUsingTicketForPending] = useState(false);
+    const [pendingTicketMode, setPendingTicketMode] = useState<'none' | 'free' | 'event'>('none');
     const [isPromoModalOpen, setIsPromoModalOpen] = useState(false);
-    const [localTicketRefresh, setLocalTicketRefresh] = useState(0);
+    const [localTicketRefresh] = useState(0);
     const [selectedPrizeIndex, setSelectedPrizeIndex] = useState(0);
-    const [isPickNumberOpen, setIsPickNumberOpen] = useState(false);
 
     // 🌟 3D 陀螺儀微傾斜與雷射流光 (Holo Foil) - 透過純 DOM 與 CSS 變數處理，零 React 重繪
     const handleCardMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -792,7 +768,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
 
         if (pool.isAdult) {
             setPendingDraws(targetDraws);
-            setIsUsingTicketForPending(useTicket);
+            setPendingTicketMode(useEventTicket ? 'event' : useTicket ? 'free' : 'none');
             setIsAgeVerifiedModalOpen(true);
         } else {
             const currencyQuery = pool.currency === 'both' ? `&paymentCurrency=${selectedCurrency}` : '';
@@ -932,30 +908,40 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
 
     return (
         <div className="relative font-sans text-slate-100">
-            <PurchasePointsDialog
-                open={isPurchaseDialogOpen}
-                requiredShortfall={purchaseShortfall}
-                onOpenChange={(open) => {
-                    setIsPurchaseDialogOpen(open);
-                    if (!open) setPurchaseShortfall(0);
-                }}
-            />
-            <PromoRedeemModal 
-                open={isPromoModalOpen} 
-                initialTab="redeem"
-                onOpenChange={setIsPromoModalOpen} 
-            />
-            
-            <VerifyAgeModal 
-                isOpen={isAgeVerifiedModalOpen}
-                onClose={() => setIsAgeVerifiedModalOpen(false)}
-                onConfirm={() => {
-                    setIsAgeVerifiedModalOpen(false);
-                    const ticketQuery = isUsingTicketForPending ? '&useTicket=true' : '';
-                    const currencyQuery = pool.currency === 'both' ? `&paymentCurrency=${selectedCurrency}` : '';
-                    router.push(`/draw/open?poolId=${pool.id}&draws=${pendingDraws}${ticketQuery}${currencyQuery}`);
-                }}
-            />
+            {isPurchaseDialogOpen && (
+                <PurchasePointsDialog
+                    open={isPurchaseDialogOpen}
+                    requiredShortfall={purchaseShortfall}
+                    onOpenChange={(open) => {
+                        setIsPurchaseDialogOpen(open);
+                        if (!open) setPurchaseShortfall(0);
+                    }}
+                />
+            )}
+            {isPromoModalOpen && (
+                <PromoRedeemModal 
+                    open={isPromoModalOpen} 
+                    initialTab="redeem"
+                    onOpenChange={setIsPromoModalOpen} 
+                />
+            )}
+            {isAgeVerifiedModalOpen && (
+                <VerifyAgeModal 
+                    isOpen={isAgeVerifiedModalOpen}
+                    onClose={() => setIsAgeVerifiedModalOpen(false)}
+                    onConfirm={() => {
+                        setIsAgeVerifiedModalOpen(false);
+                        const ticketQuery =
+                            pendingTicketMode === 'event'
+                                ? '&useEventTicket=true'
+                                : pendingTicketMode === 'free'
+                                    ? '&useTicket=true'
+                                    : '';
+                        const currencyQuery = pool.currency === 'both' ? `&paymentCurrency=${selectedCurrency}` : '';
+                        router.push(`/draw/open?poolId=${pool.id}&draws=${pendingDraws}${ticketQuery}${currencyQuery}`);
+                    }}
+                />
+            )}
 
             {/* 🎟️ 免費抽卡券使用確認視窗 (透過 Portal 掛載至 body，確保手機版永遠置中於當前螢幕) */}
             {isFreeTicketConfirmOpen && typeof document !== 'undefined' && createPortal(
@@ -1803,9 +1789,9 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             </span>
                             <div className="flex items-center gap-1 tabular-nums">
                                 <span className={cn("font-black", isLastChance ? "text-rose-300" : "text-[#FDE68A]")}>
-                                    {remainingPacks}
+                                    {remainingPacks.toLocaleString()}
                                 </span>
-                                <span className="text-slate-500">/ {pool.totalPacks}</span>
+                                <span className="text-slate-500">/ {totalPacks.toLocaleString()}</span>
                                 <span className={cn(
                                     "font-black ml-1 px-1.5 py-0.5 rounded-md text-[9px]", 
                                     isLastChance 

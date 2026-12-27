@@ -1,9 +1,9 @@
 'use client';
 
-import { useMemo, useEffect } from 'react';
-import { useUser, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
-import type { UserProfile } from '@/types/user-profile';
+import { useMemo, useEffect, useState } from 'react';
+import { useUser, useFirestore } from '@/firebase';
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
 
 export const SUPER_ADMIN_EMAILS = [
   'pickcher123@gmail.com',
@@ -15,99 +15,140 @@ export function isSuperAdminEmail(email?: string | null): boolean {
   return SUPER_ADMIN_EMAILS.some(adminEmail => adminEmail.toLowerCase().trim() === cleanEmail);
 }
 
+// 模組級快取：每個登入帳號只做一次 admins/* 單次讀取，避免跨頁重複開 2 條即時 onSnapshot
+interface CachedAdminCheck {
+  hasAdminDoc: boolean;
+  isAdminByCollection: boolean;
+}
+const adminCheckCache = new Map<string, CachedAdminCheck>();
+const adminCheckInflight = new Map<string, Promise<CachedAdminCheck>>();
+
+function isDocMarkedAdmin(data: any, uid: string): boolean {
+  if (!data) return false;
+  const role = String(data.role || '').toLowerCase().trim();
+  return role === 'admin' || role === 'superadmin' || data.isAdmin === true || data.uid === uid;
+}
+
 export function useIsAdmin() {
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
+  const { userProfile, isProfileLoading } = useUserProfile();
 
-  const userProfileRef = useMemoFirebase(() => {
-    if (!firestore || !user) return null;
-    return doc(firestore, 'users', user.uid);
-  }, [firestore, user]);
-  const { data: userProfile, isLoading: isProfileLoading } = useDoc<UserProfile>(userProfileRef);
+  const cleanEmail = user?.email?.toLowerCase().trim() || '';
+  const cacheKey = user?.uid ? `${user.uid}|${cleanEmail}` : '';
 
-  // 額外監聽 admins/{user.uid}
-  const adminDocRef = useMemoFirebase(() => {
-    if (!firestore || !user) return null;
-    return doc(firestore, 'admins', user.uid);
-  }, [firestore, user]);
-  const { data: adminDoc, isLoading: isAdminDocLoading } = useDoc<any>(adminDocRef);
+  const isSuperAdmin = useMemo(() => isSuperAdminEmail(user?.email), [user?.email]);
 
-  // 額外監聽以 email 為鍵名之 admins/{email}
-  const cleanEmail = user?.email?.toLowerCase().trim();
-  const adminEmailDocRef = useMemoFirebase(() => {
-    if (!firestore || !cleanEmail) return null;
-    return doc(firestore, 'admins', cleanEmail);
-  }, [firestore, cleanEmail]);
-  const { data: adminEmailDoc, isLoading: isAdminEmailDocLoading } = useDoc<any>(adminEmailDocRef);
-
-  const isSuperAdmin = useMemo(() => {
-    return isSuperAdminEmail(user?.email);
-  }, [user]);
-
-  const isAdmin = useMemo(() => {
-    if (isSuperAdmin) return true;
-
-    // 1. 檢查 users/{uid} 集合之 role / isAdmin 標記
+  const isProfileAdmin = useMemo(() => {
     const role = userProfile?.role?.toLowerCase()?.trim();
-    if (role === 'admin' || role === 'superadmin' || userProfile?.isAdmin === true || (userProfile as any)?.is_admin === true) {
-      return true;
-    }
+    return (
+      role === 'admin' ||
+      role === 'superadmin' ||
+      userProfile?.isAdmin === true ||
+      (userProfile as any)?.is_admin === true
+    );
+  }, [userProfile]);
 
-    // 2. 檢查 admins/{uid} 文件是否存在或角色為 admin
-    if (adminDoc && (adminDoc.role?.toLowerCase() === 'admin' || adminDoc.isAdmin === true || adminDoc.uid === user?.uid || adminDoc.id === user?.uid)) {
-      return true;
-    }
+  const [adminCheck, setAdminCheck] = useState<CachedAdminCheck | null>(() =>
+    cacheKey ? (adminCheckCache.get(cacheKey) ?? null) : null
+  );
+  const [isCheckingAdmins, setIsCheckingAdmins] = useState(false);
 
-    // 3. 檢查 admins/{email} 文件
-    if (adminEmailDoc && (adminEmailDoc.role?.toLowerCase() === 'admin' || adminEmailDoc.isAdmin === true || adminEmailDoc.id)) {
-      return true;
-    }
-
-    return false;
-  }, [isSuperAdmin, userProfile, adminDoc, adminEmailDoc, user?.uid]);
-
-  // 當被指派的管理員登入時，自動同步確保 users/{uid} 與 admins/{uid} 皆具備完整管理員標記
+  // 僅在非超級管理員且尚未確認為 admin 時，進行單次快取 getDoc 查詢（零常駐監聽）
   useEffect(() => {
-    if (!firestore || !user || !isAdmin) return;
+    if (!firestore || !user?.uid || isSuperAdmin) {
+      setAdminCheck(null);
+      setIsCheckingAdmins(false);
+      return;
+    }
+
+    const cached = adminCheckCache.get(cacheKey);
+    if (cached) {
+      setAdminCheck(cached);
+      setIsCheckingAdmins(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsCheckingAdmins(true);
+
+    let promise = adminCheckInflight.get(cacheKey);
+    if (!promise) {
+      promise = (async () => {
+        try {
+          const [uidSnap, emailSnap] = await Promise.all([
+            getDoc(doc(firestore, 'admins', user.uid)).catch(() => null),
+            cleanEmail ? getDoc(doc(firestore, 'admins', cleanEmail)).catch(() => null) : Promise.resolve(null),
+          ]);
+          const uidData = uidSnap?.exists() ? uidSnap.data() : null;
+          const emailData = emailSnap?.exists() ? emailSnap.data() : null;
+          const result: CachedAdminCheck = {
+            hasAdminDoc: Boolean(uidSnap?.exists()),
+            isAdminByCollection:
+              isDocMarkedAdmin(uidData, user.uid) ||
+              Boolean(emailData && (String(emailData.role || '').toLowerCase() === 'admin' || emailData.isAdmin === true || emailSnap?.id)),
+          };
+          adminCheckCache.set(cacheKey, result);
+          return result;
+        } catch {
+          return { hasAdminDoc: false, isAdminByCollection: false };
+        } finally {
+          adminCheckInflight.delete(cacheKey);
+        }
+      })();
+      adminCheckInflight.set(cacheKey, promise);
+    }
+
+    promise.then((res) => {
+      if (!cancelled) {
+        setAdminCheck(res);
+        setIsCheckingAdmins(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [firestore, user?.uid, cleanEmail, cacheKey, isSuperAdmin]);
+
+  const isAdmin = Boolean(isSuperAdmin || isProfileAdmin || adminCheck?.isAdminByCollection);
+
+  // 當被指派的管理員登入時，背景同步確保 users/{uid} 與 admins/{uid} 皆具備完整管理員標記
+  useEffect(() => {
+    if (!firestore || !user || !isAdmin || !adminCheck) return;
 
     const needsUserSync = userProfile && (userProfile.role !== 'admin' || !userProfile.isAdmin);
-    const needsAdminDocSync = !adminDoc;
+    const needsAdminDocSync = !adminCheck.hasAdminDoc;
 
     if (needsUserSync || needsAdminDocSync) {
       try {
-        const cleanEmail = user.email?.toLowerCase().trim() || '';
-        // 同步更新 users/{user.uid}
-        setDoc(doc(firestore, 'users', user.uid), {
-          role: 'admin',
-          isAdmin: true,
-          updatedAt: serverTimestamp(),
-        }, { merge: true }).catch(() => {});
+        setDoc(
+          doc(firestore, 'users', user.uid),
+          { role: 'admin', isAdmin: true, updatedAt: serverTimestamp() },
+          { merge: true }
+        ).catch(() => {});
 
-        // 同步更新 admins/{user.uid}
-        setDoc(doc(firestore, 'admins', user.uid), {
-          uid: user.uid,
-          email: cleanEmail,
-          role: 'admin',
-          isAdmin: true,
-          updatedAt: serverTimestamp(),
-        }, { merge: true }).catch(() => {});
-      } catch (err) {
+        setDoc(
+          doc(firestore, 'admins', user.uid),
+          { uid: user.uid, email: cleanEmail, role: 'admin', isAdmin: true, updatedAt: serverTimestamp() },
+          { merge: true }
+        ).catch(() => {});
+
+        adminCheckCache.set(cacheKey, { hasAdminDoc: true, isAdminByCollection: true });
+      } catch {
         // 忽略背景同步錯誤
       }
     }
-  }, [firestore, user, isAdmin, userProfile, adminDoc]);
+  }, [firestore, user, isAdmin, userProfile, adminCheck, cleanEmail, cacheKey]);
 
-  // 正確等待所有管理員驗證文件完成讀取，避免網路微秒延遲導致 false negative
-  const isLoading = isUserLoading || (!isSuperAdmin && !isAdmin && (
-    isProfileLoading ||
-    isAdminDocLoading ||
-    (Boolean(cleanEmail) && isAdminEmailDocLoading)
-  ));
+  const isLoading =
+    isUserLoading ||
+    (!isSuperAdmin && !isAdmin && (isProfileLoading || isCheckingAdmins));
 
   return {
     user,
     userProfile,
-    isAdmin: Boolean(isAdmin),
+    isAdmin,
     isSuperAdmin,
     isLoading,
   };

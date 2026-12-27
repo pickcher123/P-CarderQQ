@@ -5,9 +5,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { format, startOfMonth, endOfMonth, getYear, getMonth } from 'date-fns';
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { Gem, RefreshCw, User, Info, ArrowDownLeft, Search } from 'lucide-react';
+import { Gem, RefreshCw, User, Info, ArrowDownLeft, Search, Download, ExternalLink, Copy, Check } from 'lucide-react';
+import { downloadCsv } from '@/lib/admin-csv';
+import { useToast } from '@/hooks/use-toast';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -40,9 +44,20 @@ function parseQuickSellDetails(details?: string) {
 
 export default function ConversionsAdminPage() {
   const firestore = useFirestore();
+  const { toast } = useToast();
   const [currentYear, setCurrentYear] = useState(getYear(new Date()).toString());
   const [currentMonth, setCurrentMonth] = useState(getMonth(new Date()).toString());
   const [searchTerm, setSearchTerm] = useState('');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleCopyUid = (uid: string, key: string) => {
+    if (!uid) return;
+    navigator.clipboard?.writeText(uid).then(() => {
+      setCopiedKey(key);
+      toast({ title: '已複製會員 UID', description: uid });
+      setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1500);
+    }).catch(() => {});
+  };
 
   // 僅查詢所選年月的交易並篩選 QuickSell（單欄位 transactionDate 索引，避免無 orderBy 隨機截斷最新紀錄）
   const conversionsQuery = useMemoFirebase(() => {
@@ -196,8 +211,8 @@ export default function ConversionsAdminPage() {
       </div>
 
       {/* Filter / Search Bar */}
-      <div className="flex items-center gap-3">
-          <div className="relative flex-1 max-w-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative flex-1 min-w-[220px] max-w-sm">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
               <Input 
                   placeholder="搜尋會員帳號或卡牌名稱..." 
@@ -206,6 +221,42 @@ export default function ConversionsAdminPage() {
                   className="pl-9 h-9 bg-white border-slate-200 rounded-xl text-xs font-medium"
               />
           </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isLoading || filteredTransactions.length === 0}
+            onClick={() => {
+              const ym = `${currentYear}-${String(parseInt(currentMonth, 10) + 1).padStart(2, '0')}`;
+              const rows = filteredTransactions.map((tx) => {
+                const { count, names } = parseQuickSellDetails(tx.details);
+                const tStr =
+                  typeof tx.transactionDate?.seconds === 'number' && Number.isFinite(tx.transactionDate.seconds)
+                    ? format(new Date(tx.transactionDate.seconds * 1000), 'yyyy-MM-dd HH:mm:ss')
+                    : '';
+                return [
+                  tStr,
+                  userMap[tx.userId] || '未知會員',
+                  tx.userId,
+                  count,
+                  tx.currency === 'p-point' ? '紅利 P+' : '鑽石',
+                  Number(tx.amount || 0),
+                  names,
+                  tx.id,
+                ];
+              });
+              downloadCsv(
+                `P+Carder_轉點紀錄_${ym}.csv`,
+                ['交易時間', '會員名稱', 'UID', '回收張數', '幣別', '回收點數', '回收卡片明細', '交易ID'],
+                rows
+              );
+              toast({ title: '已匯出轉點紀錄 CSV', description: `共 ${rows.length} 筆（${ym}）` });
+            }}
+            className="h-9 rounded-xl bg-white border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs gap-1.5 cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5 text-emerald-600" />
+            匯出轉點 CSV ({filteredTransactions.length})
+          </Button>
       </div>
       
       {/* Table */}
@@ -247,8 +298,25 @@ export default function ConversionsAdminPage() {
                                         <User className="h-3.5 w-3.5 text-slate-400" />
                                     </div>
                                     <div className="overflow-hidden">
-                                        <p className="text-xs font-black text-slate-900 truncate max-w-[130px]">{userMap[tx.userId] || '未知會員'}</p>
-                                        <p className="text-[10px] font-mono text-slate-400 truncate">{(tx.userId || '').slice(0, 10)}...</p>
+                                        <Link
+                                          href={`/admin/users?search=${encodeURIComponent(tx.userId)}`}
+                                          className="text-xs font-black text-slate-900 hover:text-emerald-700 hover:underline truncate max-w-[140px] inline-flex items-center gap-1 group/u"
+                                          title="點擊前往會員資訊查看帳號"
+                                        >
+                                          <span className="truncate">{userMap[tx.userId] || '未知會員'}</span>
+                                          <ExternalLink className="w-3 h-3 text-slate-300 group-hover/u:text-emerald-600 shrink-0" />
+                                        </Link>
+                                        <div className="flex items-center gap-1">
+                                          <p className="text-[10px] font-mono text-slate-400 truncate">{(tx.userId || '').slice(0, 10)}...</p>
+                                          <button
+                                            type="button"
+                                            onClick={() => handleCopyUid(tx.userId, tx.id)}
+                                            className="p-0.5 rounded text-slate-300 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                            title="複製完整 UID"
+                                          >
+                                            {copiedKey === tx.id ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                                          </button>
+                                        </div>
                                     </div>
                                 </div>
                             </TableCell>

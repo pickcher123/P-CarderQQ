@@ -35,7 +35,11 @@ import {
   ShieldAlert,
   Lock,
   Calendar,
-  Handshake
+  Handshake,
+  Gem,
+  Mail,
+  Flame,
+  UserPlus
 } from 'lucide-react';
 import { useRequest, useFirestore, useMemoFirebase, useDoc, useUser } from "@/firebase";
 import { collection, doc, updateDoc, query, where, getDocs, writeBatch, setDoc } from "@/lib/audited-firestore";
@@ -342,11 +346,22 @@ export default function AdminDashboardPage() {
     totalCards: 0,
     cardsInStock: 0,
     pendingCount: 0,
+    unreadMessages: 0,
+    unresolvedAlerts: 0,
     wishCardsCount: 0,
+    today: {
+      depositAmount: 0,
+      depositCount: 0,
+      gameRevenue: 0,
+      drawCount: 0,
+      newUsersCount: 0,
+    },
   });
   const [isLoadingCounts, setIsLoadingCounts] = useState(true);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<string>('');
+  const [refreshTick, setRefreshTick] = useState(0);
 
-  // 透過後端 Admin SDK 聚合 API 取得儀表板 KPI（避免前端 Auth 尚未就緒或 Firestore Rules 導致歸 0）
+  // 透過後端 Admin SDK 聚合 API 取得儀表板 KPI 與今日即時戰情
   useEffect(() => {
     if (!currentUser) return;
     let cancelled = false;
@@ -365,8 +380,21 @@ export default function AdminDashboardPage() {
             totalCards: Number(json.stats.totalCards || 0),
             cardsInStock: Number(json.stats.cardsInStock || 0),
             pendingCount: Number(json.stats.pendingCount || 0),
+            unreadMessages: Number(json.stats.unreadMessages || 0),
+            unresolvedAlerts: Number(json.stats.unresolvedAlerts || 0),
             wishCardsCount: Number(json.stats.wishCardsCount || 0),
+            today: {
+              depositAmount: Number(json.stats.today?.depositAmount || 0),
+              depositCount: Number(json.stats.today?.depositCount || 0),
+              gameRevenue: Number(json.stats.today?.gameRevenue || 0),
+              drawCount: Number(json.stats.today?.drawCount || 0),
+              newUsersCount: Number(json.stats.today?.newUsersCount || 0),
+            },
           });
+          const now = new Date();
+          setLastRefreshedAt(
+            `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+          );
         }
       } catch (err) {
         console.error('Failed to fetch dashboard counts:', err);
@@ -377,7 +405,7 @@ export default function AdminDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentUser]);
+  }, [currentUser, refreshTick]);
 
   const isLoadingUsers = isLoadingCounts;
   const isLoadingWishCards = isLoadingCounts;
@@ -517,7 +545,10 @@ export default function AdminDashboardPage() {
   const totalCards = dashboardCounts.totalCards;
   const cardsInStock = dashboardCounts.cardsInStock;
   const pendingCount = dashboardCounts.pendingCount;
+  const unreadMessages = dashboardCounts.unreadMessages;
+  const unresolvedAlerts = dashboardCounts.unresolvedAlerts;
   const wishCardsCount = dashboardCounts.wishCardsCount;
+  const todayStats = dashboardCounts.today;
 
   const activePoolsCount = useMemo(() => {
     if (!cardPools) return 0;
@@ -528,6 +559,29 @@ export default function AdminDashboardPage() {
       const isNotExpired = !p.expiresAt || p.expiresAt.seconds > now;
       return hasStock && isStarted && isNotExpired;
     }).length;
+  }, [cardPools]);
+
+  // 剩餘低於 20% 的快完售在線卡池（提醒補池或準備下架）
+  const lowStockPools = useMemo(() => {
+    if (!cardPools) return [];
+    const now = Math.floor(Date.now() / 1000);
+    return cardPools
+      .filter((p) => {
+        const total = Number(p.totalPacks || 0);
+        const rem = Number(p.remainingPacks ?? 0);
+        if (total <= 0 || rem <= 0) return false;
+        const isStarted = !p.startsAt || p.startsAt.seconds <= now;
+        const isNotExpired = !p.expiresAt || p.expiresAt.seconds > now;
+        return isStarted && isNotExpired && rem / total <= 0.2;
+      })
+      .map((p) => ({
+        id: p.id,
+        name: String(p.name || '未命名卡池'),
+        remaining: Number(p.remainingPacks || 0),
+        total: Number(p.totalPacks || 0),
+        pct: Math.round((Number(p.remainingPacks || 0) / Number(p.totalPacks || 1)) * 100),
+      }))
+      .sort((a, b) => a.pct - b.pct);
   }, [cardPools]);
 
   const handleFeatureToggle = async (flagName: keyof NonNullable<SystemConfig['featureFlags']>, isEnabled: boolean) => {
@@ -577,6 +631,18 @@ export default function AdminDashboardPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isLoadingCounts}
+            onClick={() => setRefreshTick((v) => v + 1)}
+            className="h-8 text-xs font-medium rounded-lg border-slate-200 cursor-pointer"
+            title="重新整理今日即時戰情與 KPI"
+          >
+            <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5 text-slate-500", isLoadingCounts && "animate-spin")} />
+            {lastRefreshedAt ? `更新 (${lastRefreshedAt})` : '重新整理'}
+          </Button>
           <Button asChild variant="outline" size="sm" className="h-8 text-xs font-medium rounded-lg border-slate-200">
             <Link href="/admin/reports">
               <BarChartHorizontal className="mr-1.5 h-3.5 w-3.5 text-slate-500" />
@@ -623,6 +689,157 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       )}
+
+      {/* 今日即時戰情中心 (Today Live Snapshot) */}
+      <div className="rounded-2xl bg-slate-950 text-white p-4 sm:p-5 border border-slate-800 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+            <h2 className="text-xs sm:text-sm font-black tracking-wide text-white">今日營運即時快報</h2>
+            <span className="text-[10px] font-semibold text-slate-400 bg-white/5 border border-white/10 px-2 py-0.5 rounded-full">
+              台灣時間 00:00 起
+            </span>
+          </div>
+          <Link
+            href="/admin/risk-control"
+            className="text-[11px] font-bold text-amber-300 hover:text-amber-200 flex items-center gap-1 transition-colors"
+          >
+            <span>查看即時風控與毛利</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <Link
+            href="/admin/deposits"
+            className="rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 p-3.5 transition-colors group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400">今日已入帳儲值</span>
+              <Gem className="h-4 w-4 text-emerald-400" />
+            </div>
+            {isLoadingCounts ? (
+              <Skeleton className="h-7 w-24 mt-1.5 bg-white/10" />
+            ) : (
+              <p className="text-xl sm:text-2xl font-black font-mono text-emerald-300 tabular-nums mt-1">
+                +{todayStats.depositAmount.toLocaleString()}
+              </p>
+            )}
+            <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
+              今日 {todayStats.depositCount} 筆完成入帳
+            </p>
+          </Link>
+
+          <Link
+            href="/admin/orders"
+            className="rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 p-3.5 transition-colors group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400">今日抽卡流水</span>
+              <Activity className="h-4 w-4 text-amber-300" />
+            </div>
+            {isLoadingCounts ? (
+              <Skeleton className="h-7 w-24 mt-1.5 bg-white/10" />
+            ) : (
+              <p className="text-xl sm:text-2xl font-black font-mono text-amber-200 tabular-nums mt-1">
+                {todayStats.gameRevenue.toLocaleString()}
+              </p>
+            )}
+            <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
+              今日共 {todayStats.drawCount} 筆遊戲消費
+            </p>
+          </Link>
+
+          <Link
+            href="/admin/users"
+            className="rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 p-3.5 transition-colors group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400">今日新增會員</span>
+              <UserPlus className="h-4 w-4 text-sky-400" />
+            </div>
+            {isLoadingCounts ? (
+              <Skeleton className="h-7 w-16 mt-1.5 bg-white/10" />
+            ) : (
+              <p className="text-xl sm:text-2xl font-black font-mono text-white tabular-nums mt-1">
+                +{todayStats.newUsersCount}
+              </p>
+            )}
+            <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
+              全站累積 {totalUsers.toLocaleString()} 位會員
+            </p>
+          </Link>
+
+          <Link
+            href="/admin/announcements"
+            className={cn(
+              "rounded-xl border p-3.5 transition-colors group",
+              unreadMessages > 0
+                ? "bg-rose-500/15 hover:bg-rose-500/20 border-rose-400/40"
+                : "bg-white/[0.05] hover:bg-white/[0.09] border-white/10"
+            )}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-300">未讀玩家來信</span>
+              <Mail className={cn("h-4 w-4", unreadMessages > 0 ? "text-rose-400" : "text-slate-400")} />
+            </div>
+            {isLoadingCounts ? (
+              <Skeleton className="h-7 w-16 mt-1.5 bg-white/10" />
+            ) : (
+              <p className={cn("text-xl sm:text-2xl font-black font-mono tabular-nums mt-1", unreadMessages > 0 ? "text-rose-300" : "text-white")}>
+                {unreadMessages}
+              </p>
+            )}
+            <p className="text-[11px] text-slate-400 mt-1">
+              {unreadMessages > 0 ? '點擊立即前往回覆 →' : '目前皆已回覆完成'}
+            </p>
+          </Link>
+        </div>
+
+        {/* 今日待辦提醒條（待出貨／未讀信／異常／快完售卡池） */}
+        {(pendingCount > 0 || unreadMessages > 0 || unresolvedAlerts > 0 || lowStockPools.length > 0) && (
+          <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold text-slate-400 mr-1">今日待辦：</span>
+            {pendingCount > 0 && (
+              <Link
+                href="/admin/shipping"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/35 text-amber-200 text-[11px] font-bold transition-colors tabular-nums"
+              >
+                <Truck className="h-3 w-3" />
+                <span>{pendingCount} 筆待出貨</span>
+              </Link>
+            )}
+            {unreadMessages > 0 && (
+              <Link
+                href="/admin/announcements"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-[11px] font-bold transition-colors tabular-nums"
+              >
+                <Mail className="h-3 w-3" />
+                <span>{unreadMessages} 封玩家未讀信</span>
+              </Link>
+            )}
+            {unresolvedAlerts > 0 && (
+              <Link
+                href="/admin/alerts"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-[11px] font-bold transition-colors tabular-nums"
+              >
+                <AlertTriangle className="h-3 w-3" />
+                <span>{unresolvedAlerts} 則未處理異常</span>
+              </Link>
+            )}
+            {lowStockPools.slice(0, 3).map((pool) => (
+              <Link
+                key={pool.id}
+                href="/admin/card-pools"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 border border-orange-400/35 text-orange-200 text-[11px] font-bold transition-colors tabular-nums"
+              >
+                <Flame className="h-3 w-3" />
+                <span>{pool.name} 剩 {pool.remaining}/{pool.total} ({pool.pct}%)</span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Action Notice (Pending Shipping Orders) */}
       {pendingCount > 0 && (

@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { X, MessageCircleCode, Radio, Users, Bell, Headphones, Gift } from 'lucide-react';
 import type { SystemConfig } from '@/types/system';
-import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
-import { doc } from 'firebase/firestore';
+import { useUser, useFirestore } from '@/firebase';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
 import { useToast } from '@/hooks/use-toast';
 import { claimCommunityFreeDraw } from '@/lib/promo-draw-service';
 import { useSiteAnnouncements } from '@/components/site-announcements';
@@ -23,12 +23,7 @@ export function FloatingLineButton({ systemConfig }: { systemConfig: SystemConfi
   const firestore = useFirestore();
   const { toast } = useToast();
   const { unreadCount, openCenterModal } = useSiteAnnouncements();
-
-  const userDocRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, 'users', user.uid) : null),
-    [firestore, user]
-  );
-  const { data: userProfile } = useDoc<any>(userDocRef);
+  const { userProfile } = useUserProfile();
 
   const isCommunityClaimed = Boolean(
     userProfile?.claimedCommunityTicket ||

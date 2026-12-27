@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { cn } from "@/lib/utils";
 import { FirebaseClientProvider } from '@/firebase/client-provider';
 import { SystemConfigProvider } from '@/components/providers/system-config-provider';
+import { UserProfileProvider } from '@/components/providers/user-profile-provider';
 
 export const dynamic = 'force-dynamic';
 
@@ -111,7 +112,9 @@ export default function RootLayout({
       <body className={cn("min-h-screen min-h-[100dvh] bg-[#070b14] text-foreground font-body antialiased overflow-x-clip max-w-full w-full m-0 p-0")} suppressHydrationWarning>
         <FirebaseClientProvider>
           <SystemConfigProvider>
-            {children}
+            <UserProfileProvider>
+              {children}
+            </UserProfileProvider>
           </SystemConfigProvider>
         </FirebaseClientProvider>
         <Toaster />

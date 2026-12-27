@@ -152,7 +152,7 @@ export function Footer() {
       {/* =========================================================================
           🖥️ 桌面端完整版 Footer (Full Desktop Footer - md 以上顯示)
           ========================================================================= */}
-      <div className="hidden md:block container mx-auto px-6 pt-12 pb-10 max-w-6xl relative z-10">
+      <div className="hidden md:block container mx-auto px-6 pt-12 pb-24 lg:pb-10 max-w-6xl relative z-10">
         <div className="grid grid-cols-12 gap-8 lg:gap-10">
           {/* 左欄：品牌與公司合規資訊 (4 欄寬) */}
           <div className="col-span-4 space-y-5 text-left">

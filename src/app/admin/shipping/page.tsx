@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Gift, SearchCode, Eye, Image as ImageIcon, Loader2, MapPin, AlertTriangle, Copy, Check, Download, ExternalLink, Store, Settings, Sparkles, Search, X, CheckSquare } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -1049,7 +1050,16 @@ export default function ShippingAdminPage() {
                                         )}
                                     </TableCell>
                                     <TableCell>
-                                        <p className="font-bold text-slate-900">{order.name}</p>
+                                        <div className="flex items-center gap-1.5">
+                                            <Link
+                                                href={`/admin/users?search=${encodeURIComponent(order.userId)}`}
+                                                className="font-bold text-slate-900 hover:text-emerald-700 hover:underline inline-flex items-center gap-1 group/u"
+                                                title="點擊前往會員資訊查看此玩家帳號與卡庫"
+                                            >
+                                                <span>{order.name}</span>
+                                                <ExternalLink className="h-3 w-3 text-slate-300 group-hover/u:text-emerald-600 shrink-0" />
+                                            </Link>
+                                        </div>
                                         <p className="text-[10px] font-bold text-slate-400 font-mono tabular-nums">{order.phone}</p>
                                     </TableCell>
                                     <TableCell>

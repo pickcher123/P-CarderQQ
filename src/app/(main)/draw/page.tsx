@@ -1,14 +1,13 @@
 'use client';
 
-import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback, Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { SafeImage } from '@/components/safe-image';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { Gem, Package, Disc3, Sparkles, ChevronRight, Settings, Search, X, Heart, BellRing, ArrowUpDown, Eye, Gift, LayoutGrid, ArrowLeft, Crown, Flame, HelpCircle } from 'lucide-react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useCollection, useFirestore, useMemoFirebase, useDoc, useUser } from "@/firebase";
-import { collection, query, orderBy, doc, where } from "firebase/firestore";
+import { Package, Disc3, Sparkles, Settings, Heart, BellRing, LayoutGrid, ArrowLeft, Crown, Flame, HelpCircle } from 'lucide-react';
+import { useCollection, useRequest, useFirestore, useMemoFirebase, useUser } from "@/firebase";
+import { collection, query, orderBy, where } from "firebase/firestore";
 import { getSafeRemaining, getSafeTotal, isPoolPubliclyVisible, isPoolUpcoming, toEpochSec } from "@/lib/draw-utils";
 import { syncLocalPromoClaimsToFirestore } from "@/lib/promo-draw-service";
 import { usePoolCardsMap } from "@/lib/pool-cards-cache";
@@ -17,11 +16,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { DrawRevolvingStage } from '@/components/draw/draw-revolving-stage';
 import { GodPackIntroGate } from '@/components/draw/GodPackIntroGate';
-import { DrawModeSwitcher } from '@/components/draw/DrawModeSwitcher';
-import { SportCategoryIcon, resolveSportCategoryKey, type SportCategoryKey } from '@/components/icons';
+import { SportCategoryIcon, resolveSportCategoryKey } from '@/components/icons';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
 import { useFeatureFlags } from '@/hooks/use-feature-flags';
-import { HallOfFameMarquee } from '@/components/hall-of-fame-marquee';
 
 const PoolCard = dynamic(() => import('@/components/pool-card').then((m) => m.PoolCard), {
   ssr: false,
@@ -69,10 +67,12 @@ let cachedDrawCategories: CategoryWithCount[] = [];
 let cachedCardPools: CardPool[] = [];
 const GODPACK_INTRO_DISMISSED_KEY = 'pcarder_godpack_intro_dismissed_v1';
 
-export default function DrawPage() {
+function DrawPageContent() {
   const firestore = useFirestore();
   const { user } = useUser();
-  const { data: userProfile } = useDoc<any>(useMemoFirebase(() => (user?.uid ? doc(firestore, 'users', user.uid) : null), [user?.uid, firestore]));
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { userProfile } = useUserProfile();
 
   const { systemConfig } = useSystemConfig();
   const { isFeatureEnabled } = useFeatureFlags(systemConfig);
@@ -98,15 +98,15 @@ export default function DrawPage() {
     setIntroGate('dismissed');
   }, []);
 
-  // 位於雙模式入口 Hub（尚未點進 God Pack）時，暫停訂閱 God Pack 的 Firestore 查詢，減少首屏流量與讀取費用
   const shouldLoadGodPack = !isWishPackEnabled || showGodPackArea;
 
+  // 靜態分類改為單次讀取 useRequest，不佔用常駐 onSnapshot 監聽
   const categoriesQuery = useMemoFirebase(() => {
     if (!firestore || !shouldLoadGodPack) return null;
     return query(collection(firestore, 'drawCategories'), orderBy('order', 'asc'));
   }, [firestore, shouldLoadGodPack]);
 
-  const { data: categories, isLoading: isLoadingCategories } = useCollection<DrawCategory>(categoriesQuery);
+  const { data: categories, isLoading: isLoadingCategories } = useRequest<DrawCategory>(categoriesQuery as any) as { data: DrawCategory[] | null; isLoading: boolean };
   const { data: liveCardPools, isLoading: isLoadingPools } = useCollection<CardPool>(
     useMemoFirebase(
       () => (firestore && shouldLoadGodPack ? query(collection(firestore, 'cardPools'), where('isActive', '==', true)) : null),
@@ -129,53 +129,32 @@ export default function DrawPage() {
     return liveCardPools ?? (cachedCardPools.length > 0 ? cachedCardPools : null);
   }, [liveCardPools]);
 
+  // 監聽 Next.js searchParams 變化，確保點導覽列「一番賞池」能立刻從單一卡池返回主選單
+  const urlPoolId = searchParams.get('poolId');
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const syncFromUrl = () => {
-      const params = new URLSearchParams(window.location.search);
-      const pid = params.get('poolId');
-      const mode = params.get('mode');
-      if (pid) {
-        setFocusedPoolId(pid);
-        setShowGodPackArea(true);
-        setIntroGate('dismissed');
-      } else {
-        setShowGodPackArea(true);
-        setFocusedPoolId(null);
-        try {
-          const dismissed = window.localStorage.getItem(GODPACK_INTRO_DISMISSED_KEY) === '1';
-          setIntroGate(dismissed ? 'dismissed' : 'show');
-        } catch {
-          setIntroGate('show');
-        }
+    if (urlPoolId) {
+      setFocusedPoolId(urlPoolId);
+      setShowGodPackArea(true);
+      setIntroGate('dismissed');
+    } else {
+      setShowGodPackArea(true);
+      setFocusedPoolId(null);
+      try {
+        const dismissed = window.localStorage.getItem(GODPACK_INTRO_DISMISSED_KEY) === '1';
+        setIntroGate(dismissed ? 'dismissed' : 'show');
+      } catch {
+        setIntroGate('show');
       }
-    };
-    syncFromUrl();
-    window.addEventListener('popstate', syncFromUrl);
-    return () => window.removeEventListener('popstate', syncFromUrl);
-  }, []);
-
-  const enterGodPack = () => {
-    setShowGodPackArea(true);
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      url.searchParams.set('mode', 'god-pack');
-      window.history.pushState(null, '', url.toString());
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  };
+  }, [urlPoolId]);
 
-  const backToHub = () => {
-    setShowGodPackArea(false);
+  const handleCloseFocusedPool = useCallback(() => {
     setFocusedPoolId(null);
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('mode');
-      url.searchParams.delete('poolId');
-      window.history.pushState(null, '', url.toString());
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== 'undefined' && window.location.search.includes('poolId=')) {
+      router.replace('/draw?mode=god-pack', { scroll: false });
     }
-  };
+  }, [router]);
+
   const showcaseRef = useRef<HTMLDivElement | null>(null);
   const focusedCardRef = useRef<HTMLDivElement | null>(null);
 
@@ -250,7 +229,7 @@ export default function DrawPage() {
 
   // 只按需載入目前開放卡池中實際用到的卡片（跨頁共享快取），且僅在進入 God Pack 後才觸發
   const allCardsMap = usePoolCardsMap(firestore, shouldLoadGodPack ? allPools : []);
-  const { favoriteIds, toggleFavorite } = useFavoritePools(userProfile?.favoritePoolIds);
+  const { favoriteIds, toggleFavorite } = useFavoritePools((userProfile as any)?.favoritePoolIds);
 
   // 已追蹤卡池與「尾盤提醒」（剩餘 <= 20% 或 <= 15 抽）
   const trackedActivePools = useMemo(
@@ -347,30 +326,6 @@ export default function DrawPage() {
     return list;
   }, [allPools, selectedCategoryTab, searchKeyword, favoriteIds, allCardsMap]);
 
-  const activeCategoryObj = useMemo(
-    () => categoriesWithCounts.find((c) => c.id === selectedCategoryTab) || null,
-    [categoriesWithCounts, selectedCategoryTab]
-  );
-
-  const activeFilterBadge = useMemo((): { sportKey?: SportCategoryKey; isFav?: boolean; label: string } => {
-    if (activeCategoryObj) {
-      return {
-        sportKey: resolveSportCategoryKey(activeCategoryObj.name),
-        label: activeCategoryObj.name,
-      };
-    }
-    if (selectedCategoryTab === 'snipe') {
-      return { sportKey: 'other', label: '🔥 撿漏尾盤' };
-    }
-    if (selectedCategoryTab === 'vip') {
-      return { sportKey: 'other', label: 'VIP 專屬' };
-    }
-    if (selectedCategoryTab === 'favorites') {
-      return { isFav: true, label: '我的追蹤' };
-    }
-    return { sportKey: 'other', label: '全部主題' };
-  }, [activeCategoryObj, selectedCategoryTab]);
-
   const finalIsLoading = isLoadingPools && allPools.length === 0;
   const isCarouselLoading = isLoadingCategories && categoriesWithCounts.length === 0;
 
@@ -437,12 +392,12 @@ export default function DrawPage() {
                 </div>
             </div>
         ) : (
-            <div className="space-y-2 sm:space-y-2.5 animate-fade-in-up">
-                {/* 品牌級主題標題區（手機版與電腦版皆置中對齊，頂部高度對齊卡展行事曆） */}
-                <div className="relative flex flex-col items-center justify-center text-center px-1 pt-1.5 sm:pt-1">
-                    <h1 className="text-[28px] sm:text-4xl font-black font-headline tracking-wide flex items-center justify-center gap-2 leading-tight">
+            <div className="space-y-3 sm:space-y-3.5 animate-fade-in-up">
+                {/* 精簡俐落標題區 */}
+                <div className="relative flex flex-col items-center justify-center text-center px-1 pt-1 sm:pt-0.5">
+                    <h1 className="text-[26px] sm:text-[34px] font-black font-headline tracking-wide flex items-center justify-center gap-2 leading-none">
                         <span className="text-white">GodPack</span>
-                        <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
+                        <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-400 bg-clip-text text-transparent">
                             一番賞
                         </span>
                     </h1>
@@ -451,7 +406,7 @@ export default function DrawPage() {
                 {/* 無外框沉浸式星空展演區（與背景星空、流星完全融合） */}
                 <div ref={showcaseRef} className="relative bg-transparent">
                     {/* 懸浮控制列 */}
-                    <div className="relative z-10 py-1 sm:py-1.5 flex flex-col gap-2">
+                    <div className="relative z-10 pb-2 sm:pb-3 flex flex-col gap-2 max-w-4xl mx-auto">
 
                     {/* 追蹤卡池尾盤即時提醒條 */}
                     {snipeAlertPools.length > 0 && (
@@ -511,18 +466,18 @@ export default function DrawPage() {
                         </div>
                     )}
 
-                    {/* 單列整合控制列：分類導覽（左） × 列表/旋轉門切換（右） */}
-                    <div className="relative z-10 flex items-center justify-between gap-2 p-1.5 rounded-2xl bg-black/45 border border-white/[0.08] shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]">
-                        <div className="flex items-center gap-1 min-w-0 flex-1 overflow-x-auto scrollbar-none">
+                    {/* 居中收斂式磨砂曜石工具膠囊（去多餘留白與巢狀外框，單一選中態） */}
+                    <div className="relative z-10 flex justify-center">
+                        <div className="inline-flex items-center gap-1 max-w-full px-1.5 py-1.5 rounded-full bg-[#0a0f1c]/80 backdrop-blur-xl border border-white/[0.09] shadow-[0_10px_30px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-x-auto scrollbar-none">
                             {/* 全部、撿漏尾盤 & 追蹤 */}
                             {[
                                 { id: 'all', label: '全部卡池', shortLabel: '全部' },
                                 ...(hotSnipePools.length > 0
-                                    ? [{ id: 'snipe', label: `撿漏尾盤 ${hotSnipePools.length}`, shortLabel: `撿漏 ${hotSnipePools.length}`, isSnipe: true }]
+                                    ? [{ id: 'snipe', label: `撿漏 ${hotSnipePools.length}`, shortLabel: `撿漏 ${hotSnipePools.length}`, isSnipe: true }]
                                     : []),
                                 {
                                     id: 'favorites',
-                                    label: trackedActivePools.length > 0 ? `我的追蹤 ${trackedActivePools.length}` : '',
+                                    label: trackedActivePools.length > 0 ? `追蹤 ${trackedActivePools.length}` : '',
                                     shortLabel: trackedActivePools.length > 0 ? `${trackedActivePools.length}` : '',
                                     isFav: true,
                                 },
@@ -541,20 +496,20 @@ export default function DrawPage() {
                                             if (tab.id === 'snipe') setSortOption('remaining-asc');
                                         }}
                                         className={cn(
-                                            "py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap transition-all cursor-pointer shrink-0 inline-flex items-center justify-center gap-1 tabular-nums",
-                                            isCompactFav ? "w-8 px-0" : "px-2.5 sm:px-3",
+                                            "h-8 rounded-full text-xs font-bold whitespace-nowrap transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer shrink-0 inline-flex items-center justify-center gap-1.5 tabular-nums",
+                                            isCompactFav ? "w-8 px-0" : "px-3.5",
                                             isActive
-                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_14px_rgba(245,158,11,0.28)]"
+                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-[0_4px_14px_rgba(245,158,11,0.28)]"
                                                 : isSnipeTab
-                                                ? "bg-amber-400/[0.12] border border-amber-300/40 text-[#FDE68A] hover:bg-amber-400/[0.2]"
-                                                : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
+                                                ? "text-[#FDE68A] [@media(hover:hover)]:hover:bg-amber-400/[0.12]"
+                                                : "text-slate-300 [@media(hover:hover)]:hover:bg-white/[0.06] [@media(hover:hover)]:hover:text-white"
                                         )}
                                     >
                                         {isSnipeTab && (
-                                            <Flame className={cn("w-3 h-3 shrink-0", isActive ? "fill-[#120d02] text-[#120d02]" : "fill-amber-300 text-amber-300")} />
+                                            <Flame className={cn("w-3.5 h-3.5 shrink-0", isActive ? "fill-[#120d02] text-[#120d02]" : "fill-amber-300 text-amber-300")} />
                                         )}
                                         {'isFav' in tab && tab.isFav && (
-                                            <Heart className={cn("w-3 h-3 shrink-0", isActive ? "fill-[#120d02] text-[#120d02]" : trackedActivePools.length > 0 ? "text-rose-400 fill-rose-400/80" : "text-slate-400")} />
+                                            <Heart className={cn("w-3.5 h-3.5 shrink-0", isActive ? "fill-[#120d02] text-[#120d02]" : trackedActivePools.length > 0 ? "text-rose-400 fill-rose-400/80" : "text-slate-400")} />
                                         )}
                                         {tab.shortLabel && <span className="sm:hidden">{tab.shortLabel}</span>}
                                         {(tab.label || isActive) && (
@@ -566,34 +521,18 @@ export default function DrawPage() {
 
                             {/* 精緻分隔細線 */}
                             {!isCarouselLoading && categoriesWithCounts.length > 0 && (
-                                <span className="w-px h-4 bg-white/[0.1] mx-0.5 shrink-0" aria-hidden="true" />
+                                <span className="w-px h-4 bg-white/[0.1] mx-1 shrink-0" aria-hidden="true" />
                             )}
 
-                            {/* 運動 / 主題分類 */}
+                            {/* 運動 / 主題分類（統一單一香檳金選中態，未選中無框保持純淨） */}
                             {!isCarouselLoading && categoriesWithCounts.length > 0 && (
-                                <div className="inline-flex items-center flex-nowrap sm:flex-wrap gap-0.5 sm:gap-1">
+                                <div className="inline-flex items-center flex-nowrap gap-0.5">
                                     {categoriesWithCounts
                                         .filter((cat) => Boolean(cat.linkUrl) || cat.poolCount === undefined || cat.poolCount > 0 || selectedCategoryTab === cat.id)
                                         .map((cat) => {
                                         const isActive = selectedCategoryTab === cat.id;
                                         const count = cat.poolCount ?? 0;
                                         const sportKey = resolveSportCategoryKey(cat.name);
-                                        const activeSportCls =
-                                            sportKey === 'soccer'
-                                                ? "bg-emerald-400/[0.16] text-emerald-300 border-emerald-400/60 shadow-[inset_0_1px_0_rgba(110,231,183,0.25)]"
-                                                : sportKey === 'baseball'
-                                                  ? "bg-sky-400/[0.16] text-sky-300 border-sky-400/60 shadow-[inset_0_1px_0_rgba(125,211,252,0.25)]"
-                                                  : sportKey === 'pokemon'
-                                                    ? "bg-violet-400/[0.16] text-violet-300 border-violet-400/60 shadow-[inset_0_1px_0_rgba(216,180,254,0.25)]"
-                                                    : "bg-amber-400/[0.18] text-[#FDE68A] border-amber-400/65 shadow-[inset_0_1px_0_rgba(253,230,138,0.25)]";
-                                        const activeCountCls =
-                                            sportKey === 'soccer'
-                                                ? "bg-emerald-400/25 text-emerald-200"
-                                                : sportKey === 'baseball'
-                                                  ? "bg-sky-400/25 text-sky-200"
-                                                  : sportKey === 'pokemon'
-                                                    ? "bg-violet-400/25 text-violet-200"
-                                                    : "bg-amber-300/25 text-[#FDE68A]";
 
                                         if (cat.linkUrl) {
                                             return (
@@ -602,7 +541,7 @@ export default function DrawPage() {
                                                     href={cat.linkUrl}
                                                     title={cat.name}
                                                     aria-label={cat.name}
-                                                    className="inline-flex items-center justify-center sm:gap-1 w-7 h-7 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 rounded-lg bg-transparent hover:bg-white/[0.06] border border-transparent hover:border-white/[0.1] text-[11px] font-bold text-slate-300 hover:text-white whitespace-nowrap shrink-0 transition-all"
+                                                    className="inline-flex items-center justify-center sm:gap-1.5 w-8 h-8 sm:w-auto sm:px-3 rounded-full bg-transparent [@media(hover:hover)]:hover:bg-white/[0.06] text-xs font-bold text-slate-300 [@media(hover:hover)]:hover:text-white whitespace-nowrap shrink-0 transition-colors"
                                                 >
                                                     <SportCategoryIcon category={sportKey} className="w-3.5 h-3.5 shrink-0" />
                                                     <span className="hidden sm:inline">{cat.name}</span>
@@ -618,19 +557,19 @@ export default function DrawPage() {
                                                 aria-label={cat.name}
                                                 onClick={() => setSelectedCategoryTab(isActive ? 'all' : cat.id)}
                                                 className={cn(
-                                                    "inline-flex items-center justify-center sm:gap-1 w-7 h-7 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-all border cursor-pointer tabular-nums",
+                                                    "inline-flex items-center justify-center sm:gap-1.5 w-8 h-8 sm:w-auto sm:px-3 rounded-full text-xs whitespace-nowrap shrink-0 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer tabular-nums",
                                                     isActive
-                                                        ? activeSportCls
-                                                        : "bg-transparent text-slate-300 border-transparent hover:bg-white/[0.05] hover:border-white/[0.08] hover:text-white"
+                                                        ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-[0_4px_14px_rgba(245,158,11,0.28)]"
+                                                        : "bg-transparent text-slate-300 font-bold [@media(hover:hover)]:hover:bg-white/[0.06] [@media(hover:hover)]:hover:text-white"
                                                 )}
                                             >
                                                 <SportCategoryIcon category={sportKey} className="w-3.5 h-3.5 shrink-0" />
                                                 <span className="hidden sm:inline">{cat.name}</span>
                                                 {count > 0 && (
                                                     <span className={cn(
-                                                        "hidden sm:inline text-[9.5px] font-mono font-black px-1.5 py-0.2 rounded-full leading-tight",
+                                                        "hidden sm:inline text-[10px] font-mono font-black px-1.5 py-0.2 rounded-full leading-tight",
                                                         isActive
-                                                            ? activeCountCls
+                                                            ? "bg-[#120d02]/15 text-[#120d02]"
                                                             : "bg-white/[0.07] text-slate-400"
                                                     )}>
                                                         {count}
@@ -639,27 +578,27 @@ export default function DrawPage() {
                                             </button>
                                         );
                                     })}
-                                    {/* VIP 專屬分類（不混入「全部」卡池） */}
+                                    {/* VIP 專屬分類（未選中時克制無外框，僅以香檳皇冠點綴，不與選中項搶焦點） */}
                                     <button
                                         type="button"
                                         title={vipPoolCount > 0 ? `VIP 專屬（${vipPoolCount}）` : 'VIP 專屬'}
                                         aria-label="VIP 專屬"
                                         onClick={() => setSelectedCategoryTab(selectedCategoryTab === 'vip' ? 'all' : 'vip')}
                                         className={cn(
-                                            "inline-flex items-center justify-center sm:gap-1 w-7 h-7 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] font-black whitespace-nowrap shrink-0 transition-all border cursor-pointer tabular-nums",
+                                            "inline-flex items-center justify-center sm:gap-1.5 w-8 h-8 sm:w-auto sm:px-3 rounded-full text-xs whitespace-nowrap shrink-0 transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer tabular-nums",
                                             selectedCategoryTab === 'vip'
-                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200/80 shadow-[0_0_12px_rgba(253,230,138,0.35)]"
-                                                : "bg-amber-400/[0.08] text-[#FDE68A] border-amber-300/35 hover:bg-amber-400/[0.16] hover:border-amber-300/65"
+                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black shadow-[0_4px_14px_rgba(245,158,11,0.28)]"
+                                                : "bg-transparent text-amber-200/85 font-bold [@media(hover:hover)]:hover:bg-amber-400/[0.1] [@media(hover:hover)]:hover:text-[#FDE68A]"
                                         )}
                                     >
-                                        <Crown className="w-3.5 h-3.5 shrink-0" />
+                                        <Crown className={cn("w-3.5 h-3.5 shrink-0", selectedCategoryTab === 'vip' ? "text-[#120d02]" : "text-[#FDE68A]")} />
                                         <span className="hidden sm:inline">VIP</span>
                                         {vipPoolCount > 0 && (
                                             <span className={cn(
-                                                "hidden sm:inline text-[9.5px] font-mono font-black px-1.5 py-0.2 rounded-full leading-tight",
+                                                "hidden sm:inline text-[10px] font-mono font-black px-1.5 py-0.2 rounded-full leading-tight",
                                                 selectedCategoryTab === 'vip'
-                                                    ? "bg-[#120d02]/20 text-[#120d02]"
-                                                    : "bg-amber-300/20 text-[#FDE68A]"
+                                                    ? "bg-[#120d02]/15 text-[#120d02]"
+                                                    : "bg-amber-300/15 text-[#FDE68A]"
                                             )}>
                                                 {vipPoolCount}
                                             </span>
@@ -667,48 +606,49 @@ export default function DrawPage() {
                                     </button>
                                 </div>
                             )}
-                        </div>
 
-                        {/* 右側：新手教學回看 ＋ 電腦版 旋轉門／列表 視圖切換 */}
-                        <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setFocusedPoolId(null);
-                                    setIntroGate('show');
-                                }}
-                                className="h-8 px-2 sm:px-2.5 rounded-xl border border-white/[0.1] bg-white/[0.04] [@media(hover:hover)]:hover:bg-white/[0.08] [@media(hover:hover)]:hover:border-amber-300/40 text-[11px] font-bold text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
-                                title="查看一番賞新手教學"
-                            >
-                                <HelpCircle className="w-3.5 h-3.5 text-[#FDE68A]" />
-                                <span className="hidden sm:inline">教學</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setFocusedPoolId(null);
-                                    setViewMode((prev) => (prev === 'stage' ? 'grid' : 'stage'));
-                                }}
-                                className={cn(
-                                    "hidden lg:inline-flex h-8 px-2.5 rounded-xl border text-[11px] font-bold items-center gap-1.5 shrink-0 transition-all cursor-pointer",
-                                    viewMode === 'grid'
-                                        ? "bg-amber-400/15 border-amber-300/50 text-[#FDE68A]"
-                                        : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.1] hover:border-amber-300/40 text-slate-200"
-                                )}
-                                title={viewMode === 'stage' ? '切換為列表檢視' : '切換回旋轉門檢視'}
-                            >
-                                {viewMode === 'stage' ? (
-                                    <>
-                                        <LayoutGrid className="w-3.5 h-3.5 text-amber-300" />
-                                        <span className="hidden sm:inline">列表</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <Disc3 className="w-3.5 h-3.5 text-amber-300" />
-                                        <span className="hidden sm:inline">旋轉門</span>
-                                    </>
-                                )}
-                            </button>
+                            {/* 右側輔助操作（去巢狀邊框，以細分隔線自然銜接） */}
+                            <span className="w-px h-4 bg-white/[0.1] mx-1 shrink-0" aria-hidden="true" />
+                            <div className="flex items-center gap-0.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setFocusedPoolId(null);
+                                        setIntroGate('show');
+                                    }}
+                                    className="h-8 px-2.5 rounded-full text-xs font-bold text-slate-400 [@media(hover:hover)]:hover:bg-white/[0.06] [@media(hover:hover)]:hover:text-[#FDE68A] inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                                    title="查看一番賞新手教學"
+                                >
+                                    <HelpCircle className="w-3.5 h-3.5 text-amber-300/80" />
+                                    <span className="hidden sm:inline">教學</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setFocusedPoolId(null);
+                                        setViewMode((prev) => (prev === 'stage' ? 'grid' : 'stage'));
+                                    }}
+                                    className={cn(
+                                        "hidden lg:inline-flex h-8 px-2.5 rounded-full text-xs font-bold items-center gap-1 shrink-0 transition-colors cursor-pointer",
+                                        viewMode === 'grid'
+                                            ? "bg-white/[0.1] text-[#FDE68A]"
+                                            : "text-slate-400 [@media(hover:hover)]:hover:bg-white/[0.06] [@media(hover:hover)]:hover:text-white"
+                                    )}
+                                    title={viewMode === 'stage' ? '切換為列表檢視' : '切換回旋轉門檢視'}
+                                >
+                                    {viewMode === 'stage' ? (
+                                        <>
+                                            <LayoutGrid className="w-3.5 h-3.5 text-amber-300/80" />
+                                            <span>列表</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Disc3 className="w-3.5 h-3.5 text-amber-300/80" />
+                                            <span>旋轉門</span>
+                                        </>
+                                    )}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -724,7 +664,7 @@ export default function DrawPage() {
                                     <div className="flex items-center justify-between gap-2.5 flex-wrap">
                                         <button
                                             type="button"
-                                            onClick={() => setFocusedPoolId(null)}
+                                            onClick={handleCloseFocusedPool}
                                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.04] [@media(hover:hover)]:hover:bg-white/[0.09] border border-white/[0.12] [@media(hover:hover)]:hover:border-amber-300/45 text-xs font-bold text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer"
                                         >
                                             <ArrowLeft className="w-3.5 h-3.5 text-[#FDE68A]" />
@@ -839,5 +779,13 @@ export default function DrawPage() {
         )}
 
     </div>
+  );
+}
+
+export default function DrawPage() {
+  return (
+    <Suspense fallback={<div className="min-h-[calc(100dvh-160px)]" />}>
+      <DrawPageContent />
+    </Suspense>
   );
 }

@@ -27,78 +27,78 @@ interface PackTheme {
   badgeText: string;
 }
 
-/** 依分類名稱或卡池名稱配對專屬系列卡包塗裝（維持暗黑曜石 × 香檳金主軸） */
+/** 依分類名稱或卡池名稱配對專屬系列卡包塗裝（統一暗黑曜石本體 × 克制香檳金／系列微光，襯托球卡本體） */
 function resolvePackTheme(categoryName?: string, poolName?: string, isFeatured?: boolean): PackTheme {
   const key = `${categoryName || ''} ${poolName || ''}`.toLowerCase();
 
   if (key.includes('籃球') || key.includes('nba') || key.includes('basketball') || key.includes('bk-')) {
     return {
       editionLabel: 'BASKETBALL EDITION',
-      bodyGradient: 'from-[#38210c] via-[#1c130c] to-[#0b090d]',
-      foilTint: 'rgba(251, 146, 60, 0.28)',
-      accentGlow: 'rgba(245, 158, 11, 0.36)',
-      borderColor: 'border-amber-400/75',
-      crimpBg: '#2b1808',
-      crimpStroke: 'rgba(253, 186, 116, 0.48)',
+      bodyGradient: 'from-[#1d1914] via-[#0f1320] to-[#080b14]',
+      foilTint: 'rgba(253, 230, 138, 0.22)',
+      accentGlow: 'rgba(251, 191, 36, 0.28)',
+      borderColor: 'border-amber-300/65',
+      crimpBg: '#1c1710',
+      crimpStroke: 'rgba(253, 230, 138, 0.42)',
       badgeText: 'NBA / 籃球',
     };
   }
   if (key.includes('棒球') || key.includes('mlb') || key.includes('baseball') || key.includes('bb-')) {
     return {
       editionLabel: 'BASEBALL EDITION',
-      bodyGradient: 'from-[#0e264d] via-[#0b1730] to-[#070b18]',
-      foilTint: 'rgba(56, 189, 248, 0.26)',
-      accentGlow: 'rgba(56, 189, 248, 0.32)',
-      borderColor: 'border-sky-400/70',
-      crimpBg: '#0b1e3d',
-      crimpStroke: 'rgba(125, 211, 252, 0.45)',
+      bodyGradient: 'from-[#111c30] via-[#0c1322] to-[#070b14]',
+      foilTint: 'rgba(125, 211, 252, 0.20)',
+      accentGlow: 'rgba(56, 189, 248, 0.24)',
+      borderColor: 'border-sky-300/55',
+      crimpBg: '#0e1829',
+      crimpStroke: 'rgba(186, 230, 253, 0.36)',
       badgeText: 'MLB / 棒球',
     };
   }
   if (key.includes('足球') || key.includes('soccer') || key.includes('football') || key.includes('uefa') || key.includes('sc-')) {
     return {
       editionLabel: 'FOOTBALL EDITION',
-      bodyGradient: 'from-[#0b3328] via-[#091e1c] to-[#060e12]',
-      foilTint: 'rgba(52, 211, 153, 0.25)',
-      accentGlow: 'rgba(16, 185, 129, 0.32)',
-      borderColor: 'border-emerald-400/70',
-      crimpBg: '#08261e',
-      crimpStroke: 'rgba(110, 231, 183, 0.45)',
+      bodyGradient: 'from-[#0f2220] via-[#0b161b] to-[#070c12]',
+      foilTint: 'rgba(110, 231, 183, 0.18)',
+      accentGlow: 'rgba(52, 211, 153, 0.22)',
+      borderColor: 'border-emerald-300/55',
+      crimpBg: '#0d1d1b',
+      crimpStroke: 'rgba(167, 243, 208, 0.36)',
       badgeText: '足球系列',
     };
   }
   if (key.includes('寶可夢') || key.includes('pokemon') || key.includes('ptcg') || key.includes('pk-')) {
     return {
       editionLabel: 'POKEMON EDITION',
-      bodyGradient: 'from-[#2c1545] via-[#170e29] to-[#0a0814]',
-      foilTint: 'rgba(192, 132, 252, 0.26)',
-      accentGlow: 'rgba(168, 85, 247, 0.32)',
-      borderColor: 'border-violet-400/70',
-      crimpBg: '#211036',
-      crimpStroke: 'rgba(216, 180, 254, 0.45)',
+      bodyGradient: 'from-[#1c142b] via-[#101020] to-[#080912]',
+      foilTint: 'rgba(216, 180, 254, 0.20)',
+      accentGlow: 'rgba(192, 132, 252, 0.24)',
+      borderColor: 'border-violet-300/55',
+      crimpBg: '#171124',
+      crimpStroke: 'rgba(221, 214, 254, 0.36)',
       badgeText: '寶可夢系列',
     };
   }
   if (key.includes('女孩') || key.includes('啦啦') || key.includes('女優') || key.includes('idol')) {
     return {
       editionLabel: 'STARLIGHT EDITION',
-      bodyGradient: 'from-[#3d1429] via-[#1f0e1c] to-[#0c0710]',
-      foilTint: 'rgba(251, 113, 133, 0.26)',
-      accentGlow: 'rgba(244, 63, 94, 0.30)',
-      borderColor: 'border-rose-400/65',
-      crimpBg: '#2e0f1f',
-      crimpStroke: 'rgba(253, 164, 175, 0.45)',
+      bodyGradient: 'from-[#241320] via-[#130e1c] to-[#080912]',
+      foilTint: 'rgba(253, 164, 175, 0.20)',
+      accentGlow: 'rgba(251, 113, 133, 0.22)',
+      borderColor: 'border-rose-300/55',
+      crimpBg: '#1e101b',
+      crimpStroke: 'rgba(254, 205, 211, 0.36)',
       badgeText: '星光限定',
     };
   }
   return {
     editionLabel: isFeatured ? 'SIGNATURE GOLD' : 'COLLECTOR EDITION',
-    bodyGradient: 'from-[#1a1814] via-[#0d111d] to-[#070a12]',
+    bodyGradient: 'from-[#1a1814] via-[#0e121f] to-[#070a12]',
     foilTint: 'rgba(253, 230, 138, 0.18)',
     accentGlow: 'rgba(253, 230, 138, 0.26)',
     borderColor: 'border-amber-300/60',
     crimpBg: '#17140e',
-    crimpStroke: 'rgba(253, 230, 138, 0.32)',
+    crimpStroke: 'rgba(253, 230, 138, 0.35)',
     badgeText: '典藏系列',
   };
 }
@@ -248,6 +248,10 @@ export function DrawRevolvingStage({
   const activeCategoryName = getCategoryName?.(activePool.categoryId);
   const activeTheme = resolvePackTheme(activeCategoryName, activePool.name, activePool.isFeatured);
   const activeSportKey = resolveSportCategoryKey(`${activeCategoryName || ''} ${activePool.name || ''}`);
+  const activePrize = poolPrizeMap.get(activePool.id);
+  const activeRemaining = getSafeRemaining(activePool);
+  const activeTotal = getSafeTotal(activePool);
+  const activeRemainPct = Math.max(0, Math.min(100, Math.round((activeRemaining / Math.max(1, activeTotal)) * 100)));
 
   const getRelativeOffset = (idx: number): number => {
     const n = pools.length;
@@ -260,7 +264,7 @@ export function DrawRevolvingStage({
 
   return (
     <div className="relative flex flex-col items-center select-none">
-      {/* 焦點卡池主題舞台標題（隨左右切換卡池即時更新） */}
+      {/* 焦點卡池主題舞台標題（保留充裕留白，避免壓迫下方卡包） */}
       <div
         key={activePool.id}
         onClick={() => onOpenPool(activePool)}
@@ -272,12 +276,12 @@ export function DrawRevolvingStage({
             onOpenPool(activePool);
           }
         }}
-        className="relative z-30 w-full max-w-2xl px-4 pt-0 pb-2 sm:pb-3 flex flex-col items-center text-center cursor-pointer group animate-in fade-in duration-300"
+        className="relative z-30 w-full max-w-2xl px-4 pt-1 pb-3 sm:pb-4 flex flex-col items-center text-center cursor-pointer group animate-in fade-in duration-300"
       >
-        {/* 頂部細緻系列標籤（精簡顯示分類，英文系列留給鋁箔包本體） */}
-        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-amber-300/25 backdrop-blur-md mb-1">
+        {/* 頂部細緻系列標籤＋剩餘狀態 */}
+        <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.1] backdrop-blur-md mb-1.5">
           <SportCategoryIcon category={activeSportKey} className="w-3.5 h-3.5 shrink-0" />
-          <span className="text-[10.5px] sm:text-[11px] font-bold tracking-wider text-amber-200/90">
+          <span className="text-[10.5px] sm:text-[11px] font-bold tracking-wider text-slate-200">
             {activeTheme.badgeText}
           </span>
           {activePool.isFeatured && (
@@ -289,21 +293,30 @@ export function DrawRevolvingStage({
               </span>
             </>
           )}
+          <span className="text-white/20 text-[10px]">·</span>
+          <span
+            className={cn(
+              'text-[10px] font-bold tabular-nums',
+              activeRemainPct <= 25 ? 'text-rose-300' : 'text-slate-400'
+            )}
+          >
+            剩 {activeRemainPct}%
+          </span>
         </div>
 
         {/* 卡池主標題（香檳金立體大字 + 兩側細金線裝飾） */}
         <div className="flex items-center justify-center gap-3 sm:gap-4 w-full">
-          <span className="hidden sm:block h-px w-12 md:w-16 bg-gradient-to-r from-transparent to-amber-300/55 shrink-0" aria-hidden="true" />
-          <h2 className="text-xl sm:text-3xl font-black tracking-wide leading-tight bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-400 bg-clip-text text-transparent drop-shadow-[0_2px_18px_rgba(253,230,138,0.22)] group-hover:brightness-110 transition-all line-clamp-1">
+          <span className="hidden sm:block h-px w-10 md:w-14 bg-gradient-to-r from-transparent to-amber-300/45 shrink-0" aria-hidden="true" />
+          <h2 className="text-xl sm:text-[28px] font-black tracking-wide leading-tight bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-400 bg-clip-text text-transparent drop-shadow-[0_2px_16px_rgba(253,230,138,0.2)] [@media(hover:hover)]:group-hover:brightness-110 transition-all line-clamp-1">
             {activePool.name}
           </h2>
-          <span className="hidden sm:block h-px w-12 md:w-16 bg-gradient-to-l from-transparent to-amber-300/55 shrink-0" aria-hidden="true" />
+          <span className="hidden sm:block h-px w-10 md:w-14 bg-gradient-to-l from-transparent to-amber-300/45 shrink-0" aria-hidden="true" />
         </div>
       </div>
 
-      {/* 3D 旋轉門舞台（卡包放大為全頁主角，單抽金額與剩餘抽數直接整合於卡包底部） */}
+      {/* 3D 旋轉門舞台（拉足垂直留白，讓鋸齒卡包完整呼吸不碰撞標題與按鈕；箭頭收斂於舞台兩側） */}
       <div
-        className="relative w-full h-[290px] sm:h-[416px] py-0.5 sm:py-1 flex items-center justify-center overflow-x-clip overflow-y-visible"
+        className="relative w-full max-w-[840px] h-[340px] sm:h-[456px] flex items-center justify-center overflow-x-clip overflow-y-visible"
         style={{ perspective: '1300px' }}
         onTouchStart={(e) => {
           touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -318,19 +331,19 @@ export function DrawRevolvingStage({
         }}
       >
         {/* 舞台環境光暈 */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] sm:w-[400px] sm:h-[400px] rounded-full bg-[radial-gradient(circle,rgba(253,230,138,0.13)_0%,rgba(245,158,11,0.04)_45%,transparent_72%)] blur-2xl pointer-events-none" />
-        {/* 展台底部發光基座線 */}
-        <div className="absolute bottom-5 left-1/2 -translate-x-1/2 w-[82%] max-w-2xl h-px bg-gradient-to-r from-transparent via-amber-300/35 to-transparent pointer-events-none" />
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 w-[180px] sm:w-[230px] h-6 rounded-full bg-black/80 blur-md pointer-events-none" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] sm:w-[420px] sm:h-[420px] rounded-full bg-[radial-gradient(circle,rgba(253,230,138,0.11)_0%,rgba(245,158,11,0.03)_48%,transparent_72%)] blur-2xl pointer-events-none" />
+        {/* 展台底部柔光投影 */}
+        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-[72%] max-w-xl h-px bg-gradient-to-r from-transparent via-amber-300/30 to-transparent pointer-events-none" />
+        <div className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-[170px] sm:w-[230px] h-5 rounded-full bg-black/75 blur-md pointer-events-none" />
 
-        {/* 左右切換箭頭 */}
+        {/* 左右切換箭頭（貼近卡包群組兩側，順手點擊不漂移） */}
         {pools.length > 1 && (
           <>
             <button
               type="button"
               onClick={handlePrev}
               aria-label="上一個卡池"
-              className="absolute left-1.5 sm:left-5 z-40 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-[#0a0f1c]/80 hover:bg-[#131c31] border border-amber-300/35 hover:border-amber-300/80 text-[#FDE68A] flex items-center justify-center backdrop-blur-md transition-all cursor-pointer shadow-[0_8px_24px_rgba(0,0,0,0.7)]"
+              className="absolute left-1.5 sm:left-4 z-40 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-[#0a0f1c]/85 [@media(hover:hover)]:hover:bg-[#141e36] border border-white/[0.14] [@media(hover:hover)]:hover:border-amber-300/75 text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-95 flex items-center justify-center backdrop-blur-md transition-[background-color,border-color,color,transform] duration-150 cursor-pointer shadow-[0_10px_28px_rgba(0,0,0,0.75)]"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -338,7 +351,7 @@ export function DrawRevolvingStage({
               type="button"
               onClick={handleNext}
               aria-label="下一個卡池"
-              className="absolute right-1.5 sm:right-5 z-40 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-[#0a0f1c]/80 hover:bg-[#131c31] border border-amber-300/35 hover:border-amber-300/80 text-[#FDE68A] flex items-center justify-center backdrop-blur-md transition-all cursor-pointer shadow-[0_8px_24px_rgba(0,0,0,0.7)]"
+              className="absolute right-1.5 sm:right-4 z-40 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-[#0a0f1c]/85 [@media(hover:hover)]:hover:bg-[#141e36] border border-white/[0.14] [@media(hover:hover)]:hover:border-amber-300/75 text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-95 flex items-center justify-center backdrop-blur-md transition-[background-color,border-color,color,transform] duration-150 cursor-pointer shadow-[0_10px_28px_rgba(0,0,0,0.75)]"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -403,8 +416,8 @@ export function DrawRevolvingStage({
                   zIndex,
                 }}
                 className={cn(
-                  'absolute transition-[transform,opacity] duration-300 ease-out will-change-transform cursor-pointer focus:outline-none group',
-                  isCenter ? 'w-[186px] sm:w-[244px]' : 'w-[176px] sm:w-[232px] brightness-[0.82]'
+                  'absolute transition-[transform,opacity] duration-300 ease-out-expo will-change-transform cursor-pointer focus:outline-none group',
+                  isCenter ? 'w-[192px] sm:w-[248px]' : 'w-[180px] sm:w-[234px] brightness-[0.78] [@media(hover:hover)]:hover:brightness-95'
                 )}
               >
                 {/* 焦點／精選卡包背後柔和光暈（往外擴散 -inset-6/-inset-8，讓卡包四週透出淡淡金光） */}
@@ -680,38 +693,43 @@ export function DrawRevolvingStage({
         </div>
       </div>
 
-      {/* 明確進入開抽主按鈕（降低新手猶豫，點擊效果等同點選中央卡包） */}
-      <div className="relative z-30 mt-1 sm:mt-1.5 flex flex-col items-center">
+      {/* 底部焦點卡名微資訊 ＋ 明確進入開抽主按鈕（充裕間距不貼卡包） */}
+      <div className="relative z-30 mt-3.5 sm:mt-4 flex flex-col items-center gap-2.5 w-full px-4">
+        {activePrize?.cardName && activePrize.cardName !== activePool.name && (
+          <p className="text-[11px] sm:text-xs font-medium text-slate-400 truncate max-w-md text-center">
+            最大賞：<span className="text-slate-200 font-semibold">{activePrize.cardName}</span>
+          </p>
+        )}
         <button
           type="button"
           onClick={() => onOpenPool(activePool)}
-          className="group/cta inline-flex items-center gap-2 px-6 py-2 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 active:scale-[0.98] text-[#120d02] text-xs sm:text-sm font-black shadow-[0_6px_22px_rgba(245,158,11,0.28)] transition-all cursor-pointer"
+          className="group/cta inline-flex items-center justify-center gap-2 h-10 sm:h-11 px-7 sm:px-8 rounded-full bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 [@media(hover:hover)]:hover:brightness-105 active:scale-[0.97] text-[#120d02] text-xs sm:text-sm font-black tracking-wide shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_10px_28px_rgba(245,158,11,0.28)] transition-[filter,transform,box-shadow] duration-150 ease-out-expo cursor-pointer"
         >
           <span>進入卡池・查看賞單</span>
-          <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5] transition-transform duration-200 group-hover/cta:translate-x-0.5" />
+          <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5] transition-transform duration-200 ease-out-expo [@media(hover:hover)]:group-hover/cta:translate-x-0.5" />
         </button>
       </div>
 
-      {/* 輪播指示點 */}
+      {/* 輪播指示點＋卡池計數 */}
       {pools.length > 1 && (
-        <div className="flex items-center justify-center gap-1.5 mt-2.5 pb-1.5 sm:pb-2">
-          {pools.slice(0, 15).map((p, i) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setActiveIndex(i)}
-              aria-label={`切換至第 ${i + 1} 個卡池`}
-              className={cn(
-                'h-1.5 rounded-full transition-all cursor-pointer',
-                i === safeIndex ? 'w-6 bg-[#FDE68A]' : 'w-1.5 bg-white/20 hover:bg-white/40'
-              )}
-            />
-          ))}
-          {pools.length > 15 && (
-            <span className="text-[10px] text-slate-400 font-mono tabular-nums ml-1">
-              {safeIndex + 1}/{pools.length}
-            </span>
-          )}
+        <div className="flex items-center justify-center gap-2 mt-3 pb-2">
+          <div className="flex items-center gap-1.5">
+            {pools.slice(0, 15).map((p, i) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setActiveIndex(i)}
+                aria-label={`切換至第 ${i + 1} 個卡池`}
+                className={cn(
+                  'h-1.5 rounded-full transition-all duration-200 cursor-pointer',
+                  i === safeIndex ? 'w-6 bg-[#FDE68A]' : 'w-1.5 bg-white/20 [@media(hover:hover)]:hover:bg-white/45'
+                )}
+              />
+            ))}
+          </div>
+          <span className="text-[10.5px] text-slate-500 font-mono font-bold tabular-nums ml-1">
+            {safeIndex + 1} / {pools.length}
+          </span>
         </div>
       )}
     </div>

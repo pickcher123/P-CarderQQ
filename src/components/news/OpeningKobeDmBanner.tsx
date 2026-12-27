@@ -13,7 +13,7 @@ import { getTaiwanDateString } from '@/lib/daily-wheel';
 import {
   DEFAULT_NEWS_HERO_BANNER,
   type NewsHeroBannerConfig,
-} from '@/components/admin/NewsHeroBannerEditor';
+} from '@/lib/news-hero-banner-config';
 
 interface LiveKobePoolData {
   poolId: string;
@@ -354,6 +354,9 @@ export function NewsHeroPopupModal() {
     let active = true;
     const todayStr = getTaiwanDateString();
     try {
+      if (window.sessionStorage.getItem('pcarder_entry_popup_shown') === '1') {
+        return;
+      }
       if (window.localStorage.getItem(POPUP_DISMISSED_KEY) === todayStr) {
         return;
       }
@@ -371,7 +374,14 @@ export function NewsHeroPopupModal() {
             : DEFAULT_NEWS_HERO_BANNER;
         if (cfg.enabled && cfg.showPopup !== false) {
           window.setTimeout(() => {
-            if (active) setOpen(true);
+            if (!active) return;
+            try {
+              if (window.sessionStorage.getItem('pcarder_entry_popup_shown') === '1') return;
+              window.sessionStorage.setItem('pcarder_entry_popup_shown', '1');
+            } catch {
+              // ignore
+            }
+            setOpen(true);
           }, 500);
         }
       } catch {

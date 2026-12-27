@@ -3,13 +3,12 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { User, LogIn, LogOut, Loader2, Package, Library, Plus, ChevronDown, Crown, Info, Wallet, Award, Calendar, HelpCircle, Sparkles } from 'lucide-react';
 import { Logo, PPlusIcon, DiamondIcon, AdminConsoleIcon, CheckInTicketIcon } from '@/components/icons';
-import { useUser, useAuth, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
+import { useUser, useAuth, useFirestore } from '@/firebase';
 import { signOut } from 'firebase/auth';
 import { useRouter, usePathname } from 'next/navigation';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { doc } from 'firebase/firestore';
-import type { UserProfile } from '@/types/user-profile';
 import React, { useState, useEffect } from 'react';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
 import dynamic from 'next/dynamic';
 import { cn } from '@/lib/utils';
 import type { SystemConfig } from '@/types/system';
@@ -54,6 +53,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
   const pathname = usePathname();
   const { toast } = useToast();
   const [isPromoModalOpen, setIsPromoModalOpen] = useState(false);
+  const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const { isFeatureEnabled } = useFeatureFlags(systemConfig);
 
@@ -69,12 +69,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
     }
   };
 
-  const userProfileRef = useMemoFirebase(() => {
-    if (!firestore || !user) return null;
-    return doc(firestore, "users", user.uid);
-  }, [firestore, user]);
-
-  const { data: userProfile, isLoading: isProfileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isProfileLoading } = useUserProfile();
 
   // 閒置時統一預載核心導覽頁面一次（含網路省流檢查，避免手機與桌機重複預載）
   useEffect(() => {
@@ -342,41 +337,40 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                           />
                         </div>
 
-                        {/* 加值按鈕 */}
-                        <PurchasePointsDialog>
-                          <Button 
-                            id="popover-recharge-btn"
-                            variant="luxury"
-                            className="w-full h-9 text-xs"
-                          >
-                            <Plus className="w-3.5 h-3.5 mr-1 text-[#120d02] stroke-[3]" /> 前往儲值 / 加值
-                          </Button>
-                        </PurchasePointsDialog>
+                        {/* 加值按鈕（延遲掛載 PurchasePointsDialog，未點擊 0 JS 下載） */}
+                        <Button 
+                          id="popover-recharge-btn"
+                          variant="luxury"
+                          onClick={() => setIsPurchaseModalOpen(true)}
+                          className="w-full h-9 text-xs"
+                        >
+                          <Plus className="w-3.5 h-3.5 mr-1 text-[#120d02] stroke-[3]" /> 前往儲值 / 加值
+                        </Button>
                       </div>
                     </PopoverContent>
                   </Popover>
 
                   {/* 快捷加值按鈕 (+)：內嵌微金圓點，0 鑽未領首儲禮時顯示「首儲送券」 */}
                   <div className="h-full flex items-center">
-                    <PurchasePointsDialog>
-                      <button 
-                        id="header-add-points-btn"
-                        title="立即儲值"
-                        className={cn(
-                          "flex items-center justify-center gap-1 rounded-full bg-amber-300/18 [@media(hover:hover)]:hover:bg-gradient-to-r [@media(hover:hover)]:hover:from-[#FFF3C4] [@media(hover:hover)]:hover:via-[#FDE68A] [@media(hover:hover)]:hover:to-amber-400 text-[#FDE68A] [@media(hover:hover)]:hover:text-[#120d02] active:scale-[0.94] transition-[background-color,color,transform] duration-150 group outline-none cursor-pointer",
-                          Number(userProfile?.points ?? 0) === 0 && !(userProfile as any)?.claimedFirstDepositBonus
-                            ? "h-6 sm:h-7 px-2"
-                            : "h-6 w-6 sm:h-7 sm:w-7"
-                        )}
-                      >
-                        {Number(userProfile?.points ?? 0) === 0 && !(userProfile as any)?.claimedFirstDepositBonus && (
-                          <span className="hidden sm:inline text-[10px] font-black tracking-wide whitespace-nowrap">
-                            首儲送券
-                          </span>
-                        )}
-                        <Plus className="h-3.5 w-3.5 stroke-[2.6]" />
-                      </button>
-                    </PurchasePointsDialog>
+                    <button 
+                      type="button"
+                      id="header-add-points-btn"
+                      title="立即儲值"
+                      onClick={() => setIsPurchaseModalOpen(true)}
+                      className={cn(
+                        "flex items-center justify-center gap-1 rounded-full bg-amber-300/18 [@media(hover:hover)]:hover:bg-gradient-to-r [@media(hover:hover)]:hover:from-[#FFF3C4] [@media(hover:hover)]:hover:via-[#FDE68A] [@media(hover:hover)]:hover:to-amber-400 text-[#FDE68A] [@media(hover:hover)]:hover:text-[#120d02] active:scale-[0.94] transition-[background-color,color,transform] duration-150 group outline-none cursor-pointer",
+                        Number(userProfile?.points ?? 0) === 0 && !(userProfile as any)?.claimedFirstDepositBonus
+                          ? "h-6 sm:h-7 px-2"
+                          : "h-6 w-6 sm:h-7 sm:w-7"
+                      )}
+                    >
+                      {Number(userProfile?.points ?? 0) === 0 && !(userProfile as any)?.claimedFirstDepositBonus && (
+                        <span className="hidden sm:inline text-[10px] font-black tracking-wide whitespace-nowrap">
+                          首儲送券
+                        </span>
+                      )}
+                      <Plus className="h-3.5 w-3.5 stroke-[2.6]" />
+                    </button>
                   </div>
                 </div>
               </div>
@@ -533,12 +527,20 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
         <BonusDoubleTicker onOpenDetail={() => setIsPromoModalOpen(true)} />
       )}
 
+      {/* 💎 儲值彈窗（按需掛載，未點擊時 0 JS 下載） */}
+      {isPurchaseModalOpen && (
+        <PurchasePointsDialog
+          open={isPurchaseModalOpen}
+          onOpenChange={setIsPurchaseModalOpen}
+        />
+      )}
+
       {/* 🎁 全站開幕領券中心 / 兌換碼彈窗（按需掛載，未開啟時 0 JS 與 0 Firestore 讀取） */}
       {isPromoModalOpen && (
         <PromoRedeemModal
           open={isPromoModalOpen}
           onOpenChange={setIsPromoModalOpen}
-          onApplyReward={(targetEvent, freePlays) => {
+          onApplyReward={(_targetEvent, freePlays) => {
             toast({
               title: '🎉 兌換成功！',
               description: `已成功兌換 ${freePlays} 次免費試玩機會！`,

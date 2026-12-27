@@ -1422,11 +1422,11 @@ export default function UsersAdminPage() {
   const [isSyncingAdmins, setIsSyncingAdmins] = useState(false);
   const [isSyncingMemberNos, setIsSyncingMemberNos] = useState(false);
 
-  // 支援從「登入軌跡」等其他後台頁面帶入 ?search=UID 深連結自動定位會員
+  // 支援從其他後台頁面帶入 ?search=UID 或 ?q=關鍵字 深連結自動定位會員
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    const initialSearch = params.get('search');
+    const initialSearch = params.get('search') || params.get('q');
     if (initialSearch) {
       setSearchTerm(initialSearch);
     }

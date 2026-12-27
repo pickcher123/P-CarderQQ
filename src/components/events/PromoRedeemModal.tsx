@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import confetti from 'canvas-confetti';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { 
     Gift, 
@@ -11,26 +10,17 @@ import {
     Copy, 
     Ticket, 
     Clock,
-    ArrowRight,
     Users,
     ExternalLink,
     Loader2,
     CalendarCheck,
     Coins,
-    Calendar,
     ChevronRight,
-    Share2,
-    Check,
-    Trophy,
-    HeartHandshake,
-    UserPlus,
-    ShieldCheck,
     Disc3,
     Crown
 } from 'lucide-react';
 import { DailyBingoPanel } from './DailyBingoPanel';
 import { VipDailyChestCard } from '@/components/vip-daily-chest-card';
-import { getTaiwanDateString } from '@/lib/daily-wheel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -38,15 +28,16 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection, query, where, orderBy, limit, runTransaction, increment } from 'firebase/firestore';
-import { format } from 'date-fns';
-import { DailyMission, UserMissionProgress } from '@/types/missions';
+import { useUser, useFirestore } from '@/firebase';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
-import { UserProfile } from '@/types/user-profile';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
 import { claimCommunityFreeDraw, claimWelcomeFreeDraw, redeemPromoDrawCode, syncLocalPromoClaimsToFirestore } from '@/lib/promo-draw-service';
-import { generateReferralCodeClient, applyReferralCodeClient } from '@/lib/referral-service';
-import { getBonusMultiplier, isBonusEventActive } from '@/lib/bonus-event';
+
+const fireConfetti = (opts: Record<string, any>) => {
+    import('canvas-confetti')
+        .then(({ default: confetti }) => confetti(opts))
+        .catch(() => {});
+};
 
 // 預設可兌換的活動代碼庫
 export interface PromoCodeConfig {
@@ -88,8 +79,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
     const { systemConfig } = useSystemConfig();
     const showPromoCodeHints = Boolean(systemConfig?.showPromoCodeHints || systemConfig?.featureFlags?.showPromoHints);
 
-    const userDocRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, 'users', user.uid) : null, [firestore, user]);
-    const { data: userProfile } = useDoc<UserProfile>(userDocRef);
+    const { userProfile } = useUserProfile();
 
     const [inputCode, setInputCode] = useState('');
     const [isRedeemingCode, setIsRedeemingCode] = useState(false);
@@ -147,266 +137,6 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
     const [isSuccessDialogOpen, setIsSuccessDialogOpen] = useState(false);
     const [lastClaimedReward, setLastClaimedReward] = useState<ClaimHistoryItem | null>(null);
     const [isClaimingCommunity, setIsClaimingCommunity] = useState(false);
-
-    // 推薦碼已停用，不再訂閱 Firestore referralConfig 與 referralLogs
-    const referralConfigRef = useMemoFirebase(() => null, []);
-    const { data: referralConfig } = useDoc<any>(referralConfigRef);
-    const bonusForReferrer = 0;
-    const bonusForReferee = 0;
-    const ticketsForReferee = 0;
-
-    const logsQuery = useMemoFirebase(() => null, []);
-    const { data: rawReferralLogs, isLoading: isLoadingLogs } = useCollection<any>(logsQuery);
-
-    const myReferralLogs = useMemo(() => {
-        if (!rawReferralLogs) return [];
-        return [...rawReferralLogs].sort((a, b) => {
-            const timeA = a.createdAt?.seconds ? a.createdAt.seconds * 1000 : (new Date(a.createdAt || 0).getTime() || 0);
-            const timeB = b.createdAt?.seconds ? b.createdAt.seconds * 1000 : (new Date(b.createdAt || 0).getTime() || 0);
-            return timeB - timeA;
-        });
-    }, [rawReferralLogs]);
-
-    // 推薦碼狀態
-    const [copiedReferralCode, setCopiedReferralCode] = useState(false);
-    const [copiedReferralLink, setCopiedReferralLink] = useState(false);
-    const [isGeneratingReferralCode, setIsGeneratingReferralCode] = useState(false);
-    const [customReferralInput, setCustomReferralInput] = useState('');
-    const [isSavingCustomReferral, setIsSavingCustomReferral] = useState(false);
-    const [showCustomReferralInput, setShowCustomReferralInput] = useState(false);
-    const [friendReferralInput, setFriendReferralInput] = useState('');
-    const [isApplyingReferral, setIsApplyingReferral] = useState(false);
-
-    const currentInviteCode = userProfile?.inviteCode || '';
-
-    // 生成完整邀請連結
-    const inviteLink = useMemo(() => {
-        if (typeof window === 'undefined') return '';
-        const origin = window.location.origin;
-        if (!currentInviteCode) return `${origin}/login`;
-        return `${origin}/login?ref=${encodeURIComponent(currentInviteCode)}`;
-    }, [currentInviteCode]);
-
-    // 一鍵啟用 / 自訂專屬推薦碼
-    const handleGenerateReferralCode = async (customCodeToSet?: string) => {
-        if (!user) {
-            toast({
-                title: '請先登入會員',
-                description: '登入後即可免費啟用個人專屬推薦碼！',
-                variant: 'destructive',
-            });
-            return;
-        }
-        setIsGeneratingReferralCode(true);
-        try {
-            const data = await generateReferralCodeClient(firestore, user.uid, customCodeToSet);
-            if (data.success && data.inviteCode) {
-                confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
-                toast({
-                    title: '🎉 專屬推薦碼已啟用！',
-                    description: `您的專屬推薦碼為：${data.inviteCode}，分享好友註冊立享點數與抽卡券！`,
-                });
-                setShowCustomReferralInput(false);
-                setCustomReferralInput('');
-            } else {
-                toast({
-                    variant: 'destructive',
-                    title: '啟用失敗',
-                    description: data.error || '無法生成推薦碼',
-                });
-            }
-        } catch (e: any) {
-            toast({
-                variant: 'destructive',
-                title: '網路錯誤',
-                description: e.message || '請稍候再試',
-            });
-        } finally {
-            setIsGeneratingReferralCode(false);
-            setIsSavingCustomReferral(false);
-        }
-    };
-
-    // 複製推薦碼
-    const handleCopyReferralCode = () => {
-        if (!currentInviteCode) return;
-        navigator.clipboard.writeText(currentInviteCode);
-        setCopiedReferralCode(true);
-        toast({ title: '已複製推薦碼', description: currentInviteCode });
-        setTimeout(() => setCopiedReferralCode(false), 2000);
-    };
-
-    // 複製推薦連結
-    const handleCopyReferralLink = () => {
-        if (!inviteLink) return;
-        navigator.clipboard.writeText(inviteLink);
-        setCopiedReferralLink(true);
-        toast({ title: '已複製專屬推薦連結', description: '傳送給好友即可自動套用優惠代碼！' });
-        setTimeout(() => setCopiedReferralLink(false), 2000);
-    };
-
-    // 綁定好友推薦碼
-    const handleApplyFriendReferral = async (codeToApply?: string): Promise<boolean> => {
-        const code = (codeToApply || friendReferralInput).trim().toUpperCase();
-        if (!code) {
-            toast({ title: '請輸入好友推薦碼', description: '請輸入好友提供的 4-12 位推薦代碼。', variant: 'destructive' });
-            return false;
-        }
-        if (!user) {
-            toast({ title: '請先登入會員', description: '登入會員後即可綁定推薦碼並領取迎新加碼禮！', variant: 'destructive' });
-            return false;
-        }
-        const existingReferred = userProfile?.invitedBy || userProfile?.referredBy;
-        if (existingReferred) {
-            toast({ title: '已綁定過推薦人', description: `您已綁定過推薦碼：${existingReferred}` });
-            return false;
-        }
-
-        setIsApplyingReferral(true);
-        try {
-            const data = await applyReferralCodeClient(firestore, user.uid, code);
-            if (data.success) {
-                confetti({ particleCount: 70, spread: 80, origin: { y: 0.6 } });
-                toast({
-                    title: '🎉 推薦碼綁定成功！',
-                    description: data.message || `恭喜獲得 +${bonusForReferee} 紅利 P+ 及 ${ticketsForReferee} 張免費抽卡券！`,
-                });
-                setFriendReferralInput('');
-
-                const newClaimItem: ClaimHistoryItem = {
-                    id: 'claim-referral-' + Date.now(),
-                    code: code,
-                    label: '好友推薦禮・新人迎新加碼',
-                    targetEvent: 'all',
-                    freePlays: ticketsForReferee,
-                    claimedAt: new Date().toLocaleDateString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
-                    status: 'ACTIVE'
-                };
-                const updatedHistory = [newClaimItem, ...claimedHistory];
-                saveClaimHistory(updatedHistory);
-                setLastClaimedReward(newClaimItem);
-                setIsSuccessDialogOpen(true);
-
-                if (onApplyReward) {
-                    onApplyReward('all', ticketsForReferee);
-                }
-                return true;
-            } else {
-                toast({
-                    variant: 'destructive',
-                    title: '推薦碼無效或失敗',
-                    description: data.error || '無法綁定此推薦碼',
-                });
-                return false;
-            }
-        } catch (e: any) {
-            toast({
-                variant: 'destructive',
-                title: '網路錯誤',
-                description: e.message || '連線逾時，請稍後重試',
-            });
-            return false;
-        } finally {
-            setIsApplyingReferral(false);
-        }
-    };
-
-    // 每日簽到狀態與查詢（僅於開啟彈窗且登入時查詢，避免未登入全站觸發 permission-denied）
-    const missionsQuery = useMemoFirebase(() => (firestore && user && open) ? query(collection(firestore, 'dailyMissions'), where('type', '==', 'login'), limit(1)) : null, [firestore, user, open]);
-    const progressQuery = useMemoFirebase(() => (firestore && user && open) ? collection(firestore, `users/${user.uid}/missionProgress`) : null, [firestore, user, open]);
-    const { data: missions } = useCollection<DailyMission>(missionsQuery);
-    const { data: missionProgressList, forceRefetch: refetchProgress } = useCollection<UserMissionProgress>(progressQuery);
-    
-    const [isCheckingIn, setIsCheckingIn] = useState(false);
-    const [localCheckInDone, setLocalCheckInDone] = useState(false);
-
-    const loginMission = useMemo(() => missions?.[0] || null, [missions]);
-    const missionId = loginMission?.id || 'daily-login';
-    const baseRewardPoints = loginMission?.rewardPoints ?? 10;
-
-    // 🔥 活動期間紅利加倍
-    const bonusMultiplier = useMemo(() => {
-        return getBonusMultiplier(systemConfig?.bonusEvent, 'checkIn');
-    }, [systemConfig]);
-
-    const rewardPoints = useMemo(() => {
-        return Math.max(1, Math.round(baseRewardPoints * bonusMultiplier));
-    }, [baseRewardPoints, bonusMultiplier]);
-
-    const userLoginProgress = useMemo(() => {
-        return missionProgressList?.find(p => p.id === missionId || p.id === loginMission?.id);
-    }, [missionProgressList, missionId, loginMission]);
-
-    const todayStr = getTaiwanDateString();
-
-    const hasClaimedCheckInToday = useMemo(() => {
-        if (localCheckInDone) return true;
-        if (userProfile?.lastCheckInDate === todayStr) return true;
-        if (userLoginProgress?.lastCompleted === todayStr) return true;
-        return false;
-    }, [localCheckInDone, userProfile?.lastCheckInDate, userLoginProgress?.lastCompleted, todayStr]);
-
-    const handleCheckIn = useCallback(async () => {
-        if (!user) {
-            toast({
-                title: '請先登入',
-                description: '登入會員即可每日簽到領取紅利點數！',
-                variant: 'destructive',
-            });
-            return;
-        }
-        if (!firestore) return;
-        if (hasClaimedCheckInToday) {
-            toast({
-                title: '今日已完成簽到',
-                description: '明天再來領取簽到好禮吧！',
-            });
-            return;
-        }
-
-        setIsCheckingIn(true);
-        try {
-            const idToken = await user.getIdToken();
-            const res = await fetch('/api/checkin', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${idToken}`,
-                },
-            });
-            const data = await res.json().catch(() => ({}));
-
-            if (res.status === 409 || data?.alreadyClaimed) {
-                setLocalCheckInDone(true);
-                toast({ title: '今日已簽到', description: '您今天已經領取過簽到獎勵囉！' });
-                return;
-            }
-            if (!res.ok) {
-                throw new Error(data?.error || '簽到失敗，請稍後再試');
-            }
-
-            const grantedPoints = Number(data?.rewardPoints || rewardPoints);
-            const appliedMultiplier = Number(data?.bonusMultiplier || bonusMultiplier);
-
-            setLocalCheckInDone(true);
-            confetti({
-                particleCount: 70,
-                spread: 80,
-                origin: { y: 0.6 }
-            });
-
-            toast({
-                title: '🎉 簽到成功！',
-                description: `恭喜獲得 +${grantedPoints} 紅利 P+ 點數！${appliedMultiplier > 1 ? `（含 ${appliedMultiplier}X 活動加倍）` : ''}`,
-            });
-
-            if (refetchProgress) refetchProgress();
-        } catch (e: any) {
-            toast({ variant: 'destructive', title: '簽到失敗', description: e.message || '請稍後再試' });
-        } finally {
-            setIsCheckingIn(false);
-        }
-    }, [user, firestore, hasClaimedCheckInToday, rewardPoints, bonusMultiplier, refetchProgress, toast]);
 
     // 載入本地兌換歷史並在開啟時自動同步至 Firestore
     useEffect(() => {
@@ -503,7 +233,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
             setInputCode('');
             setIsSuccessDialogOpen(true);
 
-            confetti({
+            fireConfetti({
                 particleCount: 50,
                 spread: 60,
                 origin: { y: 0.7 }
@@ -518,14 +248,6 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                 description: res.message
             });
         } catch (err: any) {
-            // 若後台無此優惠碼（404），自動嘗試識別是否為好友會員推薦碼
-            if (err?.notFound && !userProfile?.referredBy && !userProfile?.invitedBy) {
-                const applied = await handleApplyFriendReferral(targetCode);
-                if (applied) {
-                    setInputCode('');
-                    return;
-                }
-            }
             toast({
                 variant: 'destructive',
                 title: '兌換失敗',
@@ -563,7 +285,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
             saveClaimHistory(updatedHistory);
             setLastClaimedReward(newClaimItem);
             setIsSuccessDialogOpen(true);
-            confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 } });
+            fireConfetti({ particleCount: 50, spread: 60, origin: { y: 0.7 } });
             if (onApplyReward) onApplyReward('all', Number(res.ticketsAdded || 1));
             toast({ title: '🎉 領取成功！', description: res.message });
         } catch (err: any) {
@@ -632,7 +354,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                 setLastClaimedReward(newClaimItem);
                 setIsSuccessDialogOpen(true);
 
-                confetti({
+                fireConfetti({
                     particleCount: 60,
                     spread: 70,
                     origin: { y: 0.7 }
@@ -687,22 +409,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
             statusBadge: string;
         }> = [];
 
-        // 1. 每日簽到 (若今日已簽到)
-        if (hasClaimedCheckInToday) {
-            records.push({
-                id: 'claim-checkin-' + todayStr,
-                type: 'checkin',
-                title: '每日簽到福利',
-                subtitle: '天天登入簽到，累積紅利點數',
-                code: '每日簽到',
-                rewardText: `+${rewardPoints} 紅利 P+ 點`,
-                rewardType: 'points',
-                claimedAt: '今日已完成 · 明日 00:00 重置',
-                statusBadge: '已領取'
-            });
-        }
-
-        // 2. 新手首抽禮
+        // 1. 新手首抽禮
         if (isStarterClaimed) {
             const historyItem = claimedHistory.find(item => item.code === 'WELCOME_PACK' || item.code === 'OPEN2024');
             records.push({
@@ -734,22 +441,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
             });
         }
 
-        // 4. 好友推薦迎新禮 (若已綁定推薦人)
-        if (userProfile?.referredBy) {
-            records.push({
-                id: 'claim-referral-bound',
-                type: 'code',
-                title: '好友推薦迎新禮',
-                subtitle: `已綁定推薦人代碼：${userProfile.referredBy}`,
-                code: userProfile.referredBy,
-                rewardText: `+${bonusForReferee} P+ 及免費抽卡券`,
-                rewardType: 'points',
-                claimedAt: '已成功綁定發放',
-                statusBadge: '已綁定'
-            });
-        }
-
-        // 4. 其他兌換紀錄 (來自 local history 與 userProfile)
+        // 3. 其他兌換紀錄 (來自 local history 與 userProfile)
         claimedHistory.forEach(item => {
             if (item.code !== 'WELCOME_PACK' && item.code !== 'OPEN2024' && item.code !== 'COMMUNITY_JOIN') {
                 records.push({
@@ -789,9 +481,8 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
         }
 
         return records;
-    }, [hasClaimedCheckInToday, todayStr, rewardPoints, isStarterClaimed, isCommunityClaimed, claimedHistory, userProfile?.claimedPromoCodes, userProfile?.referredBy, bonusForReferee]);
+    }, [isStarterClaimed, isCommunityClaimed, claimedHistory, userProfile?.claimedPromoCodes]);
 
-    const showCheckInCard = !hasClaimedCheckInToday;
     const showStarterCard = !isStarterClaimed;
     const showCommunityCard = !isCommunityClaimed;
     const areAllRegularRewardsClaimed = !showStarterCard && !showCommunityCard;
@@ -908,67 +599,6 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                     </div>
                                 ) : (
                                     <div className="rounded-xl bg-black/35 border border-amber-300/20 divide-y divide-white/[0.07] overflow-hidden shadow-[inset_0_1px_0_rgba(253,230,138,0.08)]">
-                                        {/* 每日簽到已由「每日轉盤」取代 */}
-                                        {false && showCheckInCard && (
-                                            <div className="relative overflow-hidden p-3.5 sm:p-4 bg-gradient-to-r from-amber-400/[0.08] via-transparent to-transparent flex flex-col gap-2.5">
-                                                <div className="flex items-center justify-between gap-2.5">
-                                                    <div className="space-y-1 min-w-0 flex-1">
-                                                        <div className="flex items-center gap-1.5 flex-wrap">
-                                                            <div className="flex items-center gap-1.5 font-bold text-xs sm:text-sm text-[#FFF8E7] whitespace-nowrap">
-                                                                <CalendarCheck className="w-4 h-4 text-[#FDE68A]" />
-                                                                <span>每日簽到福利</span>
-                                                            </div>
-                                                            <Badge className="bg-amber-400/15 text-[#FDE68A] border border-amber-300/35 text-[10px] font-mono tabular-nums px-1.5 py-0 h-4.5 whitespace-nowrap">
-                                                                +{rewardPoints} P+
-                                                            </Badge>
-                                                            {bonusMultiplier > 1 && (
-                                                                <Badge className="bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02] font-black text-[9px] px-1.5 py-0 h-4.5 border-0">
-                                                                    {bonusMultiplier}X 加倍
-                                                                </Badge>
-                                                            )}
-                                                        </div>
-                                                    </div>
-
-                                                    {!user ? (
-                                                        <Button
-                                                            size="sm"
-                                                            asChild
-                                                            className="h-8 px-3.5 rounded-lg text-xs font-black bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shrink-0 whitespace-nowrap"
-                                                        >
-                                                            <Link href="/login">
-                                                                登入簽到
-                                                            </Link>
-                                                        </Button>
-                                                    ) : (
-                                                        <Button
-                                                            size="sm"
-                                                            disabled={isCheckingIn}
-                                                            onClick={handleCheckIn}
-                                                            className="h-8 px-3.5 rounded-lg text-xs font-black shrink-0 transition-all whitespace-nowrap flex items-center gap-1.5 bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] active:scale-95 cursor-pointer"
-                                                        >
-                                                            {isCheckingIn ? (
-                                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                                            ) : (
-                                                                <span>立即簽到</span>
-                                                            )}
-                                                        </Button>
-                                                    )}
-                                                </div>
-
-                                                {user && (
-                                                    <div className="flex items-center justify-between pt-2 border-t border-white/[0.06] text-[11px] text-slate-400">
-                                                        <span className="flex items-center gap-1.5">
-                                                            <span className="w-1.5 h-1.5 rounded-full inline-block bg-amber-300" />
-                                                            <span>今日尚未簽到</span>
-                                                        </span>
-                                                        <span className="font-mono text-[#FDE68A] font-semibold tabular-nums">
-                                                            目前紅利：{(userProfile?.bonusPoints ?? 0).toLocaleString()} 點
-                                                        </span>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        )}
-
                                         {/* 新手首抽福利 */}
                                         {showStarterCard && (
                                             <div className="p-3.5 hover:bg-white/[0.03] transition-colors flex items-center justify-between gap-2.5">
@@ -1041,7 +671,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                     </div>
                                     <div className="flex gap-2">
                                         <Input
-                                            placeholder="請輸入活動兌換碼或好友推薦碼"
+                                            placeholder="請輸入官方活動兌換碼"
                                             value={inputCode}
                                             onChange={(e) => setInputCode(e.target.value)}
                                             onKeyDown={(e) => e.key === 'Enter' && handleRedeem()}

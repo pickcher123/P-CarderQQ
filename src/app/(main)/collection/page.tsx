@@ -13,10 +13,7 @@ import { CardItem } from '@/components/card-item';
 import { PLACEHOLDER_CARD_IMAGE } from '@/lib/placeholders';
 import { Button } from '@/components/ui/button';
 import {
-  Tooltip,
-  TooltipContent,
   TooltipProvider,
-  TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
   AlertDialog,
@@ -35,39 +32,28 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import * as VisuallyHiddenPrimitive from "@radix-ui/react-visually-hidden";
 import { 
-  Ship, RefreshCw, Gem, Loader2, CheckSquare, Square, Shield, LayoutGrid, 
-  Users, Users2, MapPin, SearchCode, X, Sparkles, ChevronRight, Package, 
-  Library, Hash, Info, AlertTriangle, RotateCcw, Filter, ArrowUpDown, 
-  RotateCw, ArrowLeft, Search, Check, Flame, SlidersHorizontal, Layers, Eye,
-  Coins, Truck, ShieldCheck, HelpCircle, Crown, Award, Grid3X3, Grid2X2, CheckCheck, Gift, ExternalLink, Store
+  Ship, RefreshCw, Gem, Loader2, CheckSquare, 
+  Users2, MapPin, SearchCode, X, Sparkles, ChevronRight, Package, 
+  Library, Info, RotateCcw, ArrowUpDown, 
+  Search, Check, Layers, Eye,
+  Truck, ShieldCheck, Crown, ExternalLink, Store
 } from 'lucide-react';
-import { useCollection, useUser, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
+import { useCollection, useUser, useFirestore, useMemoFirebase } from '@/firebase';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
 import { getBonusMultiplier, isBonusEventActive } from '@/lib/bonus-event';
 import { computeStandardBuybackDiamonds } from '@/lib/wish-pack-math';
 import { userLevels } from '@/components/member-level-crown';
-import type { SystemConfig } from '@/types/system';
-import { collection, doc, writeBatch, serverTimestamp, getDoc, increment, updateDoc, getDocs, arrayRemove, query, where } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { RadioGroup } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import type { UserProfile } from '@/types/user-profile';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
-import { PPlusIcon, CrossedCardsIcon, DiamondIcon } from '@/components/icons';
-import { RefinedPoints } from '@/components/ui/refined-points';
+import { PPlusIcon } from '@/components/icons';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { WonPrizeClaim } from '@/components/prize-wheel-dialog';
 const ClaimWonPrizeDialog = dynamic(
@@ -126,7 +112,6 @@ const cachedUserCardsByUid = new Map<string, UserCard[]>();
 const cachedWonPrizesByUid = new Map<string, WonPrizeClaim[]>();
 
 export default function CollectionPage() {
-  const router = useRouter();
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
@@ -135,11 +120,10 @@ export default function CollectionPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [convertingOverlay, setConvertingOverlay] = useState<{ count: number; label: string } | null>(null);
   const [previewCard, setPreviewCard] = useState<MergedCard | null>(null);
-  const [isReportOpen, setIsReportOpen] = useState(false);
   
   // View mode & Rarity Filter
-  const [viewMode, setViewMode] = useState<'grid' | 'compact'>('grid');
-  const [filterRarity, setFilterRarity] = useState<'all' | 'legendary' | 'rare' | 'common'>('all');
+  const [viewMode] = useState<'grid' | 'compact'>('grid');
+  const [filterRarity] = useState<'all' | 'legendary' | 'rare' | 'common'>('all');
 
   // Random Player Card Bulk Management States
   const [randomSellQty, setRandomSellQty] = useState<number>(1);
@@ -180,11 +164,7 @@ export default function CollectionPage() {
     setVisibleBreakCount(24);
   }, [activeTab, filterCategory, filterRarity, debouncedSearchQuery, sortOption]);
 
-  const userProfileRef = useMemoFirebase(() => {
-    if (!firestore || !user?.uid) return null;
-    return doc(firestore, 'users', user.uid);
-  }, [firestore, user?.uid]);
-  const { data: userProfile } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile } = useUserProfile();
 
   const { systemConfig } = useSystemConfig();
   const bonusMultiplier = useMemo(() => {
@@ -380,15 +360,6 @@ export default function CollectionPage() {
     return Array.from(cats);
   }, [mergedCards]);
 
-  // Collector Tier Calculation
-  const collectorTier = useMemo(() => {
-    const count = mergedCards.length;
-    if (count >= 50) return { level: 4, name: '傳奇卡神', title: 'Mythic Titan', color: 'from-amber-400 via-yellow-200 to-amber-500 text-amber-300', bgGlow: 'bg-amber-500/15 border-amber-400/40 text-amber-300' };
-    if (count >= 20) return { level: 3, name: '名人堂名家', title: 'Hall of Fame', color: 'from-[#FDE68A] via-amber-200 to-amber-400 text-amber-200', bgGlow: 'bg-amber-400/15 border-amber-300/40 text-amber-200' };
-    if (count >= 5) return { level: 2, name: '資深藏家', title: 'Pro Collector', color: 'from-cyan-400 via-sky-300 to-blue-500 text-cyan-300', bgGlow: 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300' };
-    return { level: 1, name: '新秀鑑賞家', title: 'Rookie Collector', color: 'from-emerald-400 via-teal-300 to-emerald-500 text-emerald-300', bgGlow: 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300' };
-  }, [mergedCards.length]);
-
   const isRandomPlayerCard = (card: MergedCard) => {
     if (card._isRealCard) return false;
     return Boolean(
@@ -583,48 +554,8 @@ export default function CollectionPage() {
     }
   }, [randomPlayerCards.length]);
 
-  const standardCards = useMemo(() => sortedMergedCards.filter(c => c.source !== 'group-break'), [sortedMergedCards]);
   const uniqueStandardCards = useMemo(() => sortedMergedCards.filter(c => c.source !== 'group-break' && !isRandomPlayerCard(c)), [sortedMergedCards]);
   const groupBreakCards = useMemo(() => sortedMergedCards.filter(c => c.source === 'group-break'), [sortedMergedCards]);
-
-  // Total Portfolio Valuation (與實際買回規則完全同步)
-  const portfolioStats = useMemo(() => {
-    let totalEstimatedDiamonds = 0;
-    let totalEstimatedPPoints = 0;
-
-    mergedCards.forEach(card => {
-      if (card.source === 'group-break') return;
-      const val = calculateCardBuyback(card);
-      totalEstimatedDiamonds += val.diamonds;
-      totalEstimatedPPoints += val.pPoints;
-    });
-
-    return {
-      totalCards: mergedCards.length + allUnclaimedWonPrizes.length,
-      standardCount: mergedCards.filter(c => c.source !== 'group-break').length,
-      uniqueCount: mergedCards.filter(c => c.source !== 'group-break' && !isRandomPlayerCard(c)).length,
-      prizeCount: allUnclaimedWonPrizes.length,
-      breakCount: mergedCards.filter(c => c.source === 'group-break').length,
-      randomCount: randomPlayerCards.length,
-      totalDiamonds: Math.round(totalEstimatedDiamonds),
-      totalPPoints: Math.round(totalEstimatedPPoints)
-    };
-  }, [mergedCards, randomPlayerCards, allUnclaimedWonPrizes, calculateCardBuyback]);
-
-  const handleSelectRandomCards = () => {
-    const randomCardIds = randomPlayerCards.map(c => c.id);
-    const allRandomSelected = randomCardIds.length > 0 && randomCardIds.every(id => selectedCardIds.has(id));
-    
-    setSelectedCardIds(prev => {
-      const next = new Set(prev);
-      if (allRandomSelected) {
-        randomCardIds.forEach(id => next.delete(id));
-      } else {
-        randomCardIds.forEach(id => next.add(id));
-      }
-      return next;
-    });
-  };
 
   const handleQuickSellRandomCount = async (count: number) => {
     const targetPool = activeRandomSellCards;
@@ -2086,7 +2017,7 @@ export default function CollectionPage() {
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ y: 80, opacity: 0 }}
                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                className="fixed bottom-[calc(82px+env(safe-area-inset-bottom))] sm:bottom-6 inset-x-0 mx-auto z-[60] w-[calc(100%-20px)] sm:w-[92vw] max-w-4xl pointer-events-none"
+                className="fixed bottom-[calc(82px+env(safe-area-inset-bottom))] lg:bottom-6 inset-x-0 mx-auto z-[60] w-[calc(100%-20px)] sm:w-[92vw] max-w-4xl pointer-events-none"
               >
                 <div className="relative pointer-events-auto bg-[#0a0f1c]/95 backdrop-blur-2xl border border-amber-300/40 rounded-2xl sm:rounded-3xl p-3 sm:p-5 shadow-[0_24px_64px_rgba(0,0,0,0.92)] flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4 overflow-hidden">
                   

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
+import { useRequest, useFirestore, useUser, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy, limit, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { SafeImage } from '@/components/safe-image';
 import { OFFICIAL_NEWS_LIST } from '@/lib/default-news';
+import { sanitizeHtml } from '@/lib/sanitize-html';
 import Link from 'next/link';
 
 interface NewsItem {
@@ -27,20 +28,21 @@ interface NewsItem {
     isDeleted?: boolean;
 }
 
-export function NewsPopup() {
+export function NewsPopup({ prefetchedNews }: { prefetchedNews?: NewsItem[] | null } = {}) {
     const firestore = useFirestore();
     const { user } = useUser();
     const [isOpen, setIsOpen] = useState(false);
     const [latestNews, setLatestNews] = useState<NewsItem | null>(null);
     const [doNotShowAgain, setDoNotShowAgain] = useState(false);
 
-    // 獲取最近 5 則消息
+    // 若父層已抓取最新消息則直接複用，否則才進行單次讀取（不再開啟長駐 onSnapshot）
     const newsQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
+        if (!firestore || prefetchedNews !== undefined) return null;
         return query(collection(firestore, 'news'), orderBy('createdAt', 'desc'), limit(5));
-    }, [firestore]);
+    }, [firestore, prefetchedNews]);
 
-    const { data: newsItems } = useCollection<NewsItem>(newsQuery);
+    const { data: fetchedNewsItems } = useRequest<NewsItem[]>(newsQuery);
+    const newsItems = prefetchedNews !== undefined ? prefetchedNews : fetchedNewsItems;
 
     const effectiveNews = useMemo(() => {
         const rawItems = newsItems || [];
@@ -190,14 +192,20 @@ export function NewsPopup() {
                             </div>
                             <div className="flex items-center gap-1.5 text-xs text-slate-400 font-mono tabular-nums">
                                 <Calendar className="h-3.5 w-3.5 text-[#FDE68A]" />
-                                {latestNews.createdAt ? format(new Date(latestNews.createdAt.seconds * 1000), 'yyyy-MM-dd') : '---'}
+                                {typeof latestNews.createdAt?.seconds === 'number' && Number.isFinite(latestNews.createdAt.seconds)
+                                    ? format(new Date(latestNews.createdAt.seconds * 1000), 'yyyy-MM-dd')
+                                    : '---'}
                             </div>
                         </div>
                     ) : (
                         <div className="flex items-center gap-1.5 text-xs text-slate-400 font-mono tabular-nums pr-7">
                             <Calendar className="h-3.5 w-3.5 text-[#FDE68A]" />
                             <span>發布日期：</span>
-                            <span>{latestNews.createdAt ? format(new Date(latestNews.createdAt.seconds * 1000), 'yyyy-MM-dd') : '---'}</span>
+                            <span>
+                                {typeof latestNews.createdAt?.seconds === 'number' && Number.isFinite(latestNews.createdAt.seconds)
+                                    ? format(new Date(latestNews.createdAt.seconds * 1000), 'yyyy-MM-dd')
+                                    : '---'}
+                            </span>
                         </div>
                     )}
 
@@ -215,11 +223,7 @@ export function NewsPopup() {
                             <div
                                 className="text-slate-300 leading-relaxed text-xs sm:text-sm font-medium break-words space-y-3"
                                 dangerouslySetInnerHTML={{
-                                    __html: (latestNews.content || '')
-                                        .replace(/<\s*(script|iframe|object|embed|style|form|meta|link|base)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
-                                        .replace(/<\s*(script|iframe|object|embed|style|form|meta|link|base)[^>]*\/?>/gi, '')
-                                        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-                                        .replace(/(href|src)\s*=\s*(["'])\s*(?:javascript|vbscript|data:text\/html)[^"']*\2/gi, '$1="#"'),
+                                    __html: sanitizeHtml(latestNews.content),
                                 }}
                             />
                         </div>

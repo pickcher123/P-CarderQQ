@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useAuth, useFirestore, useUser } from '@/firebase';
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 import {
@@ -12,7 +12,6 @@ import {
   X,
   Search,
   ShieldCheck,
-  Gift,
   ChevronRight,
   ChevronLeft,
   ChevronDown,
@@ -49,11 +48,16 @@ import {
   snapToPriceStep,
   type WishPackRtpConfig,
 } from '@/lib/wish-pack-math';
-import { WishPackFoilCard } from '@/components/wish-pack/WishPackFoilCard';
 import { WishDifficultySelector } from '@/components/wish-pack/WishDifficultySelector';
 import { WishIntroGate } from '@/components/wish-pack/WishIntroGate';
 import { WishComboSelector, type WishComboOption } from '@/components/wish-pack/WishComboSelector';
 import type { WishDrawResponseData } from '@/components/wish-pack/WishPackOpeningModal';
+
+function isReservationActive(reservedUntil?: string | null): boolean {
+  if (!reservedUntil) return false;
+  const ms = Date.parse(reservedUntil);
+  return Number.isFinite(ms) && ms > Date.now();
+}
 
 const PurchasePointsDialog = dynamic(
   () => import('@/components/purchase-points-dialog').then((m) => m.PurchasePointsDialog),
@@ -94,13 +98,15 @@ interface SavedWishPreset {
   singlePrice: number;
   mode: 'price' | 'prob';
   targetProbPct: number;
+  customProbs?: Record<string, number>;
   createdAt: number;
 }
 
-export default function WishPackPage() {
+function WishPackPageContent() {
   const auth = useAuth();
   const firestore = useFirestore();
   const { user } = useUser();
+  const searchParams = useSearchParams();
 
   const [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState<WishCatalogCard[]>([]);
@@ -129,25 +135,23 @@ export default function WishPackPage() {
   // 新手教學導覽閘門（checking = 讀取本地略過設定中，show = 顯示教學，dismissed = 進入難度選擇）
   const [introGate, setIntroGate] = useState<'checking' | 'show' | 'dismissed'>('checking');
 
+  const urlDifficulty = searchParams.get('difficulty');
+  useEffect(() => {
+    if (urlDifficulty === 'beginner' || urlDifficulty === 'intermediate' || urlDifficulty === 'advanced') {
+      setDifficulty(urlDifficulty);
+    } else {
+      setDifficulty(null);
+    }
+  }, [urlDifficulty]);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const syncDifficulty = () => {
-      const d = new URLSearchParams(window.location.search).get('difficulty');
-      if (d === 'beginner' || d === 'intermediate' || d === 'advanced') {
-        setDifficulty(d);
-      } else {
-        setDifficulty(null);
-      }
-    };
-    syncDifficulty();
     try {
       const dismissed = window.localStorage.getItem(INTRO_DISMISSED_STORAGE_KEY) === '1';
       setIntroGate(dismissed ? 'dismissed' : 'show');
     } catch {
       setIntroGate('show');
     }
-    window.addEventListener('popstate', syncDifficulty);
-    return () => window.removeEventListener('popstate', syncDifficulty);
   }, []);
 
   const handleContinueFromIntro = useCallback((dontShowAgain: boolean) => {
@@ -275,7 +279,6 @@ export default function WishPackPage() {
   const [topUpOpen, setTopUpOpen] = useState(false);
   const [topUpShortfall, setTopUpShortfall] = useState<number>(0);
   const [openingInitialCount, setOpeningInitialCount] = useState<1 | 3 | 10>(1);
-  const [packPulseKey, setPackPulseKey] = useState(0);
   const packTargetRef = useRef<HTMLDivElement | null>(null);
   const pendingRemoveIdsRef = useRef<string[]>([]);
   const [flyingCard, setFlyingCard] = useState<{
@@ -292,6 +295,12 @@ export default function WishPackPage() {
   } | null>(null);
   const [toastMsg, setToastMsg] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const showToast = (type: 'error' | 'success', text: string) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -1068,7 +1077,6 @@ export default function WishPackPage() {
     setMobileStep(isMobileViewport ? 2 : 1);
     if (isAdvanced && preset.customProbs) {
       setCustomProbs(preset.customProbs);
-      setPackPulseKey((k) => k + 1);
       showToast(
         'success',
         `已套用「${preset.name}」：帶入 ${ids.length} 張卡片與機率，單抽 ${preset.price.toLocaleString()} 鑽！`
@@ -1077,7 +1085,6 @@ export default function WishPackPage() {
       setMode('price');
       setSinglePrice(preset.price);
       setSinglePriceInput(String(preset.price));
-      setPackPulseKey((k) => k + 1);
       showToast(
         'success',
         `已套用「${preset.name}」：帶入 ${ids.length} 張現貨卡，單抽 ${preset.price.toLocaleString()} 鑽！`
@@ -1291,7 +1298,7 @@ export default function WishPackPage() {
       setSelectedIds((prev) => prev.filter((id) => id !== card.id));
       return;
     }
-    if (card.reservedUntil && !card.reservedByMe) {
+    if (isReservationActive(card.reservedUntil) && !card.reservedByMe) {
       showToast('error', '此卡片正由其他藏家衝刺鎖定中，請稍候再試。');
       return;
     }
@@ -1340,7 +1347,6 @@ export default function WishPackPage() {
         });
         window.setTimeout(() => {
           setFlyingCard((prev) => (prev && prev.id === flyId ? null : prev));
-          setPackPulseKey((k) => k + 1);
         }, 520);
       }
     }
@@ -1651,6 +1657,7 @@ export default function WishPackPage() {
       singlePrice: calculation?.singlePrice ?? singlePrice,
       mode,
       targetProbPct,
+      ...(isAdvanced ? { customProbs: { ...customProbs } } : {}),
       createdAt: Date.now(),
     };
     const next = [newPreset, ...savedPresets].slice(0, 20);
@@ -1730,6 +1737,21 @@ export default function WishPackPage() {
     setSelectedIds(validCards.map((c) => c.id));
     setSportFilter(validCards[0].sport);
     setShowFavoritesOnly(false);
+    if (presetDiff === 'advanced' && preset.customProbs) {
+      const validIdSet = new Set(validCards.map((c) => c.id));
+      const restoredProbs: Record<string, number> = {};
+      let sum = 0;
+      for (const id of validIdSet) {
+        const p = Number(preset.customProbs[id]);
+        if (Number.isFinite(p) && p > 0) {
+          restoredProbs[id] = p;
+          sum += p;
+        }
+      }
+      if (Object.keys(restoredProbs).length === validIdSet.size && Math.round(sum) === 100) {
+        setCustomProbs(restoredProbs);
+      }
+    }
     setMode(preset.mode || 'price');
     const nextPrice = Math.max(
       WISH_PACK_CONFIG.MIN_PRICE,
@@ -2239,12 +2261,12 @@ export default function WishPackPage() {
               <div className="grid grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-1.5 sm:gap-2">
                 {pagedCatalog.map((card) => {
                   const isSelected = selectedIds.includes(card.id);
-                  const isReservedByOther = Boolean(card.reservedUntil && !card.reservedByMe);
+                  const hasActiveReservation = isReservationActive(card.reservedUntil);
+                  const isReservedByMe = Boolean(hasActiveReservation && card.reservedByMe);
+                  const isReservedByOther = Boolean(hasActiveReservation && !card.reservedByMe);
                   const isLockedOut = isReservedByOther || Boolean(lockedSport && card.sport !== lockedSport);
                   const canRedeemNow = currentEnergy >= card.value;
-                  const canReserveNow = !card.reservedUntil;
-                  const hasFreeLockQuota = (userLockQuota?.freeRemainingToday ?? 0) > 0;
-                  const remainMin = card.reservedUntil
+                  const remainMin = hasActiveReservation && card.reservedUntil
                     ? Math.max(1, Math.ceil((new Date(card.reservedUntil).getTime() - Date.now()) / 60000))
                     : 0;
                   return (
@@ -2285,7 +2307,7 @@ export default function WishPackPage() {
                           className={`h-2.5 w-2.5 ${favoriteIds.includes(card.id) ? 'fill-rose-400' : ''}`}
                         />
                       </button>
-                      {card.reservedByMe ? (
+                      {isReservedByMe ? (
                         <div className="absolute left-1.5 top-1.5 z-10 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-1.5 py-0.5 text-[9.5px] font-black text-[#120d02] flex items-center gap-0.5 shadow">
                           <Lock className="h-2.5 w-2.5" />
                           <span>鎖定 {remainMin}分</span>
@@ -3446,6 +3468,11 @@ export default function WishPackPage() {
           onExecuteDraw={executeWishDraw}
           onGoTopUp={(shortfall) => {
             setOpeningModalOpen(false);
+            if (pendingRemoveIdsRef.current.length > 0) {
+              const toRemove = new Set(pendingRemoveIdsRef.current);
+              pendingRemoveIdsRef.current = [];
+              setSelectedIds((prev) => prev.filter((id) => !toRemove.has(id)));
+            }
             setTopUpShortfall(Math.max(0, Math.ceil(Number(shortfall || 0))));
             setTopUpOpen(true);
           }}
@@ -3863,7 +3890,7 @@ export default function WishPackPage() {
                 />
                 <span>{favoriteIds.includes(zoomCard.id) ? '已收藏' : '最愛'}</span>
               </button>
-              {!zoomCard.reservedUntil && (
+              {!isReservationActive(zoomCard.reservedUntil) && (
                 <button
                   type="button"
                   disabled={reservingId === zoomCard.id}
@@ -3897,5 +3924,13 @@ export default function WishPackPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function WishPackPage() {
+  return (
+    <Suspense fallback={<div className="min-h-[calc(100dvh-160px)]" />}>
+      <WishPackPageContent />
+    </Suspense>
   );
 }

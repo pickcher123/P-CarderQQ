@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import type { SystemConfig } from '@/types/system';
 
 const STORAGE_KEY = 'card_applet_feature_flags_cache';
@@ -50,7 +50,7 @@ export function useFeatureFlags(systemConfig?: SystemConfig | null) {
    * @param flagKey 功能旗標鍵值
    * @param defaultValue 預設值 (預設為 true)
    */
-  const isFeatureEnabled = (
+  const isFeatureEnabled = useCallback((
     flagKey?: keyof FeatureFlagsState | string,
     defaultValue: boolean = true
   ): boolean => {
@@ -60,7 +60,7 @@ export function useFeatureFlags(systemConfig?: SystemConfig | null) {
       return val;
     }
     return defaultValue;
-  };
+  }, [flags]);
 
   return {
     flags,

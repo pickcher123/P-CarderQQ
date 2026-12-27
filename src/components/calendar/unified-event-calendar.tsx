@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useRequest, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy } from 'firebase/firestore';
 import { 
     format, 
@@ -46,13 +46,13 @@ import {
 import { cn } from '@/lib/utils';
 import { SafeImage } from '@/components/safe-image';
 import { 
-    Exhibition, 
-    ExhibitionGlobalRegion, 
+    type Exhibition, 
+    type ExhibitionGlobalRegion, 
     detectGlobalRegion, 
     extractCity,
     detectTaiwanSubArea,
     type TaiwanSubArea,
-} from '@/components/next-exhibition-card';
+} from '@/lib/exhibition-geo';
 import { useToast } from '@/hooks/use-toast';
 
 export type CardExhibitionRegion = 'all' | 'taiwan' | 'asia' | 'usa';
@@ -200,12 +200,12 @@ export function UnifiedEventCalendar({
     // 詳情彈窗
     const [activeModalEvent, setActiveModalEvent] = useState<UnifiedCalendarExhibitionEvent | null>(null);
 
-    // 取得 Firestore 中的卡展資料 (集合名稱 card_exhibitions)
+    // 靜態卡展清單改為單次讀取 useRequest（內建快取，不再長駐 onSnapshot 消耗讀取）
     const exhQuery = useMemoFirebase(() => {
         if (!firestore) return null;
         return query(collection(firestore, 'card_exhibitions'), orderBy('date', 'asc'));
     }, [firestore]);
-    const { data: liveExhibitions, isLoading: isLoadingExhibitions } = useCollection<Exhibition>(exhQuery);
+    const { data: liveExhibitions, isLoading: isLoadingExhibitions } = useRequest<Exhibition[]>(exhQuery);
 
     const rawExhibitions = useMemo(() => {
         if (liveExhibitions && liveExhibitions.length > 0) {

@@ -6,7 +6,7 @@ import { RouteProgressBar } from "@/components/layout/route-progress-bar";
 import { useSystemConfig } from "@/components/providers/system-config-provider";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
 import { NewsMarquee } from "@/components/news-marquee";
-import { SiteAnnouncementProvider, SiteAnnouncementBanner } from "@/components/site-announcements";
+import { SiteAnnouncementProvider } from "@/components/site-announcements";
 import { usePathname } from "next/navigation";
 import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import { getEffectiveParticleEffect, ParticleMode } from "@/lib/daily-style";
@@ -133,7 +133,6 @@ export default function MainLayout({
         )}
         <SiteAnnouncementProvider>
           <Header systemConfig={systemConfig} />
-          <SiteAnnouncementBanner />
           {isMarqueeVisible && <NewsMarquee isDrawing={isDrawing} />}
           <main
             className={

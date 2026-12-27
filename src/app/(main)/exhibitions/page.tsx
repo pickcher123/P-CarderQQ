@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Settings, CalendarDays } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { Button } from '@/components/ui/button';
 import { UnifiedEventCalendar } from '@/components/calendar/unified-event-calendar';

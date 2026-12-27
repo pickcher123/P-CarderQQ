@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useSystemConfig } from "@/components/providers/system-config-provider";
+import { useUserProfile } from "@/components/providers/user-profile-provider";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,24 +11,18 @@ import { Label } from "@/components/ui/label";
 import { 
     Trophy, 
     Sparkles, 
-    CalendarCheck, 
     CheckCircle2, 
     Loader2, 
-    Star, 
+    Star,
     Gem, 
-    Lock, 
+    Lock,
     Crown, 
     Package, 
     Library, 
     ChevronRight,
-    Dices,
-    Zap,
-    Gift,
     Truck,
     ListOrdered,
     Medal as MedalIcon,
-    Users2,
-    Archive,
     RefreshCw,
     Ticket,
     User as UserIcon,
@@ -35,14 +30,10 @@ import {
     Shield,
     AlertCircle,
     Settings,
-    Award,
     ShieldCheck,
     Copy,
     Check,
-    Plus,
     ExternalLink,
-    Flame,
-    Share2,
     Search,
     MapPin,
     Mail,
@@ -54,21 +45,15 @@ import {
 import { SafeImage } from "@/components/safe-image";
 import { useCardTemplatesByIds } from "@/lib/pool-cards-cache";
 import { PPlusIcon, DiamondIcon } from "@/components/icons";
-import { computeAchievementMetrics, evaluateAchievements, type AchievementIconKey } from "@/lib/achievements-catalog";
-import { RefinedPoints } from "@/components/ui/refined-points";
 import dynamic from "next/dynamic";
 import { useIsAdmin } from "@/hooks/use-is-admin";
-import { useUser, useDoc, useFirestore, useMemoFirebase, useCollection } from "@/firebase";
-import { doc, collection, increment, query, where, limit, updateDoc, serverTimestamp, orderBy, writeBatch, getDocs } from "firebase/firestore";
+import { useUser, useFirestore, useMemoFirebase, useCollection, useRequest } from "@/firebase";
+import { doc, collection, query, where, limit, updateDoc, getDocs } from "firebase/firestore";
 import { format } from 'date-fns';
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MemberLevelCrown, userLevels } from "@/components/member-level-crown";
-import type { InteractiveAchievement } from "@/components/interactive-achievement-wall";
 import type { UserProfile } from "@/types/user-profile";
-import type { DailyMission, UserMissionProgress } from '@/types/missions';
-import type { SystemConfig } from "@/types/system";
-import { getBonusMultiplier } from "@/lib/bonus-event";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn, toSafeDate } from "@/lib/utils";
 import { extractMemberCode } from "@/lib/member-number";
@@ -80,16 +65,13 @@ const PromoRedeemModal = dynamic(
     { ssr: false }
 );
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ProvablyFairData } from '@/lib/provably-fair';
 
-const PurchasePointsDialog = dynamic(() => import("@/components/purchase-points-dialog").then(m => m.PurchasePointsDialog), { ssr: false });
 const InteractiveHonorAtlas = dynamic(() => import("@/components/interactive-honor-atlas").then(m => m.InteractiveHonorAtlas), { ssr: false });
-const InteractiveAchievementWall = dynamic(() => import("@/components/interactive-achievement-wall").then(m => m.InteractiveAchievementWall), { ssr: false });
 const TransactionFairnessModal = dynamic(() => import('@/components/transaction-fairness-modal').then(m => m.TransactionFairnessModal), { ssr: false });
 
-type OrderStatus = 'pending' | 'processing' | 'shipped' | 'cancelled';
+type OrderStatus = 'pending' | 'processing' | 'shipped' | 'redeemed' | 'cancelled';
 
 interface ShippedCard {
     cardId: string;
@@ -126,13 +108,6 @@ interface Transaction {
     provablyFair?: ProvablyFairData;
 }
 
-
-const statusVariant: Record<OrderStatus, 'default' | 'secondary' | 'destructive' | 'outline'> = {
-    pending: 'destructive',
-    processing: 'default',
-    shipped: 'secondary',
-    cancelled: 'outline',
-};
 
 const statusText: Record<string, string> = {
     pending: '待處理',
@@ -184,20 +159,6 @@ function translateDetails(details?: string): string {
     if (details.startsWith('PAYUNi TradeNo:')) return '線上儲值成功';
     
     return details;
-}
-
-function StatCard({ label, value, icon: Icon, color }: { label: string, value: number, icon: any, color: string }) {
-    return (
-        <div className="p-3 sm:p-4 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] flex items-center gap-3 transition-[background-color,border-color] duration-150">
-            <div className={cn("p-2 rounded-lg bg-white/[0.04] border border-white/[0.08] shrink-0", color)}>
-                <Icon className="w-4 h-4 sm:w-5 sm:h-5 opacity-90" />
-            </div>
-            <div className="min-w-0">
-                <p className="text-[11px] text-slate-400 truncate">{label}</p>
-                <p className="text-base sm:text-lg font-black font-mono tabular-nums text-white leading-tight">{value.toLocaleString()}</p>
-            </div>
-        </div>
-    );
 }
 
 interface LeaderboardEntry {
@@ -543,7 +504,7 @@ function ShippingOrdersTab({ userId }: { userId: string }) {
     const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
     const [copiedTrackingId, setCopiedTrackingId] = useState<string | null>(null);
     const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
-    const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'processing' | 'shipped' | 'completed' | 'cancelled'>('all');
+    const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'processing' | 'shipped' | 'redeemed' | 'completed' | 'cancelled'>('all');
     const [previewShippedCard, setPreviewShippedCard] = useState<{
         name: string;
         imageUrl: string;
@@ -557,7 +518,7 @@ function ShippingOrdersTab({ userId }: { userId: string }) {
 
     const shippingQuery = useMemoFirebase(() => {
         if (!firestore) return null;
-        return query(collection(firestore, 'shippingOrders'), where('userId', '==', userId));
+        return query(collection(firestore, 'shippingOrders'), where('userId', '==', userId), limit(100));
     }, [firestore, userId]);
     const { data: orders, isLoading, forceRefetch } = useCollection<ShippingOrder>(shippingQuery);
     
@@ -582,7 +543,7 @@ function ShippingOrdersTab({ userId }: { userId: string }) {
     const shippedCardTemplatesMap = useCardTemplatesByIds(firestore, expandedCardIds);
 
     const statusCounts = useMemo(() => {
-        const counts: Record<string, number> = { all: sortedOrders.length, pending: 0, processing: 0, shipped: 0, completed: 0, cancelled: 0 };
+        const counts: Record<string, number> = { all: sortedOrders.length, pending: 0, processing: 0, shipped: 0, redeemed: 0, completed: 0, cancelled: 0 };
         sortedOrders.forEach((o) => {
             if (o.status in counts) counts[o.status]++;
         });
@@ -1288,7 +1249,6 @@ function TransactionsTab({ transactions, isLoading }: { transactions: Transactio
 
 // 依 UID 隔離的模組級記憶體快取：切換分頁回到會員中心時 0ms 秒開，不顯示整頁轉圈
 const cachedProfileByUid = new Map<string, UserProfile>();
-const cachedProfileUserCardsByUid = new Map<string, any[]>();
 const cachedProfileTransactionsByUid = new Map<string, Transaction[]>();
 
 export default function UnifiedMemberCenterPage() {
@@ -1298,13 +1258,15 @@ export default function UnifiedMemberCenterPage() {
     const { toast } = useToast();
     const [isMounted, setIsMounted] = useState(false);
     const [isRedeemModalOpen, setIsRedeemModalOpen] = useState(false);
+    const [activeTab, setActiveTab] = useState<string>('vip');
     
     useEffect(() => {
         setIsMounted(true);
     }, []);
 
-    const userProfileRef = useMemoFirebase(() => (firestore && user && isMounted) ? doc(firestore, "users", user.uid) : null, [firestore, user, isMounted]);
-    const { data: liveUserProfile, isLoading: isProfileLoadingRaw, error: profileError } = useDoc<UserProfile>(userProfileRef);
+    // 複用全站唯一 UserProfileProvider，零額外重複 onSnapshot
+    const { userProfile: liveUserProfile, isProfileLoading: isProfileLoadingRaw, profileError } = useUserProfile();
+    const userProfileRef = useMemoFirebase(() => (firestore && user?.uid) ? doc(firestore, "users", user.uid) : null, [firestore, user?.uid]);
     const userProfile = useMemo(() => {
         if (!user?.uid) return null;
         if (liveUserProfile) {
@@ -1320,19 +1282,14 @@ export default function UnifiedMemberCenterPage() {
 
     const { systemConfig } = useSystemConfig();
 
-    const userCardsQuery = useMemoFirebase(() => (firestore && user?.uid && isMounted) ? collection(firestore, 'users', user.uid, 'userCards') : null, [firestore, user, isMounted]);
-    const { data: liveUserCards } = useCollection(userCardsQuery);
-    const userCards = useMemo(() => {
-        if (!user?.uid) return null;
-        if (liveUserCards) {
-            cachedProfileUserCardsByUid.set(user.uid, liveUserCards);
-            return liveUserCards;
-        }
-        return cachedProfileUserCardsByUid.get(user.uid) ?? null;
-    }, [liveUserCards, user?.uid]);
-    
-    const txQuery = useMemoFirebase(() => (firestore && user?.uid && isMounted) ? query(collection(firestore, 'transactions'), where('userId', '==', user.uid), limit(200)) : null, [firestore, user, isMounted]);
-    const { data: liveTransactions, isLoading: isTxLoadingRaw } = useCollection<Transaction>(txQuery);
+    // 交易紀錄改為「切換到交易分頁時才進行單次讀取 useRequest」，不預先開啟長駐監聽，且徹底移除未使用的 userCards 整庫監聽
+    const txQuery = useMemoFirebase(
+        () => (firestore && user?.uid && isMounted && activeTab === 'transactions')
+            ? query(collection(firestore, 'transactions'), where('userId', '==', user.uid), limit(200))
+            : null,
+        [firestore, user?.uid, isMounted, activeTab]
+    );
+    const { data: liveTransactions, isLoading: isTxLoadingRaw } = useRequest<Transaction[]>(txQuery);
     const allTransactions = useMemo(() => {
         if (!user?.uid) return null;
         if (liveTransactions) {
@@ -1349,7 +1306,6 @@ export default function UnifiedMemberCenterPage() {
     const [address, setAddress] = useState('');
     const [isSaving, setIsSaving] = useState(false);
     const [isCopiedMemberNo, setIsCopiedMemberNo] = useState(false);
-    const [activeTab, setActiveTab] = useState<string>('vip');
 
     useEffect(() => {
         if (userProfile) {
@@ -1364,54 +1320,14 @@ export default function UnifiedMemberCenterPage() {
         if (isMounted && !isUserLoading && !user) router.push('/login');
     }, [isMounted, isUserLoading, user, router]);
 
-    const stats = useMemo(() => {
-        if (!userCards || !allTransactions || !userProfile) return { legends: 0, draws: 0, bets: 0, maxAdminGift: 0, foils: 0, luckyBags: 0, groupBreaks: 0, quickSells: 0, daysJoined: 0 };
-        
-        const adminGifts = allTransactions.filter(t => t.section === 'admin' && t.transactionType === 'Deposit').map(t => t.amount);
-        
-        let daysJoined = 0;
-        if (userProfile.createdAt) {
-            const createdDate = toSafeDate(userProfile.createdAt);
-            if (createdDate) {
-                const now = new Date();
-                const diffTime = Math.abs(now.getTime() - createdDate.getTime());
-                daysJoined = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-            }
-        }
+    const daysJoined = useMemo(() => {
+        if (!userProfile?.createdAt) return 0;
+        const createdDate = toSafeDate(userProfile.createdAt);
+        if (!createdDate) return 0;
+        const diffTime = Math.abs(Date.now() - createdDate.getTime());
+        return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    }, [userProfile?.createdAt]);
 
-        return { 
-            legends: userCards.filter(c => c.rarity === 'legendary').length, 
-            draws: allTransactions.filter(t => t.section === 'draw').length, 
-            bets: allTransactions.filter(t => t.section === 'betting').length, 
-            maxAdminGift: adminGifts.length > 0 ? Math.max(...adminGifts) : 0,
-            foils: userCards.filter(c => c.isFoil).length,
-            luckyBags: allTransactions.filter(t => t.section === 'lucky-bag').length,
-            groupBreaks: allTransactions.filter(t => t.section === 'group-break').length,
-            quickSells: allTransactions.filter(t => t.transactionType === 'QuickSell').length,
-            daysJoined,
-        };
-    }, [userCards, allTransactions, userProfile]);
-
-    const achievementIconMap: Record<AchievementIconKey, React.ElementType> = useMemo(() => ({
-        package: Package,
-        library: Library,
-        archive: Archive,
-        crown: Crown,
-        sparkles: Sparkles,
-        trophy: Trophy,
-        zap: Zap,
-        dices: Dices,
-        ticket: Ticket,
-        users: Users2,
-        refresh: RefreshCw,
-        gem: Gem,
-        pplus: PPlusIcon,
-        flame: Flame,
-        award: Award,
-        share: Share2,
-    }), []);
-
-    // 榮耀成就已下線，停用耗效能的即時成就計算與 Firestore 寫入
     const currentUnlockedAP = 0;
 
     const leaderboardCurrentUser = useMemo(() => {
@@ -1424,77 +1340,6 @@ export default function UnifiedMemberCenterPage() {
             claimedCount: 0,
         };
     }, [userProfile]);
-
-    const handleClaimAchievement = useCallback(async (achievementId: string): Promise<boolean> => {
-        if (!user) return false;
-        try {
-            const idToken = await user.getIdToken();
-            const res = await fetch('/api/achievements/claim', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${idToken}`,
-                },
-                body: JSON.stringify({ achievementId }),
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || !data.success) {
-                throw new Error(data.error || '領取成就獎勵失敗');
-            }
-            toast({
-                title: '成就獎勵已入帳！',
-                description: `成功領取 +${Number(data.totalRewardPPoints || 0).toLocaleString()} P+ 紅利點數。`,
-            });
-            return true;
-        } catch (err: any) {
-            toast({
-                variant: 'destructive',
-                title: '領取失敗',
-                description: err?.message || '請稍後再試。',
-            });
-            return false;
-        }
-    }, [user, toast]);
-
-    const handleClaimAllAchievements = useCallback(async (): Promise<boolean> => {
-        if (!user) return false;
-        try {
-            const idToken = await user.getIdToken();
-            const res = await fetch('/api/achievements/claim', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${idToken}`,
-                },
-                body: JSON.stringify({ claimAll: true }),
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || !data.success) {
-                throw new Error(data.error || '一鍵領取失敗');
-            }
-            toast({
-                title: `已領取 ${Array.isArray(data.claimedIds) ? data.claimedIds.length : 1} 項成就獎勵！`,
-                description: `共入帳 +${Number(data.totalRewardPPoints || 0).toLocaleString()} P+ 紅利點數！`,
-            });
-            return true;
-        } catch (err: any) {
-            toast({
-                variant: 'destructive',
-                title: '領取失敗',
-                description: err?.message || '請稍後再試。',
-            });
-            return false;
-        }
-    }, [user, toast]);
-
-    const handleUpdateShowcaseAchievements = useCallback(async (ids: string[]) => {
-        if (!userProfileRef) return;
-        try {
-            await updateDoc(userProfileRef, { showcaseAchievements: ids.slice(0, 3) });
-        } catch {
-            // fallback: localStorage already persisted
-        }
-    }, [userProfileRef]);
 
     const handleSaveChanges = async () => {
         if (!userProfileRef || !userProfile || !firestore || !user || isSaving) return;
@@ -1638,10 +1483,10 @@ export default function UnifiedMemberCenterPage() {
                                                 )}
                                             </button>
                                         )}
-                                        {stats.daysJoined > 0 && (
+                                        {daysJoined > 0 && (
                                             <>
                                                 {memberCodeDisplay && <span className="text-slate-600">·</span>}
-                                                <span className="tabular-nums">加入第 {stats.daysJoined} 天</span>
+                                                <span className="tabular-nums">加入第 {daysJoined} 天</span>
                                             </>
                                         )}
                                     </div>
