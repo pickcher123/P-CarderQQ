@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft, Package, Sparkles, Disc3, Info, Search, XCircle, ChevronRight, Filter } from 'lucide-react';
 import { PoolCard } from '@/components/pool-card';
 import { usePoolCardsMap } from '@/lib/pool-cards-cache';
+import { usePublicPools } from '@/hooks/use-public-pools';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -97,17 +98,12 @@ export default function DrawCategoryPage() {
         [allCategories, decodedCategoryId]
     );
 
-    // 獲取該分類下的上架中卡池
-    const poolsQuery = useMemoFirebase(() => {
-        if (!firestore || !decodedCategoryId) return null;
-        return query(
-            collection(firestore, 'cardPools'),
-            where('categoryId', '==', decodedCategoryId),
-            where('isActive', '==', true)
-        );
-    }, [firestore, decodedCategoryId]);
-
-    const { data: livePools, isLoading: isLoadingPools } = useCollection<CardPool>(poolsQuery);
+    // 獲取該分類下的上架中卡池（經防透視脫敏 API 讀取）
+    const { data: livePools, isLoading: isLoadingPools } = usePublicPools<CardPool>({
+        categoryId: decodedCategoryId,
+        enabled: Boolean(decodedCategoryId),
+        pollMs: 15000,
+    });
 
     const rawPools = useMemo(() => {
         if (livePools) {

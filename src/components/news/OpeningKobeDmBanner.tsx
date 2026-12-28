@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useFirestore } from '@/firebase';
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { ArrowRight, ChevronDown, Share2, Sparkles, Ticket, UserCheck, X } from 'lucide-react';
 import { SafeImage } from '@/components/safe-image';
 import { useToast } from '@/hooks/use-toast';
@@ -77,16 +77,16 @@ export function OpeningKobeDmBanner({
 
         let targetPool: any = null;
         if (cfg.poolId) {
-          const pSnap = await getDoc(doc(firestore, 'cardPools', cfg.poolId)).catch(() => null);
-          if (pSnap && pSnap.exists()) {
-            targetPool = { id: pSnap.id, ...(pSnap.data() as any) };
+          const pRes = await fetch(`/api/draw/pools?poolId=${encodeURIComponent(cfg.poolId)}`).catch(() => null);
+          const pJson = pRes && pRes.ok ? await pRes.json().catch(() => null) : null;
+          if (pJson?.success && pJson.pool) {
+            targetPool = pJson.pool;
           }
         }
         if (!targetPool) {
-          const poolsSnap = await getDocs(
-            query(collection(firestore, 'cardPools'), where('isActive', '==', true))
-          );
-          const pools = poolsSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
+          const poolsRes = await fetch('/api/draw/pools').catch(() => null);
+          const poolsJson = poolsRes && poolsRes.ok ? await poolsRes.json().catch(() => null) : null;
+          const pools: any[] = Array.isArray(poolsJson?.pools) ? poolsJson.pools : [];
           targetPool =
             pools.find((p) => String(p.name || '').toLowerCase().includes('kobe open 01')) ||
             pools.find((p) => String(p.name || '').toLowerCase().includes('kobe'));
@@ -94,34 +94,44 @@ export function OpeningKobeDmBanner({
 
         if (!targetPool || cancelled) return;
 
-        // 優先從卡池中找出 A 賞 / 最高價的 Kobe 卡片主檔圖片（支援 cardId 與 id 兩種欄位，並排除 picsum 預設佔位圖）
+        // 優先從卡池中找出 A 賞 / 最高價的 Kobe 卡片主檔圖片（透過脫敏 API 讀取，不直接查 allCards）
         const rawPoolImg = String(targetPool.imageUrl || '');
         let cardImageUrl = rawPoolImg.includes('picsum.photos') ? '' : rawPoolImg;
         let cardName = '2009 Panini Prestige Kobe Bryant 親筆簽名球衣卡';
 
         const poolCards: any[] = Array.isArray(targetPool.cards) ? targetPool.cards : [];
         const sortedCandidates = [...poolCards].sort((a, b) => {
-          const aIsA = a?.tierCode === 'A' ? 1 : 0;
-          const bIsA = b?.tierCode === 'A' ? 1 : 0;
+          const aIsA = (targetPool.cardTiers?.[a?.cardId] || a?.tierCode) === 'A' ? 1 : 0;
+          const bIsA = (targetPool.cardTiers?.[b?.cardId] || b?.tierCode) === 'A' ? 1 : 0;
           if (aIsA !== bIsA) return bIsA - aIsA;
           return Number(b?.unitCost || 0) - Number(a?.unitCost || 0);
         });
 
-        for (const entry of sortedCandidates.slice(0, 5)) {
-          const cid = String(entry?.cardId || entry?.id || '').trim();
-          if (!cid) continue;
+        const candidateIds = sortedCandidates
+          .slice(0, 5)
+          .map((entry) => String(entry?.cardId || entry?.id || '').trim())
+          .filter(Boolean);
+
+        if (candidateIds.length > 0) {
           try {
-            const cardSnap = await getDoc(doc(firestore, 'allCards', cid));
-            if (cardSnap.exists()) {
-              const cardData = cardSnap.data() as any;
-              if (cardData.imageUrl && !String(cardData.imageUrl).includes('picsum.photos')) {
+            const cardsRes = await fetch('/api/draw/pool-cards', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ cardIds: candidateIds }),
+            });
+            const cardsJson = cardsRes.ok ? await cardsRes.json().catch(() => null) : null;
+            const cardsList: any[] = Array.isArray(cardsJson?.cards) ? cardsJson.cards : [];
+            const cardMap = new Map(cardsList.map((c) => [String(c.id), c]));
+            for (const cid of candidateIds) {
+              const cardData = cardMap.get(cid);
+              if (cardData?.imageUrl && !String(cardData.imageUrl).includes('picsum.photos')) {
                 cardImageUrl = String(cardData.imageUrl);
                 if (cardData.name) cardName = String(cardData.name);
                 break;
               }
             }
           } catch {
-            // 單張讀取失敗則繼續檢查下一張候選卡
+            // 讀取失敗時保留預設卡面
           }
         }
 

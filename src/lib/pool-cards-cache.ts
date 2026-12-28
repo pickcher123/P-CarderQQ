@@ -135,25 +135,30 @@ export function useCardTemplatesByIdsWithState(
     }
 
     const fetchChunkViaClientSdk = async (ids: string[]) => {
+      // 安全規則上鎖後，一般玩家無法直接讀 allCards；此函式僅作管理員或本地無 Admin SDK 憑證時之安全靜默降級
       const subChunks: string[][] = [];
       for (let i = 0; i < ids.length; i += 30) {
         subChunks.push(ids.slice(i, i + 30));
       }
       await Promise.all(
         subChunks.map(async (sub) => {
-          const snap = await getDocs(
-            query(collection(firestore, 'allCards'), where(documentId(), 'in', sub))
-          );
-          snap.forEach((d) => {
-            const data = d.data() as Record<string, any>;
-            sharedCardsCache.set(d.id, {
-              ...data,
-              id: d.id,
-              name: data.name ?? '',
-              imageUrl: data.imageUrl ?? '',
-              imageHint: data.imageHint ?? '',
+          try {
+            const snap = await getDocs(
+              query(collection(firestore, 'allCards'), where(documentId(), 'in', sub))
+            );
+            snap.forEach((d) => {
+              const data = d.data() as Record<string, any>;
+              sharedCardsCache.set(d.id, {
+                ...data,
+                id: d.id,
+                name: data.name ?? '',
+                imageUrl: data.imageUrl ?? '',
+                imageHint: data.imageHint ?? '',
+              });
             });
-          });
+          } catch {
+            // 非管理員權限被擋屬正常防透視行為，靜默略過
+          }
         })
       );
     };

@@ -1,29 +1,38 @@
 'use client';
 
 import { motion, useMotionValue, useSpring, useTransform, useReducedMotion } from 'framer-motion';
-import { useMemo, useEffect } from 'react';
+import { useMemo, useEffect, useState } from 'react';
 import Image from 'next/image';
-import { useRequest, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, query, limit, where } from 'firebase/firestore';
 
 import { PLACEHOLDER_CARD_IMAGES } from '@/lib/placeholders';
 
 const FALLBACK_IMAGES = PLACEHOLDER_CARD_IMAGES;
 
-interface CardData {
-    id: string;
-    imageUrl: string;
-}
+let cachedFloatingCardImages: string[] | null = null;
 
 export function FloatingCardsBackground() {
-  const firestore = useFirestore();
-  const cardsQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    // 隨機抓取後台估值 NT$10,000 以上的高價值卡片作為首頁漂浮背景
-    return query(collection(firestore, 'allCards'), where('sellPrice', '>=', 10000), limit(40));
-  }, [firestore]);
+  const [dbImages, setDbImages] = useState<string[]>(() => cachedFloatingCardImages || []);
 
-  const { data: dbCards } = useRequest<CardData[]>(cardsQuery);
+  useEffect(() => {
+    if (cachedFloatingCardImages && cachedFloatingCardImages.length > 0) return;
+    let cancelled = false;
+    fetch('/api/home/floating-cards')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancelled) return;
+        const list = Array.isArray(json?.images)
+          ? json.images.map((u: any) => String(u || '').trim()).filter(Boolean)
+          : [];
+        if (list.length > 0) {
+          cachedFloatingCardImages = list;
+          setDbImages(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const shouldReduceMotion = useReducedMotion();
   const mouseX = useMotionValue(0);
@@ -51,8 +60,8 @@ export function FloatingCardsBackground() {
 
   // Create random positions and types for cards (Fisher-Yates 隨機洗牌高價卡)
   const cards = useMemo(() => {
-    const validDbImages = (dbCards || [])
-      .map((c) => String(c?.imageUrl || '').trim())
+    const validDbImages = (dbImages || [])
+      .map((url) => String(url || '').trim())
       .filter((url) => url && !url.includes('picsum.photos'));
 
     const poolImages = validDbImages.length > 0 ? [...validDbImages] : [...FALLBACK_IMAGES];
@@ -77,7 +86,7 @@ export function FloatingCardsBackground() {
       depth: 0.6 + Math.random() * 1.6,
       opacity: 0.16 + Math.random() * 0.14,
     }));
-  }, [dbCards]);
+  }, [dbImages]);
 
   return (
     <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none" style={{ perspective: '1000px' }}>

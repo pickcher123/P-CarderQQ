@@ -818,8 +818,7 @@ export async function POST(req: Request) {
             drawn: txResult.drawn,
             packsConsumed: txResult.packsConsumed,
             claimLastPrize: txResult.claimLastPrize,
-            updatedCards: txResult.updatedCards,
-            updatedPointPrizes: txResult.updatedPointPrizes,
+            // 嚴格不回傳含各張卡剩餘張數的原始 updatedCards，防止從抽卡封包反推剩餘大獎
             updatedTickets: txResult.updatedTickets,
             nextRemainingPacks: txResult.nextRemainingPacks,
             totalEarlyBirdPPoints: txResult.totalEarlyBirdPPoints,

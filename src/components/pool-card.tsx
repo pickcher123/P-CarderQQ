@@ -401,6 +401,22 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     }, [pool, currentTime, user, isDailyLimitReached, isLoadingStats, isAuthReady, userProfile, safeRemainingPacks, poolStats]);
     
     const rarityDetails = useMemo(() => {
+        const serverRarity = (pool as any).publicRarityRemaining;
+        if (serverRarity && typeof serverRarity === 'object') {
+            const counts = {
+                legendary: Math.max(0, Number(serverRarity.legendary || 0)),
+                rare: Math.max(0, Number(serverRarity.rare || 0)),
+                common: Math.max(0, Number(serverRarity.common || 0)),
+            };
+            const total = counts.legendary + counts.rare + counts.common;
+            return {
+                legendary: { count: counts.legendary, prob: total > 0 ? (counts.legendary / total) * 100 : 0 },
+                rare: { count: counts.rare, prob: total > 0 ? (counts.rare / total) * 100 : 0 },
+                common: { count: counts.common, prob: total > 0 ? (counts.common / total) * 100 : 0 },
+                total
+            };
+        }
+
         const counts = { legendary: 0, rare: 0, common: 0 };
         let total = 0;
         
@@ -428,7 +444,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
             common: { count: counts.common, prob: total > 0 ? (counts.common / total) * 100 : 0 },
             total
         };
-    }, [pool, allCardsMap]);
+    }, [pool, allCardsMap, safeRemainingPacks]);
 
     // 🎯 頭獎雷達與即將售罄衝刺狀態計算
     const legendaryRemainingCount = rarityDetails.legendary.count;
@@ -440,19 +456,28 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     // 🎯 明池盲開 ＋ 隱藏 SP 模式即時統計
     const hybridStats = useMemo(() => {
         const counts: Record<'A' | 'SP' | 'B' | 'C' | 'D', number> = { A: 0, SP: 0, B: 0, C: 0, D: 0 };
+        const serverTier = (pool as any).publicTierRemaining;
         if (pool.isHybridBlindSpMode && remainingPacks > 0) {
-            pool.cards?.forEach((c) => {
-                if (!c?.cardId || c.quantity <= 0) return;
-                const cardData = allCardsMap.get(c.cardId);
-                if (cardData?.isSold) return;
-                const tier = pool.cardTiers?.[c.cardId] || (pool.cardRarities?.[c.cardId] === 'legendary' ? 'A' : pool.cardRarities?.[c.cardId] === 'rare' ? 'B' : 'C');
-                if (tier in counts) counts[tier as keyof typeof counts] += c.quantity;
-            });
-            pool.pointPrizes?.forEach((p) => {
-                if (!p || p.quantity <= 0) return;
-                const tier = p.tierCode || (p.rarity === 'rare' ? 'C' : 'D');
-                if (tier in counts) counts[tier as keyof typeof counts] += p.quantity;
-            });
+            if (serverTier && typeof serverTier === 'object') {
+                counts.A = Math.max(0, Number(serverTier.A || 0));
+                counts.SP = Math.max(0, Number(serverTier.SP || 0));
+                counts.B = Math.max(0, Number(serverTier.B || 0));
+                counts.C = Math.max(0, Number(serverTier.C || 0));
+                counts.D = Math.max(0, Number(serverTier.D || 0));
+            } else {
+                pool.cards?.forEach((c) => {
+                    if (!c?.cardId || c.quantity <= 0) return;
+                    const cardData = allCardsMap.get(c.cardId);
+                    if (cardData?.isSold) return;
+                    const tier = pool.cardTiers?.[c.cardId] || (pool.cardRarities?.[c.cardId] === 'legendary' ? 'A' : pool.cardRarities?.[c.cardId] === 'rare' ? 'B' : 'C');
+                    if (tier in counts) counts[tier as keyof typeof counts] += c.quantity;
+                });
+                pool.pointPrizes?.forEach((p) => {
+                    if (!p || p.quantity <= 0) return;
+                    const tier = p.tierCode || (p.rarity === 'rare' ? 'C' : 'D');
+                    if (tier in counts) counts[tier as keyof typeof counts] += p.quantity;
+                });
+            }
         }
         const topSum = counts.A + counts.SP + counts.B;
         const doubleHitRatePct = remainingPacks > 0 ? (topSum / remainingPacks) * 100 : 0;
@@ -671,18 +696,26 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
         });
 
         // 若尚有未抽出之神秘 SP 大獎且無其他已公開實體卡可展示，直接展示 3D 神秘大問號封印卡（取代預設黑底封面）
+        const hiddenSpPlaceholder = Array.isArray((pool as any).hiddenSpPlaceholders)
+            ? (pool as any).hiddenSpPlaceholders[0]
+            : null;
         const activeSpCard = (pool.cards || []).find(
             (c) => c?.cardId && (c.quantity || 0) > 0 && pool.cardTiers?.[c.cardId] === 'SP'
         );
-        if (availableCards.length === 0 && activeSpCard) {
-            const spData = allCardsMap.get(activeSpCard.cardId);
-            const spMarketVal = Number(pool.cardCosts?.[activeSpCard.cardId] ?? (spData as any)?.sellPrice ?? 0);
+        if (availableCards.length === 0 && (hiddenSpPlaceholder || activeSpCard)) {
+            const spData = activeSpCard ? allCardsMap.get(activeSpCard.cardId) : null;
+            const spMarketVal = Number(
+                hiddenSpPlaceholder?.announcedValue ??
+                (activeSpCard ? pool.cardCosts?.[activeSpCard.cardId] : undefined) ??
+                (spData as any)?.sellPrice ??
+                0
+            );
             availableCards.push({
-                id: `hidden-sp-showcase-${activeSpCard.cardId}`,
+                id: hiddenSpPlaceholder ? `hidden-sp-showcase-${hiddenSpPlaceholder.id}` : `hidden-sp-showcase-${activeSpCard!.cardId}`,
                 name: '神秘隱藏 SP 大獎',
                 imageUrl: '/secret_sp_card.jpg?v=2',
                 rarity: 'legendary',
-                quantity: activeSpCard.quantity || 1,
+                quantity: activeSpCard?.quantity || 1,
                 cardVal: spMarketVal,
                 isPoolCover: true,
                 isHiddenSpShowcase: true,
@@ -715,6 +748,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
 
     const allPrizesInPool = useMemo(() => {
         const list: any[] = [];
+        const isBlindSanitized = Boolean((pool as any).isBlindSanitized);
         if (pool.cards) {
             pool.cards.forEach(c => {
                 const data = allCardsMap.get(c.cardId);
@@ -728,12 +762,32 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         backImageUrl: data.backImageUrl,
                         rarity,
                         quantity: c.quantity,
-                        isSoldOut: c.quantity <= 0 || data.isSold,
+                        isSoldOut: isBlindSanitized ? false : (c.quantity <= 0 || data.isSold),
                         isPoints: false,
                     });
                 }
             });
         }
+        // 補回伺服器端剝離真實 cardId 後之隱藏 SP 佔位卡，維持神秘 SP 賞單顯示同時徹底防透視
+        const hiddenSps = Array.isArray((pool as any).hiddenSpPlaceholders)
+            ? (pool as any).hiddenSpPlaceholders
+            : [];
+        hiddenSps.forEach((sp: any, idx: number) => {
+            list.push({
+                id: sp?.id || `hidden-sp-${idx + 1}`,
+                type: 'card',
+                tierCode: 'SP',
+                name: '神秘隱藏 SP 大獎',
+                imageUrl: '/secret_sp_card.jpg?v=2',
+                rarity: 'legendary',
+                quantity: 1,
+                isSoldOut: false,
+                isPoints: false,
+                isHiddenSpPlaceholder: true,
+                announcedValue: Number(sp?.announcedValue || 0),
+                sellPrice: Number(sp?.announcedValue || 0),
+            });
+        });
         if (pool.pointPrizes) {
             pool.pointPrizes.forEach((p, idx) => {
                 list.push({
@@ -782,13 +836,21 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     const [isReleasingLock, setIsReleasingLock] = useState(false);
 
     const handleReleaseMyLock = async () => {
-        if (!firestore || !user || pool.lockedBy !== user.uid || isReleasingLock) return;
+        if (!user || pool.lockedBy !== user.uid || isReleasingLock) return;
         setIsReleasingLock(true);
         try {
-            await updateDoc(doc(firestore, 'cardPools', pool.id), {
-                lockedBy: null,
-                lockedAt: null,
+            const idToken = await user.getIdToken();
+            const res = await fetch('/api/draw/release-lock', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({ poolId: pool.id }),
             });
+            if (!res.ok) {
+                throw new Error('解除開獎保護失敗');
+            }
             toast({
                 title: '已解除開獎保護',
                 description: '其他玩家現在可以立即抽取此卡池。',
@@ -2590,12 +2652,15 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             const pTier = x.tierCode || (x.rarity === 'rare' ? 'C' : 'D');
                                             return pTier === tierCode;
                                         }
-                                        const cTier = pool.cardTiers?.[x.id] || (x.rarity === 'legendary' ? 'A' : x.rarity === 'rare' ? 'B' : 'C');
+                                        const cTier = x.tierCode || pool.cardTiers?.[x.id] || (x.rarity === 'legendary' ? 'A' : x.rarity === 'rare' ? 'B' : 'C');
                                         return cTier === tierCode;
                                     });
                                     if (prizes.length === 0) return null;
                                     const meta = HYBRID_TIER_META[tierCode];
-                                    const totalQtyInTier = prizes.reduce((sum, p) => sum + (p.quantity || 0), 0);
+                                    const serverTierCounts = (pool as any).publicTierRemaining;
+                                    const totalQtyInTier = serverTierCounts && typeof serverTierCounts === 'object'
+                                        ? Math.max(0, Number(serverTierCounts[tierCode] || 0))
+                                        : prizes.reduce((sum, p) => sum + (p.quantity || 0), 0);
                                     const isFocusedTier = inventoryFilterTier === tierCode;
 
                                     return (
@@ -2621,8 +2686,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
 
                                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
                                                 {prizes.map((c: any) => {
-                                                    const isMaskedSp = Boolean(tierCode === 'SP' && c.type !== 'points' && (!pool.spRevealed || (c.quantity ?? 0) > 0));
-                                                    const spMarketValue = Number(pool.cardCosts?.[c.id] ?? c.sellPrice ?? 0);
+                                                    const isMaskedSp = Boolean(c.isHiddenSpPlaceholder || (tierCode === 'SP' && c.type !== 'points' && (!pool.spRevealed || (c.quantity ?? 0) > 0)));
+                                                    const spMarketValue = Number(c.announcedValue ?? pool.cardCosts?.[c.id] ?? c.sellPrice ?? 0);
                                                     const { spUnlockPct, earlyBirdPct, earlyBirdPPoints, displayDrawnPct: drawnProgressPct, isSpUnlocked } = spEarlyBirdInfo;
 
                                                     if (isMaskedSp) {
@@ -2715,7 +2780,10 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                 if (prizes.length === 0) return null; 
                                 const style = rarityStyles[r];
                                 const RarityIcon = style.icon;
-                                const totalQtyInRarity = prizes.reduce((sum, p) => sum + (p.quantity || 0), 0);
+                                const serverRarityCounts = (pool as any).publicRarityRemaining;
+                                const totalQtyInRarity = serverRarityCounts && typeof serverRarityCounts === 'object'
+                                    ? Math.max(0, Number(serverRarityCounts[r] || 0))
+                                    : prizes.reduce((sum, p) => sum + (p.quantity || 0), 0);
 
                                 return (
                                     <div key={r} className="space-y-2">
@@ -2741,11 +2809,11 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         {/* 該稀有度獎項列表 */}
                                         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
                                             {prizes.map(c => {
-                                                const hideSoldOut = Boolean(pool.isBlindBoxMode);
+                                                const hideSoldOut = Boolean(pool.isBlindBoxMode || (pool as any).isBlindSanitized);
                                                 const showSoldOut = !hideSoldOut && c.isSoldOut;
-                                                const prizeTier = pool.cardTiers?.[c.id];
-                                                const isMaskedSp = Boolean(prizeTier === 'SP' && c.type !== 'points' && (!pool.spRevealed || (c.quantity ?? 0) > 0));
-                                                const spMarketValue = Number(pool.cardCosts?.[c.id] ?? c.sellPrice ?? 0);
+                                                const prizeTier = c.tierCode || pool.cardTiers?.[c.id];
+                                                const isMaskedSp = Boolean(c.isHiddenSpPlaceholder || (prizeTier === 'SP' && c.type !== 'points' && (!pool.spRevealed || (c.quantity ?? 0) > 0)));
+                                                const spMarketValue = Number(c.announcedValue ?? pool.cardCosts?.[c.id] ?? c.sellPrice ?? 0);
                                                 const spUnlockPct = typeof pool.spUnlockProgressPct === 'number' && Number.isFinite(pool.spUnlockProgressPct)
                                                     ? Math.max(0, Math.min(50, pool.spUnlockProgressPct))
                                                     : 20;

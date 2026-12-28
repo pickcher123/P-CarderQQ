@@ -6,11 +6,12 @@ import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Package, Disc3, Sparkles, Settings, Heart, BellRing, LayoutGrid, ArrowLeft, Crown, Flame, HelpCircle } from 'lucide-react';
-import { useCollection, useRequest, useFirestore, useMemoFirebase, useUser } from "@/firebase";
-import { collection, query, orderBy, where } from "firebase/firestore";
+import { useRequest, useFirestore, useMemoFirebase, useUser } from "@/firebase";
+import { collection, query, orderBy } from "firebase/firestore";
 import { getSafeRemaining, getSafeTotal, isPoolPubliclyVisible, isPoolUpcoming, toEpochSec } from "@/lib/draw-utils";
 import { syncLocalPromoClaimsToFirestore } from "@/lib/promo-draw-service";
 import { usePoolCardsMap } from "@/lib/pool-cards-cache";
+import { usePublicPools } from "@/hooks/use-public-pools";
 import { useFavoritePools } from "@/hooks/use-favorite-pools";
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -107,12 +108,10 @@ function DrawPageContent() {
   }, [firestore, shouldLoadGodPack]);
 
   const { data: categories, isLoading: isLoadingCategories } = useRequest<DrawCategory>(categoriesQuery as any) as { data: DrawCategory[] | null; isLoading: boolean };
-  const { data: liveCardPools, isLoading: isLoadingPools } = useCollection<CardPool>(
-    useMemoFirebase(
-      () => (firestore && shouldLoadGodPack ? query(collection(firestore, 'cardPools'), where('isActive', '==', true)) : null),
-      [firestore, shouldLoadGodPack]
-    )
-  );
+  const { data: liveCardPools, isLoading: isLoadingPools } = usePublicPools<CardPool>({
+    enabled: shouldLoadGodPack,
+    pollMs: 15000,
+  });
 
   // 頁面層級統一同步一次免費券，避免每張 PoolCard 各自重複呼叫
   useEffect(() => {
@@ -259,12 +258,18 @@ function DrawPageContent() {
     const rem = getSafeRemaining(p);
     const tot = getSafeTotal(p);
     if (rem <= 0 || tot <= 0 || rem / tot > 0.25) return false;
-    const hasTopCard = Array.isArray(p.cards) && p.cards.some((c: any) => {
-      if (!c?.cardId || Number(c.quantity ?? 0) <= 0) return false;
-      const tier = String((p as any).cardTiers?.[c.cardId] || '').toUpperCase();
-      const rarity = String((p as any).cardRarities?.[c.cardId] || '').toLowerCase();
-      return tier === 'A' || tier === 'SP' || rarity === 'legendary' || rarity === 'rare';
-    });
+    const tierCounts = (p as any).publicTierRemaining;
+    const rarityCounts = (p as any).publicRarityRemaining;
+    const hasTopCard = tierCounts
+      ? Number(tierCounts.A || 0) + Number(tierCounts.SP || 0) + Number(tierCounts.B || 0) > 0
+      : rarityCounts
+        ? Number(rarityCounts.legendary || 0) + Number(rarityCounts.rare || 0) > 0
+        : Array.isArray(p.cards) && p.cards.some((c: any) => {
+            if (!c?.cardId || Number(c.quantity ?? 0) <= 0) return false;
+            const tier = String((p as any).cardTiers?.[c.cardId] || '').toUpperCase();
+            const rarity = String((p as any).cardRarities?.[c.cardId] || '').toLowerCase();
+            return tier === 'A' || tier === 'SP' || rarity === 'legendary' || rarity === 'rare';
+          });
     const hasUnclaimedLast = Boolean((p as any).lastPrizeCardId && !(p as any).lastPrizeClaimed);
     return hasTopCard || hasUnclaimedLast;
   };

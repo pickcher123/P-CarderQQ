@@ -676,23 +676,38 @@ export function UnifiedEventCalendar({
                                 <div className="absolute -top-12 -right-10 w-44 h-44 bg-amber-400/10 rounded-full blur-3xl pointer-events-none" />
 
                                 <div className="relative z-10 flex flex-col md:grid md:grid-cols-12 md:items-stretch gap-3.5 sm:gap-5">
-                                    {/* 左側：卡展橫向宣傳圖區（有官方圖顯示官方圖；未設定時自動抓取對應城市風景照） */}
-                                    <div className="md:col-span-5 relative aspect-[16/9] md:aspect-auto md:min-h-[205px] w-full rounded-xl overflow-hidden border border-white/[0.1] bg-[#070b14] shrink-0">
-                                        {renderCityBackdrop(cityLabel)}
+                                    {/* 左側：自適應卡展海報展示窗（橫圖／方圖／直圖皆完整呈現不裁切，無官方圖時顯示城市風景照） */}
+                                    <div className="md:col-span-5 relative aspect-[16/9] md:aspect-auto md:min-h-[210px] w-full rounded-xl overflow-hidden border border-white/[0.1] bg-[#070b14] shrink-0">
                                         {hasCustomBanner ? (
                                             <>
-                                                <SafeImage
-                                                    src={spotlightTaiwanExhibition.imageUrl}
-                                                    alt={spotlightTaiwanExhibition.title}
-                                                    fill
-                                                    sizes="(max-width: 768px) 100vw, 42vw"
-                                                    className="relative z-[1] object-cover transition-transform duration-500 group-hover:scale-105"
-                                                    priority
-                                                />
-                                                <div className="absolute inset-0 z-[2] bg-gradient-to-t from-[#070b14]/75 via-transparent to-black/25 pointer-events-none" />
+                                                {/* 底層同圖柔焦氛圍補邊（消除黑邊、不疊印城市浮水印避免穿幫） */}
+                                                <div className="absolute inset-0 scale-115 blur-2xl opacity-40 brightness-75 pointer-events-none" aria-hidden="true">
+                                                    <SafeImage
+                                                        src={spotlightTaiwanExhibition.imageUrl}
+                                                        alt=""
+                                                        fill
+                                                        sizes="(max-width: 768px) 100vw, 42vw"
+                                                        className="object-cover"
+                                                    />
+                                                </div>
+                                                <div className="absolute inset-0 bg-[#070b14]/35 pointer-events-none" aria-hidden="true" />
+                                                {/* 前景完整海報（object-contain 自動適應任意比例，絕不切字跑版） */}
+                                                <div className="relative z-[1] w-full h-full p-2 sm:p-2.5">
+                                                    <div className="relative w-full h-full">
+                                                        <SafeImage
+                                                            src={spotlightTaiwanExhibition.imageUrl}
+                                                            alt={spotlightTaiwanExhibition.title}
+                                                            fill
+                                                            sizes="(max-width: 768px) 100vw, 42vw"
+                                                            className="object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)] transition-transform duration-500 [@media(hover:hover)]:group-hover:scale-[1.03]"
+                                                            priority
+                                                        />
+                                                    </div>
+                                                </div>
                                             </>
                                         ) : (
                                             <>
+                                                {renderCityBackdrop(cityLabel)}
                                                 <img
                                                     src={buildCityPhotoUrl(spotlightTaiwanExhibition)}
                                                     alt={`${cityLabel} 卡展城市印象`}
@@ -700,7 +715,7 @@ export function UnifiedEventCalendar({
                                                     onError={(e) => {
                                                         e.currentTarget.style.display = 'none';
                                                     }}
-                                                    className="absolute inset-0 z-[1] w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                                    className="absolute inset-0 z-[1] w-full h-full object-cover transition-transform duration-500 [@media(hover:hover)]:group-hover:scale-105"
                                                 />
                                                 <div className="absolute inset-0 z-[2] bg-gradient-to-t from-[#070b14]/88 via-[#070b14]/25 to-black/25 pointer-events-none" />
                                                 <div className="absolute inset-x-3 bottom-2.5 z-10 flex items-end justify-between gap-2 pointer-events-none">
@@ -711,21 +726,14 @@ export function UnifiedEventCalendar({
                                                         {dateMeta.weekdayText} · {dateMeta.durationDays} 天
                                                     </span>
                                                 </div>
+                                                <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
+                                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0a0f1c]/85 backdrop-blur-md border border-emerald-400/45 text-[10.5px] font-bold text-emerald-200 shadow">
+                                                        <span>🇹🇼</span>
+                                                        <span>台灣焦點</span>
+                                                    </span>
+                                                </div>
                                             </>
                                         )}
-
-                                        {/* 左上克制焦點徽章 */}
-                                        <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
-                                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0a0f1c]/85 backdrop-blur-md border border-emerald-400/45 text-[10.5px] font-bold text-emerald-200 shadow">
-                                                <span>🇹🇼</span>
-                                                <span>台灣焦點</span>
-                                            </span>
-                                            {hasCustomBanner && (
-                                                <span className="px-2 py-0.5 rounded-full bg-[#0a0f1c]/80 backdrop-blur-md border border-white/15 text-[10.5px] font-bold text-slate-200">
-                                                    {cityLabel}
-                                                </span>
-                                            )}
-                                        </div>
                                     </div>
 
                                     {/* 右側：精煉卡展資訊與一鍵快捷操作 */}
@@ -1127,27 +1135,44 @@ export function UnifiedEventCalendar({
                                                     )}
                                                 </div>
 
-                                                {/* 全裝置橫向縮圖（手機＋桌機皆顯示，底層具暗黑曜石×香檳金城市底紋防黑框） */}
+                                                {/* 全裝置自適應縮圖（有海報圖採柔焦補邊＋完整呈現不裁切；無圖時顯示城市風景照） */}
                                                 <div className="w-16 h-12 sm:w-24 sm:h-14 rounded-lg overflow-hidden bg-[#070b14] border border-white/[0.1] group-hover:border-amber-300/35 shrink-0 relative transition-colors">
-                                                    {renderCityBackdrop(extractCity(ev.location), true)}
                                                     {ev.imageUrl ? (
-                                                        <SafeImage
-                                                            src={ev.imageUrl}
-                                                            alt={ev.title}
-                                                            fill
-                                                            sizes="(max-width: 640px) 64px, 96px"
-                                                            className="relative z-[1] object-cover group-hover:scale-105 transition-transform duration-300"
-                                                        />
+                                                        <>
+                                                            <div className="absolute inset-0 scale-125 blur-md opacity-40 brightness-75 pointer-events-none" aria-hidden="true">
+                                                                <SafeImage
+                                                                    src={ev.imageUrl}
+                                                                    alt=""
+                                                                    fill
+                                                                    sizes="(max-width: 640px) 64px, 96px"
+                                                                    className="object-cover"
+                                                                />
+                                                            </div>
+                                                            <div className="relative z-[1] w-full h-full p-0.5">
+                                                                <div className="relative w-full h-full">
+                                                                    <SafeImage
+                                                                        src={ev.imageUrl}
+                                                                        alt={ev.title}
+                                                                        fill
+                                                                        sizes="(max-width: 640px) 64px, 96px"
+                                                                        className="object-contain [@media(hover:hover)]:group-hover:scale-105 transition-transform duration-300"
+                                                                    />
+                                                                </div>
+                                                            </div>
+                                                        </>
                                                     ) : (
-                                                        <img
-                                                            src={buildCityPhotoUrl(ev)}
-                                                            alt={`${extractCity(ev.location)} 城市風光`}
-                                                            loading="lazy"
-                                                            onError={(e) => {
-                                                                e.currentTarget.style.display = 'none';
-                                                            }}
-                                                            className="relative z-[1] w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                                        />
+                                                        <>
+                                                            {renderCityBackdrop(extractCity(ev.location), true)}
+                                                            <img
+                                                                src={buildCityPhotoUrl(ev)}
+                                                                alt={`${extractCity(ev.location)} 城市風光`}
+                                                                loading="lazy"
+                                                                onError={(e) => {
+                                                                    e.currentTarget.style.display = 'none';
+                                                                }}
+                                                                className="relative z-[1] w-full h-full object-cover [@media(hover:hover)]:group-hover:scale-105 transition-transform duration-300"
+                                                            />
+                                                        </>
                                                     )}
                                                 </div>
 
@@ -1300,28 +1325,46 @@ export function UnifiedEventCalendar({
                                 {/* 頂部微光香檳金線條 */}
                                 <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-amber-300/80 to-transparent" />
 
-                                {/* 主視覺海報區（無官方圖時自動抓取對應城市風景照，底層具暗黑曜石×香檳金城市底紋） */}
-                                <div className="relative w-full h-44 sm:h-60 bg-[#070b14] border-b border-white/[0.08] overflow-hidden">
-                                    {renderCityBackdrop(extractCity(activeModalEvent.location))}
+                                {/* 主視覺海報區（有官方海報時柔焦氛圍補邊＋完整呈現不切字；無官方圖時自動抓取對應城市風景照） */}
+                                <div className="relative w-full h-52 sm:h-72 bg-[#070b14] border-b border-white/[0.08] overflow-hidden">
                                     {activeModalEvent.imageUrl ? (
-                                        <SafeImage
-                                            src={activeModalEvent.imageUrl}
-                                            alt={activeModalEvent.title}
-                                            fill
-                                            className="relative z-[1] object-cover"
-                                        />
+                                        <>
+                                            <div className="absolute inset-0 scale-115 blur-2xl opacity-40 brightness-75 pointer-events-none" aria-hidden="true">
+                                                <SafeImage
+                                                    src={activeModalEvent.imageUrl}
+                                                    alt=""
+                                                    fill
+                                                    className="object-cover"
+                                                />
+                                            </div>
+                                            <div className="absolute inset-0 bg-[#070b14]/35 pointer-events-none" aria-hidden="true" />
+                                            <div className="relative z-[1] w-full h-full px-3 py-3 sm:px-5 sm:py-4">
+                                                <div className="relative w-full h-full">
+                                                    <SafeImage
+                                                        src={activeModalEvent.imageUrl}
+                                                        alt={activeModalEvent.title}
+                                                        fill
+                                                        className="object-contain drop-shadow-[0_10px_28px_rgba(0,0,0,0.75)]"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="absolute inset-x-0 bottom-0 h-10 z-[2] bg-gradient-to-t from-[#0a0f1c] to-transparent pointer-events-none" />
+                                        </>
                                     ) : (
-                                        <img
-                                            src={buildCityPhotoUrl(activeModalEvent)}
-                                            alt={`${extractCity(activeModalEvent.location)} 城市風光`}
-                                            onError={(e) => {
-                                                e.currentTarget.style.display = 'none';
-                                            }}
-                                            className="relative z-[1] w-full h-full object-cover"
-                                        />
+                                        <>
+                                            {renderCityBackdrop(extractCity(activeModalEvent.location))}
+                                            <img
+                                                src={buildCityPhotoUrl(activeModalEvent)}
+                                                alt={`${extractCity(activeModalEvent.location)} 城市風光`}
+                                                onError={(e) => {
+                                                    e.currentTarget.style.display = 'none';
+                                                }}
+                                                className="relative z-[1] w-full h-full object-cover"
+                                            />
+                                            <div className="absolute inset-0 z-[2] bg-gradient-to-t from-[#0a0f1c] via-[#0a0f1c]/45 to-transparent" />
+                                        </>
                                     )}
-                                    <div className="absolute inset-0 z-[2] bg-gradient-to-t from-[#0a0f1c] via-[#0a0f1c]/45 to-transparent" />
-                                    <div className="absolute top-3.5 left-4 z-10 flex items-center gap-2">
+                                    <div className="absolute top-3 left-3.5 z-10 flex items-center gap-2">
                                         <Badge className={cn("font-bold text-xs px-2.5 py-0.5 rounded-full border backdrop-blur-md", reg.pillClass)}>
                                             {reg.flag} {reg.label}
                                         </Badge>

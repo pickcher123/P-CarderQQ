@@ -1,5 +1,15 @@
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase-admin';
+import { computePoolTierAndRarityCounts } from '@/lib/public-pool-sanitizer';
+
+const TIER_SEALED_LABEL: Record<string, string> = {
+  A: '金包大獎（完售後解封）',
+  SP: '黑金隱藏包（完售後解封）',
+  B: '銀包獎項（完售後解封）',
+  C: '銅包獎項',
+  D: '星光包獎項',
+  LAST: '最後賞大獎',
+};
 
 export async function GET(
   _request: Request,
@@ -16,8 +26,10 @@ export async function GET(
     const isHybrid = Boolean(poolData.isHybridBlindSpMode);
     const spRevealed = Boolean(poolData.spRevealed);
     const cardTiers = (poolData.cardTiers || {}) as Record<string, string>;
+    const { tierRemaining, computedRemainingPacks } = computePoolTierAndRarityCounts(poolData);
+    const isPoolStillLive = computedRemainingPacks > 0;
 
-    // 讀取公開開獎紀錄（最近 50 筆）
+    // 讀取公開開獎紀錄（最近 50 筆；卡池未完售前嚴格封印所有具體卡名，僅顯示開出包色）
     const logsSnap = await adminDb
       .collection('cardPools')
       .doc(poolId)
@@ -28,13 +40,14 @@ export async function GET(
 
     const drawLogs = logsSnap.docs.map((d: any) => {
       const data = d.data();
-      const hideSpName = isHybrid && !spRevealed && data.tierCode === 'SP';
+      const tier = String(data.tierCode || 'D');
+      const hidePrizeName = isPoolStillLive || (isHybrid && !spRevealed && tier === 'SP');
       return {
         id: d.id,
         pullNumber: data.pullNumber,
         maskedUsername: data.maskedUsername,
-        tierCode: data.tierCode,
-        prizeName: hideSpName ? '神秘隱藏黑包（SP 賞）' : data.prizeName,
+        tierCode: tier,
+        prizeName: hidePrizeName ? (TIER_SEALED_LABEL[tier] || '神秘卡包獎項（完售後解封）') : data.prizeName,
         isOpened: Boolean(data.isOpened),
         redeemedAsPoints: Boolean(data.redeemedAsPoints),
         createdAt: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : null,
@@ -78,17 +91,26 @@ export async function GET(
             buybackPoints,
             spUnlockThresholdPct,
             spEarlyBirdBonusPPoints: Math.max(0, Number(poolData.spEarlyBirdBonusPPoints || 0)),
-            remainingQty: stockEntry?.quantity ?? 0,
-            // 嚴格不公開未抽出 SP 賞之 cardId / cardName / imageUrl / certNumber
+            // 嚴格不公開未抽出 SP 賞之 cardId / cardName / imageUrl / certNumber 與個別 remainingQty
           });
         } else {
           prizes.push({
             id: snap.id,
             tierCode,
             cardName: c.name,
-            imageUrl: c.imageUrl || '',
+            imageUrl: `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(snap.id)}&side=front`,
             certNumber: poolData.cardCertNumbers?.[snap.id] || c.serialNumber || '',
-            remainingQty: snap.id === poolData.lastPrizeCardId ? (poolData.lastPrizeClaimed ? 0 : 1) : (stockEntry?.quantity ?? 0),
+            // 未完售前隱藏個別卡片剩餘數量，改由 pool.tierRemaining 統一公開各包色剩餘總數
+            ...(isPoolStillLive
+              ? { isSealed: true }
+              : {
+                  remainingQty:
+                    snap.id === poolData.lastPrizeCardId
+                      ? poolData.lastPrizeClaimed
+                        ? 0
+                        : 1
+                      : (stockEntry?.quantity ?? 0),
+                }),
           });
         }
       });
@@ -100,7 +122,9 @@ export async function GET(
         name: poolData.name,
         price: poolData.price,
         totalPacks: poolData.totalPacks,
-        remainingPacks: poolData.remainingPacks,
+        remainingPacks: computedRemainingPacks,
+        tierRemaining,
+        isBlindSanitized: isPoolStillLive,
         isHybridBlindSpMode: isHybrid,
         spRevealed,
         snipeAlertThreshold: poolData.snipeAlertThreshold ?? 15,

@@ -383,17 +383,26 @@ export default function OpenPackPage() {
     }>({ x: 0, y: 0, time: 0, width: 230, height: 368, corner: 'tr' });
     const poolId = searchParams.get('poolId');
 
-    // 手動提前解除保護鎖定（讓其他玩家可立即進場抽卡）
+    // 手動提前解除保護鎖定（經由後端驗證 API 釋放，不再由前端直寫 cardPools）
     const handleReleaseLock = useCallback(async () => {
-        if (!firestore || !poolId || !user || isReleasingLock) return;
+        if (!poolId || !user || isReleasingLock) return;
         setIsReleasingLock(true);
         try {
-            await updateDoc(doc(firestore, 'cardPools', poolId), {
-                lockedBy: null,
-                lockedAt: null,
+            const idToken = await user.getIdToken();
+            const res = await fetch('/api/draw/release-lock', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({ poolId }),
             });
+            if (!res.ok) {
+                throw new Error('解除保護鎖失敗');
+            }
             lockExpiresAtMsRef.current = null;
             setLockCountdown(0);
+            setCardPool((prev) => (prev ? { ...prev, lockedBy: undefined, lockedAt: undefined } : prev));
             toast({
                 title: '已解除開獎保護',
                 description: '卡池已立即開放給其他玩家抽卡。',
@@ -403,7 +412,7 @@ export default function OpenPackPage() {
         } finally {
             setIsReleasingLock(false);
         }
-    }, [firestore, poolId, user, isReleasingLock, toast]);
+    }, [poolId, user, isReleasingLock, toast]);
     const rawInitialDraws = parseInt(searchParams.get('draws') || '1', 10);
     const initialDrawCount = Number.isFinite(rawInitialDraws) && rawInitialDraws >= 1 ? Math.min(100, rawInitialDraws) : 1;
     const isUsingTicket = searchParams.get('useTicket') === 'true';
@@ -532,21 +541,22 @@ export default function OpenPackPage() {
         return () => clearInterval(timer);
     }, [isMounted, step]);
 
-    useEffect(() => {
-        if (!poolId) {
-            setError("缺少卡池編號，請從抽卡大廳重新進入。");
-            setStep('error');
-            return;
-        }
-        if (!firestore) return;
-        const unsub = onSnapshot(doc(firestore, 'cardPools', poolId), (snap) => {
-            if (!snap.exists()) {
-                setError("找不到指定的卡池。");
-                setStep('error');
+    const syncPoolFromServer = useCallback(async () => {
+        if (!poolId) return;
+        try {
+            const res = await fetch(`/api/draw/pools?poolId=${encodeURIComponent(poolId)}`, {
+                cache: 'no-store',
+            });
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json?.success || !json.pool) {
+                if (stepRef.current === 'init-loading' || stepRef.current === 'waiting-to-start') {
+                    setError(json?.error || '找不到指定的卡池。');
+                    setStep('error');
+                }
                 return;
             }
-            const poolData = { id: snap.id, ...snap.data() } as CardPool;
-            
+            const poolData = json.pool as CardPool;
+
             // 解析鎖定時間（同時相容 Firestore Timestamp 與 Date）
             const getLockSecs = (val: any): number | null => {
                 if (!val) return null;
@@ -589,7 +599,7 @@ export default function OpenPackPage() {
                     return;
                 }
 
-                // 若為本人鎖定，與真實 Firestore 鎖定時間精準同步倒數
+                // 若為本人鎖定，與真實鎖定時間精準同步倒數
                 if (user && poolData.lockedBy === user.uid) {
                     lockExpiresAtMsRef.current = Date.now() + remaining * 1000;
                     setLockCountdown(remaining);
@@ -601,16 +611,30 @@ export default function OpenPackPage() {
 
             setCardPool(poolData);
             setStep(prev => (prev === 'init-loading' ? 'waiting-to-start' : prev));
-        }, (e) => { 
+        } catch (e: any) {
             console.error(e);
             if (stepRef.current === 'init-loading' || stepRef.current === 'waiting-to-start') {
-                setError(e.message); 
-                setStep('error'); 
+                setError(e?.message || '載入卡池資訊失敗');
+                setStep('error');
             }
-        });
+        }
+    }, [poolId, user, isUserLoading, isTrialParam]);
 
-        return () => unsub();
-    }, [firestore, poolId, user, isUserLoading, isTrialParam]);
+    useEffect(() => {
+        if (!poolId) {
+            setError("缺少卡池編號，請從抽卡大廳重新進入。");
+            setStep('error');
+            return;
+        }
+        syncPoolFromServer();
+        const timer = window.setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            if (stepRef.current === 'waiting-to-start' || stepRef.current === 'done') {
+                syncPoolFromServer();
+            }
+        }, 12000);
+        return () => window.clearInterval(timer);
+    }, [poolId, syncPoolFromServer]);
 
     // 按需批次載入此卡池實際使用的卡片（與首頁／抽卡大廳共用記憶體快取，從大廳進來 0 Reads！）
     const currentPoolList = useMemo(() => (cardPool ? [cardPool] : null), [cardPool]);
@@ -1256,6 +1280,9 @@ export default function OpenPackPage() {
                     kujiTickets: (result.updatedTickets && result.updatedTickets.length > 0) ? result.updatedTickets : prev.kujiTickets,
                     ...(result.claimLastPrize ? { lastPrizeClaimed: true } : {}),
                 } as CardPool : prev);
+                if (usedServerApi) {
+                    syncPoolFromServer();
+                }
 
                 // 若抽中稀有賞或傳奇賞大獎，非同步發布中獎榮譽榜公告（後端模式已於伺服器發布，不重複寫入）
                 const bigHits = (!usedServerApi && !cardPool.isBlindBoxMode)

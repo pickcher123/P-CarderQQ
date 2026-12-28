@@ -135,13 +135,28 @@ export function NextExhibitionCard({
           className="relative w-full h-40 sm:h-44 rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 cursor-pointer group-hover:border-cyan-500/40 transition-all shadow-inner"
         >
           {exhibition.imageUrl ? (
-            <SafeImage 
-              src={exhibition.imageUrl} 
-              alt={exhibition.title} 
-              fill
-              sizes="(max-width: 640px) 95vw, 600px"
-              className="object-cover group-hover:scale-105 transition-transform duration-500"
-            />
+            <>
+              <div className="absolute inset-0 scale-115 blur-2xl opacity-40 brightness-75 pointer-events-none" aria-hidden="true">
+                <SafeImage
+                  src={exhibition.imageUrl}
+                  alt=""
+                  fill
+                  sizes="(max-width: 640px) 95vw, 600px"
+                  className="object-cover"
+                />
+              </div>
+              <div className="relative z-[1] w-full h-full p-2">
+                <div className="relative w-full h-full">
+                  <SafeImage 
+                    src={exhibition.imageUrl} 
+                    alt={exhibition.title} 
+                    fill
+                    sizes="(max-width: 640px) 95vw, 600px"
+                    className="object-contain [@media(hover:hover)]:group-hover:scale-[1.03] transition-transform duration-500"
+                  />
+                </div>
+              </div>
+            </>
           ) : (
             <div className={cn("w-full h-full bg-gradient-to-br flex flex-col items-center justify-center p-4 relative overflow-hidden", cityTheme.bg)}>
               <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-white/10 via-transparent to-black/40" />

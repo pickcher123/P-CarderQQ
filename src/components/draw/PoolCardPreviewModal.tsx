@@ -90,7 +90,7 @@ export function PoolCardPreviewModal({
             >
               {badgeLabel}
             </span>
-            {previewCard.quantity !== undefined && !pool.isBlindBoxMode && !pool.isHybridBlindSpMode && (
+            {previewCard.quantity !== undefined && !pool.isBlindBoxMode && !pool.isHybridBlindSpMode && !(pool as any).isBlindSanitized && (
               <span className="text-[10px] font-bold text-slate-400 bg-white/5 border border-white/10 px-2 py-0.5 rounded-full font-mono tabular-nums">
                 庫存 {previewCard.quantity} 包
               </span>

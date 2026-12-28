@@ -49,8 +49,6 @@ export async function POST(req: Request) {
         'player',
         'team',
         'imageHint',
-        'isSold',
-        'status',
       ],
     });
 
@@ -71,7 +69,7 @@ export async function POST(req: Request) {
           player: d.player || '',
           team: d.team || '',
           imageHint: String(d.imageHint || ''),
-          isSold: Boolean(d.isSold) || String(d.status || '').toLowerCase() === 'sold',
+          // 嚴格不回傳 isSold / status，杜絕前端比對 allCards 反推一番賞大獎是否已被抽走
           imageUrl: `/api/wish-pack/card-image?col=allCards&id=${encodedId}&side=front`,
           backImageUrl: `/api/wish-pack/card-image?col=allCards&id=${encodedId}&side=back`,
         };

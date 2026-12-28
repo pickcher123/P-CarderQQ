@@ -209,21 +209,19 @@ service cloud.firestore {
       allow write: if isVerifiedAdmin();
     }
 
-    // --- 卡池管理 (核心防作弊：抽卡扣包與鎖池一律由後端 /api/draw/execute Admin SDK 執行，前端僅允許鎖定者提前解除自己的保護鎖) ---
+    // --- 卡池管理 (核心防作弊：前台讀取與鎖池解除均已遷移至後端 Admin SDK API，防止玩家直接透過 Client SDK 窺視 GodPack／一番賞剩餘獎項) ---
     match /cardPools/{poolId} {
-      allow read: if true; // 所有人可看卡池
-      allow create, delete: if isVerifiedAdmin();
-      allow update: if isVerifiedAdmin() || (
-        isSignedIn() &&
-        existing().get('lockedBy', '') == request.auth.uid &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['lockedBy', 'lockedAt']) &&
-        incoming().get('lockedBy', null) == null &&
-        incoming().get('lockedAt', null) == null
-      );
+      allow read: if isVerifiedAdmin();
+      allow write: if isVerifiedAdmin();
 
       // 一番賞挑號模式未開出籤位秘密對照表：徹底鎖死前端讀寫，僅允許後端 Admin SDK 存取
       match /private/{docId} {
         allow read, write: if false;
+      }
+
+      // 卡池抽卡紀錄子集合：禁止前端直接查詢未脫敏之原始紀錄，前台改由後端 API 過濾後回傳
+      match /drawLogs/{logId} {
+        allow read, write: if isVerifiedAdmin();
       }
     }
 
@@ -267,9 +265,9 @@ service cloud.firestore {
       allow read, write: if isVerifiedAdmin();
     }
 
-    // --- 卡片主檔集合 (抽卡、拼卡與直購均已遷移至後端 Admin SDK，禁止前端直接竄改卡片狀態) ---
+    // --- 卡片主檔集合 (前台讀取、抽卡、拼卡與直購均已遷移至後端 Admin SDK，禁止前端直接查詢或竄改卡片狀態) ---
     match /allCards/{cardId} {
-      allow read: if true;
+      allow read: if isVerifiedAdmin();
       allow create, update, delete: if isVerifiedAdmin();
 
       // 卡片異動／抽出／賣回完整履歷（僅限管理員讀寫）
@@ -356,9 +354,9 @@ service cloud.firestore {
       allow create, update, delete: if isVerifiedAdmin();
     }
 
-    // --- 其他互動集合（大獎跑馬燈與抽卡日誌統一由後端 Admin SDK 建立） ---
+    // --- 其他互動集合（大獎跑馬燈與抽卡日誌統一由後端 Admin SDK 建立，前台改由 /api/home/announcements 與 /api/home/big-wins 讀取以封存進行中 GodPack 獎項） ---
     match /announcements/{id} {
-      allow read: if true;
+      allow read: if isVerifiedAdmin();
       allow create, update, delete: if isVerifiedAdmin();
     }
 
@@ -407,13 +405,13 @@ service cloud.firestore {
     }
 
     match /drawnCardLogs/{logId} {
-      allow read: if true;
+      allow read: if isVerifiedAdmin();
       allow create, update, delete: if isVerifiedAdmin();
     }
 
-    // 支援 collectionGroup('drawnCardLogs') 查詢
+    // 支援 collectionGroup('drawnCardLogs') 查詢（僅限管理員，防止玩家查詢原始抽卡日誌反推剩餘獎項）
     match /{path=**}/drawnCardLogs/{logId} {
-      allow read: if true;
+      allow read: if isVerifiedAdmin();
     }
 
     match /wishes/{id} {

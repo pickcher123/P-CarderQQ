@@ -23,6 +23,7 @@ import { useToast } from '@/hooks/use-toast';
 import { claimCommunityFreeDraw } from '@/lib/promo-draw-service';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { usePoolCardsMap } from '@/lib/pool-cards-cache';
+import { usePublicPools } from '@/hooks/use-public-pools';
 import { OFFICIAL_NEWS_LIST } from '@/lib/default-news';
 
 const NewsPopup = dynamic(() => import('@/components/news-popup').then(m => m.NewsPopup), { ssr: false });
@@ -72,11 +73,6 @@ export default function Home() {
     return query(collection(firestore, 'news'), orderBy('createdAt', 'desc'), limit(30));
   }, [firestore]);
 
-  const poolsQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return query(collection(firestore, 'cardPools'), orderBy('createdAt', 'desc'), limit(16));
-  }, [firestore]);
-
   const drawCategoriesQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return collection(firestore, 'drawCategories');
@@ -98,7 +94,7 @@ export default function Home() {
     }).slice(0, 10);
   }, [newsItems]);
 
-  const { data: rawFeaturedPools } = useRequest<CardPool[]>(poolsQuery);
+  const { data: rawFeaturedPools } = usePublicPools<CardPool>({ limit: 16 });
   const featuredPools = useMemo(() => {
     if (!rawFeaturedPools) return [];
     const now = Math.floor(Date.now() / 1000);
