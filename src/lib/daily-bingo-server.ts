@@ -6,6 +6,7 @@ import {
   type DailyBingoConfig,
   type DailyBingoWinnerRecord,
 } from './daily-bingo';
+import { sendOwnerDailyDrawDigest } from './daily-draw-owner-notify';
 
 export interface BingoPickStored {
   uid: string;
@@ -178,6 +179,19 @@ export async function executeDailyBingoDraw(
       drawSeedHash,
     };
   });
+
+  // 開獎成功後自動推送「21:00 開獎榜單雙氣泡」給 LINE 站長（失敗不影響開獎交易結果）
+  if (!txResult.alreadyDrawn) {
+    try {
+      await sendOwnerDailyDrawDigest('result', {
+        roundDateStr: dateStr,
+        triggeredBy: 'auto_draw',
+        drawResult: txResult,
+      });
+    } catch (notifyErr) {
+      console.warn('[daily-bingo-server] Failed to auto-push LINE owner draw result:', notifyErr);
+    }
+  }
 
   return txResult;
 }

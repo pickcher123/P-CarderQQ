@@ -118,6 +118,11 @@ import {
   type ApplySuggestionOptions,
   type AutoPilotProgressState,
 } from '@/components/admin/AiListingAssistantPanel';
+import {
+  AiStickerRemoverDialog,
+  type AiStickerRemoverResult,
+} from '@/components/admin/AiStickerRemoverDialog';
+import { runAiPowerStickerRemoval } from '@/lib/ai-sticker-remover';
 
 const CATEGORIES = ["籃球", "棒球", "足球", "女孩卡", "女優", "TCG", "其他"];
 
@@ -1695,6 +1700,111 @@ export default function CardScannerProPage() {
     }
   };
 
+  // ✨ 批次 AI 強力無痕去除全體卡片貼紙（Nano Banana 影像重建，2 路併發）
+  const handleBatchAiPowerRemoveStickers = async () => {
+    const targetCards = cardsRef.current;
+    if (targetCards.length === 0) return;
+    setIsBatchRemovingStickers(true);
+    toast({
+      title: '✨ 開始批次 AI 強力無痕去貼紙...',
+      description: `正在以 Nano Banana 影像模型處理 ${targetCards.length} 張卡片，會完整保留原圖備份供隨時復原。`,
+    });
+
+    let successCount = 0;
+    try {
+      await runWithConcurrency(targetCards, 2, async (card, idx) => {
+        let sourceDataUrl = card.frontPreview;
+        let sourceBlob = card.frontBlob;
+        if (!sourceDataUrl && frontImgRef.current && card.frontCropBox) {
+          const crop = await cropImageFromSource(frontImgRef.current, card.frontCropBox);
+          sourceDataUrl = crop.dataUrl;
+          sourceBlob = crop.blob;
+        }
+        if (!sourceDataUrl) return;
+
+        setCards((prev) =>
+          prev.map((c, i) => (i === idx ? { ...c, isRemovingSticker: true } : c))
+        );
+
+        try {
+          const backupBlob = card.originalFrontBlob || sourceBlob;
+          const backupPreview = card.originalFrontPreview || sourceDataUrl;
+          const aiRes = await runAiPowerStickerRemoval({
+            imageSource: sourceDataUrl,
+            boxes: [],
+            lockOutsidePixels: false,
+          });
+          successCount++;
+          setCards((prev) => {
+            const next = prev.map((c, i) =>
+              i === idx
+                ? {
+                    ...c,
+                    frontBlob: aiRes.blob,
+                    frontPreview: aiRes.dataUrl,
+                    originalFrontBlob: backupBlob,
+                    originalFrontPreview: backupPreview,
+                    hasRemovedSticker: true,
+                    isRemovingSticker: false,
+                  }
+                : c
+            );
+            cardsRef.current = next;
+            return next;
+          });
+        } catch (err: any) {
+          console.warn(`Card #${idx + 1} AI sticker remove failed:`, err);
+          setCards((prev) =>
+            prev.map((c, i) => (i === idx ? { ...c, isRemovingSticker: false } : c))
+          );
+        }
+      });
+
+      if (successCount > 0) {
+        toast({
+          title: `🎉 批次 AI 強力去貼紙完成（共 ${successCount} 張）！`,
+          description: '點擊任一卡片縮圖可放大對比「修復前 / 修復後」，不滿意可隨時一鍵復原原圖。',
+        });
+      } else {
+        toast({
+          variant: 'destructive',
+          title: '批次 AI 去貼紙未完成',
+          description: '請點選單張卡片的「強力去貼紙」進行精準框選修復。',
+        });
+      }
+    } finally {
+      setIsBatchRemovingStickers(false);
+    }
+  };
+
+  // 套用新版「AI 強力去除貼紙工作台」修復結果至指定掃描卡片
+  const handleApplyAiStickerWorkbench = (result: AiStickerRemoverResult) => {
+    if (eraserCardIdx === null) return;
+    const targetIdx = eraserCardIdx;
+    setCards((prev) => {
+      const next = prev.map((c, i) => {
+        if (i !== targetIdx) return c;
+        const backupBlob = c.originalFrontBlob || c.frontBlob;
+        const backupPreview = c.originalFrontPreview || c.frontPreview || eraserBaseImage || undefined;
+        return {
+          ...c,
+          frontBlob: result.blob,
+          frontPreview: result.dataUrl,
+          originalFrontBlob: backupBlob,
+          originalFrontPreview: backupPreview,
+          hasRemovedSticker: true,
+          isRemovingSticker: false,
+        };
+      });
+      cardsRef.current = next;
+      return next;
+    });
+    toast({
+      title: `✨ 卡片 #${targetIdx + 1} 已套用${result.engine === 'ai' ? ' AI 強力無痕' : '快速混色'}去貼紙！`,
+      description: '已保留原圖備份，放大檢視即可對比修復前後，隨時可復原。',
+    });
+  };
+
   // 一鍵 PRO 智慧辨識全部正面卡片
   const runBatchAiRecognize = async (sourceCards?: ScannedCardItem[]) => {
     const targetCards = sourceCards || cardsRef.current;
@@ -3147,17 +3257,30 @@ export default function CardScannerProPage() {
                   onRestoreBuiltinGroups={handleRestoreBuiltinPresetGroups}
                 />
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs font-black text-slate-700">已辨識卡片列表 ({cards.length} 張)</span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={refreshPreviews}
-                    className="h-7 px-2 text-xs text-slate-500 hover:text-slate-800 gap-1"
-                  >
-                    <RefreshCw className="w-3 h-3" />
-                    <span>更新預覽</span>
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={isBatchRemovingStickers || cards.length === 0}
+                      onClick={handleBatchAiPowerRemoveStickers}
+                      className="h-7 px-2.5 text-[11px] font-black rounded-lg bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] border border-amber-300/50 gap-1 shadow-2xs"
+                      title="以 Nano Banana AI 影像模型批次自動清除全部掃描卡片的外貼價標與白色貼紙"
+                    >
+                      {isBatchRemovingStickers ? <Loader2 className="w-3 h-3 animate-spin" /> : <Eraser className="w-3 h-3 text-[#FDE68A]" />}
+                      <span>{isBatchRemovingStickers ? 'AI 去貼紙中...' : '批次 AI 強力去貼紙'}</span>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={refreshPreviews}
+                      className="h-7 px-2 text-xs text-slate-500 hover:text-slate-800 gap-1"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>更新預覽</span>
+                    </Button>
+                  </div>
                 </div>
 
                 {/* 整批套用分類 / 分區工具列 */}
@@ -3241,31 +3364,55 @@ export default function CardScannerProPage() {
                               <span>點擊放大</span>
                             </div>
                           </button>
-                          <div className="flex items-center gap-1">
+                          <div className="flex flex-col items-center gap-1 w-20">
                             <button
                               type="button"
+                              disabled={card.isRemovingSticker}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleTrimSingleCardWhiteMargins(idx);
+                                openStickerEraser(idx);
                               }}
-                              className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-amber-100 text-[10px] font-bold text-slate-700 border border-slate-200 cursor-pointer"
-                              title="自動緊貼外框去白邊"
+                              className={cn(
+                                'w-full px-1.5 py-1 rounded-lg text-[10px] font-black border cursor-pointer transition-all flex items-center justify-center gap-1',
+                                card.hasRemovedSticker
+                                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                                  : 'bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] border-amber-300/60 shadow-2xs'
+                              )}
+                              title="開啟 AI 強力去除貼紙工作台（支援任意位置框選或全圖自動無痕消除）"
                             >
-                              去白邊
+                              {card.isRemovingSticker ? (
+                                <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                              ) : (
+                                <Eraser className="w-2.5 h-2.5 shrink-0" />
+                              )}
+                              <span>{card.hasRemovedSticker ? '已去貼紙' : '強力去貼紙'}</span>
                             </button>
-                            <label
-                              onClick={(e) => e.stopPropagation()}
-                              className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-indigo-100 text-[10px] font-bold text-slate-700 border border-slate-200 cursor-pointer"
-                              title="單獨重傳替換此卡正面圖片"
-                            >
-                              重傳
-                              <input
-                                type="file"
-                                accept="image/*"
-                                onChange={(e) => handleReplaceSingleCardFront(idx, e)}
-                                className="hidden"
-                              />
-                            </label>
+                            <div className="flex items-center gap-1 w-full">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleTrimSingleCardWhiteMargins(idx);
+                                }}
+                                className="flex-1 px-1 py-0.5 rounded bg-slate-100 hover:bg-amber-100 text-[9.5px] font-bold text-slate-700 border border-slate-200 cursor-pointer text-center"
+                                title="自動緊貼外框去白邊"
+                              >
+                                去白邊
+                              </button>
+                              <label
+                                onClick={(e) => e.stopPropagation()}
+                                className="flex-1 px-1 py-0.5 rounded bg-slate-100 hover:bg-indigo-100 text-[9.5px] font-bold text-slate-700 border border-slate-200 cursor-pointer text-center"
+                                title="單獨重傳替換此卡正面圖片"
+                              >
+                                重傳
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={(e) => handleReplaceSingleCardFront(idx, e)}
+                                  className="hidden"
+                                />
+                              </label>
+                            </div>
                           </div>
                         </div>
 
@@ -3900,229 +4047,28 @@ export default function CardScannerProPage() {
         </CardContent>
       </Card>
 
-      {/* 🎯 貼紙清除與微調工作台彈窗 */}
-      <Dialog open={eraserCardIdx !== null} onOpenChange={(open) => !open && setEraserCardIdx(null)}>
-        <DialogContent className="max-w-3xl bg-slate-900 text-white border-slate-800 p-6 overflow-hidden rounded-2xl shadow-2xl">
-          <DialogHeader className="space-y-1">
-            <DialogTitle className="flex items-center gap-2 text-lg font-black text-rose-400">
-              <Eraser className="w-5 h-5 text-rose-400" />
-              左上角空白標籤貼紙消除工作台 - 卡片 #{eraserCardIdx !== null ? eraserCardIdx + 1 : ''}
-            </DialogTitle>
-            <DialogDescription className="text-xs text-slate-400">
-              專門消除黏貼在外殼、卡膜或評級卡左上角的空白白色貼紙（如第 4、6 張卡）。演算法將無痕混合四週材質與顏色。
-            </DialogDescription>
-          </DialogHeader>
-
-          {eraserBaseImage && (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 my-2">
-              {/* 左側：卡片畫布與點擊捕捉區 */}
-              <div className="md:col-span-7 flex flex-col items-center">
-                <div 
-                  onClick={handleEraserImageClick}
-                  className="relative max-h-[460px] w-auto aspect-[2.5/3.5] bg-slate-950 border border-slate-700/80 rounded-xl overflow-hidden cursor-crosshair shadow-lg group select-none flex items-center justify-center"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img 
-                    src={showCleanPreview && eraserCleanPreviewUrl ? eraserCleanPreviewUrl : eraserBaseImage} 
-                    alt="Card Inpaint" 
-                    className="w-full h-full object-contain pointer-events-none"
-                  />
-
-                  {/* 貼紙消除選取框 (僅在非預覽模式下顯示) */}
-                  {!showCleanPreview && eraserImageDims.width > 0 && (
-                    <div 
-                      className="absolute border-2 border-rose-500 bg-rose-500/25 pointer-events-none rounded-xs transition-all shadow-[0_0_12px_rgba(244,63,94,0.6)]"
-                      style={{
-                        left: `${(eraserBox.x / eraserImageDims.width) * 100}%`,
-                        top: `${(eraserBox.y / eraserImageDims.height) * 100}%`,
-                        width: `${(eraserBox.width / eraserImageDims.width) * 100}%`,
-                        height: `${(eraserBox.height / eraserImageDims.height) * 100}%`,
-                      }}
-                    >
-                      <span className="absolute -top-5 left-0 px-1 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black whitespace-nowrap shadow-xs">
-                        貼紙範圍 ({eraserBox.width}×{eraserBox.height}px)
-                      </span>
-                    </div>
-                  )}
-
-                  {/* 懸浮提示 */}
-                  <div className="absolute bottom-2 left-2 right-2 px-2.5 py-1.5 rounded-lg bg-black/75 backdrop-blur-xs text-[10px] text-slate-300 pointer-events-none text-center">
-                    💡 提示：點擊卡片上貼紙的任何位置即可自動捕捉貼紙！
-                  </div>
-                </div>
-              </div>
-
-              {/* 右側：選取範圍微調與控制面板 */}
-              <div className="md:col-span-5 flex flex-col justify-between space-y-4 text-xs">
-                <div className="space-y-4">
-                  <div className="p-3 rounded-xl bg-slate-800/60 border border-slate-700/60 space-y-3">
-                    <span className="font-bold text-slate-200 block text-xs">🎯 貼紙位置與尺寸微調</span>
-
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] text-slate-400">
-                        <span>水平位置 (X):</span>
-                        <span className="font-mono text-rose-400">{eraserBox.x} px</span>
-                      </div>
-                      <Slider
-                        min={0}
-                        max={Math.max(50, Math.round(eraserImageDims.width * 0.4))}
-                        step={1}
-                        value={[eraserBox.x]}
-                        onValueChange={([val]) => {
-                          setEraserBox(prev => ({ ...prev, x: val }));
-                          setShowCleanPreview(false);
-                        }}
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] text-slate-400">
-                        <span>垂直位置 (Y):</span>
-                        <span className="font-mono text-rose-400">{eraserBox.y} px</span>
-                      </div>
-                      <Slider
-                        min={0}
-                        max={Math.max(50, Math.round(eraserImageDims.height * 0.25))}
-                        step={1}
-                        value={[eraserBox.y]}
-                        onValueChange={([val]) => {
-                          setEraserBox(prev => ({ ...prev, y: val }));
-                          setShowCleanPreview(false);
-                        }}
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] text-slate-400">
-                        <span>貼紙寬度 (W):</span>
-                        <span className="font-mono text-rose-400">{eraserBox.width} px</span>
-                      </div>
-                      <Slider
-                        min={10}
-                        max={Math.max(60, Math.round(eraserImageDims.width * 0.45))}
-                        step={1}
-                        value={[eraserBox.width]}
-                        onValueChange={([val]) => {
-                          setEraserBox(prev => ({ ...prev, width: val }));
-                          setShowCleanPreview(false);
-                        }}
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] text-slate-400">
-                        <span>貼紙高度 (H):</span>
-                        <span className="font-mono text-rose-400">{eraserBox.height} px</span>
-                      </div>
-                      <Slider
-                        min={6}
-                        max={Math.max(30, Math.round(eraserImageDims.height * 0.15))}
-                        step={1}
-                        value={[eraserBox.height]}
-                        onValueChange={([val]) => {
-                          setEraserBox(prev => ({ ...prev, height: val }));
-                          setShowCleanPreview(false);
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* 預覽與重新鎖定 */}
-                  <div className="flex flex-col gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleToggleEraserPreview(!showCleanPreview)}
-                      disabled={isEraserProcessing}
-                      className={`h-9 w-full font-bold border transition-all ${
-                        showCleanPreview 
-                          ? 'bg-rose-500/20 text-rose-300 border-rose-500 hover:bg-rose-500/30' 
-                          : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
-                      }`}
-                    >
-                      {isEraserProcessing ? (
-                        <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-                      ) : showCleanPreview ? (
-                        <EyeOff className="w-4 h-4 mr-1.5 text-rose-400" />
-                      ) : (
-                        <Eye className="w-4 h-4 mr-1.5 text-emerald-400" />
-                      )}
-                      <span>{showCleanPreview ? '返回選取範圍模式' : '👁️ 即時預覽消除後效果'}</span>
-                    </Button>
-
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={async () => {
-                        if (!eraserBaseImage) return;
-                        const detected = await detectWhiteStickerBox(eraserBaseImage);
-                        if (detected && detected.found) {
-                          setEraserBox({ x: detected.x, y: detected.y, width: detected.width, height: detected.height });
-                          setShowCleanPreview(false);
-                          toast({ title: '已重新自動鎖定貼紙邊界' });
-                        } else {
-                          toast({ title: '未自動鎖定，請點選圖片上的貼紙' });
-                        }
-                      }}
-                      className="h-8 text-xs text-slate-400 hover:text-white"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 mr-1 text-amber-400" />
-                      重新自動偵測貼紙
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="p-2.5 rounded-lg bg-slate-800/40 text-[11px] text-slate-400 border border-slate-800 space-y-1">
-                  <p className="font-bold text-slate-300">適用情境：</p>
-                  <p>• 第 4 張黑框外殼左上貼紙：自動融合為黑框質感。</p>
-                  <p>• 第 6 張 Beckett 鑑定殼左上貼紙：四邊平滑混色還原銀面。</p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <DialogFooter className="flex items-center justify-between gap-3 border-t border-slate-800 pt-4 mt-2">
-            <div>
-              {eraserCardIdx !== null && cards[eraserCardIdx]?.hasRemovedSticker && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleRestoreOriginalCard(eraserCardIdx)}
-                  className="h-9 text-xs font-bold border-amber-500/50 text-amber-400 hover:bg-amber-500/10"
-                >
-                  <Undo2 className="w-3.5 h-3.5 mr-1" />
-                  復原原圖 (保留貼紙)
-                </Button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setEraserCardIdx(null)}
-                className="h-9 text-xs text-slate-400 hover:text-white"
-              >
-                取消
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleApplyEraserClean}
-                disabled={isEraserProcessing}
-                className="h-9 px-4 text-xs font-black bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white rounded-xl shadow-md gap-1.5"
-              >
-                {isEraserProcessing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                確認消除並套用
-              </Button>
-            </div>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* ✨ AI 強力去除貼紙工作台彈窗（支援 Nano Banana 影像重建 + 多框任意位置遮罩 + 原圖鎖定 + 快速混色） */}
+      <AiStickerRemoverDialog
+        open={eraserCardIdx !== null}
+        onOpenChange={(open) => {
+          if (!open) setEraserCardIdx(null);
+        }}
+        title={`AI 強力去除貼紙工作台 - 卡片 #${eraserCardIdx !== null ? eraserCardIdx + 1 : ''}`}
+        imageSource={
+          eraserCardIdx !== null
+            ? cards[eraserCardIdx]?.frontPreview || eraserBaseImage
+            : null
+        }
+        hasOriginalBackup={Boolean(
+          eraserCardIdx !== null &&
+            cards[eraserCardIdx]?.hasRemovedSticker &&
+            cards[eraserCardIdx]?.originalFrontPreview
+        )}
+        onRestoreOriginal={() => {
+          if (eraserCardIdx !== null) handleRestoreOriginalCard(eraserCardIdx);
+        }}
+        onApply={handleApplyAiStickerWorkbench}
+      />
 
       {/* ========================================================================= */}
       {/* 🌟 步驟 7 專用：【入庫前再次詢問檢查與品質防呆確認對話框 (QC Modal)】       */}

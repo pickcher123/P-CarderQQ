@@ -21,6 +21,11 @@ import {
   Gem,
   Users,
   Clock,
+  Send,
+  Eye,
+  Copy,
+  Check,
+  BellRing,
 } from 'lucide-react';
 import {
   DEFAULT_DAILY_BINGO_CONFIG,
@@ -56,6 +61,14 @@ export default function AdminDailyBingoPage() {
   const [config, setConfig] = useState<DailyBingoConfig>(DEFAULT_DAILY_BINGO_CONFIG);
   const [todayStatus, setTodayStatus] = useState<TodayBingoStatus | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
+  const [notifyBusySlot, setNotifyBusySlot] = useState<string | null>(null);
+  const [previewDigest, setPreviewDigest] = useState<{
+    slot: 'countdown' | 'result' | 'open';
+    roundDateStr: string;
+    adminBubble: string;
+    groupBubble: string;
+  } | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const loadConfig = useCallback(async () => {
     if (!firestore) return;
@@ -206,6 +219,64 @@ export default function AdminDailyBingoPage() {
       });
     } finally {
       setDrawing(false);
+    }
+  };
+
+  const handleTriggerOwnerNotify = async (
+    slot: 'countdown' | 'result' | 'open',
+    mode: 'preview' | 'push'
+  ) => {
+    if (!user || notifyBusySlot) return;
+    setNotifyBusySlot(`${slot}:${mode}`);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch('/api/bot/daily-draw-notify', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          slot,
+          dryRun: mode === 'preview',
+          force: mode === 'push',
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || '操作失敗');
+      }
+      if (json.digest) {
+        setPreviewDigest({
+          slot: json.digest.slot,
+          roundDateStr: json.digest.roundDateStr,
+          adminBubble: json.digest.adminBubble,
+          groupBubble: json.digest.groupBubble,
+        });
+      }
+      if (mode === 'push') {
+        toast({
+          title: '✅ 已發送雙氣泡快報到您的 LINE！',
+          description: '請打開 LINE 檢查氣泡 1（內部數據）與氣泡 2（純淨群組轉貼文案）。',
+        });
+      }
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: mode === 'push' ? 'LINE 發送失敗' : '預覽失敗',
+        description: err?.message || '請確認 LINE_OWNER_ID 與 Token 是否已配置',
+      });
+    } finally {
+      setNotifyBusySlot(null);
+    }
+  };
+
+  const handleCopyText = (key: string, text: string, label: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(text).catch(() => {});
+      setCopiedKey(key);
+      toast({ title: `已複製${label}` });
+      setTimeout(() => setCopiedKey(null), 1800);
     }
   };
 
@@ -556,6 +627,203 @@ export default function AdminDailyBingoPage() {
                 </div>
               ))}
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* LINE 站長每日抽獎雙氣泡快報（20:00 倒數 / 21:00 開獎自動推 / 22:00 開搶） */}
+      <Card className="border-slate-200 shadow-sm bg-white">
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <BellRing className="h-5 w-5 text-emerald-600" />
+            LINE 站長每日抽獎雙氣泡快報（僅站長接收）
+          </CardTitle>
+          <CardDescription className="text-xs">
+            每次推播以單次 API 送出 2 個氣泡（僅扣 1 則 LINE 額度）：氣泡 1 顯示管理員內部數據摘要，氣泡 2 為純淨群組轉貼文案，長按即可複製 PO 到官方社群。
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {[
+              {
+                slot: 'countdown' as const,
+                time: '20:00',
+                title: '倒數催票快報',
+                desc: '彙整已搶人數、剩餘空號與 20:55 截單倒數',
+                badge: '排程觸發',
+                badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
+              },
+              {
+                slot: 'result' as const,
+                time: '21:00',
+                title: '開獎榜單快報',
+                desc: '開獎完成當下自動推播中獎名單與實發鑽石',
+                badge: '開獎自動推',
+                badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+              },
+              {
+                slot: 'open' as const,
+                time: '22:00',
+                title: '新一期開搶快報',
+                desc: '通知新一期 001～200 號開放搶號與 VIP 寶箱提醒',
+                badge: '排程觸發',
+                badgeClass: 'bg-sky-100 text-sky-800 border-sky-200',
+              },
+            ].map((item) => {
+              const isPreviewing = notifyBusySlot === `${item.slot}:preview`;
+              const isPushing = notifyBusySlot === `${item.slot}:push`;
+              return (
+                <div
+                  key={item.slot}
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-black text-slate-900 tabular-nums">
+                        {item.time} {item.title}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${item.badgeClass}`}
+                      >
+                        {item.badge}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">{item.desc}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={Boolean(notifyBusySlot)}
+                      onClick={() => void handleTriggerOwnerNotify(item.slot, 'preview')}
+                      className="flex-1 h-8 text-xs font-bold bg-white cursor-pointer"
+                    >
+                      {isPreviewing ? (
+                        <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5 mr-1" />
+                      )}
+                      預覽文案
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={Boolean(notifyBusySlot)}
+                      onClick={() => void handleTriggerOwnerNotify(item.slot, 'push')}
+                      className="flex-1 h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                    >
+                      {isPushing ? (
+                        <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+                      ) : (
+                        <Send className="w-3.5 h-3.5 mr-1" />
+                      )}
+                      試推到 LINE
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {previewDigest && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+              <div className="rounded-xl border border-slate-200 bg-slate-900 text-slate-100 p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-amber-300">
+                    氣泡 1：站長內部數據摘要（{previewDigest.roundDateStr}）
+                  </span>
+                </div>
+                <pre className="text-xs leading-relaxed whitespace-pre-wrap font-sans text-slate-200">
+                  {previewDigest.adminBubble}
+                </pre>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-black text-emerald-800">
+                    氣泡 2：純淨群組轉貼文案（長按即可 PO 群組）
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      handleCopyText('group-bubble', previewDigest.groupBubble, '群組轉貼文案')
+                    }
+                    className="h-7 text-[11px] bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                  >
+                    {copiedKey === 'group-bubble' ? (
+                      <Check className="w-3 h-3 mr-1" />
+                    ) : (
+                      <Copy className="w-3 h-3 mr-1" />
+                    )}
+                    複製文案
+                  </Button>
+                </div>
+                <pre className="text-xs leading-relaxed whitespace-pre-wrap font-sans text-slate-800">
+                  {previewDigest.groupBubble}
+                </pre>
+              </div>
+            </div>
+          )}
+
+          {/* 排程網址與 LINE 站長即時指令說明 */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5 text-xs">
+            <div className="font-bold text-slate-800">
+              排程設定網址（沿用 CRON_SECRET 驗證，21:00 開獎榜單已整合自動觸發免另設排程）：
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+              {[
+                {
+                  key: 'cron-20',
+                  label: '20:00 倒數催票',
+                  path: '/api/bot/daily-draw-notify?slot=countdown',
+                },
+                {
+                  key: 'cron-22',
+                  label: '22:00 新一期開搶',
+                  path: '/api/bot/daily-draw-notify?slot=open',
+                },
+              ].map((cron) => {
+                const fullUrl = `https://p-carder.com${cron.path}`;
+                return (
+                  <div
+                    key={cron.key}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-bold text-slate-700 mr-1.5">{cron.label}</span>
+                      <code className="text-[11px] text-slate-500 break-all">{fullUrl}</code>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleCopyText(cron.key, fullUrl, `${cron.label} 排程網址`)}
+                      className="h-7 px-2 shrink-0 cursor-pointer"
+                    >
+                      {copiedKey === cron.key ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5 text-slate-500" />
+                      )}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-500">
+              💡 站長即時指令（在官方 LINE@ 直接輸入即可秒取最新雙氣泡，0 推播額度消耗）：
+              <code className="mx-1 px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-800 font-bold">
+                倒數文案
+              </code>
+              <code className="mx-1 px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-800 font-bold">
+                開獎榜單
+              </code>
+              <code className="mx-1 px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-800 font-bold">
+                開搶文案
+              </code>
+            </p>
           </div>
         </CardContent>
       </Card>

@@ -6,8 +6,34 @@ import { loadSupportConfig, resolveSupportReply } from '@/lib/ai-support-service
 import {
   LineQuickReplyItemInput,
   pushLineMessage,
+  replyLineMessages,
   replyLineTextWithQuickReplies,
 } from '@/lib/line';
+import {
+  buildOwnerDailyDrawDigest,
+  type DailyDrawNotifySlot,
+} from '@/lib/daily-draw-owner-notify';
+
+const OWNER_QUICK_REPLIES: LineQuickReplyItemInput[] = [
+  { label: '⏰ 20:00 倒數文案', text: '倒數文案' },
+  { label: '🎉 21:00 開獎榜單', text: '開獎榜單' },
+  { label: '🔥 22:00 開搶文案', text: '開搶文案' },
+  { label: '🎯 即時卡池', text: '查詢目前卡池狀態' },
+];
+
+function detectOwnerDigestCommand(text: string): DailyDrawNotifySlot | null {
+  const clean = text.trim().toLowerCase();
+  if (/^(倒數文案|催票文案|抽獎文案|20點文案|群組文案|bingo文案|賓果文案)$/.test(clean)) {
+    return 'countdown';
+  }
+  if (/^(開獎榜單|開獎文案|21點文案|中獎名單|bingo開獎)$/.test(clean)) {
+    return 'result';
+  }
+  if (/^(開搶文案|22點文案|新一期文案|新期開搶)$/.test(clean)) {
+    return 'open';
+  }
+  return null;
+}
 
 const LINE_QUICK_REPLIES: LineQuickReplyItemInput[] = [
   { label: '📦 出貨日與運費', text: '請問固定出貨日與運費怎麼算？' },
@@ -116,6 +142,24 @@ export async function handleLineWebhookRequest(req: NextRequest): Promise<NextRe
     }
 
     if (!userText || !replyToken) continue;
+
+    // 站長專屬即時快報指令（嚴格限定 LINE_OWNER_ID，Reply 模式 0 推播額度消耗）
+    if (ownerLineId && lineUserId && lineUserId === ownerLineId) {
+      const ownerSlot = detectOwnerDigestCommand(userText);
+      if (ownerSlot) {
+        try {
+          const digest = await buildOwnerDailyDrawDigest(ownerSlot);
+          await replyLineMessages(
+            replyToken,
+            [digest.adminBubble, digest.groupBubble],
+            OWNER_QUICK_REPLIES
+          );
+          continue;
+        } catch (ownerErr) {
+          console.error('[line-support-handler] Owner digest command failed:', ownerErr);
+        }
+      }
+    }
 
     try {
       const result = await resolveSupportReply({
