@@ -1,34 +1,28 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState,useMemo } from 'react';
 import Link from 'next/link';
 import { SafeImage } from '@/components/safe-image';
-import { useDoc, useFirestore, useUser, useMemoFirebase } from '@/firebase';
-import { doc, collection, serverTimestamp, increment, runTransaction, writeBatch } from 'firebase/firestore';
-import { useParams, useRouter } from 'next/navigation';
-import { Skeleton } from '@/components/ui/skeleton';
+import { useDoc,useFirestore,useUser,useMemoFirebase } from '@/firebase';
+import { doc } from 'firebase/firestore';
+import { useParams,useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
-import { 
-  ArrowLeft, Gem, Loader2, Dices, 
-  CheckCircle2, 
-  Radio, Zap, SearchCode, X, Hash,
-  TicketCheck, AlertCircle, User, Tv, Sparkles,
-  Flame, Check, Play, ShieldAlert, Award,
-  ZoomIn, Maximize2, ChevronDown, ChevronUp, ExternalLink
+import {
+  ArrowLeft,Gem,Loader2,Dices,
+  CheckCircle2,
+  Radio,Zap,X,Hash,
+  TicketCheck,AlertCircle,User,Tv,Flame,Check,Play,ShieldAlert,Award,
+  ZoomIn,Maximize2,ChevronDown,ChevronUp,ExternalLink
 } from 'lucide-react';
-import { useCollection } from '@/firebase';
-import { query } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
+import { AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle,AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { UserProfile } from '@/types/user-profile';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog,DialogContent,DialogDescription,DialogFooter,DialogHeader,DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Logo, PPlusIcon } from '@/components/icons';
+import { PPlusIcon } from '@/components/icons';
 import { CardItem } from '@/components/card-item';
 import { VerifyAgeModal } from '@/components/verify-age-modal';
 import { getTeamLogoUrl } from '@/lib/draw-constants';

@@ -1,36 +1,34 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
-import { doc, collection, serverTimestamp, increment, runTransaction } from 'firebase/firestore';
+import { useState,useMemo } from 'react';
+import { useCollection,useFirestore,useUser,useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
 import { Button } from '@/components/ui/button';
-import { 
-    AlertDialog, 
-    AlertDialogAction, 
-    AlertDialogCancel, 
-    AlertDialogContent, 
-    AlertDialogDescription, 
-    AlertDialogFooter, 
-    AlertDialogHeader, 
-    AlertDialogTitle, 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { 
-    Gem, Loader2, Trophy, X, Dices, Users, Info, HelpCircle, 
-    Sparkles, ShieldCheck, Flame, CheckCircle2, Award, Zap, RotateCcw
+import {
+  Gem,Loader2,Trophy,X,Dices,Users,HelpCircle,
+  Sparkles,ShieldCheck,Flame,CheckCircle2,Award,Zap,RotateCcw
 } from 'lucide-react';
 import { PPlusIcon } from '@/components/icons';
 import { CardItem } from '@/components/card-item';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter,DialogTrigger } from '@/components/ui/dialog';
 import { VisuallyHidden } from '@/components/ui/visually-hidden';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import type { LuckBagWithCount, CardData } from '@/app/(main)/lucky-bags/page';
-import type { UserProfile } from '@/types/user-profile';
-import type { LevelBenefit } from '@/types/system';
+import type { LuckBagWithCount,CardData } from '@/app/(main)/lucky-bags/page';
 
 interface LuckBagPurchase {
   id: string;
@@ -38,23 +36,6 @@ interface LuckBagPurchase {
   username?: string;
   luckBagId: string;
   spotNumber: number;
-}
-
-const DEFAULT_LEVELS = [
-    { level: '新手收藏家', threshold: 0 },
-    { level: '進階收藏家', threshold: 15000 },
-    { level: '資深收藏家', threshold: 50000 },
-    { level: '卡牌大師', threshold: 100000 },
-    { level: '殿堂級玩家', threshold: 500000 },
-    { level: '傳奇收藏家', threshold: 1000000 },
-    { level: 'P+卡神', threshold: 2000000 },
-];
-
-function calculateLevel(totalSpent: number, benefits?: LevelBenefit[]): string {
-    const levels = benefits && benefits.length > 0 ? benefits : DEFAULT_LEVELS;
-    const sorted = [...levels].sort((a, b) => b.threshold - a.threshold);
-    const matched = sorted.find(l => totalSpent >= l.threshold);
-    return matched ? matched.level : DEFAULT_LEVELS[0].level;
 }
 
 const PrizeDisplayCard = ({ 

@@ -101,6 +101,7 @@ export interface CardPool {
     actualGrossProfit?: number;
     // 防透視公開脫敏統計欄位（由 /api/draw/pools 伺服器端彙總提供）
     publicTierRemaining?: Record<'A' | 'SP' | 'B' | 'C' | 'D', number>;
+    publicTierTotal?: Record<'A' | 'SP' | 'B' | 'C' | 'D', number>;
     publicRarityRemaining?: Record<'legendary' | 'rare' | 'common', number>;
     hiddenSpPlaceholders?: Array<{
         id: string;

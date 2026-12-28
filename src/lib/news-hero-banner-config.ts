@@ -42,5 +42,5 @@ export const DEFAULT_NEWS_HERO_BANNER: NewsHeroBannerConfig = {
   ctaHref: '/draw',
   cardImageUrl: '',
   cardName: '2009 Panini Prestige Kobe Bryant 親筆簽名球衣卡',
-  cardBadgeText: 'A 賞・金包大獎',
+  cardBadgeText: 'A賞大獎',
 };

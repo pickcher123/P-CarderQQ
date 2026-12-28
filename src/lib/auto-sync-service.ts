@@ -1,7 +1,7 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI,Type } from '@google/genai';
 import { getAdminDb } from './firebase-admin';
 import * as admin from 'firebase-admin';
-import { resolveMatchTeamsAndLogos, resolveTeamLogo } from './sports-team-logos';
+import { resolveMatchTeamsAndLogos } from './sports-team-logos';
 
 // 體育賽事介面
 export interface ScrapedMatch {

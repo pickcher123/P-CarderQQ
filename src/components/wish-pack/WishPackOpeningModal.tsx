@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React,{ useEffect,useMemo,useRef,useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, Check, Gem, Loader2, ShieldCheck, Sparkles, X, Zap } from 'lucide-react';
+import { ArrowLeft,ArrowRight,Check,Gem,Loader2,ShieldCheck,Sparkles,X,Zap } from 'lucide-react';
 import { doc } from 'firebase/firestore';
-import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { useUser,useFirestore,useDoc,useMemoFirebase } from '@/firebase';
 import {
   CURRENT_TERMS_VERSION,
   hasLocalLegalConsent,
@@ -13,21 +13,20 @@ import {
   submitUserLegalConsent,
 } from '@/lib/legal-consent';
 import { WishPackFoilCard } from './WishPackFoilCard';
-import { getWishDrawDiscountLabel, getWishDrawTotalCost } from '@/lib/wish-pack-math';
+import { getWishDrawDiscountLabel,getWishDrawTotalCost } from '@/lib/wish-pack-math';
 import { CloveSummoningAnimation } from '@/components/draw/CloveSummoningAnimation';
 import { RevealComponent } from '@/components/draw/RevealComponent';
 import { DrawResults } from '@/components/draw/DrawResults';
 import { CelebrationVFX } from '@/components/draw/CelebrationVFX';
 import { VictoryShareCardButton } from '@/components/draw/VictoryShareCardButton';
 import { extractMemberCode } from '@/lib/member-number';
-import { rarityVisuals, pointPrizeRarityStyles } from '@/lib/draw-constants';
+import { rarityVisuals,pointPrizeRarityStyles } from '@/lib/draw-constants';
 import {
   type PeelCorner,
   detectPeelCorner,
   detectPeelDirectionFromSwipe,
   computeCornerPeelPercent,
 } from '@/lib/corner-peel';
-import type { HybridTierCode } from '@/types/draw';
 import type {
   WishCardProbability,
   WishCatalogCard,
@@ -127,6 +126,7 @@ export function WishPackOpeningModal({
   const [previewCard, setPreviewCard] = useState<any | null>(null);
   const squeezeRef = useRef<HTMLDivElement | null>(null);
   const squeezeStartRef = useRef<{ x: number; y: number; corner: PeelCorner; lockedDir: boolean } | null>(null);
+  const revealPercentRef = useRef(0);
   const submittingRef = useRef(false);
 
   useEffect(() => {
@@ -139,6 +139,7 @@ export function WishPackOpeningModal({
       setCumulativeOutcomes([]);
       setCumulativeEnergyGained(0);
       setCurrentIdx(0);
+      revealPercentRef.current = 0;
       setRevealPercent(0);
       setPeelCorner('bottom');
       setShowCelebration('none');
@@ -267,6 +268,7 @@ export function WishPackOpeningModal({
         setCumulativeOutcomes((prev) => [...prev, ...(data.outcomes || [])]);
         setCumulativeEnergyGained((prev) => Math.round((prev + (data.totalEnergyGained || 0)) * 100) / 100);
         setCurrentIdx(0);
+        revealPercentRef.current = 0;
         setRevealPercent(0);
         setShowCelebration('none');
         setIsSqueezing(false);
@@ -278,9 +280,10 @@ export function WishPackOpeningModal({
     }
   };
 
-  // 與 /draw/open 完全一致的全方位 8 向滑動咪牌（上下左右＋四角）+ 輕觸翻牌 + ABCD 閃光特效
+  // 與 /draw/open 完全一致的全方位 8 向滑動咪牌（上下左右＋四角）+ 單張快開 + ABCD 閃光特效
   const completeReveal = () => {
     setIsSqueezing(false);
+    revealPercentRef.current = 100;
     setRevealPercent(100);
     if (currentPrize) {
       const vfx = rarityVisuals[currentPrize.rarity]?.celebration || 'none';
@@ -292,7 +295,7 @@ export function WishPackOpeningModal({
   };
 
   const handleSqueezeStart = (e: React.PointerEvent) => {
-    if (revealPercent >= 100) return;
+    if (revealPercentRef.current >= 100) return;
     const rect = squeezeRef.current?.getBoundingClientRect();
     const initialCorner = rect ? detectPeelCorner(e.clientX, e.clientY, rect) : 'bottom';
     setPeelCorner(initialCorner);
@@ -306,7 +309,7 @@ export function WishPackOpeningModal({
   };
 
   const handleSqueezeMove = (e: React.PointerEvent) => {
-    if (!isSqueezing || !squeezeStartRef.current || revealPercent >= 100) return;
+    if (!isSqueezing || !squeezeStartRef.current || revealPercentRef.current >= 100) return;
     const dx = e.clientX - squeezeStartRef.current.x;
     const dy = e.clientY - squeezeStartRef.current.y;
     const dist = Math.hypot(dx, dy);
@@ -327,6 +330,7 @@ export function WishPackOpeningModal({
       rect?.width || 220,
       rect?.height || 340
     );
+    revealPercentRef.current = pct;
     setRevealPercent(pct);
     if (pct >= 72) {
       completeReveal();
@@ -336,10 +340,11 @@ export function WishPackOpeningModal({
   const handleSqueezeEnd = () => {
     if (!isSqueezing) return;
     setIsSqueezing(false);
-    // 防誤觸：必須實際滑動咪牌達 45% 以上才翻開，單純輕點不會直接翻開
-    if (revealPercent >= 45) {
+    // 使用 ref 避免快速滑動放開時讀到尚未 commit 的舊 state 而意外彈回
+    if (revealPercentRef.current >= 45) {
       completeReveal();
     } else {
+      revealPercentRef.current = 0;
       setRevealPercent(0);
     }
   };
@@ -348,6 +353,7 @@ export function WishPackOpeningModal({
     setShowCelebration('none');
     if (currentIdx + 1 < currentBatchPrizes.length) {
       setIsChanging(true);
+      revealPercentRef.current = 0;
       setRevealPercent(0);
       setPeelCorner('bottom');
       setCurrentIdx((prev) => prev + 1);
@@ -728,14 +734,21 @@ export function WishPackOpeningModal({
   }
 
   // === 階段 2 / 3 / 4：與 /draw/open 100% 同款全螢幕 P+CARDER 舞台 ===
-  const hasA = Boolean(result?.outcomes.some((o) => o.tier === 'A'));
-  const hasB = Boolean(result?.outcomes.some((o) => o.tier === 'B'));
-  const hasC = Boolean(result?.outcomes.some((o) => o.tier === 'C'));
-  const highestRarity = hasA ? 'legendary' : hasB || hasC ? 'rare' : 'common';
-  const hybridTier: HybridTierCode = hasA ? 'A' : hasB ? 'B' : hasC ? 'C' : 'D';
   const isRevealed = revealPercent >= 100;
 
-  const allTargetWon = result?.stoppedEarlyReason === 'ALL_TARGET_WON';
+  const cumulativeHitCounts = new Map<string, number>();
+  for (const o of cumulativeOutcomes) {
+    if (o.cardId && !o.isPoints) {
+      cumulativeHitCounts.set(o.cardId, (cumulativeHitCounts.get(o.cardId) || 0) + 1);
+    }
+  }
+  const anyTargetDepleted = selectedCards.some((c) => {
+    const stock = Number(c.stock ?? 1);
+    if (stock < 0) return false;
+    return (cumulativeHitCounts.get(c.id) || 0) >= stock;
+  });
+
+  const allTargetWon = result?.stoppedEarlyReason === 'ALL_TARGET_WON' || anyTargetDepleted;
   const disableRedraw = singleDrawOnly || allTargetWon;
 
   return (
@@ -872,7 +885,7 @@ export function WishPackOpeningModal({
               <div className="relative z-10 w-full">
                 <RevealComponent
                   currentPrize={currentPrize}
-                  step={isRevealed ? 'revealing' : 'squeezing'}
+                  step={isRevealed ? 'revealing' : 'ready-to-reveal'}
                   isChanging={isChanging}
                   isSqueezing={isSqueezing}
                   revealPercent={revealPercent}

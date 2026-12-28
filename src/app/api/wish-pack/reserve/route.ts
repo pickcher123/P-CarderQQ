@@ -7,6 +7,7 @@ import {
   WISH_LOCK_COST_DIAMONDS,
   getDailyFreeLockQuota,
 } from '@/lib/wish-pack-math';
+import { fetchActiveDrawPoolCardIds } from '@/lib/wish-pack-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +49,8 @@ export async function POST(req: Request) {
     const cooldownUntilMs = lockUntilMs + COOLDOWN_DURATION_MS;
     const todayStr = getTaiwanDateString();
 
+    const activeDrawPoolCardIds = await fetchActiveDrawPoolCardIds(db);
+
     const result = await db.runTransaction(async (tx) => {
       const userRef = db.collection('users').doc(uid);
       const cardRef = db.collection(isSharedB ? 'wish_shared_pools' : 'wish_catalog').doc(cardId);
@@ -67,8 +70,11 @@ export async function POST(req: Request) {
         throw new Error('此卡片已無庫存或已下架，無法鎖定。');
       }
 
-      // 若綁定卡片總管主檔，同步驗證 allCards 尚未售出
+      // 若綁定卡片總管主檔，同步驗證 allCards 尚未售出，且未被活躍抽卡卡池佔用
       const sourceCardId = String(c.sourceCardId || '').trim();
+      if (activeDrawPoolCardIds.has(cardId) || (sourceCardId && activeDrawPoolCardIds.has(sourceCardId))) {
+        throw new Error('此卡片目前已上架於一番賞卡池，無法於許願池鎖定。');
+      }
       if (sourceCardId) {
         const srcSnap = await tx.get(db.collection('allCards').doc(sourceCardId));
         const sd = srcSnap.exists ? (srcSnap.data() || {}) : null;

@@ -1,32 +1,17 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
-import { 
-  Users, Gem, Trophy, Package, ChevronDown, ChevronUp, Sparkles, ChevronRight, 
-  Settings, Disc3, Info, Flame, ShieldCheck, ArrowRight, Zap, Target,
-  Dices, Percent, Award, Coins, Crown, LayoutGrid, RotateCw, HelpCircle
-} from 'lucide-react';
-import { LuckyBagIcon, PPlusIcon } from '@/components/icons';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, query, getDocs, orderBy, getCountFromServer, where, documentId } from 'firebase/firestore';
+import { Trophy,ChevronDown,Settings,ArrowRight,Crown } from 'lucide-react';
+import { LuckyBagIcon } from '@/components/icons';
+import { useCollection,useFirestore,useMemoFirebase } from '@/firebase';
+import { collection,query,getDocs,orderBy,getCountFromServer,where,documentId } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useEffect, useState, useMemo, useCallback } from 'react';
-import { SafeImage } from '@/components/safe-image';
-import { cn } from '@/lib/utils';
-import { Badge } from '@/components/ui/badge';
+import { useEffect,useState,useMemo } from 'react';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { RevolvingDoorLuckyBagCarousel } from '@/components/revolving-door-lucky-bag-carousel';
 import { LuckyBagRedPacketCard } from '@/components/lucky-bag-red-packet-card';
-import { BeginnerGuideDialog } from '@/components/beginner-guide-dialog';
 
 type LuckBagStatus = 'draft' | 'published' | '已開獎';
 

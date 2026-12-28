@@ -1,25 +1,24 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState,useEffect } from 'react';
 import { doc } from 'firebase/firestore';
-import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { useUser,useFirestore,useDoc,useMemoFirebase } from '@/firebase';
 import {
-    CURRENT_TERMS_VERSION,
-    hasLocalLegalConsent,
-    setLocalLegalConsent,
-    submitUserLegalConsent,
+  CURRENT_TERMS_VERSION,
+  hasLocalLegalConsent,
+  setLocalLegalConsent,
+  submitUserLegalConsent,
 } from '@/lib/legal-consent';
 import { Button } from '@/components/ui/button';
-import { Logo, PPlusIcon, DiamondIcon } from '@/components/icons';
-import { ShieldCheck, Ban, Loader2, Zap, Sparkles, ArrowLeft, Info, Scale, ChevronRight, ExternalLink, FileText, Ticket, Check } from 'lucide-react';
+import { Logo,PPlusIcon,DiamondIcon } from '@/components/icons';
+import { ShieldCheck,Ban,Loader2,Zap,Sparkles,ArrowLeft,Info,Scale,ChevronRight,FileText,Ticket,Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { CardPool } from '@/types/draw';
 import Link from 'next/link';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle,DialogTrigger } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { PromoRedeemModal } from '@/components/events/PromoRedeemModal';
 import { getEffectiveTicketCount } from '@/lib/promo-draw-service';
-import { ProvablyFairDialog } from '@/components/provably-fair-dialog';
 
 export function PackPreview({
     cardPool,

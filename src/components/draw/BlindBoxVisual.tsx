@@ -59,12 +59,12 @@ const PACK_THEMES: Record<
   C: {
     code: 'C',
     label: 'C 賞',
-    sublabel: 'BRONZE PACK',
-    bodyGrad: 'from-[#17100b] via-[#100b08] to-[#080605]',
-    border: 'border-amber-600/75',
-    sealGrad: 'from-amber-400/55 via-amber-600/60 to-amber-800/60',
-    glow: 'shadow-[0_0_16px_rgba(217,119,6,0.24)]',
-    text: 'text-amber-200',
+    sublabel: 'EMERALD PACK',
+    bodyGrad: 'from-[#091a16] via-[#071210] to-[#050a09]',
+    border: 'border-emerald-400/70',
+    sealGrad: 'from-emerald-300/60 via-emerald-400/65 to-emerald-600/60',
+    glow: 'shadow-[0_0_16px_rgba(52,211,153,0.24)]',
+    text: 'text-emerald-300',
   },
   D: {
     code: 'D',

@@ -3,7 +3,7 @@ import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
 import { getTaiwanDateString } from '@/lib/daily-wheel';
 import { computeDisplayCardValue, computeStandardBuybackDiamonds, getDailyFreeLockQuota, normalizeWishPackRtp } from '@/lib/wish-pack-math';
 import { getServerCache, setServerCache } from '@/lib/server-cache';
-import { fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
+import { fetchActiveDrawPoolCardIds, fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
 import type { WishCatalogCard, WishDifficulty, WishSharedPoolItem, WishUserEnergyState } from '@/types/wish-pack';
 
 interface PopularWishComboRecord {
@@ -133,7 +133,7 @@ export async function GET(req: Request) {
     }
 
     const nowMsForReserve = Date.now();
-    const [catalogSnap, sharedSnap, rtpSnap, popularCombos] = await Promise.all([
+    const [catalogSnap, sharedSnap, rtpSnap, popularCombos, activeDrawPoolCardIds] = await Promise.all([
       db
         .collection('wish_catalog')
         .where('isActive', '==', true)
@@ -174,6 +174,7 @@ export async function GET(req: Request) {
         .get(),
       db.collection('systemConfig').doc('wishPackRtp').get().catch(() => null),
       fetchPopularWishCombos(db),
+      fetchActiveDrawPoolCardIds(db),
     ]);
     const rtpConfig = normalizeWishPackRtp(rtpSnap?.exists ? (rtpSnap.data() as any) : null);
 
@@ -224,7 +225,13 @@ export async function GET(req: Request) {
           updatedAt: toIso(d.updatedAt),
         };
       })
-      .filter((c) => c.stock >= 1 && c.value > 0)
+      .filter((c) => {
+        if (c.stock < 1 || c.value <= 0) return false;
+        // 排除已上架於活躍一番賞卡池中的卡片，防止同一張卡出現在兩個抽獎池
+        if (activeDrawPoolCardIds.has(c.id)) return false;
+        if (c.sourceCardId && activeDrawPoolCardIds.has(c.sourceCardId)) return false;
+        return true;
+      })
       .sort((a, b) => b.value - a.value);
 
     const tierOrder: Record<string, number> = { B: 0, C: 1, D: 2 };
@@ -265,7 +272,14 @@ export async function GET(req: Request) {
           updatedAt: toIso(d.updatedAt),
         };
       })
-      .filter((s) => s.stock === -1 || s.stock >= 1)
+      .filter((s) => {
+        if (s.stock !== -1 && s.stock < 1) return false;
+        if (!s.isPoints) {
+          if (activeDrawPoolCardIds.has(s.id)) return false;
+          if (s.sourceCardId && activeDrawPoolCardIds.has(s.sourceCardId)) return false;
+        }
+        return true;
+      })
       .sort((a, b) => {
         const td = (tierOrder[a.rewardTier] ?? 9) - (tierOrder[b.rewardTier] ?? 9);
         return td !== 0 ? td : b.value - a.value;

@@ -284,12 +284,12 @@ async function handleFetchPools(req: NextRequest) {
         formattedText += `${idx + 1}. 【${p.name}】\n`;
         formattedText += `   💰 單抽：${p.pricePerDraw} 鑽\n`;
         formattedText += `   📦 剩餘：${p.stats.remainingPacks} / ${p.stats.totalPacks} 包 (剩餘率 ${p.stats.remainingRatio})\n`;
-        formattedText += `   🎁 各色卡包剩餘：\n`;
-        formattedText += `      - 金包 (A賞)：${p.packCounts.gold} 包\n`;
-        formattedText += `      - 黑金包 (SP賞)：${p.packCounts.blackGold} 包\n`;
-        formattedText += `      - 銀包 (B賞)：${p.packCounts.silver} 包\n`;
-        formattedText += `      - 銅包 (C賞)：${p.packCounts.bronze} 包\n`;
-        formattedText += `      - 星光包 (D賞)：${p.packCounts.starlight} 包\n`;
+        formattedText += `   🎁 各賞別剩餘：\n`;
+        formattedText += `      - A賞：${p.packCounts.gold} 包\n`;
+        formattedText += `      - SP賞：${p.packCounts.blackGold} 包\n`;
+        formattedText += `      - B賞：${p.packCounts.silver} 包\n`;
+        formattedText += `      - C賞：${p.packCounts.bronze} 包\n`;
+        formattedText += `      - D賞：${p.packCounts.starlight} 包\n`;
         formattedText += `─────────────────\n`;
       });
     }

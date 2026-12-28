@@ -83,3 +83,53 @@ export async function fetchLiveAllCardsMap(
 
   return map;
 }
+
+/**
+ * 查詢所有「目前上架中且尚未售罄／過期」之抽卡卡池（cardPools）所佔用的卡片 ID（含一般卡與未領最後賞）。
+ * 凡已在活躍一番賞卡池中的卡片，嚴禁同時在許願池顯示、抽中、鎖定或兌換，徹底防堵一卡兩賣！
+ */
+export async function fetchActiveDrawPoolCardIds(db: Firestore): Promise<Set<string>> {
+  const occupied = new Set<string>();
+  const snap = await db
+    .collection('cardPools')
+    .where('isActive', '==', true)
+    .select('status', 'remainingPacks', 'cards', 'lastPrizeCardId', 'lastPrizeClaimed', 'expiresAt')
+    .get();
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  for (const doc of snap.docs) {
+    const d = (doc.data() || {}) as Record<string, any>;
+    if (d.status === 'draft') continue;
+    const expSec =
+      typeof d.expiresAt?.seconds === 'number'
+        ? d.expiresAt.seconds
+        : typeof d.expiresAt?.toMillis === 'function'
+        ? Math.floor(d.expiresAt.toMillis() / 1000)
+        : null;
+    if (expSec !== null && expSec <= nowSec) continue;
+
+    const remaining =
+      typeof d.remainingPacks === 'number' && Number.isFinite(d.remainingPacks)
+        ? d.remainingPacks
+        : Array.isArray(d.cards)
+        ? d.cards.reduce((s: number, c: any) => s + Math.max(0, Number(c?.quantity || 0)), 0)
+        : 0;
+    if (remaining <= 0) continue;
+
+    if (Array.isArray(d.cards)) {
+      for (const entry of d.cards) {
+        const cid = String(entry?.cardId || '').trim();
+        // 只要卡片列在進行中卡池賞單內（無論是否剛被抽出），完售前一律排除於許願池外：
+        // 1) 杜絕一卡兩賣；2) 防止透過許願池出現與否反推該卡是否已從進行中一番賞被抽走
+        if (cid) {
+          occupied.add(cid);
+        }
+      }
+    }
+    const lastId = String(d.lastPrizeCardId || '').trim();
+    if (lastId && !d.lastPrizeClaimed) {
+      occupied.add(lastId);
+    }
+  }
+  return occupied;
+}

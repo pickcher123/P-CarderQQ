@@ -1,48 +1,31 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
-import Image from 'next/image';
+import { useState,useEffect,useMemo,useRef,Suspense } from 'react';
 import { SafeImage } from '@/components/safe-image';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy } from 'firebase/firestore';
-import { useSystemConfig } from '@/components/providers/system-config-provider';
+import { useCollection,useFirestore,useMemoFirebase } from '@/firebase';
+import { collection,query,orderBy } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
-import { 
-  Newspaper, 
-  Calendar, 
-  ChevronLeft, 
-  Loader2, 
-  Sparkles, 
-  Pin, 
-  Search, 
-  Filter, 
-  ArrowRight,
-  Clock,
-  Layers,
-  X,
-  Radio,
-  CheckCircle2,
-  Megaphone,
+import {
+  Newspaper,
+  Calendar,
+  ChevronLeft,
+  Loader2,Pin,
+  Search,ArrowRight,X,Megaphone,
   Share2,
   ExternalLink
 } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 import { useSearchParams } from 'next/navigation';
 import { Input } from '@/components/ui/input';
-import type { SystemConfig } from '@/types/system';
 import { OFFICIAL_NEWS_LIST } from '@/lib/default-news';
 import { OpeningKobeDmBanner } from '@/components/news/OpeningKobeDmBanner';
 import { useToast } from '@/hooks/use-toast';
-
-// 公版高品質收藏家/活動背景圖
-const DEFAULT_NEWS_HERO_BG = 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?q=80&w=2000&auto=format&fit=crop';
 
 interface NewsItem {
     id: string;
@@ -65,7 +48,6 @@ function NewsPageContent() {
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState<string>('');
 
-  const { systemConfig } = useSystemConfig();
   const { toast } = useToast();
 
   const resolveShareUrl = (raw?: string, fallbackPath?: string) => {
@@ -178,9 +160,6 @@ function NewsPageContent() {
       return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
     });
   }, [effectiveNews, selectedCategory, searchTerm]);
-
-  // 取得背景圖網址 (支援自訂或公版)
-  const heroBackgroundUrl = systemConfig?.backgroundUrl || DEFAULT_NEWS_HERO_BG;
 
   return (
     <div className="min-h-screen pb-24 pt-4 sm:pt-8 text-slate-100 selection:bg-amber-500/30 selection:text-amber-200 relative overflow-hidden">

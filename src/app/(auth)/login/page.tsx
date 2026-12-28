@@ -1,30 +1,22 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback, Suspense } from 'react';
+import { useState,useEffect,useRef,useCallback,Suspense } from 'react';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useAuth, useFirestore, initiateEmailSignIn, initiateEmailSignUp, initiateGoogleSignIn, initiatePasswordReset } from '@/firebase';
-import { doc, getDoc, setDoc, serverTimestamp, query, collection, where, getDocs } from 'firebase/firestore';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useAuth,useFirestore,initiateEmailSignIn,initiateEmailSignUp,initiateGoogleSignIn,initiatePasswordReset } from '@/firebase';
+import { doc,getDoc,setDoc,serverTimestamp } from 'firebase/firestore';
+import { useRouter,useSearchParams } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import { FirebaseError } from 'firebase/app';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Loader2, Sparkles, ShieldCheck, LogIn, CheckCircle2, Terminal, Mail, Lock, ArrowLeft, UserPlus, Gift, Check, AlertCircle } from 'lucide-react';
+import { Dialog,DialogContent,DialogDescription,DialogFooter,DialogHeader,DialogTitle } from '@/components/ui/dialog';
+import { Loader2,Sparkles,ShieldCheck,LogIn,CheckCircle2,Mail,Lock,ArrowLeft,UserPlus,Gift,Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Logo } from '@/components/icons';
 import Link from 'next/link';
 import { isSuperAdminEmail } from '@/hooks/use-is-admin';
-import { checkReferralCodeClient, applyReferralCodeClient } from '@/lib/referral-service';
-import { TurnstileWidget, isTurnstileEnabled } from '@/components/auth/turnstile-widget';
+import { checkReferralCodeClient,applyReferralCodeClient } from '@/lib/referral-service';
+import { TurnstileWidget,isTurnstileEnabled } from '@/components/auth/turnstile-widget';
 
 // Simple Google Icon SVG
 const GoogleIcon = (props: React.SVGProps<SVGSVGElement>) => (

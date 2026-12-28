@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
-import { Sparkles, Flame, Crown, Star, FastForward, Layers, Scissors, Disc3, ChevronsRight } from 'lucide-react';
+import React,{ useState,useMemo,useRef,useEffect } from 'react';
+import { motion,useReducedMotion } from 'framer-motion';
+import { Sparkles,Flame,Crown,Star,FastForward,Layers,Scissors,Disc3,ChevronsRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { SafeImage } from '@/components/safe-image';
@@ -105,7 +105,7 @@ export function CloveSummoningAnimation({
     // 許願池模式強制固定為「深藍星光包」，無論單抽/多抽或 A/B/C/D 賞皆不提前破梗
     if (forceStarlightPack) {
       return {
-        title: 'D 賞・星光包 (STARLIGHT PACK)',
+        title: 'D賞 (STARLIGHT PACK)',
         color: 'text-sky-100',
         badgeBg: 'bg-white/15 text-white border border-sky-200/50 font-black',
         ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(186, 230, 253, 0.22) 0%, rgba(14, 165, 233, 0.14) 44%, transparent 74%)',
@@ -151,7 +151,7 @@ export function CloveSummoningAnimation({
     if (hybridTier) {
       const hybridStyles: Record<HybridTierCode, PackVisualStyle> = {
         SP: {
-          title: 'SP 賞・黑金包 (BLACK GOLD)',
+          title: 'SP賞 (BLACK GOLD)',
           color: 'text-[#FDE68A]',
           badgeBg: 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black',
           ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(253, 230, 138, 0.24) 0%, rgba(180, 120, 20, 0.1) 42%, transparent 74%)',
@@ -170,7 +170,7 @@ export function CloveSummoningAnimation({
           icon: Crown,
         },
         A: {
-          title: 'A 賞・金包 (GOLD PACK)',
+          title: 'A賞 (GOLD PACK)',
           color: 'text-[#FDE68A]',
           badgeBg: 'bg-[#120d02] text-[#FDE68A] border border-amber-300/60 font-black',
           ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.34) 0%, rgba(217, 119, 6, 0.14) 44%, transparent 74%)',
@@ -190,7 +190,7 @@ export function CloveSummoningAnimation({
           icon: Crown,
         },
         B: {
-          title: 'B 賞・銀包 (SILVER PACK)',
+          title: 'B賞 (SILVER PACK)',
           color: 'text-slate-100',
           badgeBg: 'bg-slate-900 text-slate-100 border border-white/40 font-black',
           ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(226, 232, 240, 0.28) 0%, rgba(148, 163, 184, 0.12) 44%, transparent 72%)',
@@ -210,7 +210,7 @@ export function CloveSummoningAnimation({
           icon: Star,
         },
         C: {
-          title: 'C 賞・銅包 (BRONZE PACK)',
+          title: 'C賞 (BRONZE PACK)',
           color: 'text-orange-200',
           badgeBg: 'bg-[#2a1206] text-orange-200 border border-orange-300/50 font-black',
           ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(234, 130, 56, 0.28) 0%, rgba(154, 52, 18, 0.12) 44%, transparent 72%)',
@@ -229,7 +229,7 @@ export function CloveSummoningAnimation({
           icon: Layers,
         },
         D: {
-          title: 'D 賞・星光包 (STARLIGHT PACK)',
+          title: 'D賞 (STARLIGHT PACK)',
           color: 'text-sky-100',
           badgeBg: 'bg-white/15 text-white border border-sky-200/50 font-black',
           ambientGradient: 'radial-gradient(circle at 50% 45%, rgba(186, 230, 253, 0.24) 0%, rgba(125, 211, 252, 0.1) 44%, transparent 74%)',

@@ -1,14 +1,14 @@
 'use client';
 
-import { useState, useMemo, useEffect, useRef, useCallback, Suspense } from 'react';
+import { useState,useMemo,useEffect,useRef,useCallback,Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams,useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { Package, Disc3, Sparkles, Settings, Heart, BellRing, LayoutGrid, ArrowLeft, Crown, Flame, HelpCircle } from 'lucide-react';
-import { useRequest, useFirestore, useMemoFirebase, useUser } from "@/firebase";
-import { collection, query, orderBy } from "firebase/firestore";
-import { getSafeRemaining, getSafeTotal, isPoolPubliclyVisible, isPoolUpcoming, toEpochSec } from "@/lib/draw-utils";
+import { Package,Sparkles,Settings,Heart,BellRing,ArrowLeft,Crown,Flame,HelpCircle } from 'lucide-react';
+import { useRequest,useFirestore,useMemoFirebase,useUser } from "@/firebase";
+import { collection,query,orderBy } from "firebase/firestore";
+import { getSafeRemaining,getSafeTotal,isPoolPubliclyVisible,isPoolUpcoming,toEpochSec } from "@/lib/draw-utils";
 import { syncLocalPromoClaimsToFirestore } from "@/lib/promo-draw-service";
 import { usePoolCardsMap } from "@/lib/pool-cards-cache";
 import { usePublicPools } from "@/hooks/use-public-pools";
@@ -16,8 +16,8 @@ import { useFavoritePools } from "@/hooks/use-favorite-pools";
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { DrawRevolvingStage } from '@/components/draw/draw-revolving-stage';
-import { GodPackIntroGate } from '@/components/draw/GodPackIntroGate';
-import { SportCategoryIcon, resolveSportCategoryKey } from '@/components/icons';
+import { GodPackGuideModal,GODPACK_GUIDE_DISMISSED_KEY } from '@/components/draw/GodPackGuideModal';
+import { SportCategoryIcon,resolveSportCategoryKey } from '@/components/icons';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { useUserProfile } from '@/components/providers/user-profile-provider';
 import { useFeatureFlags } from '@/hooks/use-feature-flags';
@@ -66,7 +66,6 @@ interface CategoryWithCount extends DrawCategory {
 // 模組級記憶體快取：切換分頁回到抽卡頁時 0ms 秒開主題卡池與全部卡池，不再閃爍或等待
 let cachedDrawCategories: CategoryWithCount[] = [];
 let cachedCardPools: CardPool[] = [];
-const GODPACK_INTRO_DISMISSED_KEY = 'pcarder_godpack_intro_dismissed_v1';
 
 function DrawPageContent() {
   const firestore = useFirestore();
@@ -85,18 +84,30 @@ function DrawPageContent() {
   const [viewMode, setViewMode] = useState<'stage' | 'grid'>('stage');
   const [focusedPoolId, setFocusedPoolId] = useState<string | null>(null);
   const [showGodPackArea, setShowGodPackArea] = useState<boolean>(true);
-  // 新手教學導覽閘門（checking = 讀取本地略過設定，show = 顯示圖像導覽，dismissed = 進入一番賞卡池）
-  const [introGate, setIntroGate] = useState<'checking' | 'show' | 'dismissed'>('checking');
+  const [showGuideModal, setShowGuideModal] = useState<boolean>(false);
 
-  const handleContinueFromIntro = useCallback((dontShowAgain: boolean) => {
-    if (dontShowAgain && typeof window !== 'undefined') {
+  // 首次進入一番賞自動彈出三步驟橫向圖像跳窗（不擋背景；勾選「以後不再顯示」即略過）
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const dismissed = window.localStorage.getItem(GODPACK_GUIDE_DISMISSED_KEY) === '1';
+      if (!dismissed) {
+        setShowGuideModal(true);
+      }
+    } catch {
+      setShowGuideModal(true);
+    }
+  }, []);
+
+  const handleCloseGuideModal = useCallback(() => {
+    if (typeof window !== 'undefined') {
       try {
-        window.localStorage.setItem(GODPACK_INTRO_DISMISSED_KEY, '1');
+        window.localStorage.setItem(GODPACK_GUIDE_DISMISSED_KEY, '1');
       } catch {
         // ignore storage quota errors
       }
     }
-    setIntroGate('dismissed');
+    setShowGuideModal(false);
   }, []);
 
   const shouldLoadGodPack = !isWishPackEnabled || showGodPackArea;
@@ -134,16 +145,9 @@ function DrawPageContent() {
     if (urlPoolId) {
       setFocusedPoolId(urlPoolId);
       setShowGodPackArea(true);
-      setIntroGate('dismissed');
     } else {
       setShowGodPackArea(true);
       setFocusedPoolId(null);
-      try {
-        const dismissed = window.localStorage.getItem(GODPACK_INTRO_DISMISSED_KEY) === '1';
-        setIntroGate(dismissed ? 'dismissed' : 'show');
-      } catch {
-        setIntroGate('show');
-      }
     }
   }, [urlPoolId]);
 
@@ -357,12 +361,7 @@ function DrawPageContent() {
     <div className="container pt-6 sm:pt-3 md:pt-4 pb-28 sm:pb-12 relative overflow-hidden px-3 sm:px-4 md:px-8 max-w-6xl mx-auto">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[500px] bg-gradient-to-b from-amber-500/10 via-cyan-500/5 to-transparent blur-[120px] pointer-events-none" />
         
-        {/* 首次進入一番賞（無指定 poolId 且未勾選略過）先呈現三步驟圖像化新手導覽 */}
-        {!focusedPoolId && introGate === 'checking' ? (
-          <div className="min-h-[calc(100dvh-160px)]" />
-        ) : !focusedPoolId && introGate === 'show' ? (
-          <GodPackIntroGate onContinue={handleContinueFromIntro} />
-        ) : finalIsLoading ? (
+        {finalIsLoading ? (
             <div className="relative rounded-2xl border border-amber-300/20 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
                 <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/70 to-transparent pointer-events-none" />
                 <div className="p-4 sm:p-6 bg-black/30 border-b border-amber-300/15 space-y-3.5">
@@ -398,14 +397,26 @@ function DrawPageContent() {
             </div>
         ) : (
             <div className="space-y-3 sm:space-y-3.5 animate-fade-in-up">
-                {/* 精簡俐落標題區 */}
-                <div className="relative flex flex-col items-center justify-center text-center px-1 pt-1 sm:pt-0.5">
+                {/* 精簡俐落標題區（大廳視圖右上角獨立玩法說明鈕，與許願卡包一致） */}
+                <div className="relative flex items-center justify-center text-center px-1 pt-1 sm:pt-0.5 min-h-[38px]">
                     <h1 className="text-[26px] sm:text-[34px] font-black font-headline tracking-wide flex items-center justify-center gap-2 leading-none">
                         <span className="text-white">GodPack</span>
                         <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-400 bg-clip-text text-transparent">
                             一番賞
                         </span>
                     </h1>
+                    {!focusedPoolId && (
+                        <button
+                            type="button"
+                            onClick={() => setShowGuideModal(true)}
+                            aria-label="玩法說明"
+                            title="玩法說明"
+                            className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center justify-center gap-1.5 rounded-full border border-amber-300/35 bg-[#0a0f1c]/90 h-8 w-8 sm:h-auto sm:w-auto sm:px-3.5 sm:py-1.5 text-xs sm:text-[13px] font-bold text-[#FDE68A] shadow-[0_6px_20px_rgba(0,0,0,0.45)] hover:border-amber-300/70 hover:bg-amber-400/12 transition cursor-pointer"
+                        >
+                            <HelpCircle className="h-4 w-4" />
+                            <span className="hidden sm:inline">玩法說明</span>
+                        </button>
+                    )}
                 </div>
 
                 {/* 無外框沉浸式星空展演區（與背景星空、流星完全融合） */}
@@ -441,8 +452,8 @@ function DrawPageContent() {
                         </div>
                     )}
 
-                    {/* 全站「一番賞撿漏警報」橫幅（大獎仍在且剩餘 <= 25% 時自動亮起） */}
-                    {hotSnipePools.length > 0 && selectedCategoryTab !== 'snipe' && (
+                    {/* 全站「一番賞撿漏警報」橫幅（僅於卡池大廳顯示；進入單一卡池後自動收起） */}
+                    {!focusedPoolId && hotSnipePools.length > 0 && selectedCategoryTab !== 'snipe' && (
                         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400/[0.12] via-[#0a0f1c]/95 to-rose-500/[0.1] border border-amber-300/45 shadow-[0_8px_24px_rgba(245,158,11,0.12)]">
                             <div className="flex items-center gap-2 min-w-0">
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] text-[10px] font-black shrink-0">
@@ -471,7 +482,8 @@ function DrawPageContent() {
                         </div>
                     )}
 
-                    {/* 居中收斂式磨砂曜石工具膠囊（去多餘留白與巢狀外框，單一選中態） */}
+                    {/* 居中收斂式磨砂曜石工具膠囊（僅於卡池大廳顯示，進到單一卡池後自動隱藏以節省空間） */}
+                    {!focusedPoolId && (
                     <div className="relative z-10 flex justify-center">
                         <div className="inline-flex items-center gap-1 max-w-full px-1.5 py-1.5 rounded-full bg-[#0a0f1c]/80 backdrop-blur-xl border border-white/[0.09] shadow-[0_10px_30px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)] overflow-x-auto scrollbar-none">
                             {/* 全部、撿漏尾盤 & 追蹤 */}
@@ -612,50 +624,9 @@ function DrawPageContent() {
                                 </div>
                             )}
 
-                            {/* 右側輔助操作（去巢狀邊框，以細分隔線自然銜接） */}
-                            <span className="w-px h-4 bg-white/[0.1] mx-1 shrink-0" aria-hidden="true" />
-                            <div className="flex items-center gap-0.5 shrink-0">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setFocusedPoolId(null);
-                                        setIntroGate('show');
-                                    }}
-                                    className="h-8 px-2.5 rounded-full text-xs font-bold text-slate-400 [@media(hover:hover)]:hover:bg-white/[0.06] [@media(hover:hover)]:hover:text-[#FDE68A] inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
-                                    title="查看一番賞新手教學"
-                                >
-                                    <HelpCircle className="w-3.5 h-3.5 text-amber-300/80" />
-                                    <span className="hidden sm:inline">教學</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setFocusedPoolId(null);
-                                        setViewMode((prev) => (prev === 'stage' ? 'grid' : 'stage'));
-                                    }}
-                                    className={cn(
-                                        "hidden lg:inline-flex h-8 px-2.5 rounded-full text-xs font-bold items-center gap-1 shrink-0 transition-colors cursor-pointer",
-                                        viewMode === 'grid'
-                                            ? "bg-white/[0.1] text-[#FDE68A]"
-                                            : "text-slate-400 [@media(hover:hover)]:hover:bg-white/[0.06] [@media(hover:hover)]:hover:text-white"
-                                    )}
-                                    title={viewMode === 'stage' ? '切換為列表檢視' : '切換回旋轉門檢視'}
-                                >
-                                    {viewMode === 'stage' ? (
-                                        <>
-                                            <LayoutGrid className="w-3.5 h-3.5 text-amber-300/80" />
-                                            <span>列表</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Disc3 className="w-3.5 h-3.5 text-amber-300/80" />
-                                            <span>旋轉門</span>
-                                        </>
-                                    )}
-                                </button>
-                            </div>
                         </div>
                     </div>
+                    )}
                 </div>
 
                 {/* 內嵌卡池展示艙 */}
@@ -690,6 +661,16 @@ function DrawPageContent() {
                                                     {focusedPool.description.trim()}
                                                 </span>
                                             )}
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowGuideModal(true)}
+                                                aria-label="玩法說明"
+                                                title="玩法說明"
+                                                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-amber-300/35 bg-[#0a0f1c]/90 h-8 w-8 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5 text-xs font-bold text-[#FDE68A] shadow-[0_6px_20px_rgba(0,0,0,0.45)] hover:border-amber-300/70 hover:bg-amber-400/12 transition cursor-pointer whitespace-nowrap shrink-0"
+                                            >
+                                                <HelpCircle className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                                                <span className="hidden sm:inline">玩法說明</span>
+                                            </button>
                                         </div>
                                     </div>
                                     <div ref={focusedCardRef} className="relative w-full">
@@ -783,6 +764,8 @@ function DrawPageContent() {
             </div>
         )}
 
+        {/* 三步驟橫向圖像玩法說明跳窗（與許願卡包同設計語言，可勾選以後不再顯示） */}
+        <GodPackGuideModal open={showGuideModal} onClose={handleCloseGuideModal} />
     </div>
   );
 }

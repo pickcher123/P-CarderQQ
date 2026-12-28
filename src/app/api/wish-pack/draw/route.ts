@@ -6,7 +6,7 @@ import { verifyUserRequest } from '@/lib/server-auth';
 import { prepareFairRound, commitFairRound } from '@/lib/fair-server';
 import { cleanFirestoreData } from '@/lib/utils';
 import { calculateMemberCashbackPPoints } from '@/lib/member-cashback';
-import { extractAllCardFields, fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
+import { extractAllCardFields, fetchActiveDrawPoolCardIds, fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
 import {
   WISH_PACK_CONFIG,
   WISH_PRICE_STEP,
@@ -91,9 +91,9 @@ export async function POST(req: Request) {
         ? body.difficulty
         : 'intermediate';
 
-    // 高級場（A+B 自由配比）支援 cardSpecs: [{ id, source: 'catalog'|'shared', probPct }]
+    // 全面支援 cardSpecs: [{ id, source: 'catalog'|'shared', probPct? }]，讓 A / B / C 賞在狙擊與必中對決皆可任意混搭
     const rawCardSpecs: Array<{ id: string; source: 'catalog' | 'shared'; probPct: number }> =
-      difficulty === 'advanced' && Array.isArray(body.cardSpecs)
+      Array.isArray(body.cardSpecs)
         ? body.cardSpecs
             .map((s: any) => ({
               id: String(s?.id || '').trim(),
@@ -107,7 +107,7 @@ export async function POST(req: Request) {
     );
 
     const rawCardIds: string[] =
-      difficulty === 'advanced' && uniqueCardSpecs.length > 0
+      uniqueCardSpecs.length > 0
         ? uniqueCardSpecs.map((s) => s.id)
         : Array.isArray(body.cardIds)
         ? Array.from(new Set(body.cardIds.map((x: any) => String(x || '').trim()).filter(Boolean)))
@@ -161,11 +161,12 @@ export async function POST(req: Request) {
       );
     }
 
-    // 預先讀取共用池清單、RTP 設定與全站會員等級回饋設定（避免 transaction 讀取過重）
-    const [sharedSnap, rtpSnap, sysMainSnap] = await Promise.all([
+    // 預先讀取共用池清單、RTP 設定、全站會員等級回饋設定與活躍抽卡池佔用卡清單
+    const [sharedSnap, rtpSnap, sysMainSnap, activeDrawPoolCardIds] = await Promise.all([
       db.collection('wish_shared_pools').where('isActive', '==', true).get(),
       db.collection('systemConfig').doc('wishPackRtp').get().catch(() => null),
       db.collection('systemConfig').doc('main').get().catch(() => null),
+      fetchActiveDrawPoolCardIds(db),
     ]);
     const sysMainData = sysMainSnap?.exists ? (sysMainSnap.data() as any) : null;
     const rtpConfig = normalizeWishPackRtp(rtpSnap?.exists ? (rtpSnap.data() as any) : null);
@@ -190,6 +191,9 @@ export async function POST(req: Request) {
           ? d.reservedUntil.toDate().getTime()
           : null;
       const isLockedByOther = Boolean(resMs && resMs > nowForReserve && d.reservedByUid && d.reservedByUid !== uid);
+      const isOccupiedByDrawPool =
+        !isPointsItem &&
+        (activeDrawPoolCardIds.has(doc.id) || (sid ? activeDrawPoolCardIds.has(sid) : false));
       return {
         id: doc.id,
         sourceCardId: sid || undefined,
@@ -202,7 +206,7 @@ export async function POST(req: Request) {
         value: displayValue,
         rawCostValue,
         buybackDiamonds: isPointsItem ? rawCostValue : computeStandardBuybackDiamonds(rawCostValue, d.rewardTier),
-        stock: isLockedByOther ? 0 : resolvedStock,
+        stock: isLockedByOther || isOccupiedByDrawPool ? 0 : resolvedStock,
         isActive: Boolean(d.isActive),
         isPoints: Boolean(d.isPoints),
         points: Number(d.points || 0),
@@ -223,7 +227,7 @@ export async function POST(req: Request) {
     const txResult = await db.runTransaction(async (tx) => {
       const userRef = db.collection('users').doc(uid);
       const cardMetaList: Array<{ id: string; col: 'wish_catalog' | 'wish_shared_pools' }> =
-        difficulty === 'advanced'
+        uniqueCardSpecs.length > 0
           ? uniqueCardSpecs.map((s) => ({
               id: s.id,
               col: s.source === 'shared' ? 'wish_shared_pools' : 'wish_catalog',
@@ -274,12 +278,8 @@ export async function POST(req: Request) {
         }
         const d = snap.data() || {};
         if (isFromShared) {
-          if (difficulty === 'beginner') {
-            if (d.rewardTier !== 'B' && d.rewardTier !== 'C') {
-              throw new Error('初級場僅開放挑選 B 賞或 C 賞卡片加入目標池。');
-            }
-          } else if (d.rewardTier !== 'B') {
-            throw new Error('共用池僅開放挑選 B 賞卡片加入目標池。');
+          if (d.rewardTier !== 'B' && d.rewardTier !== 'C') {
+            throw new Error('共用池僅開放挑選 B 賞或 C 賞卡片加入目標池。');
           }
         }
         const cardTier: 'A' | 'B' | 'C' = isFromShared
@@ -299,6 +299,9 @@ export async function POST(req: Request) {
 
         if (!d.isActive || stock < 1) {
           throw new Error(`卡片「${liveTitle}」目前已售出或無庫存，請移除後再試。`);
+        }
+        if (activeDrawPoolCardIds.has(snap.id) || (sid && activeDrawPoolCardIds.has(sid))) {
+          throw new Error(`卡片「${liveTitle}」目前已上架於一番賞卡池，不可於許願池重複抽取。`);
         }
         const resUntilMs =
           d.reservedUntil && typeof d.reservedUntil.toMillis === 'function'
@@ -375,10 +378,11 @@ export async function POST(req: Request) {
         );
       }
 
-      // 4. 統一 B/C/D 共用池（不再依輕量/進階/頂級分檔，依賞別直接抽取）
-      const bPool = activeShared.filter((i) => i.rewardTier === 'B');
-      const cPool = activeShared.filter((i) => i.rewardTier === 'C');
-      const dPool = activeShared.filter((i) => i.rewardTier === 'D');
+      // 4. 統一 B/C/D 共用池（排除已放入自選目標池的卡片，避免同批連抽雙重抽中同一張實體卡）
+      const selectedTargetIdSet = new Set(selectedCards.map((c) => c.id));
+      const bPool = activeShared.filter((i) => i.rewardTier === 'B' && !selectedTargetIdSet.has(i.id));
+      const cPool = activeShared.filter((i) => i.rewardTier === 'C' && !selectedTargetIdSet.has(i.id));
+      const dPool = activeShared.filter((i) => i.rewardTier === 'D' && !selectedTargetIdSet.has(i.id));
 
       // 5. 先完成所有抽選演算（暫存待寫入卡片），再進行交易內共用池即時庫存驗證，嚴格遵守 Firestore 先讀後寫規則
       const outcomes: WishDrawOutcomeItem[] = [];
@@ -411,10 +415,11 @@ export async function POST(req: Request) {
         const targetProb = difficulty === 'beginner' ? calc.probB : calc.probA;
 
         if (difficulty === 'advanced') {
-          // 高級決戰場：從池內自選實體卡（A 或 B 賞）依玩家自訂機率表開獎
+          // 必中對決：從池內自選實體卡（A / B / C 賞任意混搭）依玩家自訂機率表開獎
           const uCard = fairRound.rng.float(1);
           const wonCard = pickCardByCustomProbs(availableTargetCards, customProbMap, uCard);
-          const wonTier: 'A' | 'B' = wonCard.rewardTier === 'B' ? 'B' : 'A';
+          const wonTier: 'A' | 'B' | 'C' =
+            wonCard.rewardTier === 'C' ? 'C' : wonCard.rewardTier === 'B' ? 'B' : 'A';
           stockMap.set(wonCard.id, (stockMap.get(wonCard.id) || 1) - 1);
 
           pendingUserCards.push({

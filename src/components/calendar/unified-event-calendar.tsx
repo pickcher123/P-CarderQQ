@@ -1,57 +1,53 @@
 'use client';
 
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
-import { useFirestore, useRequest, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy } from 'firebase/firestore';
-import { 
-    format, 
-    isSameDay, 
-    addDays,
-    differenceInCalendarDays
+import React,{ useState,useMemo,useCallback,useEffect } from 'react';
+import { useFirestore,useRequest,useMemoFirebase } from '@/firebase';
+import { collection,query,orderBy } from 'firebase/firestore';
+import {
+  format,
+  isSameDay,differenceInCalendarDays
 } from 'date-fns';
-import { 
-    Calendar as CalendarIcon, 
-    ChevronRight,
-    MapPin, 
-    ExternalLink, 
-    Navigation, 
-    Search, 
-    Share2,
-    CalendarPlus,
-    ArrowRight,
-    Info,
-    X,
-    Download,
-    Clock,
-    Copy,
-    RotateCcw,
+import {
+  Calendar as CalendarIcon,
+  ChevronRight,
+  MapPin,
+  ExternalLink,Search,
+  Share2,ArrowRight,
+  Info,
+  X,
+  Download,
+  Clock,
+  Copy,
+  RotateCcw,
+  Loader2
 } from 'lucide-react';
+import { generateExhibitionShareCard } from '@/lib/exhibition-share-card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '@/components/ui/select';
 import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogClose,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogClose,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { SafeImage } from '@/components/safe-image';
-import { 
-    type Exhibition, 
-    type ExhibitionGlobalRegion, 
-    detectGlobalRegion, 
-    extractCity,
-    detectTaiwanSubArea,
-    type TaiwanSubArea,
+import {
+  type Exhibition,
+  type ExhibitionGlobalRegion,
+  detectGlobalRegion,
+  extractCity,
+  detectTaiwanSubArea,
+  type TaiwanSubArea,
 } from '@/lib/exhibition-geo';
 import { useToast } from '@/hooks/use-toast';
 
@@ -199,6 +195,13 @@ export function UnifiedEventCalendar({
     const [keyword, setKeyword] = useState<string>('');
     // 詳情彈窗
     const [activeModalEvent, setActiveModalEvent] = useState<UnifiedCalendarExhibitionEvent | null>(null);
+    // 分享圖卡預覽彈窗（自動繪製第二張圖風格橫幅並壓印 P+Carder 玩卡人福袋 Logo）
+    const [sharePreview, setSharePreview] = useState<{
+        event: UnifiedCalendarExhibitionEvent;
+        dataUrl: string | null;
+        blob: Blob | null;
+        isGenerating: boolean;
+    } | null>(null);
 
     // 靜態卡展清單改為單次讀取 useRequest（內建快取，不再長駐 onSnapshot 消耗讀取）
     const exhQuery = useMemoFirebase(() => {
@@ -270,72 +273,12 @@ export function UnifiedEventCalendar({
         if (found) setActiveModalEvent(found);
     }, [allExhibitionEvents]);
 
-    // 下載 Apple Calendar / Outlook 相容的 .ics 行事曆檔
-    const downloadIcsFile = useCallback((ev: UnifiedCalendarExhibitionEvent) => {
-        const startStr = format(ev.startDate, 'yyyyMMdd');
-        const endStr = format(addDays(ev.endDate, 1), 'yyyyMMdd');
-        const stamp = format(new Date(), "yyyyMMdd'T'HHmmss'Z'");
-        const escapeIcs = (s: string) =>
-            s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
-        const descParts = [
-            ev.openHours ? `開放時間：${ev.openHours}` : '',
-            ev.description?.trim(),
-            ev.officialUrl ? `官方網站：${ev.officialUrl}` : '',
-            '來源：P+Carder 玩卡人 卡展行事曆',
-        ].filter(Boolean);
-        const icsLines = [
-            'BEGIN:VCALENDAR',
-            'VERSION:2.0',
-            'PRODID:-//P+Carder//Card Exhibitions//ZH',
-            'BEGIN:VEVENT',
-            `UID:${ev.id}@pcarder`,
-            `DTSTAMP:${stamp}`,
-            `DTSTART;VALUE=DATE:${startStr}`,
-            `DTEND;VALUE=DATE:${endStr}`,
-            `SUMMARY:${escapeIcs(ev.title)}`,
-            `LOCATION:${escapeIcs(ev.location || '')}`,
-            `DESCRIPTION:${escapeIcs(descParts.join('\n\n'))}`,
-            'END:VEVENT',
-            'END:VCALENDAR',
-        ].join('\r\n');
-
-        const blob = new Blob([icsLines], { type: 'text/calendar;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${ev.title.slice(0, 32).replace(/[\\/:*?"<>|]/g, '_')}.ics`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        toast({ title: '已下載行事曆檔案 (.ics)', description: '點擊檔案即可加入 Apple 日曆或 Outlook。' });
-    }, [toast]);
-
     const handleCopyAddress = useCallback((location: string) => {
         if (!location || !navigator.clipboard?.writeText) return;
         navigator.clipboard.writeText(location).then(() => {
             toast({ title: '已複製場館地址', description: location });
         }).catch(() => {});
     }, [toast]);
-
-    // 產生「一鍵加入 Google 日曆」連結（全天活動結束日為 exclusive，故 endDate + 1 天）
-    const buildGoogleCalendarUrl = useCallback((ev: UnifiedCalendarExhibitionEvent) => {
-        const startStr = format(ev.startDate, 'yyyyMMdd');
-        const endStr = format(addDays(ev.endDate, 1), 'yyyyMMdd');
-        const detailsParts = [
-            ev.description?.trim(),
-            ev.officialUrl ? `官方網站：${ev.officialUrl}` : '',
-            '來源：P+Carder 玩卡人 卡展行事曆',
-        ].filter(Boolean);
-        const params = new URLSearchParams({
-            action: 'TEMPLATE',
-            text: ev.title,
-            dates: `${startStr}/${endStr}`,
-            location: ev.location || '',
-            details: detailsParts.join('\n\n'),
-        });
-        return `https://calendar.google.com/calendar/render?${params.toString()}`;
-    }, []);
 
     // 區域統計數量（依目前展期狀態計算，確保膠囊數字與列表一致）
     const regionCounts = useMemo(() => {
@@ -554,42 +497,118 @@ export function UnifiedEventCalendar({
         }
     };
 
-    const handleShareExhibition = async (ev: UnifiedCalendarExhibitionEvent) => {
+    const buildShareText = useCallback((ev: UnifiedCalendarExhibitionEvent) => {
         const shareUrl = typeof window !== 'undefined'
             ? `${window.location.origin}${window.location.pathname}?event=${encodeURIComponent(ev.rawExhibition.id || ev.id)}`
             : '';
-        const mapUrl = ev.location
-            ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.location)}`
-            : '';
-        const text = [
+        return [
             `【卡展情報】${ev.title}`,
             `展期：${format(ev.startDate, 'yyyy/')}${ev.timeStr}${ev.openHours ? ` (${ev.openHours})` : ''}`,
             ev.location ? `地點：${ev.location}` : '',
-            mapUrl ? `地圖：${mapUrl}` : '',
             shareUrl ? `詳細展訊：${shareUrl}` : '',
         ].filter(Boolean).join('\n');
+    }, []);
 
-        // 手機優先喚起系統原生分享面板（可直接轉傳 LINE / IG）
-        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-            try {
-                await navigator.share({ title: ev.title, text, url: shareUrl || undefined });
-                return;
-            } catch {
-                // 使用者取消或不支援時退回剪貼簿複製
-            }
-        }
+    const handleShareExhibition = async (ev: UnifiedCalendarExhibitionEvent) => {
+        setSharePreview({ event: ev, dataUrl: null, blob: null, isGenerating: true });
 
-        if (navigator.clipboard?.writeText) {
-            navigator.clipboard.writeText(text).then(() => {
-                toast({
-                    title: '已複製卡展約展情報！',
-                    description: '可直接貼到 LINE 群組或社群約卡友一起跑展。',
-                });
-            }).catch(() => {
-                toast({ variant: 'destructive', title: '複製失敗', description: '請手動選取展覽資訊分享。' });
+        try {
+            const { main, sub } = splitExhibitionTitle(ev.title);
+            const cityLabel = extractCity(ev.location);
+            const countdown = getCountdownStatus(ev.startDate, ev.endDate);
+            const dateMeta = getExhibitionDateMeta(ev.startDate, ev.endDate);
+            const dateDisplay = `${ev.timeStr} (${dateMeta.weekdayText} · ${dateMeta.durationDays}天)${ev.openHours ? ` · ${ev.openHours}` : ''}`;
+
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const start = new Date(ev.startDate);
+            start.setHours(0, 0, 0, 0);
+            const end = new Date(ev.endDate);
+            end.setHours(23, 59, 59, 999);
+            const days = differenceInCalendarDays(start, today);
+            const countdownTone: 'emerald' | 'rose' | 'amber' | 'cyan' | 'slate' =
+                today >= start && today <= end
+                    ? 'emerald'
+                    : days === 0
+                    ? 'rose'
+                    : days === 1
+                    ? 'amber'
+                    : days > 1
+                    ? 'cyan'
+                    : 'slate';
+
+            const { blob, dataUrl } = await generateExhibitionShareCard({
+                mainTitle: main,
+                subTitle: sub ?? undefined,
+                cityLabel,
+                yearText: `${format(ev.startDate, 'yyyy')} 年`,
+                countdownText: countdown.text,
+                countdownTone,
+                dateDisplay,
+                location: ev.location,
+                imageUrl: ev.imageUrl?.trim() ? ev.imageUrl : buildCityPhotoUrl(ev),
+                siteHost: typeof window !== 'undefined' ? window.location.host : 'pcarder.com',
+            });
+
+            setSharePreview({ event: ev, dataUrl, blob, isGenerating: false });
+        } catch {
+            setSharePreview(null);
+            toast({
+                variant: 'destructive',
+                title: '產生分享圖失敗',
+                description: '請稍後再試一次。',
             });
         }
     };
+
+    const handleDownloadShareCard = useCallback(() => {
+        if (!sharePreview?.dataUrl) return;
+        const safeName = sharePreview.event.title.slice(0, 28).replace(/[\\/:*?"<>|]/g, '_');
+        const link = document.createElement('a');
+        link.href = sharePreview.dataUrl;
+        link.download = `P+Carder_卡展_${safeName}.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        toast({ title: '已儲存卡展分享圖！', description: '可直接發佈至 IG、LINE 群組或社群約展。' });
+    }, [sharePreview, toast]);
+
+    const handleNativeShareCard = useCallback(async () => {
+        if (!sharePreview?.blob) return;
+        const safeName = sharePreview.event.title.slice(0, 28).replace(/[\\/:*?"<>|]/g, '_');
+        const file = new File([sharePreview.blob], `P+Carder_卡展_${safeName}.png`, { type: 'image/png' });
+        const text = buildShareText(sharePreview.event);
+
+        if (
+            typeof navigator !== 'undefined' &&
+            typeof navigator.share === 'function' &&
+            typeof navigator.canShare === 'function' &&
+            navigator.canShare({ files: [file] })
+        ) {
+            try {
+                await navigator.share({
+                    title: sharePreview.event.title,
+                    text,
+                    files: [file],
+                });
+                return;
+            } catch {
+                // 使用者取消時不報錯
+                return;
+            }
+        }
+        handleDownloadShareCard();
+    }, [sharePreview, buildShareText, handleDownloadShareCard]);
+
+    const handleCopyShareText = useCallback(() => {
+        if (!sharePreview?.event) return;
+        const text = buildShareText(sharePreview.event);
+        if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(text).then(() => {
+                toast({ title: '已複製卡展文字情報！', description: '可搭配分享圖一起貼到 LINE 或社群。' });
+            }).catch(() => {});
+        }
+    }, [sharePreview, buildShareText, toast]);
 
     const isInitialLoading = rawExhibitions === null;
     const hasSpotlight = showSpotlight && (isInitialLoading || Boolean(spotlightTaiwanExhibition));
@@ -813,46 +832,20 @@ export function UnifiedEventCalendar({
                                             </div>
                                         </div>
 
-                                        {/* 底部一鍵快捷操作列 + 查看詳情 */}
+                                        {/* 底部極簡操作列：只留分享 ＋ 查看展訊 */}
                                         <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/[0.06] flex-wrap">
-                                            <div className="flex items-center gap-1.5">
-                                                <a
-                                                    href={buildGoogleCalendarUrl(spotlightTaiwanExhibition)}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    onClick={(e) => e.stopPropagation()}
-                                                    className="px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-[#FDE68A] bg-amber-400/[0.08] border border-amber-300/30 hover:bg-amber-400/[0.16] hover:border-amber-300/55 inline-flex items-center gap-1 transition-colors"
-                                                    title="加入 Google 日曆提醒"
-                                                >
-                                                    <CalendarPlus className="w-3.5 h-3.5 text-[#FDE68A]" />
-                                                    <span>日曆</span>
-                                                </a>
-                                                {spotlightTaiwanExhibition.location && (
-                                                    <a
-                                                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(spotlightTaiwanExhibition.location)}`}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        onClick={(e) => e.stopPropagation()}
-                                                        className="px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium text-slate-300 hover:text-white bg-white/[0.04] border border-white/[0.08] hover:border-white/[0.2] inline-flex items-center gap-1 transition-colors"
-                                                        title="開啟 Google 地圖導航"
-                                                    >
-                                                        <Navigation className="w-3.5 h-3.5 text-slate-300" />
-                                                        <span>導航</span>
-                                                    </a>
-                                                )}
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        handleShareExhibition(spotlightTaiwanExhibition);
-                                                    }}
-                                                    className="px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium text-slate-300 hover:text-[#FDE68A] bg-white/[0.04] border border-white/[0.08] hover:border-amber-300/35 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                                                    title="分享卡展情報"
-                                                >
-                                                    <Share2 className="w-3.5 h-3.5" />
-                                                    <span>分享</span>
-                                                </button>
-                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleShareExhibition(spotlightTaiwanExhibition);
+                                                }}
+                                                className="px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-[#FDE68A] bg-amber-400/[0.08] border border-amber-300/35 hover:bg-amber-400/[0.18] hover:border-amber-300/60 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                                title="產生卡展分享圖卡"
+                                            >
+                                                <Share2 className="w-3.5 h-3.5" />
+                                                <span>分享</span>
+                                            </button>
 
                                             <span className="inline-flex items-center gap-1 text-xs font-bold text-[#FDE68A] group-hover:text-amber-200 group-hover:translate-x-0.5 transition-transform ml-auto">
                                                 <span>查看展訊</span>
@@ -1230,43 +1223,19 @@ export function UnifiedEventCalendar({
                                                 </div>
                                             </div>
 
-                                            {/* 右側精簡快捷操作（手機版精簡為緊湊按鈕，完整功能放詳情彈窗） */}
+                                            {/* 右側極簡操作：只留分享 */}
                                             <div className="flex items-center justify-end gap-1.5 sm:gap-2 border-t sm:border-t-0 pt-2 sm:pt-0 border-white/[0.06] shrink-0">
-                                                <a
-                                                    href={buildGoogleCalendarUrl(ev)}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    onClick={(e) => e.stopPropagation()}
-                                                    className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-[#FDE68A] bg-amber-400/[0.08] border border-amber-300/30 hover:bg-amber-400/[0.16] hover:border-amber-300/55 flex items-center gap-1 transition-colors"
-                                                    title="加入 Google 日曆提醒"
-                                                >
-                                                    <CalendarPlus className="w-3.5 h-3.5 text-[#FDE68A]" />
-                                                    <span>日曆</span>
-                                                </a>
-                                                {ev.location && (
-                                                    <a
-                                                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.location)}`}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        onClick={(e) => e.stopPropagation()}
-                                                        className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium text-slate-300 hover:text-white bg-white/[0.04] border border-white/[0.08] hover:border-white/[0.2] flex items-center gap-1 transition-colors"
-                                                        title="開啟 Google 地圖導航"
-                                                    >
-                                                        <Navigation className="w-3.5 h-3.5 text-slate-300" />
-                                                        <span className="hidden sm:inline">導航</span>
-                                                    </a>
-                                                )}
                                                 <button
                                                     type="button"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         handleShareExhibition(ev);
                                                     }}
-                                                    className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium text-slate-300 hover:text-[#FDE68A] bg-white/[0.04] border border-white/[0.08] hover:border-amber-300/35 flex items-center gap-1 transition-colors cursor-pointer"
-                                                    title="分享卡展情報"
+                                                    className="px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-[#FDE68A] bg-amber-400/[0.08] border border-amber-300/30 hover:bg-amber-400/[0.16] hover:border-amber-300/55 flex items-center gap-1 transition-colors cursor-pointer"
+                                                    title="產生卡展分享圖卡"
                                                 >
                                                     <Share2 className="w-3.5 h-3.5" />
-                                                    <span className="hidden sm:inline">分享</span>
+                                                    <span>分享</span>
                                                 </button>
                                                 <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-[#FDE68A] group-hover:translate-x-0.5 transition-all hidden sm:block ml-0.5" />
                                             </div>
@@ -1451,50 +1420,17 @@ export function UnifiedEventCalendar({
                                         </div>
                                     )}
 
-                                    {/* 動作按鈕群 */}
+                                    {/* 動作按鈕群：只留分享圖卡 ＋ 官網 ＋ 關閉 */}
                                     <div className="flex items-center gap-2 pt-3 border-t border-white/[0.08] flex-wrap">
                                         <Button
-                                            asChild
-                                            className="flex-1 min-w-[140px] bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black rounded-xl h-10 text-xs sm:text-sm"
-                                        >
-                                            <a
-                                                href={buildGoogleCalendarUrl(activeModalEvent)}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                            >
-                                                <CalendarPlus className="w-4 h-4 mr-1.5" />
-                                                <span>Google 日曆</span>
-                                            </a>
-                                        </Button>
-
-                                        <Button
                                             type="button"
-                                            variant="outline"
-                                            onClick={() => downloadIcsFile(activeModalEvent)}
-                                            className="border-amber-300/35 bg-white/[0.04] hover:bg-amber-400/10 text-amber-200 hover:text-[#FDE68A] font-bold rounded-xl h-10 text-xs sm:text-sm px-3.5"
-                                            title="下載 .ics 檔案加入 Apple 日曆或 Outlook"
+                                            onClick={() => handleShareExhibition(activeModalEvent)}
+                                            className="flex-1 min-w-[150px] bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black rounded-xl h-10 text-xs sm:text-sm cursor-pointer"
+                                            title="產生卡展分享圖卡"
                                         >
-                                            <Download className="w-4 h-4 mr-1.5" />
-                                            <span>Apple / .ics</span>
+                                            <Share2 className="w-4 h-4 mr-1.5" />
+                                            <span>分享展訊圖卡</span>
                                         </Button>
-
-                                        {activeModalEvent.location && (
-                                            <Button
-                                                asChild
-                                                variant="outline"
-                                                className="flex-1 min-w-[125px] border-amber-300/35 bg-white/[0.04] hover:bg-amber-400/10 text-amber-200 hover:text-[#FDE68A] font-bold rounded-xl h-10 text-xs sm:text-sm"
-                                            >
-                                                <a 
-                                                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(activeModalEvent.location)}`}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                >
-                                                    <Navigation className="w-4 h-4 mr-1.5" />
-                                                    <span>地圖導航</span>
-                                                    <ExternalLink className="w-3.5 h-3.5 ml-1 opacity-75" />
-                                                </a>
-                                            </Button>
-                                        )}
 
                                         {activeModalEvent.officialUrl && (
                                             <Button
@@ -1513,17 +1449,6 @@ export function UnifiedEventCalendar({
                                             </Button>
                                         )}
 
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            onClick={() => handleShareExhibition(activeModalEvent)}
-                                            className="border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 font-bold rounded-xl h-10 text-xs sm:text-sm px-3.5 shrink-0"
-                                            title="複製展訊分享給卡友"
-                                        >
-                                            <Share2 className="w-4 h-4 mr-1" />
-                                            <span>分享</span>
-                                        </Button>
-
                                         <DialogClose asChild>
                                             <Button
                                                 variant="outline"
@@ -1537,6 +1462,72 @@ export function UnifiedEventCalendar({
                             </div>
                         );
                     })()}
+                </DialogContent>
+            </Dialog>
+
+            {/* ========================================================================= */}
+            {/* 📸 卡展分享圖卡預覽與下載彈窗（含 P+Carder 玩卡人福袋官方 Logo）             */}
+            {/* ========================================================================= */}
+            <Dialog open={sharePreview !== null} onOpenChange={(open) => { if (!open) setSharePreview(null); }}>
+                <DialogContent className="max-w-3xl w-[95vw] bg-[#0a0f1c] text-white border border-amber-300/30 border-t-2 border-t-amber-300/70 p-4 sm:p-6 rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.92)] z-[110]">
+                    <DialogHeader className="text-left space-y-1">
+                        <div className="flex items-center gap-2.5">
+                            <span className="w-[3px] h-6 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
+                            <DialogTitle className="text-base sm:text-lg font-black text-white">
+                                卡展分享圖卡
+                            </DialogTitle>
+                        </div>
+                    </DialogHeader>
+
+                    <div className="mt-2 rounded-xl border border-white/[0.08] bg-[#050811] overflow-hidden flex items-center justify-center min-h-[160px] sm:min-h-[220px]">
+                        {sharePreview?.isGenerating || !sharePreview?.dataUrl ? (
+                            <div className="flex flex-col items-center gap-2.5 py-10 text-slate-300">
+                                <Loader2 className="w-6 h-6 animate-spin text-[#FDE68A]" />
+                                <span className="text-xs font-bold">正在產生高解析分享圖卡...</span>
+                            </div>
+                        ) : (
+                            <img
+                                src={sharePreview.dataUrl}
+                                alt={sharePreview.event.title}
+                                className="w-full h-auto block select-none"
+                            />
+                        )}
+                    </div>
+
+                    <div className="mt-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={handleCopyShareText}
+                            disabled={sharePreview?.isGenerating}
+                            className="h-10 px-4 rounded-xl border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.08] text-xs font-bold text-slate-200 cursor-pointer"
+                        >
+                            <Copy className="w-3.5 h-3.5 mr-1.5 text-[#FDE68A]" />
+                            <span>複製展訊文字</span>
+                        </Button>
+
+                        <div className="flex items-center gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={handleDownloadShareCard}
+                                disabled={sharePreview?.isGenerating || !sharePreview?.dataUrl}
+                                className="flex-1 sm:flex-none h-10 px-4 rounded-xl border-amber-300/35 bg-amber-400/10 hover:bg-amber-400/20 text-xs font-bold text-[#FDE68A] cursor-pointer"
+                            >
+                                <Download className="w-3.5 h-3.5 mr-1.5" />
+                                <span>下載圖片</span>
+                            </Button>
+                            <Button
+                                type="button"
+                                onClick={handleNativeShareCard}
+                                disabled={sharePreview?.isGenerating || !sharePreview?.blob}
+                                className="flex-1 sm:flex-none h-10 px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] text-xs sm:text-sm font-black cursor-pointer"
+                            >
+                                <Share2 className="w-3.5 h-3.5 mr-1.5" />
+                                <span>立即分享</span>
+                            </Button>
+                        </div>
+                    </div>
                 </DialogContent>
             </Dialog>
 

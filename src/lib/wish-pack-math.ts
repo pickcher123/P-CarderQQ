@@ -22,10 +22,10 @@ import type {
 export const WISH_PACK_CONFIG = {
   MIN_CARDS: 1,
   MAX_CARDS: 10,
-  MAX_TOTAL_VALUE: 150_000, // 中級總值上限 NT$150,000
-  ADVANCED_MAX_TOTAL_VALUE: 300_000, // 高級總值上限 NT$300,000
-  BEGINNER_MAX_CARDS: 10, // 初級 B＋C 自由混搭上限 10 張
-  BEGINNER_MAX_TOTAL_VALUE: 50_000, // 初級總值上限 NT$50,000
+  MAX_TOTAL_VALUE: 150_000, // 許願池總值上限 NT$150,000
+  ADVANCED_MAX_TOTAL_VALUE: 150_000, // 必中對決總值上限 NT$150,000
+  BEGINNER_MAX_CARDS: 10, // 最多挑選 10 張
+  BEGINNER_MAX_TOTAL_VALUE: 150_000, // 統一總值上限 NT$150,000
   BEGINNER_TARGET_LAMBDA: 0.35, // 初級目標 B＋C 預算 35%（無副獎 C 賞，純搭實體 D 賞保底）
   BEGINNER_MAX_PRICE: 15_000, // 初級單抽價格上限
   MIN_PRICE: 100,
@@ -38,7 +38,7 @@ export const WISH_PACK_CONFIG = {
   ENERGY_RATE: 0.10,
   PROB_B: 0.03,
   PROB_C: 0.08,
-  MAX_PROB_A: 0.25, // 中級單抽 A 賞總機率安全上限
+  MAX_PROB_A: 0.35, // 自由混搭含 A 賞單抽目標總機率安全上限（35%，仍嚴格鎖死 lambdaA = 25% 預算）
   MAX_PROB_BEGINNER_B: 0.50, // 初級單抽自選 B＋C 賞機率安全上限（50%，確保純選 C 賞亦有寬裕滑桿空間）
   FRONTEND_PRICE_MARKUP: 1.10, // 前台對外顯示卡價（檯面價）= 後台原始成本價 +10%
   BUYBACK_RATE: 0.90, // 站內買回折數 = 前台檯面價 × 90%
@@ -752,11 +752,14 @@ export function calculateAdvancedCustomPack(
   let expectedValue = 0;
   let probA = 0;
   let probB = 0;
+  let probC = 0;
 
   const cardProbs: WishCardProbability[] = cards.map((c, idx) => {
     const p = pctList[idx] / 100;
     expectedValue += p * Number(c.value);
-    if (c.rewardTier === 'B') {
+    if (c.rewardTier === 'C') {
+      probC += p;
+    } else if (c.rewardTier === 'B') {
       probB += p;
     } else {
       probA += p;
@@ -782,7 +785,7 @@ export function calculateAdvancedCustomPack(
     priceTier: getPriceTier(singlePrice),
     probA: Math.round(probA * 10000) / 10000,
     probB: Math.round(probB * 10000) / 10000,
-    probC: 0,
+    probC: Math.round(probC * 10000) / 10000,
     probD: 0,
     energyPerMiss: 0,
     cards: cardProbs,

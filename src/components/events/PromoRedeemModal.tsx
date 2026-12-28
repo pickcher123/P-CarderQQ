@@ -1,37 +1,28 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState,useEffect,useMemo } from 'react';
 import Link from 'next/link';
-import { 
-    Gift, 
-    Sparkles, 
-    CheckCircle2, 
-    KeyRound, 
-    Copy, 
-    Ticket, 
-    Clock,
-    Users,
-    ExternalLink,
-    Loader2,
-    CalendarCheck,
-    Coins,
-    ChevronRight,
-    Disc3,
-    Crown
+import {
+  Gift,CheckCircle2,
+  KeyRound,Ticket,Users,
+  ExternalLink,
+  Loader2,
+  CalendarCheck,
+  Coins,
+  ChevronRight,Crown
 } from 'lucide-react';
 import { DailyBingoPanel } from './DailyBingoPanel';
 import { VipDailyChestCard } from '@/components/vip-daily-chest-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { useUser, useFirestore } from '@/firebase';
+import { useUser,useFirestore } from '@/firebase';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { useUserProfile } from '@/components/providers/user-profile-provider';
-import { claimCommunityFreeDraw, claimWelcomeFreeDraw, redeemPromoDrawCode, syncLocalPromoClaimsToFirestore } from '@/lib/promo-draw-service';
+import { claimCommunityFreeDraw,claimWelcomeFreeDraw,redeemPromoDrawCode,syncLocalPromoClaimsToFirestore } from '@/lib/promo-draw-service';
 
 const fireConfetti = (opts: Record<string, any>) => {
     import('canvas-confetti')

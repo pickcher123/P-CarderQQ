@@ -1,12 +1,10 @@
 'use client';
 
-import React from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import { SafeImage } from '@/components/safe-image';
 import { Badge } from '@/components/ui/badge';
-import { Gem, Flame, Sparkles, Trophy, Crown, ArrowRight } from 'lucide-react';
-import { PPlusIcon, LuckyBagIcon } from '@/components/icons';
+import { Gem,Flame,Sparkles,Trophy,Crown,ArrowRight } from 'lucide-react';
+import { PPlusIcon } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { useAutoMatteImage } from '@/hooks/use-auto-matte-image';
 import type { LuckBagWithCount } from '@/app/(main)/lucky-bags/page';

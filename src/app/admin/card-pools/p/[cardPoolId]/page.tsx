@@ -1550,7 +1550,7 @@ export default function CardPoolDetailPage() {
           </TabsTrigger>
                   <TabsTrigger value="cards" className="rounded-xl font-black text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-md flex items-center gap-2">
                     <Layers className="w-4 h-4 text-amber-500" />
-                    <span>{poolDetails.isHybridBlindSpMode ? `五色卡包配置 (${cardsInPool.length})` : `卡片與庫存配置 (${cardsInPool.length})`}</span>
+                    <span>{poolDetails.isHybridBlindSpMode ? `賞別獎項配置 (${cardsInPool.length})` : `卡片與庫存配置 (${cardsInPool.length})`}</span>
                   </TabsTrigger>
         </TabsList>
 
@@ -1683,7 +1683,7 @@ export default function CardPoolDetailPage() {
                           GodPack 一番賞專屬設定
                         </span>
                         <span className="text-[11px] text-slate-400">
-                          調整單抽價格或總抽數時，五色卡包建議單價與毛利將即時連動重算
+                          調整單抽價格或總抽數時，各賞別建議單價與毛利將即時連動重算
                         </span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -2447,7 +2447,7 @@ export default function CardPoolDetailPage() {
                   }
                   toast({
                     title: `已加入 ${addQty} 張「隨機球員 普/特 卡 (${unitPts}💎)」`,
-                    description: '已寫入 D 賞（星光包）並同步更新即時估值。',
+                    description: '已寫入 D賞並同步更新即時估值。',
                   });
                 }}
               />

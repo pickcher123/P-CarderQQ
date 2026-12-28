@@ -4,7 +4,6 @@ import React from 'react';
 import { cn } from '@/lib/utils';
 import { PPlusIcon } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
-import { ShieldCheck } from 'lucide-react';
 
 interface RandomPlayerCardProps {
   rarity?: 'common' | 'rare' | 'legendary' | string;
@@ -25,7 +24,7 @@ export function RandomPlayerCard({
   points,
 }: RandomPlayerCardProps) {
   const isSpecial = rarity === 'rare' || rarity === 'legendary';
-  const displayTitle = isSpecial ? '隨機球員 特卡' : '隨機球員 普/特 卡';
+  const displayTitle = isSpecial ? '隨機球員 特卡' : '隨機球員 普/特卡';
   const rawPoints = Number(points || 0);
   const buybackDiamonds =
     Number.isFinite(rawPoints) && rawPoints > 0 && rawPoints !== 50
@@ -36,115 +35,61 @@ export function RandomPlayerCard({
     <div
       onClick={onClick}
       className={cn(
-        'relative w-full aspect-[3/5] rounded-xl overflow-hidden select-none cursor-pointer transition-transform duration-200 ease-out-expo [@media(hover:hover)_and_(pointer:fine)]:hover:scale-[1.02] group shadow-2xl bg-[#0a0f1c]',
+        'relative w-full aspect-[3/5] rounded-xl overflow-hidden select-none cursor-pointer transition-transform duration-200 ease-out-expo [@media(hover:hover)_and_(pointer:fine)]:hover:scale-[1.02] group shadow-xl bg-[#0a0f1c]',
         className
       )}
     >
-      {/* 1. PSA 鑑定殼實體底圖（讓玩家在咪卡邊緣時先看到鑑定殼與紅框標籤，充滿期待感） */}
+      {/* 1. PSA 鑑定殼實體底圖 */}
       <img
         src="/images/psa-slab-frame.jpg"
         alt="PSA Slab"
         className="absolute inset-0 w-full h-full object-fill pointer-events-none select-none"
       />
 
-      {/* 2. 覆蓋上方 PSA 標籤文字，改為 P+Carder 專屬編號與資訊 */}
-      <div className="absolute top-[5.6%] left-[7.6%] right-[7.6%] h-[12.8%] bg-[#f7f7f7] rounded-[2px] px-2 py-1 flex flex-col justify-between pointer-events-none select-none overflow-hidden shadow-inner">
-        <div className="flex items-start justify-between gap-1 leading-none text-[#111827] font-mono">
-          <div className="min-w-0">
-            <div className="text-[7px] sm:text-[8px] font-black tracking-tight truncate">
-              2026 P+CARDER SERIES
-            </div>
-            <div className="text-[7px] sm:text-[8px] font-bold tracking-tight truncate mt-0.5">
-              {isSpecial ? 'SPECIAL EDITION' : 'MYSTERY PLAYER'}
-            </div>
+      {/* 2. 極簡上方標籤 */}
+      <div className="absolute top-[5.6%] left-[7.6%] right-[7.6%] h-[12.8%] bg-[#f7f7f7] rounded-[2px] px-2 py-1 flex items-center justify-between gap-1 pointer-events-none select-none overflow-hidden shadow-inner">
+        <div className="min-w-0 leading-tight text-[#111827] font-mono">
+          <div className="text-[7px] sm:text-[8px] font-black tracking-tight truncate">
+            P+CARDER
           </div>
-          <div className="text-right shrink-0">
-            <div className="text-[7px] sm:text-[8px] font-black">#PC-001</div>
-            <div className="text-[7px] sm:text-[8px] font-black mt-0.5">
-              {isSpecial ? 'GEM MT 10' : 'MINT 9'}
-            </div>
+          <div className="text-[6.5px] sm:text-[7.5px] font-bold text-slate-600 truncate">
+            {isSpecial ? 'SPECIAL' : 'MYSTERY'}
           </div>
         </div>
-
-        <div className="flex items-end justify-between gap-1 leading-none">
-          {/* 迷你條碼 */}
-          <div className="flex items-end gap-[1px] h-2.5 opacity-85">
-            <span className="w-[1px] h-full bg-black" />
-            <span className="w-[2px] h-full bg-black" />
-            <span className="w-[1px] h-full bg-black" />
-            <span className="w-[1.5px] h-full bg-black" />
-            <span className="w-[1px] h-full bg-black" />
-            <span className="w-[2px] h-full bg-black" />
-            <span className="w-[1px] h-full bg-black" />
-            <span className="w-[1px] h-full bg-black" />
-            <span className="w-[2px] h-full bg-black" />
-            <span className="w-[1px] h-full bg-black" />
+        <div className="text-right shrink-0 leading-tight text-[#111827] font-mono">
+          <div className="text-[7px] sm:text-[8px] font-black">
+            {isSpecial ? 'GEM 10' : 'MINT 9'}
           </div>
-
-          {/* P+Carder 專屬編號 */}
-          <span className="text-[7px] sm:text-[8px] font-mono font-black text-[#111827] tracking-tight tabular-nums">
-            PC2026888
-          </span>
         </div>
       </div>
 
-      {/* 3. 中間卡窗：替換為「隨機球員 普/特 卡」暗黑曜石 × 香檳金卡面 */}
+      {/* 3. 極簡暗黑曜石 × 香檳金卡面（僅保留品牌徽記、標題與價值） */}
       <div
         className={cn(
-          'absolute top-[25.2%] left-[11.2%] right-[11.2%] bottom-[6.8%] rounded-md overflow-hidden flex flex-col justify-between p-2.5 sm:p-3 border shadow-inner',
+          'absolute top-[25.2%] left-[11.2%] right-[11.2%] bottom-[6.8%] rounded-md overflow-hidden flex flex-col items-center justify-center p-2.5 sm:p-3 border text-center gap-2',
           isSpecial
-            ? 'bg-gradient-to-br from-[#1a1406] via-[#0a0f1c] to-[#140f04] border-amber-300/55'
-            : 'bg-gradient-to-br from-[#0e1526] via-[#0a0f1c] to-[#060912] border-amber-300/35'
+            ? 'bg-gradient-to-b from-[#171206] via-[#0a0f1c] to-[#080c16] border-amber-300/50'
+            : 'bg-gradient-to-b from-[#10182b] via-[#0a0f1c] to-[#070b14] border-white/15'
         )}
       >
-        {/* 柔和香檳金背景光暈 */}
         <div
           className={cn(
-            'absolute -inset-8 rounded-full blur-2xl opacity-25 group-hover:opacity-40 transition-opacity pointer-events-none',
-            isSpecial ? 'bg-amber-400' : 'bg-amber-300/60'
+            'absolute -inset-6 rounded-full blur-2xl opacity-20 group-hover:opacity-35 transition-opacity pointer-events-none',
+            isSpecial ? 'bg-amber-400' : 'bg-amber-300/45'
           )}
         />
 
-        {/* 卡面頂部標籤 */}
-        <div className="relative z-10 flex items-center justify-between w-full">
-          <span
-            className={cn(
-              'text-[8px] sm:text-[9px] font-black tracking-wider px-1.5 py-0.5 rounded border',
-              isSpecial
-                ? 'bg-amber-400/20 text-[#FDE68A] border-amber-300/45'
-                : 'bg-white/[0.06] text-[#FDE68A] border-white/15'
-            )}
-          >
-            {isSpecial ? '特卡' : '普/特卡'}
-          </span>
-          <PPlusIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FDE68A]" />
-        </div>
+        <PPlusIcon className="relative z-10 w-5 h-5 sm:w-6 sm:h-6 text-[#FDE68A]/90" />
 
-        {/* 中央主視覺與標題 */}
-        <div className="relative z-10 my-auto flex flex-col items-center justify-center text-center px-1">
-          <h3 className="font-headline font-black text-[11px] sm:text-xs md:text-sm tracking-tight leading-snug text-[#FDE68A] drop-shadow">
-            {displayTitle}
-          </h3>
-          <span className="text-[8px] sm:text-[9px] text-slate-400 font-bold tracking-widest mt-0.5 uppercase">
-            球員限定盲卡
-          </span>
-          {showBuybackHint && (
-            <span className="mt-1.5 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 text-[9px] sm:text-[10px] font-mono font-black text-[#FDE68A] tabular-nums">
-              價值 {buybackDiamonds} 鑽
-            </span>
-          )}
-        </div>
+        <h3 className="relative z-10 font-headline font-black text-[11px] sm:text-xs md:text-sm tracking-tight leading-snug text-[#FDE68A]">
+          {displayTitle}
+        </h3>
 
-        {/* 卡面底部認證 */}
-        <div className="relative z-10 flex items-center justify-between w-full pt-1 border-t border-white/[0.08] text-[8px]">
-          <span className="font-bold text-slate-400 flex items-center gap-0.5">
-            <ShieldCheck className="w-2.5 h-2.5 text-amber-300" />
-            <span>正版認證</span>
+        {showBuybackHint && (
+          <span className="relative z-10 px-2.5 py-0.5 rounded-full bg-amber-400/12 border border-amber-300/40 text-[9.5px] sm:text-[10.5px] font-mono font-black text-[#FDE68A] tabular-nums">
+            價值 {buybackDiamonds} 鑽
           </span>
-          <span className="text-[7px] text-amber-200/75 font-mono tracking-widest uppercase">
-            P+ CARDER
-          </span>
-        </div>
+        )}
       </div>
 
       {/* Stack Count Badge (if count > 1) */}

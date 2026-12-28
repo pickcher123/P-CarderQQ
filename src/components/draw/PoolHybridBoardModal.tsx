@@ -105,7 +105,7 @@ export function PoolHybridBoardModal({
         {/* 五色卡包即時抽中機率分佈 */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between text-xs font-black text-white">
-            <span>五色卡包即時機率分佈</span>
+            <span>各賞別即時機率分佈</span>
             <span className="text-[11px] font-mono text-slate-400 tabular-nums">
               有效剩餘總包數：{remainingPacks} 包
             </span>
@@ -129,7 +129,7 @@ export function PoolHybridBoardModal({
                           {t === 'A' || t === 'B'
                             ? '明池盲開（抽中後從該賞別隨機開出其一）'
                             : t === 'SP'
-                              ? '隱藏黑金包（抽中可實體寄送或 90% 點數回收）'
+                              ? '隱藏 SP賞（抽中可實體寄送或 90% 點數回收）'
                               : t === 'C'
                                 ? '標準化回血卡包'
                                 : '標準化保底卡包'}

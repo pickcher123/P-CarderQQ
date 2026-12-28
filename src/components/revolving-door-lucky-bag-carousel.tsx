@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React,{ useState,useEffect,useRef,useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { motion,useReducedMotion } from 'framer-motion';
+import { ChevronLeft,ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LuckyBagRedPacketCard } from '@/components/lucky-bag-red-packet-card';
 import type { LuckBagWithCount } from '@/app/(main)/lucky-bags/page';

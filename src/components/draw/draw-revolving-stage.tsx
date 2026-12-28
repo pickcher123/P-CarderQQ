@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Sparkles, Crown, Loader2, Heart, ArrowRight } from 'lucide-react';
+import { useState,useMemo,useRef,useEffect } from 'react';
+import { ChevronLeft,ChevronRight,Crown,Loader2,Heart } from 'lucide-react';
 import { SafeImage } from '@/components/safe-image';
-import { DiamondIcon, PPlusIcon, SportCategoryIcon, resolveSportCategoryKey } from '@/components/icons';
-import { getSafeRemaining, getSafeTotal } from '@/lib/draw-utils';
+import { DiamondIcon,PPlusIcon,SportCategoryIcon,resolveSportCategoryKey } from '@/components/icons';
+import { getSafeRemaining,getSafeTotal } from '@/lib/draw-utils';
 import { cn } from '@/lib/utils';
 
 interface DrawRevolvingStageProps {
@@ -278,29 +278,11 @@ export function DrawRevolvingStage({
         }}
         className="relative z-30 w-full max-w-2xl px-4 pt-1 pb-3 sm:pb-4 flex flex-col items-center text-center cursor-pointer group animate-in fade-in duration-300"
       >
-        {/* 頂部細緻系列標籤＋剩餘狀態 */}
+        {/* 頂部細緻系列標籤 */}
         <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.1] backdrop-blur-md mb-1.5">
           <SportCategoryIcon category={activeSportKey} className="w-3.5 h-3.5 shrink-0" />
           <span className="text-[10.5px] sm:text-[11px] font-bold tracking-wider text-slate-200">
             {activeTheme.badgeText}
-          </span>
-          {activePool.isFeatured && (
-            <>
-              <span className="text-white/20 text-[10px]">·</span>
-              <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-[#FDE68A]">
-                <Sparkles className="w-2.5 h-2.5 text-amber-300" />
-                精選
-              </span>
-            </>
-          )}
-          <span className="text-white/20 text-[10px]">·</span>
-          <span
-            className={cn(
-              'text-[10px] font-bold tabular-nums',
-              activeRemainPct <= 25 ? 'text-rose-300' : 'text-slate-400'
-            )}
-          >
-            剩 {activeRemainPct}%
           </span>
         </div>
 
@@ -693,26 +675,9 @@ export function DrawRevolvingStage({
         </div>
       </div>
 
-      {/* 底部焦點卡名微資訊 ＋ 明確進入開抽主按鈕（充裕間距不貼卡包） */}
-      <div className="relative z-30 mt-3.5 sm:mt-4 flex flex-col items-center gap-2.5 w-full px-4">
-        {activePrize?.cardName && activePrize.cardName !== activePool.name && (
-          <p className="text-[11px] sm:text-xs font-medium text-slate-400 truncate max-w-md text-center">
-            最大賞：<span className="text-slate-200 font-semibold">{activePrize.cardName}</span>
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() => onOpenPool(activePool)}
-          className="group/cta inline-flex items-center justify-center gap-2 h-10 sm:h-11 px-7 sm:px-8 rounded-full bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 [@media(hover:hover)]:hover:brightness-105 active:scale-[0.97] text-[#120d02] text-xs sm:text-sm font-black tracking-wide shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_10px_28px_rgba(245,158,11,0.28)] transition-[filter,transform,box-shadow] duration-150 ease-out-expo cursor-pointer"
-        >
-          <span>進入卡池・查看賞單</span>
-          <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5] transition-transform duration-200 ease-out-expo [@media(hover:hover)]:group-hover/cta:translate-x-0.5" />
-        </button>
-      </div>
-
       {/* 輪播指示點＋卡池計數 */}
       {pools.length > 1 && (
-        <div className="flex items-center justify-center gap-2 mt-3 pb-2">
+        <div className="flex items-center justify-center gap-2 mt-4 pb-2">
           <div className="flex items-center gap-1.5">
             {pools.slice(0, 15).map((p, i) => (
               <button

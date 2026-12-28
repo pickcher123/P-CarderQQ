@@ -397,7 +397,7 @@ export function HomeBigWinsShowcase() {
               {godPackWins.some((g) => g.isSealed) && (
                 <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
                   <Lock className="w-3 h-3 text-amber-300 shrink-0" />
-                  <span>為避免劇透影響抽卡樂趣，進行中卡池開出的大獎將以「神秘金包」封印，卡池完售後自動解封真實卡面</span>
+                  <span>為避免劇透影響抽卡樂趣，進行中卡池開出的大獎將以「神秘大獎」封印，卡池完售後自動解封真實卡面</span>
                 </div>
               )}
               <HorizontalCardTrack resetKey={`godpack-${godPackWins.length}`}>
@@ -419,7 +419,7 @@ export function HomeBigWinsShowcase() {
                       {item.isSealed ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/45 bg-amber-400/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#FDE68A]">
                           <Lock className="w-3 h-3 text-amber-300" />
-                          神秘金包・封印中
+                          神秘大獎・封印中
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10.5px] font-black text-emerald-300">
@@ -463,7 +463,7 @@ export function HomeBigWinsShowcase() {
                             GOLD PACK SEALED
                           </div>
                           <div className="text-sm font-black bg-gradient-to-r from-[#FFFBEB] via-[#FDE68A] to-amber-400 bg-clip-text text-transparent">
-                            神秘金包已開出
+                            神秘大獎已開出
                           </div>
                           <div className="text-[10.5px] text-slate-400 px-2">
                             卡池完售後自動公開卡面
@@ -499,7 +499,7 @@ export function HomeBigWinsShowcase() {
                     )}
 
                     <div className="text-xs font-bold text-slate-100 line-clamp-2 min-h-[2rem] leading-snug mb-2">
-                      {item.isSealed ? `【${item.poolName}】神秘金包` : item.prize}
+                      {item.isSealed ? `【${item.poolName}】神秘大獎` : item.prize}
                     </div>
 
                     <div className="mt-auto pt-2 border-t border-white/[0.08] space-y-1">
@@ -658,7 +658,7 @@ export function HomeBigWinsShowcase() {
                     {selectedGodPack.isSealed ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 border border-amber-300/45 px-2.5 py-0.5 text-[11px] font-black text-[#FDE68A]">
                         <Lock className="w-3 h-3" />
-                        神秘金包・封印防劇透
+                        神秘大獎・封印防劇透
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 px-2.5 py-0.5 text-[11px] font-black text-emerald-300">
@@ -674,7 +674,7 @@ export function HomeBigWinsShowcase() {
                   </div>
                   <DialogTitle className="text-base font-black text-white leading-snug pt-1">
                     {selectedGodPack.isSealed
-                      ? `【${selectedGodPack.poolName}】神秘金包`
+                      ? `【${selectedGodPack.poolName}】神秘大獎`
                       : selectedGodPack.prize}
                   </DialogTitle>
                   <DialogDescription className="text-xs text-slate-400">

@@ -1,21 +1,18 @@
 'use client';
 
-import { useCollection, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
-import { collection, query, where, orderBy, doc } from 'firebase/firestore';
+import { useCollection,useFirestore,useMemoFirebase } from '@/firebase';
+import { collection,query,where } from 'firebase/firestore';
 import Link from 'next/link';
 import { SafeImage } from '@/components/safe-image';
-import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
-import { 
-  Users, Users2, Info, ChevronDown, ChevronUp, Sparkles, Gem, ChevronRight, 
-  Package, Trophy, Settings, Disc3, Monitor, Radio, ShieldCheck, Target, 
-  Dices, Percent, Award, Coins 
+import {
+  Users,ChevronDown,ChevronUp,Gem,Trophy,Settings,Radio,ShieldCheck,Target,
+  Dices,Award
 } from 'lucide-react';
 import { PPlusIcon } from '@/components/icons';
-import { useMemo, useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { useMemo,useState } from 'react';
+import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useSystemConfig } from '@/components/providers/system-config-provider';

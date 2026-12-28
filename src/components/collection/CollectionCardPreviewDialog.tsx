@@ -42,11 +42,6 @@ export function CollectionCardPreviewDialog({
                     {previewCard.category}
                   </span>
                 )}
-                {previewCard.serialNumber && previewCard.serialNumber !== '0000' && (
-                  <span className="bg-white/[0.05] text-slate-200 border border-white/[0.12] text-[10px] font-mono font-bold px-2 py-0.5 rounded-full tabular-nums">
-                    #{previewCard.serialNumber}
-                  </span>
-                )}
               </div>
               <h2 className="text-base sm:text-xl font-black font-headline tracking-tight text-white uppercase max-w-xs text-center leading-snug drop-shadow-md">
                 {previewCard.name}

@@ -201,8 +201,8 @@ export async function GET() {
           godPackWins.push({
             id: docSnap.id,
             username: maskDisplayName(d.username),
-            action: '開出神秘金包',
-            prize: '神秘金包大獎（完售後解封）',
+            action: '開出神秘大獎',
+            prize: '神秘大獎（完售後解封）',
             prizeImageUrl: '',
             rarity: String(d.rarity || 'legendary'),
             poolId: matchedPool?.id || poolIdStr || undefined,

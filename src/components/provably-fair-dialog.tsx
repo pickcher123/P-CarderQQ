@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React,{ useState } from 'react';
 import Link from 'next/link';
 import {
   Dialog,
@@ -10,7 +10,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { ShieldCheck, Hash, UserCheck, Lock, ExternalLink, Sparkles, CheckCircle2, ArrowRight } from 'lucide-react';
+import { ShieldCheck,Hash,UserCheck,Lock,CheckCircle2,ArrowRight } from 'lucide-react';
 
 interface ProvablyFairDialogProps {
   trigger?: React.ReactNode;

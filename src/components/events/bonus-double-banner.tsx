@@ -1,19 +1,18 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState,useEffect,useMemo } from 'react';
 import Link from 'next/link';
-import { Sparkles, Flame, Clock, Gift, ArrowRight, Wallet, Layers, ChevronRight, X } from 'lucide-react';
-import { PPlusIcon } from '@/components/icons';
+import { Flame,Clock,Gift,ArrowRight,Wallet,Layers,ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { MarqueeContainer } from '@/components/ui/marquee-container';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, where, limit } from 'firebase/firestore';
+import { useFirestore,useCollection,useMemoFirebase,useUser } from '@/firebase';
+import { collection,query,where,limit } from 'firebase/firestore';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import type { DailyMission } from '@/types/missions';
-import { DEFAULT_BONUS_EVENT, isBonusEventActive, getBonusMultiplier, type BonusEventConfig } from '@/lib/bonus-event';
+import { DEFAULT_BONUS_EVENT,isBonusEventActive,type BonusEventConfig } from '@/lib/bonus-event';
 
 interface BonusDoubleBannerProps {
   onOpenPromoModal?: () => void;

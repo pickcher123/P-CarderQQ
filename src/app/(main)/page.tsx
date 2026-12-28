@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui/button';
-import { ChevronRight, Sparkles, Calendar, Megaphone, ArrowRight, Flame } from 'lucide-react';
+import { ChevronRight, Sparkles, Calendar, Megaphone, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUser, useRequest, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy, limit } from 'firebase/firestore';
@@ -18,18 +18,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { SafeImage } from '@/components/safe-image';
 import { HeroStageFloor } from '@/components/hero-stage-floor';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from '@/components/ui/carousel';
-import type { CardPool, CardItem } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 import { claimCommunityFreeDraw } from '@/lib/promo-draw-service';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
-import { usePoolCardsMap } from '@/lib/pool-cards-cache';
-import { usePublicPools } from '@/hooks/use-public-pools';
 import { OFFICIAL_NEWS_LIST } from '@/lib/default-news';
 
 const NewsPopup = dynamic(() => import('@/components/news-popup').then(m => m.NewsPopup), { ssr: false });
 const NewsHeroPopupModal = dynamic(() => import('@/components/news/OpeningKobeDmBanner').then(m => m.NewsHeroPopupModal), { ssr: false });
 const FloatingCardsBackground = dynamic(() => import('@/components/floating-cards-background').then(m => m.FloatingCardsBackground), { ssr: false });
-const PoolCard = dynamic(() => import('@/components/pool-card').then(m => m.PoolCard), { ssr: false });
 const WhyChooseBentoGrid = dynamic(() => import('@/components/home/WhyChooseBentoGrid').then(m => m.WhyChooseBentoGrid), { ssr: false });
 const HomeBigWinsShowcase = dynamic(() => import('@/components/home/HomeBigWinsShowcase').then(m => m.HomeBigWinsShowcase), { ssr: false });
 const GetYourPackModal = dynamic(() => import('@/components/home/GetYourPackModal').then(m => m.GetYourPackModal), { ssr: false });
@@ -73,11 +69,6 @@ export default function Home() {
     return query(collection(firestore, 'news'), orderBy('createdAt', 'desc'), limit(30));
   }, [firestore]);
 
-  const drawCategoriesQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return collection(firestore, 'drawCategories');
-  }, [firestore]);
-
   const { data: newsItems, isLoading: isLoadingNews } = useRequest<NewsItem[]>(newsQuery);
 
   const effectiveNews = useMemo(() => {
@@ -93,40 +84,6 @@ export default function Home() {
       return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
     }).slice(0, 10);
   }, [newsItems]);
-
-  const { data: rawFeaturedPools } = usePublicPools<CardPool>({ limit: 16 });
-  const featuredPools = useMemo(() => {
-    if (!rawFeaturedPools) return [];
-    const now = Math.floor(Date.now() / 1000);
-    const toSec = (v: any): number => {
-      if (!v) return 0;
-      if (typeof v?.seconds === 'number') return v.seconds;
-      if (typeof v?.toMillis === 'function') return Math.floor(v.toMillis() / 1000);
-      const t = Date.parse(String(v));
-      return Number.isFinite(t) ? Math.floor(t / 1000) : 0;
-    };
-    return rawFeaturedPools
-      .filter((p: any) => {
-        if (p.isActive === false || p.status === 'draft' || p.isVipOnly) return false;
-        const rem = typeof p.remainingPacks === 'number' && Number.isFinite(p.remainingPacks)
-          ? p.remainingPacks
-          : ((p.cards || []).reduce((s: number, c: any) => s + Math.max(0, Number(c?.quantity || 0)), 0) +
-             (p.pointPrizes || []).reduce((s: number, pt: any) => s + Math.max(0, Number(pt?.quantity || 0)), 0));
-        if (rem <= 0) return false;
-        if (p.expiresAt && typeof p.expiresAt.seconds === 'number' && p.expiresAt.seconds <= now) return false;
-        return true;
-      })
-      .sort((a: any, b: any) => {
-        const aIsFeat = Boolean(a.isFeatured);
-        const bIsFeat = Boolean(b.isFeatured);
-        if (aIsFeat !== bIsFeat) return aIsFeat ? -1 : 1;
-        const aFeat = toSec(a.featuredAt) || toSec(a.createdAt);
-        const bFeat = toSec(b.featuredAt) || toSec(b.createdAt);
-        return bFeat - aFeat;
-      })
-      .slice(0, 4);
-  }, [rawFeaturedPools]);
-  const { data: drawCategories } = useRequest<{ id: string; name: string }[]>(drawCategoriesQuery);
 
   const { systemConfig } = useSystemConfig();
   const { userProfile } = useUserProfile();
@@ -189,9 +146,6 @@ export default function Home() {
       window.open(targetUrl, '_blank', 'noopener,noreferrer');
     }
   };
-
-  // 只按需載入首頁熱門推薦卡池實際用到的卡片，並與抽卡頁共享記憶體快取
-  const allCardsMap = usePoolCardsMap(firestore, featuredPools) as unknown as Map<string, CardItem>;
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -291,53 +245,6 @@ export default function Home() {
         {/* 底部平滑過渡流光帶 */}
         <div className="absolute bottom-0 inset-x-0 h-16 bg-gradient-to-t from-background/90 to-transparent pointer-events-none z-[5]" />
       </section>
-
-      {/* 首頁熱門推薦卡池 */}
-      {featuredPools && featuredPools.length > 0 && (
-        <section className="py-6 sm:py-10 container px-3 sm:px-4 max-w-7xl mx-auto">
-          <div className="flex items-end justify-between gap-4 pb-4 mb-6 sm:mb-8 border-b border-slate-800/80">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 shrink-0">
-                <Flame className="w-5 h-5 text-amber-400" />
-              </div>
-              <div className="space-y-0.5">
-                <h2 className="text-lg sm:text-2xl font-bold font-headline tracking-tight text-white">
-                  熱門推薦卡池
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-400">實體現貨即時開包 · 機率公開透明</p>
-              </div>
-            </div>
-
-            <Button variant="ghost" asChild className="h-9 px-4 rounded-full bg-[#0a0f1c]/60 backdrop-blur-md [@media(hover:hover)]:hover:bg-amber-400/[0.14] border border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/45 font-bold text-[#FDE68A] [@media(hover:hover)]:hover:text-amber-200 text-xs sm:text-sm shrink-0">
-              <Link href="/draw" className="flex items-center gap-1 whitespace-nowrap">
-                <span>查看全部</span>
-                <ChevronRight className="h-4 w-4" />
-              </Link>
-            </Button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-7 max-w-md sm:max-w-none mx-auto">
-            {featuredPools.map((pool) => (
-              <div key={pool.id} className="relative w-full pt-3.5 sm:pt-4">
-                {(pool as any).isFeatured && (
-                  <div className="absolute top-0.5 sm:top-1 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-[10.5px] tracking-wider ring-2 ring-[#0a0f1c] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_6px_16px_rgba(245,158,11,0.35)] whitespace-nowrap">
-                      <Sparkles className="w-3 h-3 fill-[#120d02] stroke-[#120d02]" />
-                      <span>精選卡池</span>
-                    </div>
-                  </div>
-                )}
-                <PoolCard
-                  pool={pool as any}
-                  allCardsMap={allCardsMap}
-                  userProfile={userProfile}
-                  categoryName={drawCategories?.find(c => c.id === (pool as any).categoryId)?.name}
-                />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* 為什麼選擇 P+Carder */}
       <WhyChooseBentoGrid 

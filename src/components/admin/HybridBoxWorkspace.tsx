@@ -80,7 +80,7 @@ export function HybridBoxWorkspace({
         <div className="flex items-center gap-2.5">
           <div className="w-[3px] h-7 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
           <div>
-            <h3 className="text-lg font-black text-slate-900">五色卡包獎項與成本配置</h3>
+            <h3 className="text-lg font-black text-slate-900">各賞別獎項與成本配置</h3>
             <p className="text-xs text-slate-500">
               直接將卡片加入指定顏色的卡包，系統會即時連動計算該卡包單價、小計與整池還元率
             </p>
@@ -397,11 +397,11 @@ export function HybridBoxWorkspace({
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="SP" className="text-xs font-bold">SP 賞（黑金包）</SelectItem>
-                              <SelectItem value="A" className="text-xs font-bold">A 賞（金包）</SelectItem>
-                              <SelectItem value="B" className="text-xs font-bold">B 賞（銀包）</SelectItem>
-                              <SelectItem value="C" className="text-xs font-bold">C 賞（銅包）</SelectItem>
-                              <SelectItem value="D" className="text-xs font-bold">D 賞（星光包）</SelectItem>
+                              <SelectItem value="SP" className="text-xs font-bold">SP賞</SelectItem>
+                              <SelectItem value="A" className="text-xs font-bold">A賞</SelectItem>
+                              <SelectItem value="B" className="text-xs font-bold">B賞</SelectItem>
+                              <SelectItem value="C" className="text-xs font-bold">C賞</SelectItem>
+                              <SelectItem value="D" className="text-xs font-bold">D賞</SelectItem>
                             </SelectContent>
                           </Select>
 

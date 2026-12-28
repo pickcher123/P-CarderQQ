@@ -1,13 +1,13 @@
 
 'use client';
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card,CardContent,CardHeader,CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { History, CheckCircle2, ChevronLeft, Zap, ShieldCheck, Palette, Bug, Globe, Crown, Search, Calculator } from 'lucide-react';
+import { History,CheckCircle2,ChevronLeft,Zap,ShieldCheck,Palette,Bug,Globe } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { APP_VERSION, getAppVersionFromSystem } from '@/lib/version';
+import { getAppVersionFromSystem } from '@/lib/version';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 
 interface ChangeLogItem {
@@ -19,7 +19,19 @@ interface ChangeLogItem {
 
 const changelogData: ChangeLogItem[] = [
   {
-    version: "OPEN BETA 15.9.3 (最新更新)",
+    version: "OPEN BETA 16.7 (最新更新)",
+    title: "每日免費賓果大樂透、24H 智慧 AI 客服、首頁神卡大獎秀、新手圖解導覽與伺服器端防透視明池盲包全面升級",
+    type: "feature",
+    changes: [
+      "🎯 每日免費賓果大樂透（Daily Bingo）全新上線：每日開放免費選號參與開獎（每晚 21:00 開出多階鑽石好禮，頭獎最高 300 鑽），同步公開歷史中獎名單與加密開獎雜湊，天天免費拼手氣。",
+      "🤖 24H 智慧 AI 客服助手登場（站內 × LINE 雙通道）：內建專屬小幫手即時解答出貨日與運費、卡片買回折數、玩法規則與公平驗證，登入後更支援一鍵查詢個人出貨訂單進度，並無縫銜接真人客服。",
+      "🏆 首頁「近期神卡大獎秀」× 許願／一番賞互動新手導覽：首頁新增即時大獎展廳輪播，同步展示 Wish Pack 與 GodPack 真實神卡開箱戰績；進入抽卡專區前提供 3 步驟圖像化快速指南，新手 10 秒上手。",
+      "🛡️ 伺服器端「防透視明池盲包」架構升級（Anti-Peek API）：全面強化卡池資料安全邊界，未完售前嚴格隔離單張卡片剩餘明細與未解封隱藏 SP 卡真身，僅透過安全 API 公開各包色剩餘總數與即時機率，徹底杜絕抓包透視。",
+      "✉️ 雙向站內信箱 × 卡展分享圖卡 × 全站體驗精修：新增會員雙向站內信收發中心、卡展日曆鄰近距離定位與一鍵生成黑金卡展情報分享圖卡；同步新增許願／一番賞隨時可開啟的圖解教學與單卡詳情視窗，行動端導覽與儲值體驗全面精修。"
+    ]
+  },
+  {
+    version: "OPEN BETA 15.9.3",
     title: "一番賞撿漏警報、許願卡包懶人組合、大獎 9:16 炫耀戰績圖、首儲加贈抽卡券、永久會員編號與全站體驗減法精修",
     type: "feature",
     changes: [

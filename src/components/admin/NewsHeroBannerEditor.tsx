@@ -340,7 +340,7 @@ export function NewsHeroBannerEditor() {
                 <Input
                   value={config.cardBadgeText}
                   onChange={(e) => setConfig((prev) => ({ ...prev, cardBadgeText: e.target.value }))}
-                  placeholder="例：A 賞・金包大獎"
+                  placeholder="例：A賞・頂級大獎"
                   className="h-10 rounded-xl border-slate-200 text-xs font-bold bg-white text-slate-900"
                 />
               </div>

@@ -5,7 +5,7 @@ import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyUserRequest } from '@/lib/server-auth';
 import { cleanFirestoreData } from '@/lib/utils';
 import { computeDisplayCardValue, computeStandardBuybackDiamonds } from '@/lib/wish-pack-math';
-import { extractAllCardFields } from '@/lib/wish-pack-sync';
+import { extractAllCardFields, fetchActiveDrawPoolCardIds } from '@/lib/wish-pack-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +32,8 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+
+    const activeDrawPoolCardIds = await fetchActiveDrawPoolCardIds(db);
 
     const txResult = await db.runTransaction(async (tx) => {
       const userRef = db.collection('users').doc(uid);
@@ -72,6 +74,11 @@ export async function POST(req: Request) {
       let stock = Number(cardData.stock || 0);
 
       if (sourceCardId) {
+        if (activeDrawPoolCardIds.has(cardId) || activeDrawPoolCardIds.has(sourceCardId)) {
+          const err: any = new Error('此卡片目前已上架於一番賞卡池，無法於許願池兌換。');
+          err.code = 'STOCK_EMPTY';
+          throw err;
+        }
         const srcSnap = await tx.get(db.collection('allCards').doc(sourceCardId));
         const live = extractAllCardFields(srcSnap.exists ? (srcSnap.data() as Record<string, any>) : undefined);
         if (!live.exists || live.isSold) {

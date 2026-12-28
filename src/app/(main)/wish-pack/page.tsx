@@ -1,34 +1,28 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
+import { useCallback,useEffect,useMemo,useRef,useState,Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
-import { useAuth, useFirestore, useUser } from '@/firebase';
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
+import { useAuth,useUser } from '@/firebase';
 import {
   Sparkles,
   Zap,
   Check,
   X,
-  Search,
-  ShieldCheck,
+  Search,ChevronLeft,
   ChevronRight,
-  ChevronLeft,
-  ChevronDown,
   AlertCircle,
   Loader2,
   Gem,
-  Info,
   Lock,
-  ArrowLeft,
-  ArrowUp,
   ArrowUpDown,
-  Heart,
-  Bookmark,
   Share2,
-  Trash2,
   ZoomIn,
-  RotateCw,
+  HelpCircle,
+  Crosshair,
+  Swords,Eye,
+  Heart,
+  Trash2
 } from 'lucide-react';
 import {
   DEFAULT_WISH_PACK_RTP,
@@ -39,25 +33,25 @@ import {
   calculateWishPackByPrice,
   calculateWishPackByProb,
   computeDPhysicalCardProb,
-  computeDisplayCardValue,
   computeSharedPoolAverages,
   computeStandardBuybackDiamonds,
-  getLegalPriceRange,
-  getMaxTotalValueForDifficulty,
+  getLegalPriceRange,getWishDrawDiscountLabel,
+  getWishDrawTotalCost,
   rebalanceCustomProbs,
   snapToPriceStep,
-  type WishPackRtpConfig,
+  type SharedPoolAverages,
+  type WishPackRtpConfig
 } from '@/lib/wish-pack-math';
-import { WishDifficultySelector } from '@/components/wish-pack/WishDifficultySelector';
-import { WishIntroGate } from '@/components/wish-pack/WishIntroGate';
-import { WishComboSelector, type WishComboOption } from '@/components/wish-pack/WishComboSelector';
+import { WishCardDetailModal,type UnifiedWishCard } from '@/components/wish-pack/WishCardDetailModal';
+import { WishPackGuideModal,WISHPACK_GUIDE_DISMISSED_KEY } from '@/components/wish-pack/WishPackGuideModal';
 import type { WishDrawResponseData } from '@/components/wish-pack/WishPackOpeningModal';
-
-function isReservationActive(reservedUntil?: string | null): boolean {
-  if (!reservedUntil) return false;
-  const ms = Date.parse(reservedUntil);
-  return Number.isFinite(ms) && ms > Date.now();
-}
+import type {
+  WishCatalogCard,
+  WishDifficulty,
+  WishSharedPoolItem,
+  WishSportCategory,
+  WishUserEnergyState,
+} from '@/types/wish-pack';
 
 const PurchasePointsDialog = dynamic(
   () => import('@/components/purchase-points-dialog').then((m) => m.PurchasePointsDialog),
@@ -67,14 +61,22 @@ const WishPackOpeningModal = dynamic(
   () => import('@/components/wish-pack/WishPackOpeningModal').then((m) => m.WishPackOpeningModal),
   { ssr: false }
 );
-import type {
-  WishCatalogCard,
-  WishDifficulty,
-  WishPriceTier,
-  WishSharedPoolItem,
-  WishSportCategory,
-  WishUserEnergyState,
-} from '@/types/wish-pack';
+
+type PlayMode = 'sniper' | 'duel';
+type TierFilter = 'all' | 'A' | 'B' | 'C';
+
+interface SavedWishPreset {
+  id: string;
+  playMode: PlayMode;
+  sport: WishSportCategory;
+  cardIds: string[];
+  singlePrice: number;
+  customProbs?: Record<string, number>;
+  previewCards: Array<{ id: string; title: string; imageUrl: string; value: number }>;
+  savedAt: number;
+}
+
+const MAX_SAVED_WISH_PRESETS = 12;
 
 const SPORT_FILTERS: { id: WishSportCategory; label: string }[] = [
   { id: 'basketball', label: '籃球' },
@@ -84,43 +86,53 @@ const SPORT_FILTERS: { id: WishSportCategory; label: string }[] = [
   { id: 'other', label: '其他' },
 ];
 
-const DESKTOP_PAGE_SIZE = 10;
-const MOBILE_PAGE_SIZE = 8;
-const FAVORITES_STORAGE_KEY = 'pcarder_wish_favorites_v1';
-const PRESETS_STORAGE_KEY = 'pcarder_wish_presets_v1';
-const INTRO_DISMISSED_STORAGE_KEY = 'pcarder_wish_pack_intro_dismissed_v1';
+const MAX_SNIPER_MULTI_CARDS = 10;
+const MAX_DUEL_CARDS = 10;
+const MAX_PACK_TOTAL_VALUE = 150_000;
 
-interface SavedWishPreset {
-  id: string;
-  name: string;
-  difficulty?: WishDifficulty;
-  cardIds: string[];
-  singlePrice: number;
-  mode: 'price' | 'prob';
-  targetProbPct: number;
-  customProbs?: Record<string, number>;
-  createdAt: number;
+function isReservationActive(reservedUntil?: string | null): boolean {
+  if (!reservedUntil) return false;
+  const ms = Date.parse(reservedUntil);
+  return Number.isFinite(ms) && ms > Date.now();
 }
 
-function WishPackPageContent() {
+function formatCompactPrice(val: number): string {
+  const n = Math.round(Number(val || 0));
+  if (n >= 10000) {
+    const wan = Math.round((n / 10000) * 10) / 10;
+    return `${wan % 1 === 0 ? wan.toFixed(0) : wan.toFixed(1)}萬`;
+  }
+  return n.toLocaleString();
+}
+
+function getEffectiveSinglePriceRange(
+  cards: UnifiedWishCard[],
+  difficulty: WishDifficulty,
+  sharedAvg: SharedPoolAverages,
+  rtpConfig: WishPackRtpConfig
+) {
+  const baseRange = getLegalPriceRange(cards, difficulty, rtpConfig);
+  let minPrice = snapToPriceStep(baseRange.minPrice, baseRange.minPrice, baseRange.maxPrice);
+  const maxPrice = snapToPriceStep(baseRange.maxPrice, minPrice, baseRange.maxPrice);
+
+  // 確保最低價亦符合 noFillerFloor（避免按了最低檔出現價格跳動）
+  const checkMin = calculateWishPackByPrice(cards, minPrice, sharedAvg, rtpConfig, difficulty);
+  if (checkMin.singlePrice > minPrice) {
+    minPrice = Math.min(maxPrice, snapToPriceStep(checkMin.singlePrice, baseRange.minPrice, baseRange.maxPrice));
+  }
+  return { minPrice, maxPrice: Math.max(minPrice, maxPrice) };
+}
+
+function WishPackSniperPageContent() {
   const auth = useAuth();
-  const firestore = useFirestore();
   const { user } = useUser();
   const searchParams = useSearchParams();
 
+  // === 核心資料 ===
   const [loading, setLoading] = useState(true);
   const [catalog, setCatalog] = useState<WishCatalogCard[]>([]);
   const [sharedPools, setSharedPools] = useState<WishSharedPoolItem[]>([]);
-  const [rawPopularCombos, setRawPopularCombos] = useState<
-    Array<{ difficulty: WishDifficulty; cardIds: string[]; singlePrice: number; totalDraws: number }>
-  >([]);
-  const [dailyRandomNonce, setDailyRandomNonce] = useState(0);
-  const [activeComboId, setActiveComboId] = useState<string | null>(null);
-  const comboHubRef = useRef<HTMLDivElement | null>(null);
-  const workbenchRef = useRef<HTMLDivElement | null>(null);
   const [rtpConfig, setRtpConfig] = useState<WishPackRtpConfig>(DEFAULT_WISH_PACK_RTP);
-  const [tierModalOpen, setTierModalOpen] = useState<'B' | 'C' | 'D' | null>(null);
-  const [tierModalSort, setTierModalSort] = useState<'desc' | 'asc'>('desc');
   const [userState, setUserState] = useState<WishUserEnergyState | null>(null);
   const [userPoints, setUserPoints] = useState<number | null>(null);
   const [userBonusPoints, setUserBonusPoints] = useState<number | null>(null);
@@ -130,187 +142,144 @@ function WishPackPageContent() {
     freeRemainingToday: number;
   } | null>(null);
 
-  // 難度選擇（null = 顯示初級/中級/高級三難度選擇大廳）
-  const [difficulty, setDifficulty] = useState<WishDifficulty | null>(null);
-  // 新手教學導覽閘門（checking = 讀取本地略過設定中，show = 顯示教學，dismissed = 進入難度選擇）
-  const [introGate, setIntroGate] = useState<'checking' | 'show' | 'dismissed'>('checking');
+  // === 雙模式狀態（預設直接進入「🎯 狙擊模式」，一開始即可自由複選 1～10 張、上限 15 萬）===
+  const [playMode, setPlayMode] = useState<PlayMode>('sniper');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [singlePrice, setSinglePrice] = useState<number>(300);
+  const [priceDraft, setPriceDraft] = useState<string>('');
+  const [editingPrice, setEditingPrice] = useState(false);
+  const [probDraft, setProbDraft] = useState<string>('');
+  const [editingProb, setEditingProb] = useState(false);
+  const [customProbs, setCustomProbs] = useState<Record<string, number>>({});
+  const [drawCount, setDrawCount] = useState<1 | 3 | 10>(1);
 
-  const urlDifficulty = searchParams.get('difficulty');
-  useEffect(() => {
-    if (urlDifficulty === 'beginner' || urlDifficulty === 'intermediate' || urlDifficulty === 'advanced') {
-      setDifficulty(urlDifficulty);
-    } else {
-      setDifficulty(null);
-    }
-  }, [urlDifficulty]);
+  // === 篩選狀態 ===
+  const [sportFilter, setSportFilter] = useState<WishSportCategory>('basketball');
+  const [tierFilter, setTierFilter] = useState<TierFilter>('all');
+  const [redeemableOnly, setRedeemableOnly] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [currentPage, setCurrentPage] = useState(1);
+  // 依螢幕欄數固定每頁精準顯示「一行卡片」（手機 2×1=2 張、筆電 3×1=3 張、大螢幕 4×1=4 張）
+  const [pageSize, setPageSize] = useState<number>(4);
+  const [wallDragX, setWallDragX] = useState(0);
+  const cardWallRef = useRef<HTMLDivElement | null>(null);
+  const wallTouchRef = useRef<{ startX: number; startY: number; swiped: boolean } | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const syncCols = () => {
+      const w = window.innerWidth;
+      if (w >= 1280) setPageSize(4); // xl: 4 cols × 1 row
+      else if (w >= 640) setPageSize(3); // sm~lg: 3 cols × 1 row
+      else setPageSize(2); // mobile: 2 cols × 1 row
+    };
+    syncCols();
+    window.addEventListener('resize', syncCols);
+    return () => window.removeEventListener('resize', syncCols);
+  }, []);
+
+  // === 彈窗與互動狀態 ===
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [showGuideModal, setShowGuideModal] = useState(false);
+  const [showPresetsModal, setShowPresetsModal] = useState(false);
+  const [savedPresets, setSavedPresets] = useState<SavedWishPreset[]>([]);
+  const [detailCard, setDetailCard] = useState<UnifiedWishCard | null>(null);
+  const [poolPreviewTier, setPoolPreviewTier] = useState<'B' | 'C' | 'D' | null>(null);
+  const [redeemConfirmCard, setRedeemConfirmCard] = useState<UnifiedWishCard | null>(null);
+  const [redeemingId, setRedeemingId] = useState<string | null>(null);
+  const [lockingId, setLockingId] = useState<string | null>(null);
+  const [openingModalOpen, setOpeningModalOpen] = useState(false);
+  const [openingInitialCount, setOpeningInitialCount] = useState<1 | 3 | 10>(1);
+  const [topUpOpen, setTopUpOpen] = useState(false);
+  const [topUpShortfall, setTopUpShortfall] = useState<number | undefined>(undefined);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const toastTimerRef = useRef<number | null>(null);
+  const pendingRemoveIdsRef = useRef<string[]>([]);
+  const sessionHitCountsRef = useRef<Map<string, number>>(new Map());
+  const sharedUrlAppliedRef = useRef(false);
+
+  const showToast = useCallback((type: 'success' | 'error', text: string) => {
+    setToast({ type, text });
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 4000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  // === 首次進站自動彈出 3 步驟圖像玩法說明跳窗（勾選「以後不再顯示」即略過）===
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
     try {
-      const dismissed = window.localStorage.getItem(INTRO_DISMISSED_STORAGE_KEY) === '1';
-      setIntroGate(dismissed ? 'dismissed' : 'show');
+      const dismissed = window.localStorage.getItem(WISHPACK_GUIDE_DISMISSED_KEY) === '1';
+      if (!dismissed) {
+        setShowGuideModal(true);
+      }
     } catch {
-      setIntroGate('show');
+      setShowGuideModal(true);
     }
   }, []);
 
-  const handleContinueFromIntro = useCallback((dontShowAgain: boolean) => {
-    if (dontShowAgain && typeof window !== 'undefined') {
+  const handleCloseGuideModal = useCallback(() => {
+    if (typeof window !== 'undefined') {
       try {
-        window.localStorage.setItem(INTRO_DISMISSED_STORAGE_KEY, '1');
+        window.localStorage.setItem(WISHPACK_GUIDE_DISMISSED_KEY, '1');
       } catch {
         // ignore storage quota errors
       }
     }
-    setIntroGate('dismissed');
+    setShowGuideModal(false);
   }, []);
 
-  const selectDifficulty = (next: WishDifficulty) => {
-    const defaultPrice = next === 'beginner' ? 200 : next === 'advanced' ? 5000 : 1000;
-    const defaultProb = next === 'advanced' ? 15 : next === 'beginner' ? 5 : 2;
-    setDifficulty(next);
-    setSelectedIds([]);
-    setActiveComboId(null);
-    setDailyRandomNonce(0);
-    setMobileStep(1);
-    setCatalogPage(1);
-    setMode('price');
-    setSinglePrice(defaultPrice);
-    setSinglePriceInput(String(defaultPrice));
-    setTargetProbPct(defaultProb);
-    setTargetProbInput(String(defaultProb));
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      url.searchParams.set('difficulty', next);
-      window.history.pushState(null, '', url.toString());
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
-  const scrollToWorkbench = useCallback(() => {
-    if (typeof window === 'undefined') return;
-    window.requestAnimationFrame(() => {
-      window.setTimeout(() => {
-        workbenchRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 40);
-    });
-  }, []);
-
-  const scrollToComboHub = useCallback(() => {
-    if (typeof window === 'undefined') return;
-    window.requestAnimationFrame(() => {
-      comboHubRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  }, []);
-
-  const backToDifficultyHub = () => {
-    setDifficulty(null);
-    setSelectedIds([]);
-    setMobileStep(1);
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('difficulty');
-      window.history.pushState(null, '', url.toString());
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
-  const activeDifficulty: WishDifficulty = difficulty || 'intermediate';
-  const isBeginner = activeDifficulty === 'beginner';
-  const isAdvanced = activeDifficulty === 'advanced';
-  const maxTargetProbPct = isAdvanced
-    ? WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT
-    : isBeginner
-    ? Math.round(WISH_PACK_CONFIG.MAX_PROB_BEGINNER_B * 100)
-    : Math.round(WISH_PACK_CONFIG.MAX_PROB_A * 100);
-  const maxCardsForDiff = isBeginner ? WISH_PACK_CONFIG.BEGINNER_MAX_CARDS : WISH_PACK_CONFIG.MAX_CARDS;
-  const maxTotalValueForDiff = getMaxTotalValueForDifficulty(activeDifficulty);
-
-  // 篩選、排序與分頁
-  const [sportFilter, setSportFilter] = useState<WishSportCategory>('basketball');
-  const [advancedTierFilter, setAdvancedTierFilter] = useState<'all' | 'A' | 'B'>('all');
-  const [beginnerTierFilter, setBeginnerTierFilter] = useState<'all' | 'B' | 'C'>('all');
-  const [customProbs, setCustomProbs] = useState<Record<string, number>>({});
-  const [customProbDrafts, setCustomProbDrafts] = useState<Record<string, string>>({});
-  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
-  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
-  const [savedPresets, setSavedPresets] = useState<SavedWishPreset[]>([]);
-  const [showSavePresetInput, setShowSavePresetInput] = useState(false);
-  const [presetNameInput, setPresetNameInput] = useState('');
-  const [showPresetsDrawer, setShowPresetsDrawer] = useState(false);
-  const [mobileSelectedExpanded, setMobileSelectedExpanded] = useState(false);
-  const [sharedUrlApplied, setSharedUrlApplied] = useState(false);
-  const [zoomCard, setZoomCard] = useState<WishCatalogCard | null>(null);
-  const [zoomSide, setZoomSide] = useState<'front' | 'back'>('front');
-  const [zoomBackError, setZoomBackError] = useState(false);
-  const [redeemConfirmCard, setRedeemConfirmCard] = useState<WishCatalogCard | null>(null);
-  const hasRestoredSavedRef = useRef(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [priceSort, setPriceSort] = useState<'desc' | 'asc'>('desc');
-  const [catalogPage, setCatalogPage] = useState(1);
-  const [isMobileViewport, setIsMobileViewport] = useState(false);
+  // === 載入與持久化「我的許願配置」（依帳號隔離，最多 12 組）===
+  const presetsStorageKey = useMemo(
+    () => `pcarder_wish_saved_presets_v1_${user?.uid || 'guest'}`,
+    [user?.uid]
+  );
 
   useEffect(() => {
-    const check = () => setIsMobileViewport(window.innerWidth < 1024);
-    check();
-    window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
-  }, []);
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(presetsStorageKey);
+      if (!raw) {
+        setSavedPresets([]);
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        setSavedPresets(parsed.slice(0, MAX_SAVED_WISH_PRESETS));
+      } else {
+        setSavedPresets([]);
+      }
+    } catch {
+      setSavedPresets([]);
+    }
+  }, [presetsStorageKey]);
 
-  const catalogPageSize = isMobileViewport ? MOBILE_PAGE_SIZE : DESKTOP_PAGE_SIZE;
+  const persistPresets = useCallback(
+    (next: SavedWishPreset[]) => {
+      const trimmed = next.slice(0, MAX_SAVED_WISH_PRESETS);
+      setSavedPresets(trimmed);
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(presetsStorageKey, JSON.stringify(trimmed));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+    },
+    [presetsStorageKey]
+  );
 
-  // 自選 A 賞池狀態
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [mode, setMode] = useState<'price' | 'prob'>('price');
-  const [singlePrice, setSinglePrice] = useState<number>(1000);
-  const [singlePriceInput, setSinglePriceInput] = useState<string>('1000');
-  const [targetProbPct, setTargetProbPct] = useState<number>(2);
-  const [targetProbInput, setTargetProbInput] = useState<string>('2');
-
-  // 手機版步驟切換
-  const [mobileStep, setMobileStep] = useState<1 | 2>(1);
-
-  // 互動彈窗狀態
-  const [drawing, setDrawing] = useState(false);
-  const [reservingId, setReservingId] = useState<string | null>(null);
-  const [redeemingId, setRedeemingId] = useState<string | null>(null);
-  const [showRulesModal, setShowRulesModal] = useState(false);
-  const [openingModalOpen, setOpeningModalOpen] = useState(false);
-  const [topUpOpen, setTopUpOpen] = useState(false);
-  const [topUpShortfall, setTopUpShortfall] = useState<number>(0);
-  const [openingInitialCount, setOpeningInitialCount] = useState<1 | 3 | 10>(1);
-  const packTargetRef = useRef<HTMLDivElement | null>(null);
-  const pendingRemoveIdsRef = useRef<string[]>([]);
-  const [flyingCard, setFlyingCard] = useState<{
-    id: string;
-    imageUrl: string;
-    title: string;
-    fromX: number;
-    fromY: number;
-    fromW: number;
-    fromH: number;
-    toX: number;
-    toY: number;
-    active: boolean;
-  } | null>(null);
-  const [toastMsg, setToastMsg] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    };
-  }, []);
-
-  const showToast = (type: 'error' | 'success', text: string) => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setToastMsg({ type, text });
-    toastTimerRef.current = setTimeout(() => {
-      setToastMsg(null);
-      toastTimerRef.current = null;
-    }, 4500);
-  };
-
+  // === 讀取許願卡庫 API ===
   const loadCatalog = useCallback(async () => {
     setLoading(true);
     try {
@@ -319,930 +288,532 @@ function WishPackPageContent() {
         const token = await auth.currentUser.getIdToken();
         headers.Authorization = `Bearer ${token}`;
       }
-      const res = await fetch('/api/wish-pack/catalog', { headers });
+      const res = await fetch('/api/wish-pack/catalog', { headers, cache: 'no-store' });
       const json = await res.json();
+      if (!json?.success) throw new Error(json?.error || '讀取許願卡庫失敗');
 
-      // 若本機開發環境無 Admin SDK 金鑰導致 503，自動降級改由前端 Firestore SDK 直接讀取真實資料
-      if (!json.success && res.status === 503 && firestore) {
-        const [catSnap, shSnap, rtpSnap, uSnap] = await Promise.all([
-          getDocs(query(collection(firestore, 'wish_catalog'), where('isActive', '==', true))),
-          getDocs(query(collection(firestore, 'wish_shared_pools'), where('isActive', '==', true))),
-          getDoc(doc(firestore, 'systemConfig', 'wishPackRtp')).catch(() => null),
-          auth?.currentUser ? getDoc(doc(firestore, 'users', auth.currentUser.uid)).catch(() => null) : Promise.resolve(null),
-        ]);
-        const list: WishCatalogCard[] = catSnap.docs
-          .map((d) => {
-            const data = d.data() as any;
-            const rawCost = Number(data.value || 0);
-            return {
-              id: d.id,
-              sourceCardId: data.sourceCardId ? String(data.sourceCardId) : undefined,
-              title: String(data.title || '未命名卡片'),
-              sport: (data.sport || 'basketball') as WishCatalogCard['sport'],
-              imageUrl: String(data.imageUrl || ''),
-              backImageUrl: data.backImageUrl ? String(data.backImageUrl) : undefined,
-              value: computeDisplayCardValue(rawCost),
-              stock: Number(data.stock || 0),
-              buybackDiamonds: computeStandardBuybackDiamonds(rawCost, 'A'),
-              isActive: Boolean(data.isActive),
-            };
-          })
-          .filter((c) => c.stock >= 1 && c.value > 0)
-          .sort((a, b) => b.value - a.value);
-
-        const shList: WishSharedPoolItem[] = shSnap.docs
-          .map((d) => {
-            const data = d.data() as any;
-            const rawCost = Number(data.value || 0);
-            const isPointsItem = Boolean(data.isPoints);
-            return {
-              id: d.id,
-              sourceCardId: data.sourceCardId ? String(data.sourceCardId) : undefined,
-              priceTier: (data.priceTier || 'mid') as WishPriceTier,
-              rewardTier: (['B', 'C', 'D'].includes(data.rewardTier) ? data.rewardTier : 'D') as 'B' | 'C' | 'D',
-              sport: (data.sport || 'basketball') as WishSportCategory,
-              title: String(data.title || '未命名獎項'),
-              imageUrl: String(data.imageUrl || ''),
-              backImageUrl: data.backImageUrl ? String(data.backImageUrl) : undefined,
-              value: isPointsItem ? rawCost : computeDisplayCardValue(rawCost),
-              buybackDiamonds: isPointsItem ? rawCost : computeStandardBuybackDiamonds(rawCost, data.rewardTier),
-              stock: Number(data.stock ?? -1),
-              isActive: Boolean(data.isActive),
-              isPoints: isPointsItem,
-              points: Number(data.points || 0),
-            };
-          })
-          .filter((s) => s.stock === -1 || s.stock >= 1);
-
-        setCatalog(list);
-        setSharedPools(shList);
-        if (rtpSnap?.exists()) setRtpConfig(rtpSnap.data() as any);
-        if (uSnap?.exists()) {
-          const ud = uSnap.data() as any;
-          setUserPoints(typeof ud.points === 'number' ? ud.points : null);
-          setUserBonusPoints(typeof ud.bonusPoints === 'number' ? ud.bonusPoints : null);
-          setUserState({
-            wishEnergy: Number(ud.wishEnergy || 0),
-            wishEnergyExpiresAt: null,
-            isExpired: false,
-            daysRemaining: 90,
-            wishSavedCardIds: Array.isArray(ud.wishSavedCardIds) ? ud.wishSavedCardIds : [],
-          });
-        }
-        return;
-      }
-
-      if (!json.success) throw new Error(json.error || '讀取卡庫失敗');
-
-      const list: WishCatalogCard[] = json.catalog || [];
-      const shList: WishSharedPoolItem[] = Array.isArray(json.sharedPools) ? json.sharedPools : [];
-
-      setCatalog(list);
-      setSharedPools(shList);
-      if (Array.isArray(json.popularCombos)) setRawPopularCombos(json.popularCombos);
+      setCatalog(Array.isArray(json.catalog) ? json.catalog : []);
+      setSharedPools(Array.isArray(json.sharedPools) ? json.sharedPools : []);
       if (json.rtpConfig) setRtpConfig(json.rtpConfig);
       setUserState(json.userState || null);
       setUserPoints(typeof json.userPoints === 'number' ? json.userPoints : null);
       setUserBonusPoints(typeof json.userBonusPoints === 'number' ? json.userBonusPoints : null);
       setUserLockQuota(json.userLockQuota || null);
-
-      // 進入許願池預設為空包（0/10），不自動選中上次卡片，僅在點擊分享連結或已存組合時套用
     } catch (e: any) {
       showToast('error', e?.message || '讀取許願卡庫失敗');
     } finally {
       setLoading(false);
     }
-  }, [auth, firestore]);
+  }, [auth, showToast]);
 
   useEffect(() => {
     loadCatalog();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.uid]);
+  }, [loadCatalog, user?.uid]);
 
-  // 依難度決定左側候選目標池：初級場 B＋C 賞自由混搭；中級場選 A 賞；高級場 A＋B 賞自由混搭
-  const targetPoolCatalog = useMemo<WishCatalogCard[]>(() => {
-    const bPoolCards: WishCatalogCard[] = sharedPools
-      .filter((s) => s.rewardTier === 'B' && s.isActive && (s.stock === -1 || s.stock > 0))
-      .map((s) => ({
+  // === 整合所有可選現貨實體卡（A 賞來自 wish_catalog；B/C 賞來自 wish_shared_pools）===
+  const allUnifiedCards = useMemo<UnifiedWishCard[]>(() => {
+    const map = new Map<string, UnifiedWishCard>();
+    for (const c of catalog) {
+      if (!c?.id || c.stock < 1 || c.value <= 0) continue;
+      map.set(c.id, {
+        ...c,
+        rewardTier: 'A',
+        sourceCol: 'catalog',
+      });
+    }
+    for (const s of sharedPools) {
+      if (!s?.id || s.isPoints || s.value <= 0) continue;
+      if (s.rewardTier !== 'B' && s.rewardTier !== 'C') continue;
+      if (s.stock !== -1 && s.stock < 1) continue;
+      if (map.has(s.id)) continue;
+      map.set(s.id, {
         id: s.id,
         sourceCardId: s.sourceCardId,
-        sourceCollection: 'wish_shared_pools' as const,
-        rewardTier: 'B' as const,
+        sourceCollection: 'wish_shared_pools',
+        rewardTier: s.rewardTier,
+        sourceCol: 'shared',
         title: s.title,
-        sport: (s.sport || 'basketball') as WishSportCategory,
+        sport: s.sport || 'basketball',
         imageUrl: s.imageUrl,
         backImageUrl: s.backImageUrl,
         value: s.value,
         stock: s.stock === -1 ? 99 : s.stock,
         buybackDiamonds: s.buybackDiamonds,
         isActive: s.isActive,
-        reservedUntil: s.reservedUntil ?? null,
-        reservedByMe: Boolean(s.reservedByMe),
-      }));
-
-    if (isBeginner) {
-      const cPoolCards: WishCatalogCard[] = sharedPools
-        .filter((s) => s.rewardTier === 'C' && s.isActive && (s.stock === -1 || s.stock > 0))
-        .map((s) => ({
-          id: s.id,
-          sourceCardId: s.sourceCardId,
-          sourceCollection: 'wish_shared_pools' as const,
-          rewardTier: 'C' as const,
-          title: s.title,
-          sport: (s.sport || 'basketball') as WishSportCategory,
-          imageUrl: s.imageUrl,
-          backImageUrl: s.backImageUrl,
-          value: s.value,
-          stock: s.stock === -1 ? 99 : s.stock,
-          buybackDiamonds: s.buybackDiamonds,
-          isActive: s.isActive,
-          reservedUntil: s.reservedUntil ?? null,
-          reservedByMe: Boolean(s.reservedByMe),
-        }));
-      return [...bPoolCards, ...cPoolCards].sort((a, b) => b.value - a.value);
+        reservedByMe: s.reservedByMe,
+        reservedUntil: s.reservedUntil,
+      });
     }
+    return Array.from(map.values()).sort((a, b) => b.value - a.value);
+  }, [catalog, sharedPools]);
 
-    const aPoolCards: WishCatalogCard[] = catalog.map((c) => ({
-      ...c,
-      sourceCollection: 'wish_catalog' as const,
-      rewardTier: 'A' as const,
-    }));
+  // 單卡狙擊與必中對決全面開放 A / B / C 賞任意搭配
+  const modeCards = allUnifiedCards;
 
-    if (isAdvanced) {
-      return [...aPoolCards, ...bPoolCards].sort((a, b) => b.value - a.value);
-    }
-    return aPoolCards;
-  }, [isBeginner, isAdvanced, sharedPools, catalog]);
+  const cardMap = useMemo(() => {
+    const m = new Map<string, UnifiedWishCard>();
+    modeCards.forEach((c) => m.set(c.id, c));
+    return m;
+  }, [modeCards]);
 
-  const selectedCards = useMemo(
-    () =>
-      selectedIds
-        .map((id) => targetPoolCatalog.find((c) => c.id === id))
-        .filter(Boolean) as WishCatalogCard[],
-    [selectedIds, targetPoolCatalog]
-  );
-
-  const liveSelectedIds = useMemo(() => selectedCards.map((c) => c.id), [selectedCards]);
-
-  // 當卡池刷新後，自動清除已售罄或下架的幽靈 ID，並同步放大檢視中的卡片最新狀態（如鎖定狀態）
+  // 支援 URL 參數還原（相容舊連結 ?difficulty=advanced 與分享連結 ?cards=...&price=...&probs=...）
   useEffect(() => {
-    if (loading || targetPoolCatalog.length === 0) return;
-    setSelectedIds((prev) => {
-      if (prev.length === 0) return prev;
-      const validSet = new Set(targetPoolCatalog.map((c) => c.id));
-      const filtered = prev.filter((id) => validSet.has(id));
-      return filtered.length === prev.length ? prev : filtered;
-    });
-    setZoomCard((prev) => {
-      if (!prev) return null;
-      return targetPoolCatalog.find((c) => c.id === prev.id) || prev;
-    });
-  }, [loading, targetPoolCatalog]);
+    if (sharedUrlAppliedRef.current || allUnifiedCards.length === 0) return;
+    const urlDiff = searchParams.get('difficulty');
+    const urlMode = searchParams.get('mode');
+    const urlCards = searchParams.get('cards');
+    const urlPrice = Number(searchParams.get('price') || 0);
+    const urlProbs = searchParams.get('probs');
 
-  const totalSelectedValue = useMemo(
-    () => selectedCards.reduce((sum, c) => sum + c.value, 0),
-    [selectedCards]
-  );
-
-  const legalRange = useMemo(() => {
-    if (selectedCards.length === 0) {
-      return {
-        minPrice: WISH_PACK_CONFIG.MIN_PRICE,
-        maxPrice: isBeginner ? WISH_PACK_CONFIG.BEGINNER_MAX_PRICE : WISH_PACK_CONFIG.MAX_PRICE,
-        harmonicMean: 0,
-      };
+    const wantDuel = urlMode === 'duel' || urlDiff === 'advanced';
+    if (wantDuel) {
+      setPlayMode('duel');
     }
-    return getLegalPriceRange(selectedCards, activeDifficulty, rtpConfig);
-  }, [selectedCards, activeDifficulty, rtpConfig, isBeginner]);
-
-  // 切換選卡時自動修正單抽價至合法區間（對齊 50 倍數）
-  useEffect(() => {
-    if (selectedCards.length === 0) return;
-    const snapped = snapToPriceStep(singlePrice, legalRange.minPrice, legalRange.maxPrice);
-    if (snapped !== singlePrice) {
-      setSinglePrice(snapped);
-      setSinglePriceInput(String(snapped));
-    }
-  }, [legalRange.minPrice, legalRange.maxPrice, selectedCards.length, singlePrice]);
-
-  const topSelectedCard = useMemo(() => {
-    if (selectedCards.length === 0) return null;
-    return [...selectedCards].sort((a, b) => b.value - a.value)[0];
-  }, [selectedCards]);
-
-  const lockedSport: WishSportCategory | null =
-    selectedCards.length > 0 ? selectedCards[0].sport : null;
-
-  // 台灣今日日期字串（用於今日隨機組合種子與顯示）
-  const todayInfo = useMemo(() => {
-    const now = new Date();
-    const taipeiDate = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }); // YYYY-MM-DD
-    const parts = taipeiDate.split('-');
-    return {
-      dateKey: taipeiDate,
-      label: parts.length === 3 ? `${parts[1]}/${parts[2]}` : taipeiDate,
-    };
-  }, []);
-
-  // 目前可選現貨卡清單（未鎖定且有庫存；若目前運動分類卡片不足則自動退回全難度現貨）
-  const comboCandidates = useMemo(() => {
-    const now = Date.now();
-    const minCards = isAdvanced ? WISH_PACK_CONFIG.ADVANCED_MIN_CARDS : 1;
-    const isAvailable = (c: WishCatalogCard) => {
-      const reservedMs = c.reservedUntil ? Date.parse(String(c.reservedUntil)) : 0;
-      const lockedByOther = Boolean(Number.isFinite(reservedMs) && reservedMs > now && !c.reservedByMe);
-      return !lockedByOther && (c.stock === -1 || c.stock > 0);
-    };
-    const sportMatched = targetPoolCatalog.filter((c) => c.sport === sportFilter && isAvailable(c));
-    if (sportMatched.length >= minCards) return sportMatched;
-    return targetPoolCatalog.filter(isAvailable);
-  }, [targetPoolCatalog, sportFilter, isAdvanced]);
-
-  // 1. 官方推薦組合（2 組：低價入門＋高價拚大獎，拿掉中間值讓選擇更直覺）
-  const officialLazyPresets = useMemo<WishComboOption[]>(() => {
-    const candidates = comboCandidates;
-    if (candidates.length === 0) return [];
-
-    const maxCap = isBeginner
-      ? WISH_PACK_CONFIG.BEGINNER_MAX_TOTAL_VALUE
-      : isAdvanced
-      ? WISH_PACK_CONFIG.ADVANCED_MAX_TOTAL_VALUE
-      : WISH_PACK_CONFIG.MAX_TOTAL_VALUE;
-    const minCards = isAdvanced ? 2 : 1;
-
-    const pickWithinCap = (ordered: WishCatalogCard[], desiredCount: number): WishCatalogCard[] => {
-      const picked: WishCatalogCard[] = [];
-      let sum = 0;
-      for (const c of ordered) {
-        if (picked.length >= desiredCount) break;
-        if (sum + c.value <= maxCap || picked.length === 0) {
-          picked.push(c);
-          sum += c.value;
+    if (urlCards) {
+      const ids = urlCards
+        .split(',')
+        .map((x) => x.trim())
+        .filter((id) => allUnifiedCards.some((c) => c.id === id))
+        .slice(0, MAX_DUEL_CARDS);
+      if (ids.length > 0) {
+        setSelectedIds(ids);
+        if (urlPrice > 0) {
+          setSinglePrice(urlPrice);
         }
-      }
-      return picked.length >= minCards ? picked : [];
-    };
-
-    const byAsc = [...candidates].sort((a, b) => a.value - b.value);
-    const byDesc = [...candidates].sort((a, b) => b.value - a.value);
-
-    // 高級・決戰場：A+B 混搭 100% 必中實體卡，精選低門檻（10/90）與高勝率（90/10）兩檔
-    if (isAdvanced) {
-      if (candidates.length < WISH_PACK_CONFIG.ADVANCED_MIN_CARDS) return [];
-      const aDesc = byDesc.filter((c) => c.rewardTier === 'A');
-      const aAsc = byAsc.filter((c) => c.rewardTier === 'A');
-      const bAsc = byAsc.filter((c) => c.rewardTier === 'B');
-      const hasBothTiers = aDesc.length > 0 && bAsc.length > 0;
-
-      const pickPair = (
-        primary: WishCatalogCard | undefined,
-        secondaryPool: WishCatalogCard[]
-      ): [WishCatalogCard, WishCatalogCard] | null => {
-        const p = primary || byDesc[0];
-        if (!p) return null;
-        const s =
-          secondaryPool.find((c) => c.id !== p.id && p.value + c.value <= maxCap) ||
-          byAsc.find((c) => c.id !== p.id && p.value + c.value <= maxCap);
-        if (!s) return null;
-        return [p, s];
-      };
-
-      const buildAdvancedPreset = (
-        id: string,
-        name: string,
-        tagline: string,
-        badgeText: string,
-        pair: [WishCatalogCard, WishCatalogCard] | null,
-        primaryPct: number
-      ): WishComboOption | null => {
-        if (!pair) return null;
-        const [primary, secondary] = pair;
-        const nextProbs: Record<string, number> = {
-          [primary.id]: primaryPct,
-          [secondary.id]: 100 - primaryPct,
-        };
-        try {
-          const calc = calculateAdvancedCustomPack(
-            [primary, secondary],
-            nextProbs,
-            WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP
-          );
-          return {
-            id,
-            name,
-            tagline,
-            badgeText,
-            cards: [primary, secondary],
-            price: calc.singlePrice,
-            customProbs: nextProbs,
-          };
-        } catch {
-          return null;
-        }
-      };
-
-      const aTop = aDesc[0] || byDesc[0];
-      const aEntry = aAsc[0] || aTop;
-
-      return [
-        buildAdvancedPreset(
-          'adv-underdog-10',
-          '以小博大・10% 狙擊',
-          hasBothTiers ? 'A 10% / B 90%・低門檻拚神卡' : '神卡 10% / 90%',
-          '低門檻',
-          pickPair(aTop, bAsc.length > 0 ? bAsc : byAsc),
-          10
-        ),
-        buildAdvancedPreset(
-          'adv-harvest-90',
-          '90% 高勝率收割',
-          hasBothTiers ? 'A 90% / B 10%・低於卡價穩收' : '穩收 90% / 10%',
-          '高勝率',
-          pickPair(aEntry, bAsc.length > 0 ? bAsc : byAsc),
-          90
-        ),
-      ].filter((p): p is WishComboOption => Boolean(p));
-    }
-
-    const buildPreset = (
-      id: string,
-      name: string,
-      tagline: string,
-      badgeText: string,
-      cards: WishCatalogCard[],
-      targetPrice: number
-    ): WishComboOption | null => {
-      if (cards.length < minCards) return null;
-      const range = getLegalPriceRange(cards, activeDifficulty, rtpConfig);
-      const snappedPrice = snapToPriceStep(
-        Math.max(range.minPrice, Math.min(range.maxPrice, targetPrice)),
-        range.minPrice,
-        range.maxPrice
-      );
-      return {
-        id,
-        name,
-        tagline,
-        badgeText,
-        cards,
-        price: snappedPrice,
-      };
-    };
-
-    return [
-      buildPreset(
-        'starter-high-win',
-        '小資高勝率試水包',
-        '低門檻輕鬆上手',
-        '低價入門',
-        pickWithinCap(byAsc, Math.min(3, Math.max(minCards, 2))),
-        isBeginner ? 200 : 500
-      ),
-      buildPreset(
-        'flagship-jackpot',
-        '頂級神卡搏大獎包',
-        '鎖定全場焦點大獎',
-        '高倍拚獎',
-        pickWithinCap(byDesc, 1),
-        isBeginner ? 800 : 2500
-      ),
-    ].filter((p): p is WishComboOption => Boolean(p));
-  }, [comboCandidates, isBeginner, isAdvanced, activeDifficulty, rtpConfig]);
-
-  // 2. 玩家熱門組合（2 組：優先採用近期真實 wish_draws 熱門配方，不足 2 組時以現貨熱卡補足）
-  const playerPopularCombos = useMemo<WishComboOption[]>(() => {
-    const candidates = comboCandidates;
-    if (candidates.length === 0) return [];
-
-    const maxCap = getMaxTotalValueForDifficulty(activeDifficulty);
-    const minCards = isAdvanced ? WISH_PACK_CONFIG.ADVANCED_MIN_CARDS : 1;
-    const candidateMap = new Map(candidates.map((c) => [c.id, c]));
-
-    const usedSignatures = new Set<string>();
-    const makeSignature = (cards: WishCatalogCard[], probs?: Record<string, number>) => {
-      const ids = [...cards.map((c) => c.id)].sort().join(',');
-      if (!probs) return ids;
-      const pKey = Object.keys(probs)
-        .sort()
-        .map((k) => `${k}:${probs[k]}`)
-        .join(',');
-      return `${ids}|${pKey}`;
-    };
-    officialLazyPresets.forEach((p) => usedSignatures.add(makeSignature(p.cards, p.customProbs)));
-
-    const list: WishComboOption[] = [];
-
-    // 先從真實玩家抽卡紀錄挑選現貨依然齊全的熱門組合（最多 2 組）
-    const liveRecords = rawPopularCombos.filter((r) => r.difficulty === activeDifficulty);
-    for (let i = 0; i < liveRecords.length && list.length < 2; i++) {
-      const rec = liveRecords[i];
-      const matched: WishCatalogCard[] = [];
-      let sumVal = 0;
-      for (const id of rec.cardIds) {
-        const card = candidateMap.get(id);
-        if (!card) continue;
-        if (matched.length >= maxCardsForDiff) break;
-        if (sumVal + card.value > maxCap && matched.length > 0) continue;
-        matched.push(card);
-        sumVal += card.value;
-      }
-      if (matched.length < minCards) continue;
-
-      if (isAdvanced) {
-        const sorted = [...matched].sort((a, b) => b.value - a.value);
-        let nextProbs = buildEvenCustomProbs(sorted.map((c) => c.id));
-        if (sorted.length === 2 && sorted[0].value > sorted[1].value && rec.singlePrice > 0) {
-          const estPct = Math.round(
-            ((rec.singlePrice * WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP - sorted[1].value) /
-              (sorted[0].value - sorted[1].value)) *
-              100
-          );
-          const clamped = Math.max(10, Math.min(90, Math.round(estPct / 5) * 5));
-          nextProbs = { [sorted[0].id]: clamped, [sorted[1].id]: 100 - clamped };
-        }
-        const sig = makeSignature(sorted, nextProbs);
-        if (usedSignatures.has(sig)) continue;
-        try {
-          const calc = calculateAdvancedCustomPack(sorted, nextProbs, WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP);
-          usedSignatures.add(sig);
-          const leadPct = nextProbs[sorted[0].id] || 50;
-          list.push({
-            id: `popular-live-${list.length + 1}`,
-            name:
-              list.length === 0
-                ? '本週人氣王牌組'
-                : list.length === 1
-                ? '卡友熱抽爆擊組'
-                : '實戰回購愛選組',
-            tagline: `主卡 ${leadPct}%・共 ${sorted.length} 張實戰配置`,
-            badgeText: `🔥 ${rec.totalDraws} 抽`,
-            cards: sorted,
-            price: calc.singlePrice,
-            customProbs: nextProbs,
-          });
-        } catch {
-          // skip invalid
-        }
-      } else {
-        const sig = makeSignature(matched);
-        if (usedSignatures.has(sig)) continue;
-        const range = getLegalPriceRange(matched, activeDifficulty, rtpConfig);
-        const snappedPrice = snapToPriceStep(
-          Math.max(range.minPrice, Math.min(range.maxPrice, rec.singlePrice || range.minPrice)),
-          range.minPrice,
-          range.maxPrice
-        );
-        usedSignatures.add(sig);
-        list.push({
-          id: `popular-live-${list.length + 1}`,
-          name:
-            list.length === 0
-              ? '本週人氣王牌組'
-              : list.length === 1
-              ? '卡友熱抽爆擊組'
-              : '實戰回購愛選組',
-          tagline: `卡友實戰偏好・共 ${matched.length} 張`,
-          badgeText: `🔥 ${rec.totalDraws} 抽`,
-          cards: matched,
-          price: snappedPrice,
-        });
-      }
-    }
-
-    // 若實戰紀錄不足 3 組，以現貨不同卡片與配置補足滿 3 組，確保介面完整飽滿
-    const byDesc = [...candidates].sort((a, b) => b.value - a.value);
-    const byAsc = [...candidates].sort((a, b) => a.value - b.value);
-    const aDesc = byDesc.filter((c) => c.rewardTier === 'A');
-    const bDesc = byDesc.filter((c) => c.rewardTier === 'B');
-    const bAsc = byAsc.filter((c) => c.rewardTier === 'B');
-
-    const fallbackSpecs: Array<{
-      id: string;
-      name: string;
-      tagline: string;
-      badgeText: string;
-      cards: WishCatalogCard[];
-      advPct?: number;
-      targetPrice?: number;
-    }> = isAdvanced
-      ? [
-          {
-            id: 'popular-fb-1',
-            name: '人氣雙星 30/70 拚法',
-            tagline: '主卡 30% / 副卡 70%・卡友最愛小博大',
-            badgeText: '熱搜組合',
-            cards: [
-              aDesc[Math.min(1, Math.max(0, aDesc.length - 1))] || byDesc[0],
-              bDesc[0] || byAsc[0],
-            ].filter(Boolean) as WishCatalogCard[],
-            advPct: 30,
-          },
-          {
-            id: 'popular-fb-2',
-            name: '70% 穩中攻防組合',
-            tagline: '主卡 70% / 副卡 30%・高勝率實戰流',
-            badgeText: '卡友推薦',
-            cards: [
-              aDesc[Math.min(2, Math.max(0, aDesc.length - 1))] || byDesc[0],
-              bAsc[Math.min(1, Math.max(0, bAsc.length - 1))] || byAsc[0],
-            ].filter(Boolean) as WishCatalogCard[],
-            advPct: 70,
-          },
-          {
-            id: 'popular-fb-3',
-            name: '三卡均分大亂鬥',
-            tagline: '3 張現貨卡均分機率・張張實體必中',
-            badgeText: '人氣玩法',
-            cards: byDesc.slice(0, 3),
-          },
-        ]
-      : [
-          {
-            id: 'popular-fb-1',
-            name: '熱搜人氣雙星包',
-            tagline: '兩張人氣卡鎖定・命中體感佳',
-            badgeText: '熱搜組合',
-            cards: byDesc.slice(0, Math.min(2, byDesc.length)),
-            targetPrice: isBeginner ? 350 : 1200,
-          },
-          {
-            id: 'popular-fb-2',
-            name: '五張大滿足全餐包',
-            tagline: '多卡分散風險・獎項超豐富',
-            badgeText: '卡友推薦',
-            cards: byAsc.slice(0, Math.min(5, byAsc.length)),
-            targetPrice: isBeginner ? 300 : 800,
-          },
-          {
-            id: 'popular-fb-3',
-            name: '中價黑馬狙擊包',
-            tagline: 'CP 值最高的人氣黑馬區間',
-            badgeText: '人氣玩法',
-            cards: byDesc.slice(
-              Math.min(2, Math.max(0, byDesc.length - 2)),
-              Math.min(5, byDesc.length)
-            ),
-            targetPrice: isBeginner ? 600 : 2000,
-          },
-        ];
-
-    for (const spec of fallbackSpecs) {
-      if (list.length >= 2) break;
-      const picked: WishCatalogCard[] = [];
-      let sum = 0;
-      const seen = new Set<string>();
-      for (const c of spec.cards) {
-        if (!c || seen.has(c.id)) continue;
-        if (sum + c.value > maxCap && picked.length > 0) continue;
-        seen.add(c.id);
-        picked.push(c);
-        sum += c.value;
-      }
-      if (picked.length < minCards) {
-        for (const c of byAsc) {
-          if (picked.length >= minCards) break;
-          if (seen.has(c.id)) continue;
-          if (sum + c.value > maxCap && picked.length > 0) continue;
-          seen.add(c.id);
-          picked.push(c);
-          sum += c.value;
-        }
-      }
-      if (picked.length < minCards) continue;
-
-      if (isAdvanced) {
-        const nextProbs =
-          picked.length === 2 && spec.advPct
-            ? { [picked[0].id]: spec.advPct, [picked[1].id]: 100 - spec.advPct }
-            : buildEvenCustomProbs(picked.map((c) => c.id));
-        const sig = makeSignature(picked, nextProbs);
-        if (usedSignatures.has(sig)) continue;
-        try {
-          const calc = calculateAdvancedCustomPack(picked, nextProbs, WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP);
-          usedSignatures.add(sig);
-          list.push({
-            id: spec.id,
-            name: spec.name,
-            tagline: spec.tagline,
-            badgeText: spec.badgeText,
-            cards: picked,
-            price: calc.singlePrice,
-            customProbs: nextProbs,
-          });
-        } catch {
-          // skip
-        }
-      } else {
-        const sig = makeSignature(picked);
-        if (usedSignatures.has(sig)) continue;
-        const range = getLegalPriceRange(picked, activeDifficulty, rtpConfig);
-        const snappedPrice = snapToPriceStep(
-          Math.max(range.minPrice, Math.min(range.maxPrice, spec.targetPrice || range.minPrice)),
-          range.minPrice,
-          range.maxPrice
-        );
-        usedSignatures.add(sig);
-        list.push({
-          id: spec.id,
-          name: spec.name,
-          tagline: spec.tagline,
-          badgeText: spec.badgeText,
-          cards: picked,
-          price: snappedPrice,
-        });
-      }
-    }
-
-    return list;
-  }, [
-    comboCandidates,
-    rawPopularCombos,
-    officialLazyPresets,
-    activeDifficulty,
-    isBeginner,
-    isAdvanced,
-    maxCardsForDiff,
-    rtpConfig,
-  ]);
-
-  // 3. 今日隨機組合（依台灣日期＋難度＋運動穩定隨機，支援「換一組」重抽）
-  const dailyRandomCombo = useMemo<WishComboOption | null>(() => {
-    const candidates = comboCandidates;
-    const minCards = isAdvanced ? WISH_PACK_CONFIG.ADVANCED_MIN_CARDS : 1;
-    if (candidates.length < minCards) return null;
-
-    const maxCap = getMaxTotalValueForDifficulty(activeDifficulty);
-    const seedStr = `${todayInfo.dateKey}|${activeDifficulty}|${sportFilter}|${dailyRandomNonce}`;
-    let h = 2166136261;
-    for (let i = 0; i < seedStr.length; i++) {
-      h ^= seedStr.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    let state = h >>> 0;
-    const nextRand = () => {
-      state = (state + 0x6d2b79f5) >>> 0;
-      let t = Math.imul(state ^ (state >>> 15), 1 | state);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-
-    const shuffled = [...candidates];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(nextRand() * (i + 1));
-      const tmp = shuffled[i];
-      shuffled[i] = shuffled[j];
-      shuffled[j] = tmp;
-    }
-
-    if (isAdvanced) {
-      const aPool = shuffled.filter((c) => c.rewardTier === 'A');
-      const bPool = shuffled.filter((c) => c.rewardTier === 'B');
-      let pair: [WishCatalogCard, WishCatalogCard] | null = null;
-      if (aPool.length > 0 && bPool.length > 0) {
-        for (const a of aPool) {
-          const b = bPool.find((x) => x.id !== a.id && a.value + x.value <= maxCap);
-          if (b) {
-            pair = [a, b];
-            break;
+        if (wantDuel && urlProbs) {
+          const parsedProbs: Record<string, number> = {};
+          const parts = urlProbs.split(',').map((n) => Math.round(Number(n)));
+          if (parts.length === ids.length && parts.every((n) => Number.isFinite(n) && n >= 1)) {
+            const sum = parts.reduce((a, b) => a + b, 0);
+            if (sum === 100) {
+              ids.forEach((id, i) => {
+                parsedProbs[id] = parts[i];
+              });
+              setCustomProbs(parsedProbs);
+            }
           }
         }
       }
-      if (!pair) {
-        const p = shuffled[0];
-        const s = shuffled.find((x) => x.id !== p.id && p.value + x.value <= maxCap);
-        if (p && s) pair = p.value >= s.value ? [p, s] : [s, p];
-      }
-      if (!pair) return null;
-
-      const splitChoices = [15, 25, 40, 50, 65, 80];
-      const primaryPct = splitChoices[Math.floor(nextRand() * splitChoices.length)];
-      const nextProbs: Record<string, number> = {
-        [pair[0].id]: primaryPct,
-        [pair[1].id]: 100 - primaryPct,
-      };
-      try {
-        const calc = calculateAdvancedCustomPack(pair, nextProbs, WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP);
-        return {
-          id: `daily-random-${todayInfo.dateKey}-${dailyRandomNonce}`,
-          name: '今日隨機組合',
-          tagline: `主卡 ${primaryPct}% / 副卡 ${100 - primaryPct}%`,
-          cards: pair,
-          price: calc.singlePrice,
-          customProbs: nextProbs,
-        };
-      } catch {
-        return null;
-      }
     }
+    sharedUrlAppliedRef.current = true;
+  }, [searchParams, allUnifiedCards]);
 
-    const desiredCount = Math.min(candidates.length, 2 + Math.floor(nextRand() * 2)); // 2~3 張
-    const picked: WishCatalogCard[] = [];
-    let sumVal = 0;
-    for (const c of shuffled) {
-      if (picked.length >= desiredCount) break;
-      if (sumVal + c.value <= maxCap || picked.length === 0) {
-        picked.push(c);
-        sumVal += c.value;
-      }
-    }
-    if (picked.length < minCards) return null;
+  // 卡片下架或抽空時自動清理幽靈 ID，並同步詳細視窗卡片
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => cardMap.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+    setDetailCard((prev) => (prev ? cardMap.get(prev.id) ?? null : null));
+  }, [cardMap]);
 
-    const range = getLegalPriceRange(picked, activeDifficulty, rtpConfig);
-    const priceChoices = isBeginner ? [200, 300, 500, 800] : [500, 1000, 1500, 2000];
-    const target = priceChoices[Math.floor(nextRand() * priceChoices.length)];
-    const snappedPrice = snapToPriceStep(
-      Math.max(range.minPrice, Math.min(range.maxPrice, target)),
-      range.minPrice,
-      range.maxPrice
-    );
-
-    return {
-      id: `daily-random-${todayInfo.dateKey}-${dailyRandomNonce}`,
-      name: '今日隨機組合',
-      tagline: '每日幸運推薦配置',
-      cards: picked,
-      price: snappedPrice,
-    };
-  }, [comboCandidates, activeDifficulty, isBeginner, isAdvanced, sportFilter, todayInfo.dateKey, dailyRandomNonce, rtpConfig]);
-
-  const handleApplyOfficialPreset = (preset: WishComboOption) => {
-    const ids = preset.cards.map((c) => c.id);
-    setActiveComboId(preset.id);
-    if (preset.cards[0]?.sport && preset.cards[0].sport !== sportFilter) {
-      setSportFilter(preset.cards[0].sport);
-      setShowFavoritesOnly(false);
-    }
-    setSelectedIds(ids);
-    // 手機版選完現成組合直接跳進 Step 2 檢視卡包並開抽（減少多按一步）；點左上「返回選卡」仍可自由微調
-    setMobileStep(isMobileViewport ? 2 : 1);
-    if (isAdvanced && preset.customProbs) {
-      setCustomProbs(preset.customProbs);
-      showToast(
-        'success',
-        `已套用「${preset.name}」：帶入 ${ids.length} 張卡片與機率，單抽 ${preset.price.toLocaleString()} 鑽！`
-      );
-    } else {
-      setMode('price');
-      setSinglePrice(preset.price);
-      setSinglePriceInput(String(preset.price));
-      showToast(
-        'success',
-        `已套用「${preset.name}」：帶入 ${ids.length} 張現貨卡，單抽 ${preset.price.toLocaleString()} 鑽！`
-      );
-    }
-    scrollToWorkbench();
-  };
-
-  const handleSelectCustomCombo = () => {
-    setActiveComboId(null);
-    setSelectedIds([]);
-    setMobileStep(1);
-    scrollToWorkbench();
-  };
-
-  const activeSharedSport: WishSportCategory = lockedSport || sportFilter;
-
-  const sportFilteredSharedPools = useMemo(() => {
-    if (!activeSharedSport) return sharedPools;
-    return sharedPools.filter((s) => (s.sport || 'basketball') === activeSharedSport);
-  }, [sharedPools, activeSharedSport]);
-
-  const sharedAvg = useMemo(
-    () => computeSharedPoolAverages(sportFilteredSharedPools),
-    [sportFilteredSharedPools]
+  // === 已選卡片與自動對應的後端難度（零心智負擔！）===
+  const selectedCards = useMemo(
+    () => selectedIds.map((id) => cardMap.get(id)).filter(Boolean) as UnifiedWishCard[],
+    [selectedIds, cardMap]
   );
 
-  // 依目前所選卡片與合法單抽金額上下限，精準計算定率模式真實可達的最低／最高機率（避免拉桿上限高於實際上限造成誤會）
-  const probRangeInfo = useMemo(() => {
-    const fallbackMax = maxTargetProbPct;
-    if (selectedCards.length === 0 || isAdvanced) {
-      const ticks: number[] = [];
-      for (let p = 1; p <= fallbackMax; p += 1) ticks.push(p);
-      return { minPct: 1, maxPct: fallbackMax, ticks };
-    }
-    try {
-      const minCalc = calculateWishPackByPrice(
-        selectedCards,
-        legalRange.minPrice,
-        sharedAvg,
-        rtpConfig,
-        activeDifficulty
-      );
-      const maxCalc = calculateWishPackByPrice(
-        selectedCards,
-        legalRange.maxPrice,
-        sharedAvg,
-        rtpConfig,
-        activeDifficulty
-      );
-      const rawMinPct = (isBeginner ? minCalc.probB : minCalc.probA) * 100;
-      const rawMaxPct = (isBeginner ? maxCalc.probB : maxCalc.probA) * 100;
-      const maxPct = Math.min(
-        fallbackMax,
-        Math.max(0.1, Math.floor(rawMaxPct * 10 + 1e-9) / 10)
-      );
-      const minPct =
-        maxPct <= 1
-          ? maxPct
-          : rawMinPct > 1
-          ? Math.min(maxPct, Number(rawMinPct.toFixed(1)))
-          : 1;
+  const primaryCard = selectedCards[0] ?? null;
 
-      const ticks: number[] = [minPct];
-      const firstInt = Math.floor(minPct) + 1;
-      const lastInt = Math.floor(maxPct);
-      for (let p = firstInt; p <= lastInt; p += 1) {
-        if (p > minPct && p < maxPct) {
-          ticks.push(p);
+  const activeDifficulty: WishDifficulty = useMemo(() => {
+    if (playMode === 'duel') return 'advanced';
+    if (selectedCards.length > 0 && selectedCards.every((c) => c.sourceCol === 'shared')) {
+      return 'beginner';
+    }
+    return 'intermediate';
+  }, [playMode, selectedCards]);
+
+  const activeSport: WishSportCategory = useMemo(() => {
+    if (selectedCards.length > 0) return selectedCards[0].sport;
+    return sportFilter;
+  }, [selectedCards, sportFilter]);
+
+  const sharedAvg = useMemo(() => {
+    const sportMatched = sharedPools.filter((s) => !s.sport || s.sport === activeSport);
+    return computeSharedPoolAverages(sportMatched.length > 0 ? sportMatched : sharedPools);
+  }, [sharedPools, activeSport]);
+
+  // === 必中對決：自動平衡各張卡百分比 ===
+  useEffect(() => {
+    if (playMode !== 'duel' || selectedCards.length === 0) return;
+    setCustomProbs((prev) => {
+      const ids = selectedCards.map((c) => c.id);
+      const allPresent = ids.every((id) => typeof prev[id] === 'number' && prev[id] >= 1);
+      const total = ids.reduce((s, id) => s + (prev[id] || 0), 0);
+      if (allPresent && Object.keys(prev).length === ids.length && total === 100) {
+        return prev;
+      }
+      return buildEvenCustomProbs(ids);
+    });
+  }, [playMode, selectedCards]);
+
+  // === 單卡狙擊：合法單抽價格區間與 3 顆直覺機率快捷檔位 ===
+  const legalRange = useMemo(() => {
+    if (playMode === 'duel' || selectedCards.length === 0) {
+      return { minPrice: 100, maxPrice: 3000 };
+    }
+    return getEffectiveSinglePriceRange(selectedCards, activeDifficulty, sharedAvg, rtpConfig);
+  }, [playMode, selectedCards, activeDifficulty, sharedAvg, rtpConfig]);
+
+  // 切換卡片時，自動把價格收斂到合理預設（甜區中間檔位）
+  const selectedKey = selectedIds.join(',');
+  useEffect(() => {
+    if (playMode === 'duel' || selectedCards.length === 0) return;
+    setSinglePrice((prev) => {
+      if (prev >= legalRange.minPrice && prev <= legalRange.maxPrice) {
+        return snapToPriceStep(prev, legalRange.minPrice, legalRange.maxPrice);
+      }
+      // 預設落在約 35% 區間的親民熱血價位，讓客人一點開卡片就有漂亮數字
+      const sweetSpot = legalRange.minPrice + (legalRange.maxPrice - legalRange.minPrice) * 0.35;
+      return snapToPriceStep(sweetSpot, legalRange.minPrice, legalRange.maxPrice);
+    });
+  }, [playMode, selectedKey, legalRange.minPrice, legalRange.maxPrice, selectedCards.length]);
+
+  // === 即時計算引擎結果 ===
+  const calculation = useMemo(() => {
+    if (selectedCards.length === 0) return null;
+    if (playMode === 'duel') {
+      if (selectedCards.length < WISH_PACK_CONFIG.ADVANCED_MIN_CARDS) return null;
+      const ids = selectedCards.map((c) => c.id);
+      const validProbs =
+        ids.every((id) => typeof customProbs[id] === 'number' && customProbs[id] >= 1) &&
+        ids.reduce((s, id) => s + (customProbs[id] || 0), 0) === 100
+          ? customProbs
+          : buildEvenCustomProbs(ids);
+      return calculateAdvancedCustomPack(selectedCards, validProbs);
+    }
+    return calculateWishPackByPrice(selectedCards, singlePrice, sharedAvg, rtpConfig, activeDifficulty);
+  }, [selectedCards, playMode, customProbs, singlePrice, sharedAvg, rtpConfig, activeDifficulty]);
+
+  // 整合 ABCD 賞即時機率（自動彙整自選目標與副獎公池，直接顯示在 ABCD 賞按鈕上）
+  const tierLiveOdds = useMemo(() => {
+    if (!calculation || selectedCards.length === 0) return null;
+    let a = 0;
+    let b = 0;
+    let c = 0;
+    let d = 0;
+    for (const item of calculation.cards) {
+      const card = cardMap.get(item.cardId);
+      const t = card?.rewardTier || 'A';
+      if (t === 'A') a += item.probability;
+      else if (t === 'B') b += item.probability;
+      else if (t === 'C') c += item.probability;
+    }
+    if (playMode !== 'duel') {
+      if (activeDifficulty === 'intermediate') {
+        b += calculation.probB || 0;
+      }
+      c += calculation.probC || 0;
+      d += calculation.probD || 0;
+    }
+    return {
+      A: Math.round(a * 1000) / 10,
+      B: Math.round(b * 1000) / 10,
+      C: Math.round(c * 1000) / 10,
+      D: Math.round(d * 1000) / 10,
+    };
+  }, [calculation, selectedCards.length, playMode, cardMap, activeDifficulty]);
+
+  const liveDPhysicalProbPct = useMemo(() => {
+    if (!calculation || playMode === 'duel') return 100;
+    return Math.round(
+      computeDPhysicalCardProb(
+        calculation.singlePrice,
+        calculation.probD,
+        sharedAvg.avgDValue,
+        rtpConfig.lambdaD,
+        rtpConfig.enableRandomFillerCards !== false
+      ) * 100
+    );
+  }, [calculation, playMode, sharedAvg.avgDValue, rtpConfig.lambdaD, rtpConfig.enableRandomFillerCards]);
+
+  // 可用運動分類（只顯示目前有現貨的分類，移除冗餘的「全部」）
+  const availableSports = useMemo(() => {
+    const set = new Set<WishSportCategory>();
+    modeCards.forEach((c) => set.add(c.sport));
+    return SPORT_FILTERS.filter((f) => set.has(f.id));
+  }, [modeCards]);
+
+  // 若目前選中的運動分類無現貨，自動切換到第一個有現貨的分類
+  useEffect(() => {
+    if (availableSports.length > 0 && !availableSports.some((s) => s.id === sportFilter)) {
+      setSportFilter(availableSports[0].id);
+    }
+  }, [availableSports, sportFilter]);
+
+  // 即時計算目前運動分類下 A / B / C 賞真實價格區間（無現貨時退回全站區間）
+  const tierPriceRanges = useMemo(() => {
+    const result: Record<'A' | 'B' | 'C', string> = { A: '', B: '', C: '' };
+    const sportCards = modeCards.filter((c) => c.sport === sportFilter);
+    (['A', 'B', 'C'] as const).forEach((tier) => {
+      const inSport = sportCards.filter((c) => c.rewardTier === tier);
+      const list = inSport.length > 0 ? inSport : modeCards.filter((c) => c.rewardTier === tier);
+      if (list.length === 0) return;
+      let min = Infinity;
+      let max = 0;
+      for (const c of list) {
+        if (c.value < min) min = c.value;
+        if (c.value > max) max = c.value;
+      }
+      result[tier] =
+        min === max
+          ? `$${formatCompactPrice(min)}`
+          : `$${formatCompactPrice(min)}~${formatCompactPrice(max)}`;
+    });
+    return result;
+  }, [modeCards, sportFilter]);
+
+  // 可直接 P+ 兌換的卡片數
+  const redeemableCount = useMemo(() => {
+    if (userBonusPoints === null || userBonusPoints <= 0) return 0;
+    return modeCards.filter(
+      (c) => (!isReservationActive(c.reservedUntil) || c.reservedByMe) && c.stock > 0 && userBonusPoints >= c.value
+    ).length;
+  }, [modeCards, userBonusPoints]);
+
+  // 過濾與排序後的卡牆列表
+  const filteredCards = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return modeCards
+      .filter((c) => {
+        if (c.sport !== sportFilter) return false;
+        if (tierFilter !== 'all' && c.rewardTier !== tierFilter) return false;
+        if (redeemableOnly) {
+          if (userBonusPoints === null || userBonusPoints < c.value) return false;
+          if (isReservationActive(c.reservedUntil) && !c.reservedByMe) return false;
         }
-      }
-      if (maxPct > ticks[ticks.length - 1]) {
-        ticks.push(maxPct);
-      }
-      return { minPct, maxPct, ticks };
+        if (q && !c.title.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => (sortOrder === 'desc' ? b.value - a.value : a.value - b.value));
+  }, [modeCards, sportFilter, tierFilter, redeemableOnly, userBonusPoints, searchQuery, sortOrder]);
+
+  // 單抽金額與命中機率雙向文字輸入提交函式
+  const commitPriceInput = useCallback(() => {
+    setEditingPrice(false);
+    const cleaned = Number(priceDraft.replace(/[^\d.]/g, ''));
+    if (!Number.isFinite(cleaned) || cleaned <= 0) return;
+    const snapped = snapToPriceStep(cleaned, legalRange.minPrice, legalRange.maxPrice);
+    setSinglePrice(snapped);
+  }, [priceDraft, legalRange.minPrice, legalRange.maxPrice]);
+
+  const commitProbInput = useCallback(() => {
+    setEditingProb(false);
+    if (selectedCards.length === 0) return;
+    const cleaned = Number(probDraft.replace(/[^\d.]/g, ''));
+    if (!Number.isFinite(cleaned) || cleaned <= 0) return;
+    try {
+      const calc = calculateWishPackByProb(
+        selectedCards,
+        cleaned / 100,
+        sharedAvg,
+        rtpConfig,
+        activeDifficulty
+      );
+      setSinglePrice(calc.singlePrice);
     } catch {
-      const ticks: number[] = [];
-      for (let p = 1; p <= fallbackMax; p += 1) ticks.push(p);
-      return { minPct: 1, maxPct: fallbackMax, ticks };
+      // ignore invalid range
     }
-  }, [
-    selectedCards,
-    isAdvanced,
-    legalRange.minPrice,
-    legalRange.maxPrice,
-    sharedAvg,
-    rtpConfig,
-    activeDifficulty,
-    isBeginner,
-    maxTargetProbPct,
-  ]);
+  }, [probDraft, selectedCards, sharedAvg, rtpConfig, activeDifficulty]);
 
-  const activeProbTickIndex = useMemo(() => {
-    const ticks = probRangeInfo.ticks;
-    if (ticks.length <= 1) return 0;
-    let bestIdx = 0;
-    let bestDiff = Math.abs(ticks[0] - targetProbPct);
-    for (let i = 1; i < ticks.length; i += 1) {
-      const diff = Math.abs(ticks[i] - targetProbPct);
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        bestIdx = i;
+  // 切換篩選條件或模式時自動回到第 1 頁
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [sportFilter, playMode, tierFilter, redeemableOnly, searchQuery, sortOrder, pageSize]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredCards.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedCards = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredCards.slice(start, start + pageSize);
+  }, [filteredCards, safePage, pageSize]);
+
+  const goToPage = useCallback(
+    (nextPage: number) => {
+      const clamped = Math.max(1, Math.min(totalPages, nextPage));
+      setCurrentPage(clamped);
+    },
+    [totalPages]
+  );
+
+  // 產生精簡分頁頁碼（最多顯示 5 個頁碼＋省略號）
+  const pageNumbers = useMemo(() => {
+    if (totalPages <= 5) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages: Array<number | 'ellipsis'> = [1];
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    if (start > 2) pages.push('ellipsis');
+    for (let p = start; p <= end; p++) pages.push(p);
+    if (end < totalPages - 1) pages.push('ellipsis');
+    pages.push(totalPages);
+    return pages;
+  }, [totalPages, safePage]);
+
+  // === 核心選卡動作（一開始即可自由多選：最多 10 張、總值上限 NT$150,000）===
+  const handleSelectCard = useCallback(
+    (card: UnifiedWishCard, openMobilePanel = false) => {
+      if (isReservationActive(card.reservedUntil) && !card.reservedByMe) {
+        showToast('error', '此卡片正由其他玩家鎖定保護中，請稍候再試。');
+        return;
       }
-    }
-    return bestIdx;
-  }, [probRangeInfo.ticks, targetProbPct]);
 
-  // 切換或增減卡片時，自動將定率目標機率收斂至該組合真實可達區間
-  useEffect(() => {
-    if (selectedCards.length === 0 || isAdvanced) return;
-    if (targetProbPct < probRangeInfo.minPct || targetProbPct > probRangeInfo.maxPct) {
-      const clamped = Math.max(probRangeInfo.minPct, Math.min(probRangeInfo.maxPct, targetProbPct));
-      setTargetProbPct(clamped);
-      setTargetProbInput(String(clamped));
-    }
-  }, [probRangeInfo.minPct, probRangeInfo.maxPct, selectedCards.length, isAdvanced, targetProbPct]);
+      // 已選中 → 點擊取消選取
+      if (selectedIds.includes(card.id)) {
+        setSelectedIds((prev) => prev.filter((id) => id !== card.id));
+        return;
+      }
 
-  // 高級場：當所選卡片集合變動時，自動初始化／重新均分 100% 自訂機率表
-  const liveSelectedIdsKey = liveSelectedIds.join(',');
-  useEffect(() => {
-    if (!isAdvanced) return;
-    if (liveSelectedIds.length === 0) {
-      setCustomProbs({});
+      // 同運動分類檢查
+      if (selectedCards.length > 0 && card.sport !== selectedCards[0].sport) {
+        showToast('error', '同一包限同運動分類，請先清空目前選擇或挑選同分類卡片。');
+        return;
+      }
+
+      const maxCards = playMode === 'duel' ? MAX_DUEL_CARDS : MAX_SNIPER_MULTI_CARDS;
+      if (selectedIds.length >= maxCards) {
+        showToast('error', `最多只能挑選 ${maxCards} 張卡片。`);
+        return;
+      }
+
+      const nextTotal = selectedCards.reduce((s, c) => s + c.value, 0) + card.value;
+      if (nextTotal > MAX_PACK_TOTAL_VALUE) {
+        showToast('error', `已超過總值上限 NT$${MAX_PACK_TOTAL_VALUE.toLocaleString()}（加入後將達 NT$${nextTotal.toLocaleString()}）。`);
+        return;
+      }
+
+      setSelectedIds((prev) => [...prev, card.id]);
+      if (openMobilePanel) {
+        setMobileSheetOpen(true);
+      }
+    },
+    [playMode, selectedIds, selectedCards, showToast]
+  );
+
+  const handleSwitchMode = (nextMode: PlayMode) => {
+    if (nextMode === playMode) return;
+    setPlayMode(nextMode);
+    setSelectedIds([]);
+    setCustomProbs({});
+    setMobileSheetOpen(false);
+    setDrawCount(1);
+    setTierFilter('all');
+  };
+
+  // 比對目前配置是否已收藏（同模式＋同卡片組合）
+  const currentConfigSignature = useMemo(() => {
+    if (selectedIds.length === 0) return '';
+    return `${playMode}:${[...selectedIds].sort().join(',')}`;
+  }, [playMode, selectedIds]);
+
+  const matchedSavedPreset = useMemo(() => {
+    if (!currentConfigSignature) return null;
+    return (
+      savedPresets.find(
+        (p) => `${p.playMode}:${[...p.cardIds].sort().join(',')}` === currentConfigSignature
+      ) || null
+    );
+  }, [savedPresets, currentConfigSignature]);
+
+  const handleToggleSaveCurrentPreset = useCallback(() => {
+    if (selectedCards.length === 0 || !calculation) return;
+
+    if (matchedSavedPreset) {
+      persistPresets(savedPresets.filter((p) => p.id !== matchedSavedPreset.id));
+      showToast('success', '已從愛心收藏移除此配置。');
       return;
     }
-    setCustomProbs((prev) => {
-      const sameKeys =
-        liveSelectedIds.length === Object.keys(prev).length &&
-        liveSelectedIds.every(
-          (id) =>
-            typeof prev[id] === 'number' &&
-            prev[id] >= WISH_PACK_CONFIG.ADVANCED_MIN_SINGLE_PROB_PCT &&
-            prev[id] <= WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT
-        );
-      const sum = liveSelectedIds.reduce((acc, id) => acc + (prev[id] || 0), 0);
-      if (sameKeys && sum === 100) return prev;
-      return buildEvenCustomProbs(liveSelectedIds);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdvanced, liveSelectedIdsKey]);
 
-  const calculation = useMemo(() => {
-    try {
-      if (selectedCards.length === 0) return null;
-      if (isAdvanced) {
-        if (selectedCards.length < WISH_PACK_CONFIG.ADVANCED_MIN_CARDS) return null;
-        return calculateAdvancedCustomPack(selectedCards, customProbs, WISH_PACK_CONFIG.ADVANCED_CUSTOM_RTP);
+    const nextPreset: SavedWishPreset = {
+      id: `wp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      playMode,
+      sport: activeSport,
+      cardIds: selectedCards.map((c) => c.id),
+      singlePrice: calculation.singlePrice,
+      customProbs: playMode === 'duel' ? { ...customProbs } : undefined,
+      previewCards: selectedCards.slice(0, 3).map((c) => ({
+        id: c.id,
+        title: c.title,
+        imageUrl: c.imageUrl,
+        value: c.value,
+      })),
+      savedAt: Date.now(),
+    };
+
+    persistPresets([nextPreset, ...savedPresets]);
+    showToast('success', '已儲存配置！點上方愛心 ♡ 隨時一鍵調用。');
+  }, [
+    selectedCards,
+    calculation,
+    matchedSavedPreset,
+    savedPresets,
+    persistPresets,
+    showToast,
+    playMode,
+    activeSport,
+    customProbs,
+  ]);
+
+  const handleApplySavedPreset = useCallback(
+    (preset: SavedWishPreset) => {
+      const availableCards = preset.cardIds
+        .map((id) => cardMap.get(id))
+        .filter((c): c is UnifiedWishCard => {
+          if (!c) return false;
+          if (isReservationActive(c.reservedUntil) && !c.reservedByMe) return false;
+          return true;
+        });
+
+      if (availableCards.length === 0) {
+        showToast('error', '此配置內的卡片目前都已售出或被鎖定中。');
+        return;
       }
-      return mode === 'price'
-        ? calculateWishPackByPrice(selectedCards, singlePrice, sharedAvg, rtpConfig, activeDifficulty)
-        : calculateWishPackByProb(selectedCards, targetProbPct / 100, sharedAvg, rtpConfig, activeDifficulty);
-    } catch {
-      return null;
-    }
-  }, [selectedCards, isAdvanced, customProbs, mode, singlePrice, targetProbPct, sharedAvg, rtpConfig, activeDifficulty]);
 
-  const handleReserveCard = async (card: WishCatalogCard, e: React.MouseEvent) => {
-    e.stopPropagation();
+      if (preset.playMode === 'duel' && availableCards.length < WISH_PACK_CONFIG.ADVANCED_MIN_CARDS) {
+        showToast('error', '必中對決至少需 2 張現貨卡片，此配置可用卡片不足。');
+        return;
+      }
+
+      const validIds = availableCards.map((c) => c.id);
+      setPlayMode(preset.playMode);
+      setSportFilter(availableCards[0].sport || preset.sport);
+      setTierFilter('all');
+      setSelectedIds(validIds);
+      if (preset.playMode === 'duel') {
+        const storedProbs = preset.customProbs || {};
+        const allValid =
+          validIds.every((id) => typeof storedProbs[id] === 'number' && storedProbs[id] >= 1) &&
+          validIds.reduce((s, id) => s + (storedProbs[id] || 0), 0) === 100;
+        setCustomProbs(allValid ? storedProbs : buildEvenCustomProbs(validIds));
+      } else {
+        setCustomProbs({});
+        if (preset.singlePrice >= WISH_PACK_CONFIG.MIN_PRICE) {
+          setSinglePrice(preset.singlePrice);
+        }
+      }
+      setShowPresetsModal(false);
+      const skipped = preset.cardIds.length - validIds.length;
+      showToast(
+        'success',
+        skipped > 0
+          ? `已載入 ${validIds.length} 張現貨卡片（略過 ${skipped} 張已售出）。`
+          : `已套用您的收藏配置（${validIds.length} 張）！`
+      );
+    },
+    [cardMap, showToast]
+  );
+
+  const handleDeleteSavedPreset = useCallback(
+    (presetId: string) => {
+      persistPresets(savedPresets.filter((p) => p.id !== presetId));
+    },
+    [savedPresets, persistPresets]
+  );
+
+  // === 鎖定保護 5 分鐘 ===
+  const handleLockCard = async (card: UnifiedWishCard) => {
     if (!auth?.currentUser) {
       showToast('error', '請先登入會員再鎖定卡片。');
       return;
@@ -1250,11 +821,11 @@ function WishPackPageContent() {
     const freeLeft = userLockQuota?.freeRemainingToday ?? 0;
     if (freeLeft <= 0) {
       const ok = window.confirm(
-        `您目前無今日免費鎖卡額度，確定要花費 100 鑽石將「${card.title}」鎖定保護 5 分鐘嗎？（期間他人無法抽走）`
+        `您目前無今日免費鎖卡額度，確定要花費 100 鑽將「${card.title}」鎖定保護 5 分鐘嗎？`
       );
       if (!ok) return;
     }
-    setReservingId(card.id);
+    setLockingId(card.id);
     try {
       const token = await auth.currentUser.getIdToken();
       const res = await fetch('/api/wish-pack/reserve', {
@@ -1265,11 +836,11 @@ function WishPackPageContent() {
         },
         body: JSON.stringify({
           cardId: card.id,
-          ...(card.sourceCollection === 'wish_shared_pools' || isBeginner ? { source: 'shared' } : {}),
+          ...(card.sourceCol === 'shared' ? { source: 'shared' } : {}),
         }),
       });
       const json = await res.json();
-      if (!json.success) throw new Error(json.error || '鎖定失敗');
+      if (!json?.success) throw new Error(json?.error || '鎖定失敗');
       if (typeof json.nextPoints === 'number') setUserPoints(json.nextPoints);
       if (typeof json.freeRemainingToday === 'number' && typeof json.dailyFreeQuota === 'number') {
         setUserLockQuota((prev) => ({
@@ -1281,185 +852,23 @@ function WishPackPageContent() {
       showToast(
         'success',
         json.usedFreeQuota
-          ? `已使用會員免費額度鎖定「${card.title}」5 分鐘！（今日免費剩 ${json.freeRemainingToday} 次）`
-          : `已消耗 100 鑽鎖定「${card.title}」5 分鐘保護！期間他人無法抽走。`
+          ? `已免費鎖定「${card.title}」5 分鐘！（今日剩 ${json.freeRemainingToday} 次）`
+          : `已鎖定「${card.title}」5 分鐘保護！`
       );
       await loadCatalog();
-    } catch (err: any) {
-      showToast('error', err?.message || '鎖定卡片失敗');
-    } finally {
-      setReservingId(null);
-    }
-  };
-
-  const toggleCard = (card: WishCatalogCard, sourceEl?: HTMLElement | null) => {
-    setActiveComboId(null);
-    if (selectedIds.includes(card.id)) {
-      setSelectedIds((prev) => prev.filter((id) => id !== card.id));
-      return;
-    }
-    if (isReservationActive(card.reservedUntil) && !card.reservedByMe) {
-      showToast('error', '此卡片正由其他藏家衝刺鎖定中，請稍候再試。');
-      return;
-    }
-    if (lockedSport && card.sport !== lockedSport) {
-      const sportName = SPORT_FILTERS.find((f) => f.id === lockedSport)?.label || lockedSport;
-      showToast('error', `目前專屬池已鎖定「${sportName}」，不可混搭其他運動分類。`);
-      return;
-    }
-    if (selectedIds.length >= maxCardsForDiff) {
-      showToast(
-        'error',
-        `${isBeginner ? '初級場 B＋C 賞' : '專屬目標池'}最多只能挑選 ${maxCardsForDiff} 張卡片。`
-      );
-      return;
-    }
-    if (totalSelectedValue + card.value > maxTotalValueForDiff) {
-      showToast(
-        'error',
-        `加入此卡會超過總值上限 NT$${maxTotalValueForDiff.toLocaleString()}。`
-      );
-      return;
-    }
-
-    // 觸發「卡片縮小飛進專屬卡包」拋物線動畫
-    if (sourceEl && packTargetRef.current) {
-      const fromRect = sourceEl.getBoundingClientRect();
-      const toRect = packTargetRef.current.getBoundingClientRect();
-      if (toRect.width > 0 && toRect.height > 0) {
-        const flyId = `${card.id}-${Date.now()}`;
-        setFlyingCard({
-          id: flyId,
-          imageUrl: card.imageUrl || '',
-          title: card.title,
-          fromX: fromRect.left,
-          fromY: fromRect.top,
-          fromW: fromRect.width,
-          fromH: fromRect.height,
-          toX: toRect.left + toRect.width / 2 - fromRect.width / 2,
-          toY: toRect.top + toRect.height / 2 - fromRect.height / 2,
-          active: false,
-        });
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            setFlyingCard((prev) => (prev && prev.id === flyId ? { ...prev, active: true } : prev));
-          });
-        });
-        window.setTimeout(() => {
-          setFlyingCard((prev) => (prev && prev.id === flyId ? null : prev));
-        }, 520);
-      }
-    }
-
-    setSelectedIds((prev) => [...prev, card.id]);
-  };
-
-  // 開啟五階段開包儀式（確認 → 撕包 → 咪牌 → 總結 → 再來一抽）
-  const openPackCeremony = (count: 1 | 3 | 10) => {
-    if (!calculation) {
-      showToast(
-        'error',
-        isBeginner
-          ? '請先從左側挑選至少 1 張 B 賞或 C 賞卡片！'
-          : isAdvanced
-          ? '高級場請至少挑選 2 張卡片（A＋B 賞自由混搭）並配置 100% 機率！'
-          : '請先挑選至少 1 張 A 賞卡片！'
-      );
-      return;
-    }
-    if (!auth?.currentUser) {
-      showToast('error', '請先登入會員再開始開卡！');
-      return;
-    }
-    setOpeningInitialCount(isAdvanced ? 1 : count);
-    setOpeningModalOpen(true);
-  };
-
-  // 實際執行開抽 API（供 WishPackOpeningModal 呼叫）
-  const executeWishDraw = async (count: 1 | 3 | 10): Promise<WishDrawResponseData | null> => {
-    if (!calculation || !auth?.currentUser) return null;
-    const effectiveCount: 1 | 3 | 10 = isAdvanced ? 1 : count;
-    setDrawing(true);
-    try {
-      const token = await auth.currentUser.getIdToken();
-      const res = await fetch('/api/wish-pack/draw', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          difficulty: activeDifficulty,
-          cardIds: liveSelectedIds,
-          ...(isAdvanced
-            ? {
-                cardSpecs: selectedCards.map((c) => ({
-                  id: c.id,
-                  source: c.sourceCollection === 'wish_shared_pools' ? 'shared' : 'catalog',
-                  probPct: Math.round(Number(customProbs[c.id]) || 0),
-                })),
-              }
-            : {}),
-          budgetSport: activeSharedSport,
-          singlePrice: calculation.singlePrice,
-          drawCount: effectiveCount,
-        }),
-      });
-      const json = await res.json();
-      if (!json.success) throw new Error(json.error || '開抽失敗');
-      if (typeof json.nextPoints === 'number') setUserPoints(json.nextPoints);
-      if (typeof json.bonusPoints === 'number') setUserBonusPoints(json.bonusPoints);
-      if (json.stoppedEarlyReason === 'ALL_TARGET_WON') {
-        showToast('success', `恭喜！目標大獎已全數抱走，已提前結算（僅扣除實際 ${json.actualDrawCount || json.outcomes?.length || 1} 抽金額）！`);
-      }
-      // 為了避免在「確認開抽」讀取瞬間提前把中獎卡片移出清單造成破梗，
-      // 延後至關閉開卡視窗（onClose）時才移除全難度已抽完庫存的目標卡片並刷新最新庫存
-      let anyTargetDepleted = false;
-      if (Array.isArray(json.outcomes) && json.outcomes.length > 0) {
-        const hitCounts = new Map<string, number>();
-        json.outcomes.forEach((o: any) => {
-          const cid = String(o?.cardId || '');
-          if (cid) hitCounts.set(cid, (hitCounts.get(cid) || 0) + 1);
-        });
-        selectedCards.forEach((cardObj) => {
-          const hits = hitCounts.get(cardObj.id) || 0;
-          if (hits > 0 && cardObj.stock - hits <= 0) {
-            pendingRemoveIdsRef.current.push(cardObj.id);
-            anyTargetDepleted = true;
-          }
-        });
-      }
-      const effectiveStoppedReason =
-        json.stoppedEarlyReason || (anyTargetDepleted ? 'ALL_TARGET_WON' : null);
-      return {
-        outcomes: json.outcomes || [],
-        totalCost: json.totalCost || calculation.singlePrice * effectiveCount,
-        totalEnergyGained: json.totalEnergyGained || 0,
-        wishEnergy: json.wishEnergy ?? 0,
-        stoppedEarlyReason: effectiveStoppedReason,
-      };
     } catch (e: any) {
-      showToast('error', e?.message || '開抽失敗，請稍後再試');
-      return null;
+      showToast('error', e?.message || '鎖定卡片失敗');
     } finally {
-      setDrawing(false);
+      setLockingId(null);
     }
   };
 
-  const handleRedeem = (card: WishCatalogCard) => {
+  // === P+ 紅利直接兌換 ===
+  const executeRedeem = async (card: UnifiedWishCard) => {
     if (!auth?.currentUser) {
       showToast('error', '請先登入會員。');
       return;
     }
-    setRedeemConfirmCard(card);
-  };
-
-  const executeRedeem = async (card: WishCatalogCard) => {
-    if (!auth?.currentUser) {
-      showToast('error', '請先登入會員。');
-      return;
-    }
-
     setRedeemingId(card.id);
     try {
       const token = await auth.currentUser.getIdToken();
@@ -1471,20 +880,18 @@ function WishPackPageContent() {
         },
         body: JSON.stringify({
           cardId: card.id,
-          ...(card.sourceCollection === 'wish_shared_pools' || isBeginner ? { source: 'shared' } : {}),
+          ...(card.sourceCol === 'shared' ? { source: 'shared' } : {}),
         }),
       });
       const json = await res.json();
-      if (!json.success) throw new Error(json.error || '兌換失敗');
-
+      if (!json?.success) throw new Error(json?.error || '兌換失敗');
       setRedeemConfirmCard(null);
-      showToast('success', `兌換成功！「${card.title}」已直接存入您的收藏庫。`);
-      if (typeof json.bonusPoints === 'number') {
-        setUserBonusPoints(json.bonusPoints);
+      setDetailCard(null);
+      showToast('success', `兌換成功！「${card.title}」已直接存入您的卡庫。`);
+      if (typeof json.bonusPoints === 'number') setUserBonusPoints(json.bonusPoints);
+      if (typeof json.wishEnergy === 'number') {
+        setUserState((prev) => (prev ? { ...prev, wishEnergy: json.wishEnergy } : prev));
       }
-      setUserState((prev) =>
-        prev ? { ...prev, wishEnergy: json.wishEnergy } : prev
-      );
       await loadCatalog();
     } catch (e: any) {
       showToast('error', e?.message || '兌換失敗');
@@ -1493,2435 +900,1600 @@ function WishPackPageContent() {
     }
   };
 
-  const filteredCatalog = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = targetPoolCatalog.filter((c) => {
-      if (showFavoritesOnly) {
-        if (!favoriteIds.includes(c.id)) return false;
-      } else {
-        if (c.sport !== sportFilter) return false;
-      }
-      if (isAdvanced && advancedTierFilter !== 'all') {
-        if ((c.rewardTier || 'A') !== advancedTierFilter) return false;
-      }
-      if (isBeginner && beginnerTierFilter !== 'all') {
-        if ((c.rewardTier || 'B') !== beginnerTierFilter) return false;
-      }
-      if (q && !c.title.toLowerCase().includes(q)) return false;
-      return true;
-    });
-    return [...list].sort((a, b) => (priceSort === 'desc' ? b.value - a.value : a.value - b.value));
-  }, [targetPoolCatalog, sportFilter, showFavoritesOnly, favoriteIds, isAdvanced, advancedTierFilter, isBeginner, beginnerTierFilter, searchQuery, priceSort]);
-
-  // 讀取本機「我的最愛」與「已存組合」
-  useEffect(() => {
-    try {
-      const rawFav = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
-      if (rawFav) {
-        const parsed = JSON.parse(rawFav);
-        if (Array.isArray(parsed)) setFavoriteIds(parsed.filter((x) => typeof x === 'string'));
-      }
-      const rawPresets = window.localStorage.getItem(PRESETS_STORAGE_KEY);
-      if (rawPresets) {
-        const parsed = JSON.parse(rawPresets);
-        if (Array.isArray(parsed)) setSavedPresets(parsed);
-      }
-    } catch {
-      // ignore storage errors
+  // === 分享目前配置連結（完整保留 customProbs）===
+  const handleShareConfig = async () => {
+    if (selectedCards.length === 0 || !calculation || typeof window === 'undefined') return;
+    const params = new URLSearchParams();
+    params.set('mode', playMode);
+    params.set('cards', selectedCards.map((c) => c.id).join(','));
+    if (playMode === 'duel') {
+      params.set(
+        'probs',
+        selectedCards.map((c) => Math.round(Number(customProbs[c.id]) || 0)).join(',')
+      );
+    } else {
+      params.set('price', String(calculation.singlePrice));
     }
-  }, []);
-
-  // 自動套用分享網址上的組合（?difficulty=...&cards=id1,id2&price=1000&name=...）
-  useEffect(() => {
-    if (sharedUrlApplied || (catalog.length === 0 && sharedPools.length === 0)) return;
+    const shareUrl = `${window.location.origin}/wish-pack?${params.toString()}`;
     try {
-      const params = new URLSearchParams(window.location.search);
-      const cardsParam = params.get('cards');
-      if (!cardsParam) return;
-      const reqIds = cardsParam.split(',').map((s) => s.trim()).filter(Boolean);
-      const diffParam = params.get('difficulty');
-      const beginnerPool: WishCatalogCard[] = sharedPools
-        .filter((s) => (s.rewardTier === 'B' || s.rewardTier === 'C') && s.isActive && (s.stock === -1 || s.stock > 0))
-        .map((s) => ({
-          id: s.id,
-          sourceCardId: s.sourceCardId,
-          sourceCollection: 'wish_shared_pools' as const,
-          rewardTier: s.rewardTier as 'B' | 'C',
-          title: s.title,
-          sport: (s.sport || 'basketball') as WishSportCategory,
-          imageUrl: s.imageUrl,
-          backImageUrl: s.backImageUrl,
-          value: s.value,
-          stock: s.stock === -1 ? 99 : s.stock,
-          buybackDiamonds: s.buybackDiamonds,
-          isActive: s.isActive,
-          reservedUntil: s.reservedUntil ?? null,
-          reservedByMe: Boolean(s.reservedByMe),
-        }));
-      const advancedBPool = beginnerPool.filter((c) => c.rewardTier === 'B');
-
-      let resolvedDiff: WishDifficulty =
-        diffParam === 'beginner' || diffParam === 'intermediate' || diffParam === 'advanced'
-          ? diffParam
-          : 'intermediate';
-      let lookupPool =
-        resolvedDiff === 'beginner'
-          ? beginnerPool
-          : resolvedDiff === 'advanced'
-          ? [...catalog, ...advancedBPool]
-          : catalog;
-      let validCards = reqIds
-        .map((id) => lookupPool.find((c) => c.id === id))
-        .filter((c): c is WishCatalogCard => Boolean(c));
-
-      // 若未指定難度且在 A 賞池找不到，自動嘗試從初級 B＋C 賞池尋找
-      if (validCards.length === 0 && !diffParam) {
-        const bcMatches = reqIds
-          .map((id) => beginnerPool.find((c) => c.id === id))
-          .filter((c): c is WishCatalogCard => Boolean(c));
-        if (bcMatches.length > 0) {
-          resolvedDiff = 'beginner';
-          validCards = bcMatches;
-        }
-      }
-
-      if (validCards.length > 0) {
-        const firstSport = validCards[0].sport;
-        const maxCount =
-          resolvedDiff === 'beginner' ? WISH_PACK_CONFIG.BEGINNER_MAX_CARDS : WISH_PACK_CONFIG.MAX_CARDS;
-        const maxVal = getMaxTotalValueForDifficulty(resolvedDiff);
-        const sameSportIds: string[] = [];
-        let accVal = 0;
-        for (const c of validCards) {
-          if (c.sport !== firstSport) continue;
-          if (sameSportIds.length >= maxCount) break;
-          if (accVal + c.value > maxVal) continue;
-          sameSportIds.push(c.id);
-          accVal += c.value;
-        }
-        setDifficulty(resolvedDiff);
-        setSelectedIds(sameSportIds);
-        setSportFilter(firstSport);
-        setShowFavoritesOnly(false);
-        const priceParam = Number(params.get('price'));
-        if (Number.isFinite(priceParam) && priceParam >= WISH_PACK_CONFIG.MIN_PRICE) {
-          const snapped = Math.max(
-            WISH_PACK_CONFIG.MIN_PRICE,
-            Math.round(priceParam / WISH_PRICE_STEP) * WISH_PRICE_STEP
-          );
-          setMode('price');
-          setSinglePrice(snapped);
-          setSinglePriceInput(String(snapped));
-        }
-        const sharedName = params.get('name');
-        showToast(
-          'success',
-          sharedName
-            ? `已套用分享組合「${sharedName}」（共 ${sameSportIds.length} 張）`
-            : `已套用分享組合（共 ${sameSportIds.length} 張）`
-        );
-        scrollToWorkbench();
-      }
-      setSharedUrlApplied(true);
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('success', '已複製分享連結，貼給卡友即可一鍵開啟同款配置！');
     } catch {
-      setSharedUrlApplied(true);
+      showToast('error', '複製失敗，請手動複製網址。');
     }
-  }, [catalog, sharedPools, sharedUrlApplied]);
-
-  const toggleFavorite = (cardId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setFavoriteIds((prev) => {
-      const next = prev.includes(cardId)
-        ? prev.filter((id) => id !== cardId)
-        : [...prev, cardId];
-      try {
-        window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
   };
 
-  const handleSavePreset = () => {
-    if (selectedIds.length === 0) {
-      showToast('error', `請先挑選至少 1 張 ${isBeginner ? 'B / C 賞' : 'A 賞'}卡片再儲存組合。`);
+  // === 開啟開卡儀式 ===
+  const handleOpenDrawModal = () => {
+    if (!calculation) {
+      showToast(
+        'error',
+        playMode === 'duel' ? '請先挑選至少 2 張卡片建立 100% 必中對決！' : '請先點擊一張想要狙擊的球卡！'
+      );
       return;
     }
-    const name = presetNameInput.trim() || `我的許願組合 #${savedPresets.length + 1}`;
-    const newPreset: SavedWishPreset = {
-      id: `${Date.now()}`,
-      name,
-      difficulty: activeDifficulty,
-      cardIds: [...selectedIds],
-      singlePrice: calculation?.singlePrice ?? singlePrice,
-      mode,
-      targetProbPct,
-      ...(isAdvanced ? { customProbs: { ...customProbs } } : {}),
-      createdAt: Date.now(),
-    };
-    const next = [newPreset, ...savedPresets].slice(0, 20);
-    setSavedPresets(next);
-    try {
-      window.localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore
+    if (!auth?.currentUser) {
+      showToast('error', '請先登入會員再開始開卡！');
+      return;
     }
-    setPresetNameInput('');
-    setShowSavePresetInput(false);
-    setShowPresetsDrawer(true);
-    showToast('success', `已儲存組合「${name}」！`);
+    const effectiveCount: 1 | 3 | 10 = playMode === 'duel' ? 1 : drawCount;
+    const cost = getWishDrawTotalCost(calculation.singlePrice, effectiveCount);
+    if (userPoints !== null && userPoints < cost) {
+      setTopUpShortfall(Math.max(0, cost - userPoints));
+      setTopUpOpen(true);
+      return;
+    }
+    sessionHitCountsRef.current = new Map();
+    pendingRemoveIdsRef.current = [];
+    setOpeningInitialCount(effectiveCount);
+    setOpeningModalOpen(true);
   };
 
-  const handleApplyPreset = (preset: SavedWishPreset) => {
-    const presetDiff: WishDifficulty = preset.difficulty || 'intermediate';
-    const bcPoolLookup: WishCatalogCard[] = sharedPools
-      .filter((s) => (s.rewardTier === 'B' || s.rewardTier === 'C') && s.isActive && (s.stock === -1 || s.stock > 0))
-      .map((s) => ({
-        id: s.id,
-        sourceCardId: s.sourceCardId,
-        sourceCollection: 'wish_shared_pools' as const,
-        rewardTier: s.rewardTier as 'B' | 'C',
-        title: s.title,
-        sport: (s.sport || 'basketball') as WishSportCategory,
-        imageUrl: s.imageUrl,
-        backImageUrl: s.backImageUrl,
-        value: s.value,
-        stock: s.stock === -1 ? 99 : s.stock,
-        buybackDiamonds: s.buybackDiamonds,
-        isActive: s.isActive,
-        reservedUntil: s.reservedUntil ?? null,
-        reservedByMe: Boolean(s.reservedByMe),
-      }));
-    const bOnlyLookup = bcPoolLookup.filter((c) => c.rewardTier === 'B');
-    const lookupPool: WishCatalogCard[] =
-      presetDiff === 'beginner'
-        ? bcPoolLookup
-        : presetDiff === 'advanced'
-        ? [...catalog, ...bOnlyLookup]
-        : catalog;
-    const rawValidCards = preset.cardIds
-      .map((id) => lookupPool.find((c) => c.id === id))
-      .filter((c): c is WishCatalogCard => {
-        if (!c) return false;
-        const lockedByOther = Boolean(
-          c.reservedUntil && new Date(c.reservedUntil).getTime() > Date.now() && !c.reservedByMe
-        );
-        return !lockedByOther;
+  // === 執行真實開抽 API（不提前彈出劇透 Toast！）===
+  const executeWishDraw = async (count: 1 | 3 | 10): Promise<WishDrawResponseData | null> => {
+    if (!calculation || !auth?.currentUser) return null;
+    const effectiveCount: 1 | 3 | 10 = playMode === 'duel' ? 1 : count;
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const res = await fetch('/api/wish-pack/draw', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          difficulty: activeDifficulty,
+          cardIds: selectedCards.map((c) => c.id),
+          cardSpecs: selectedCards.map((c) => ({
+            id: c.id,
+            source: c.sourceCol,
+            ...(playMode === 'duel' ? { probPct: Math.round(Number(customProbs[c.id]) || 0) } : {}),
+          })),
+          budgetSport: activeSport,
+          singlePrice: calculation.singlePrice,
+          drawCount: effectiveCount,
+        }),
       });
-    const firstSport = rawValidCards[0]?.sport;
-    const maxCardsForPreset =
-      presetDiff === 'beginner' ? WISH_PACK_CONFIG.BEGINNER_MAX_CARDS : WISH_PACK_CONFIG.MAX_CARDS;
-    const maxValForPreset = getMaxTotalValueForDifficulty(presetDiff);
-    const validCards: WishCatalogCard[] = [];
-    let runningVal = 0;
-    for (const c of rawValidCards) {
-      if (firstSport && c.sport !== firstSport) continue;
-      if (validCards.length >= maxCardsForPreset) break;
-      if (runningVal + c.value > maxValForPreset) continue;
-      validCards.push(c);
-      runningVal += c.value;
-    }
-    if (validCards.length === 0) {
-      showToast('error', '此組合中的卡片已全數售出、下架或被他人鎖定。');
-      return;
-    }
-    if (presetDiff !== activeDifficulty) {
-      setDifficulty(presetDiff);
-      if (typeof window !== 'undefined') {
-        const url = new URL(window.location.href);
-        url.searchParams.set('difficulty', presetDiff);
-        window.history.replaceState(null, '', url.toString());
-      }
-    }
-    setSelectedIds(validCards.map((c) => c.id));
-    setSportFilter(validCards[0].sport);
-    setShowFavoritesOnly(false);
-    if (presetDiff === 'advanced' && preset.customProbs) {
-      const validIdSet = new Set(validCards.map((c) => c.id));
-      const restoredProbs: Record<string, number> = {};
-      let sum = 0;
-      for (const id of validIdSet) {
-        const p = Number(preset.customProbs[id]);
-        if (Number.isFinite(p) && p > 0) {
-          restoredProbs[id] = p;
-          sum += p;
+      const json = await res.json();
+      if (!json?.success) throw new Error(json?.error || '開抽失敗');
+
+      if (typeof json.nextPoints === 'number') setUserPoints(json.nextPoints);
+      if (typeof json.bonusPoints === 'number') setUserBonusPoints(json.bonusPoints);
+
+      // 累計本次開窗連抽各卡命中次數，精準判斷多庫存卡是否抽乾（防再抽一次報 400）
+      let anyTargetDepleted = false;
+      if (Array.isArray(json.outcomes)) {
+        for (const o of json.outcomes) {
+          const cid = String(o?.cardId || '');
+          if (cid && !o?.isPoints) {
+            sessionHitCountsRef.current.set(cid, (sessionHitCountsRef.current.get(cid) || 0) + 1);
+          }
+        }
+        for (const cardObj of selectedCards) {
+          const totalHits = sessionHitCountsRef.current.get(cardObj.id) || 0;
+          if (cardObj.stock >= 0 && totalHits >= cardObj.stock) {
+            pendingRemoveIdsRef.current.push(cardObj.id);
+            anyTargetDepleted = true;
+          }
         }
       }
-      if (Object.keys(restoredProbs).length === validIdSet.size && Math.round(sum) === 100) {
-        setCustomProbs(restoredProbs);
-      }
-    }
-    setMode(preset.mode || 'price');
-    const nextPrice = Math.max(
-      WISH_PACK_CONFIG.MIN_PRICE,
-      Math.round((preset.singlePrice || 1000) / WISH_PRICE_STEP) * WISH_PRICE_STEP
-    );
-    setSinglePrice(nextPrice);
-    setSinglePriceInput(String(nextPrice));
-    if (preset.targetProbPct) {
-      const nextProb = Math.max(1, Math.round(preset.targetProbPct));
-      setTargetProbPct(nextProb);
-      setTargetProbInput(String(nextProb));
-    }
-    showToast('success', `已套用組合「${preset.name}」（${validCards.length} 張）`);
-  };
 
-  const handleDeletePreset = (id: string) => {
-    const next = savedPresets.filter((p) => p.id !== id);
-    setSavedPresets(next);
-    try {
-      window.localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore
+      return {
+        outcomes: json.outcomes || [],
+        totalCost: json.totalCost || calculation.singlePrice * effectiveCount,
+        totalEnergyGained: json.totalEnergyGained || 0,
+        wishEnergy: json.wishEnergy ?? 0,
+        stoppedEarlyReason: json.stoppedEarlyReason || (anyTargetDepleted ? 'ALL_TARGET_WON' : null),
+      };
+    } catch (e: any) {
+      showToast('error', e?.message || '開抽失敗，請稍後再試');
+      return null;
     }
   };
 
-  const handleShareCombo = async (
-    cardIdsToShare: string[],
-    priceToShare: number,
-    comboName?: string,
-    comboDifficulty?: WishDifficulty
-  ) => {
-    if (cardIdsToShare.length === 0) {
-      showToast('error', `請先挑選至少 1 張 ${isBeginner ? 'B / C 賞' : 'A 賞'}卡片再分享。`);
-      return;
-    }
-    const url = new URL(`${window.location.origin}/wish-pack`);
-    url.searchParams.set('difficulty', comboDifficulty || activeDifficulty);
-    url.searchParams.set('cards', cardIdsToShare.join(','));
-    url.searchParams.set('price', String(Math.round(priceToShare)));
-    if (comboName) url.searchParams.set('name', comboName);
-    const shareText = url.toString();
-    try {
-      await navigator.clipboard.writeText(shareText);
-      showToast('success', '已複製組合分享連結！朋友打開即可直接套用。');
-    } catch {
-      window.prompt('複製以下連結分享給朋友：', shareText);
-    }
-  };
+  // === 保底公池預覽清單 ===
+  const poolPreviewItems = useMemo(() => {
+    if (!poolPreviewTier) return [];
+    return sharedPools
+      .filter((s) => {
+        if (s.rewardTier !== poolPreviewTier) return false;
+        if (s.stock !== -1 && s.stock < 1) return false;
+        if (poolPreviewTier !== 'D' && s.sport && s.sport !== activeSport) return false;
+        return true;
+      })
+      .sort((a, b) => b.value - a.value);
+  }, [sharedPools, poolPreviewTier, activeSport]);
 
-  const catalogTotalPages = Math.max(1, Math.ceil(filteredCatalog.length / catalogPageSize));
-  const safeCatalogPage = Math.min(catalogPage, catalogTotalPages);
-  const pagedCatalog = useMemo(
-    () =>
-      filteredCatalog.slice(
-        (safeCatalogPage - 1) * catalogPageSize,
-        safeCatalogPage * catalogPageSize
-      ),
-    [filteredCatalog, safeCatalogPage, catalogPageSize]
-  );
+  // === 共用狙擊控制台內容（電腦版右側常駐 / 手機版底部彈出）===
+  const renderConsoleContent = (isMobileSheet: boolean) => {
+    const isDuel = playMode === 'duel';
 
-  const activeFavoriteCount = useMemo(
-    () => targetPoolCatalog.filter((c) => favoriteIds.includes(c.id)).length,
-    [targetPoolCatalog, favoriteIds]
-  );
+    if (selectedCards.length === 0) {
+      const guideSteps = isDuel
+        ? [
+            '任選 2～10 張球卡（上限 NT$150,000）',
+            '自訂每張命中機率（合計 100%）',
+            '一抽 100% 必中實體球卡',
+          ]
+        : [
+            '任選 1～10 張球卡（上限 NT$150,000）',
+            '自訂單抽金額或命中機率',
+            '未中享保底＋累積 P+ 免費換卡',
+          ];
 
-  // 方案 A：許願能量直接併入 P+ 紅利點數（bonusPoints）
-  const currentEnergy = userBonusPoints ?? 0;
+      return (
+        <div className="space-y-5 py-4">
+          {/* 極簡標題 */}
+          <div className="flex flex-col items-center text-center space-y-2.5">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-300/40 bg-amber-400/10 text-[#FDE68A]">
+              {isDuel ? <Swords className="h-6 w-6" /> : <Crosshair className="h-6 w-6" />}
+            </div>
+            <h3 className="text-lg font-black tracking-tight text-white">
+              {isDuel ? '挑選 2～10 張開始對決' : '點擊左側球卡開始組包'}
+            </h3>
+          </div>
 
-  // 未選擇難度時：首次進入先顯示新手教學與快速介紹，點「我知道了」後才進入三難度選擇大廳
-  if (!difficulty) {
-    if (introGate === 'checking') {
-      return <div className="min-h-[calc(100dvh-160px)]" />;
+          {/* 極簡單行 3 步驟 */}
+          <div className="space-y-2.5 px-1">
+            {guideSteps.map((text, idx) => (
+              <div key={idx} className="flex items-center gap-3 text-sm font-bold text-slate-200">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#FDE68A] to-amber-400 text-xs font-black text-[#120d02] tabular-nums">
+                  {idx + 1}
+                </span>
+                <span className="leading-snug">{text}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* 底部簡約提示 */}
+          <div className="rounded-xl border border-dashed border-amber-300/30 bg-amber-400/[0.04] py-2.5 px-3 text-center text-xs font-bold text-[#FDE68A]">
+            ← 點擊左側任一張球卡開始
+          </div>
+        </div>
+      );
     }
-    if (introGate === 'show') {
-      return <WishIntroGate onContinue={handleContinueFromIntro} />;
+
+    // ⚔️ 必中對決模式：尚未湊滿 2 張
+    if (isDuel && selectedCards.length < 2) {
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-black text-[#FDE68A]">已選 1 張・再挑 1 張即可對決</span>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
+            >
+              清空
+            </button>
+          </div>
+          {primaryCard && (
+            <div className="flex items-center gap-3 rounded-xl border border-amber-300/35 bg-white/[0.03] p-2.5">
+              <div className="h-16 w-12 rounded-lg bg-black/50 border border-white/10 overflow-hidden shrink-0">
+                <img src={primaryCard.imageUrl} alt={primaryCard.title} className="h-full w-full object-contain" referrerPolicy="no-referrer" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-bold text-white line-clamp-2">{primaryCard.title}</div>
+                <div className="mt-1 text-xs font-black text-[#FDE68A] tabular-nums">
+                  NT${primaryCard.value.toLocaleString()}
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="rounded-xl border border-dashed border-white/15 bg-black/30 p-4 text-center text-xs text-slate-400">
+            請從卡牆再點選至少 1 張同分類卡片（最多 10 張、上限 NT$150,000）
+          </div>
+        </div>
+      );
     }
+
+    if (!calculation) return null;
+
+    const effectiveCount: 1 | 3 | 10 = isDuel ? 1 : drawCount;
+    const totalCost = getWishDrawTotalCost(calculation.singlePrice, effectiveCount);
+    const totalSelectedValue = selectedCards.reduce((s, c) => s + c.value, 0);
+    const targetProbVal = activeDifficulty === 'beginner' ? calculation.probB : calculation.probA;
+    const totalHitPct = Math.round(targetProbVal * 1000) / 10;
+    const isInsufficient = userPoints !== null && userPoints < totalCost;
+
     return (
-      <WishDifficultySelector
-        onSelect={selectDifficulty}
-        onOpenIntro={() => setIntroGate('show')}
-      />
-    );
-  }
-
-  const difficultyBadge =
-    difficulty === 'beginner'
-      ? { label: '初級・小資場', cls: 'border-cyan-300/45 bg-cyan-400/15 text-cyan-200' }
-      : difficulty === 'advanced'
-      ? { label: '高級・決戰場', cls: 'border-rose-400/50 bg-gradient-to-r from-amber-400/20 to-rose-500/25 text-rose-200' }
-      : { label: '中級・經典場', cls: 'border-amber-300/45 bg-amber-400/15 text-[#FDE68A]' };
-
-  return (
-    <div className={`text-slate-100 ${mobileStep === 2 ? 'pb-4 lg:pb-2' : 'pb-24 lg:pb-2'}`}>
-      {/* 許願池標題區：手機版合併為單排極簡列省高度，桌機維持置中大標題 */}
-      <div className="mx-auto max-w-7xl px-3 sm:px-4 pt-2 sm:pt-2.5 pb-1">
-        <div className="relative flex items-center justify-between sm:flex-col sm:justify-center sm:text-center gap-1.5">
-          <div className="sm:absolute sm:left-0 sm:top-1/2 sm:-translate-y-1/2 shrink-0">
+      <div className="space-y-2.5">
+        {/* 已選張數與 15 萬上限即時條 */}
+        <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
+          <span className="text-slate-300">
+            已選 <span className="text-[#FDE68A] font-black">{selectedCards.length}</span> / 10 張
+          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-slate-400">
+              總值 <span className="text-white font-black">NT${totalSelectedValue.toLocaleString()}</span> / 150,000
+            </span>
+            <span className="h-3 w-px bg-white/15" aria-hidden="true" />
             <button
               type="button"
               onClick={() => {
-                if (isMobileViewport && mobileStep === 2) {
-                  setMobileStep(1);
-                } else {
-                  backToDifficultyHub();
-                }
+                setSelectedIds([]);
+                if (isMobileSheet) setMobileSheetOpen(false);
               }}
-              className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#0a0f1c]/90 px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold text-slate-200 hover:border-amber-300/45 hover:text-[#FDE68A] transition cursor-pointer"
+              className="rounded-md px-1.5 py-0.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 transition cursor-pointer"
             >
-              <ArrowLeft className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-              {isMobileViewport && mobileStep === 2 ? '返回選卡' : '難度'}
+              清空
             </button>
           </div>
+        </div>
 
-          <div className="flex items-center justify-center gap-1.5 sm:gap-2 min-w-0">
-            <h1 className="hidden sm:flex text-3xl font-black font-headline tracking-wider items-center justify-center gap-2 leading-tight">
-              <span className="text-white">Wish</span>
-              <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent">
-                Pack
-              </span>
-            </h1>
-            <span className={`rounded-full border px-2.5 py-0.5 text-[11px] sm:text-xs font-bold truncate ${difficultyBadge.cls}`}>
-              {difficultyBadge.label}
-              <span className="sm:hidden ml-1 opacity-85 tabular-nums">
-                ({selectedCards.length}/{maxCardsForDiff})
-              </span>
-            </span>
-          </div>
-
-          <div className="sm:absolute sm:right-0 sm:top-1/2 sm:-translate-y-1/2 flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* 1. 目標卡展示（單卡顯示大圖英雄；多卡顯示緊湊清單） */}
+        {!isDuel && selectedCards.length === 1 && primaryCard ? (
+          <div className="flex items-center gap-3 rounded-2xl border border-amber-300/35 bg-gradient-to-br from-amber-400/[0.1] via-[#0d1426] to-[#080c17] p-3 shadow-[inset_0_1px_0_rgba(253,230,138,0.18)]">
             <button
-              onClick={() => setShowRulesModal(true)}
-              className="rounded-full border border-amber-300/35 bg-[#0a0f1c]/90 p-1.5 sm:p-2 text-[#FDE68A] hover:bg-amber-400/15 cursor-pointer"
-              title="玩法說明"
+              type="button"
+              onClick={() => setDetailCard(primaryCard)}
+              className="group relative h-[104px] w-[76px] shrink-0 overflow-hidden rounded-xl border border-amber-300/40 bg-[#050811] p-1 cursor-pointer shadow-lg"
+              title="點擊查看大圖、背卡與鎖卡／兌換"
             >
-              <Info className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              {primaryCard.imageUrl ? (
+                <img
+                  src={primaryCard.imageUrl}
+                  alt={primaryCard.title}
+                  className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-105"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <Sparkles className="h-5 w-5 text-amber-300/50 m-auto" />
+              )}
+              <span className="absolute bottom-1 right-1 rounded-full bg-black/80 p-1 text-slate-200 border border-white/15 group-hover:border-amber-300/60 group-hover:text-[#FDE68A] transition">
+                <ZoomIn className="h-2.5 w-2.5" />
+              </span>
+            </button>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black ${
+                      primaryCard.rewardTier === 'A'
+                        ? 'border-amber-300/55 bg-amber-400/15 text-[#FDE68A]'
+                        : primaryCard.rewardTier === 'B'
+                        ? 'border-cyan-300/40 bg-cyan-500/15 text-cyan-200'
+                        : 'border-white/20 bg-white/[0.06] text-slate-200'
+                    }`}
+                  >
+                    {primaryCard.rewardTier}賞
+                  </span>
+                  {primaryCard.reservedByMe && (
+                    <span className="shrink-0 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                      已鎖定
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailCard(primaryCard)}
+                  className="shrink-0 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-bold text-slate-300 hover:border-amber-300/45 hover:text-[#FDE68A] transition cursor-pointer"
+                >
+                  詳情 / 鎖卡
+                </button>
+              </div>
+              <div className="text-xs sm:text-[13px] font-black text-white leading-snug line-clamp-2">
+                {primaryCard.title}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] tabular-nums">
+                <span className="font-black text-[#FDE68A]">
+                  NT${primaryCard.value.toLocaleString()}
+                </span>
+                <span className="text-slate-500">·</span>
+                <span className="text-slate-400">
+                  買回{' '}
+                  {(
+                    primaryCard.buybackDiamonds ||
+                    computeStandardBuybackDiamonds(primaryCard.value, primaryCard.rewardTier)
+                  ).toLocaleString()}{' '}
+                  鑽
+                </span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {isDuel && (
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-[#FDE68A]">
+                  ⚔️ 100% 必中對決（{selectedCards.length} 張）
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCustomProbs(buildEvenCustomProbs(selectedCards.map((c) => c.id)))}
+                  className="rounded-lg border border-amber-300/35 bg-amber-400/10 px-2.5 py-1 text-[11px] font-bold text-[#FDE68A] hover:bg-amber-400/20 cursor-pointer"
+                >
+                  一鍵均分
+                </button>
+              </div>
+            )}
+
+            <div
+              className={`overflow-y-auto space-y-1.5 pr-1 ${
+                isDuel
+                  ? isMobileSheet
+                    ? 'max-h-[40dvh]'
+                    : 'max-h-[calc(100dvh-21rem)] min-h-[12rem]'
+                  : 'max-h-[168px]'
+              }`}
+            >
+              {selectedCards.map((card) => {
+                const probItem = calculation.cards.find((x) => x.cardId === card.id);
+                const probPct = isDuel
+                  ? Math.round(Number(customProbs[card.id]) || 0)
+                  : Math.round((probItem?.probability || 0) * 1000) / 10;
+                return (
+                  <div
+                    key={card.id}
+                    className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-2 py-1.5 space-y-1.5"
+                  >
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDetailCard(card)}
+                        className="h-9 w-7 shrink-0 overflow-hidden rounded-md border border-white/10 bg-black/50 cursor-pointer"
+                      >
+                        <img src={card.imageUrl} alt={card.title} className="h-full w-full object-contain" referrerPolicy="no-referrer" />
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] font-bold text-white truncate leading-tight">{card.title}</div>
+                        <div className="text-[10px] text-slate-400 tabular-nums leading-tight mt-0.5">
+                          NT${card.value.toLocaleString()}
+                        </div>
+                      </div>
+                      {isDuel ? (
+                        <div className="shrink-0 flex items-center rounded-lg border border-amber-300/45 bg-black/60 px-1.5 py-0.5">
+                          <input
+                            type="number"
+                            min={WISH_PACK_CONFIG.ADVANCED_MIN_SINGLE_PROB_PCT}
+                            max={WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT}
+                            value={probPct}
+                            onChange={(e) => {
+                              const nextVal = Number(e.target.value);
+                              if (!Number.isFinite(nextVal)) return;
+                              setCustomProbs((prev) =>
+                                rebalanceCustomProbs(
+                                  selectedCards.map((c) => c.id),
+                                  prev,
+                                  card.id,
+                                  nextVal
+                                )
+                              );
+                            }}
+                            aria-label={`${card.title} 機率`}
+                            className="w-9 bg-transparent text-right text-[11px] font-black text-[#FDE68A] tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                          <span className="text-[10px] font-bold text-[#FDE68A] ml-0.5">%</span>
+                        </div>
+                      ) : (
+                        <span className="shrink-0 min-w-[48px] text-center rounded-full border border-amber-300/40 bg-amber-400/15 px-2 py-0.5 text-[11px] font-black font-mono text-[#FDE68A] tabular-nums">
+                          {probPct.toFixed(1)}%
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedIds((prev) => prev.filter((id) => id !== card.id))}
+                        aria-label="移除卡片"
+                        className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    {isDuel && (
+                      <input
+                        type="range"
+                        min={WISH_PACK_CONFIG.ADVANCED_MIN_SINGLE_PROB_PCT}
+                        max={WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT}
+                        step={1}
+                        value={probPct}
+                        onChange={(e) => {
+                          const nextVal = Number(e.target.value);
+                          setCustomProbs((prev) =>
+                            rebalanceCustomProbs(
+                              selectedCards.map((c) => c.id),
+                              prev,
+                              card.id,
+                              nextVal
+                            )
+                          );
+                        }}
+                        className="w-full accent-amber-300 h-1.5 bg-white/10 rounded-lg cursor-pointer"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 2. 核心狙擊控制區：單抽金額 & 命中率雙向輸入 + 單一同步拉桿 */}
+        {!isDuel ? (
+          <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-black/45 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+            {/* 雙向可直接輸入之金額與機率欄 */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block rounded-xl border border-white/[0.1] bg-[#0a0f1c]/90 px-2.5 py-2 focus-within:border-amber-300/65 transition">
+                <div className="text-[10.5px] font-bold text-slate-400">單抽價格</div>
+                <div className="mt-1 flex items-center gap-1.5">
+                  <Gem className="h-4 w-4 text-cyan-300 shrink-0" />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={editingPrice ? priceDraft : String(calculation.singlePrice)}
+                    onFocus={() => {
+                      setPriceDraft(String(calculation.singlePrice));
+                      setEditingPrice(true);
+                    }}
+                    onChange={(e) => setPriceDraft(e.target.value.replace(/[^\d]/g, ''))}
+                    onBlur={commitPriceInput}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    aria-label="輸入單抽鑽石金額"
+                    className="w-full min-w-0 bg-transparent text-lg font-black text-white tabular-nums focus:outline-none"
+                  />
+                </div>
+              </label>
+
+              <label className="block rounded-xl border border-amber-300/35 bg-[#0a0f1c]/90 px-2.5 py-2 focus-within:border-amber-300/80 transition">
+                <div className="text-[10.5px] font-bold text-slate-400">命中率</div>
+                <div className="mt-1 flex items-center justify-end gap-1">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={editingProb ? probDraft : totalHitPct.toFixed(1)}
+                    onFocus={() => {
+                      setProbDraft(totalHitPct.toFixed(1));
+                      setEditingProb(true);
+                    }}
+                    onChange={(e) => setProbDraft(e.target.value.replace(/[^\d.]/g, ''))}
+                    onBlur={commitProbInput}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    aria-label="輸入目標命中機率百分比"
+                    className="w-full min-w-0 bg-transparent text-right text-lg font-black text-[#FDE68A] tabular-nums focus:outline-none"
+                  />
+                  <span className="text-sm font-black text-[#FDE68A] shrink-0">%</span>
+                </div>
+              </label>
+            </div>
+
+            {/* 中標均價與命中倍數（真實加權平均市價） */}
+            {(() => {
+              const avgHitValue = Math.round(calculation.harmonicMeanValue || primaryCard?.value || 0);
+              const hitMultiplier =
+                calculation.singlePrice > 0 && avgHitValue > 0
+                  ? Math.round((avgHitValue / calculation.singlePrice) * 10) / 10
+                  : 0;
+              if (avgHitValue <= 0) return null;
+              return (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300/20 bg-gradient-to-r from-amber-400/[0.08] via-white/[0.02] to-transparent px-3 py-1.5 text-xs tabular-nums">
+                  <span className="font-bold text-slate-300">
+                    {selectedCards.length > 1 ? '中標均價' : '命中價值'}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-black text-white">
+                      NT${avgHitValue.toLocaleString()}
+                    </span>
+                    {hitMultiplier >= 1 && (
+                      <span className="rounded-full border border-amber-300/45 bg-amber-400/15 px-2 py-0.5 font-mono text-[11px] font-black text-[#FDE68A] leading-none">
+                        {hitMultiplier.toFixed(1)}x
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* 單一微調拉桿 */}
+            {legalRange.maxPrice > legalRange.minPrice && (
+              <div className="space-y-1 pt-0.5">
+                <input
+                  type="range"
+                  min={legalRange.minPrice}
+                  max={legalRange.maxPrice}
+                  step={WISH_PRICE_STEP}
+                  value={Math.min(legalRange.maxPrice, Math.max(legalRange.minPrice, calculation.singlePrice))}
+                  onChange={(e) => setSinglePrice(Number(e.target.value))}
+                  aria-label="調整單抽金額與命中機率"
+                  className="w-full accent-amber-300 h-2 bg-white/10 rounded-lg cursor-pointer"
+                />
+                <div className="flex justify-between text-[10.5px] text-slate-400 tabular-nums font-mono">
+                  <span>💎 {legalRange.minPrice.toLocaleString()}</span>
+                  <span>💎 {legalRange.maxPrice.toLocaleString()}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {(() => {
+              const avgDuelValue = Math.round(
+                calculation.cards.reduce((sum, item) => sum + item.probability * item.value, 0)
+              );
+              const maxDuelValue = selectedCards.reduce((m, c) => Math.max(m, c.value), 0);
+              const topMult =
+                calculation.singlePrice > 0 && maxDuelValue > 0
+                  ? Math.round((maxDuelValue / calculation.singlePrice) * 10) / 10
+                  : 0;
+              if (avgDuelValue <= 0) return null;
+              return (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300/20 bg-gradient-to-r from-amber-400/[0.08] via-white/[0.02] to-transparent px-3 py-1.5 text-xs tabular-nums">
+                  <span className="font-bold text-slate-300">中標均價</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-black text-white">
+                      NT${avgDuelValue.toLocaleString()}
+                    </span>
+                    {topMult >= 1.1 && (
+                      <span className="rounded-full border border-amber-300/45 bg-amber-400/15 px-2 py-0.5 font-mono text-[11px] font-black text-[#FDE68A] leading-none">
+                        最高 {topMult.toFixed(1)}x
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+            <div className="rounded-xl border border-amber-300/35 bg-black/40 p-3.5 flex items-center justify-between">
+              <div>
+                <div className="text-[11px] font-bold text-slate-400">1 抽必中價（100% 出實體卡）</div>
+                <div className="mt-0.5 flex items-center gap-1.5 text-2xl font-black text-[#FDE68A] tabular-nums">
+                  <Gem className="h-5 w-5 text-cyan-300" />
+                  <span>{calculation.singlePrice.toLocaleString()}</span>
+                </div>
+              </div>
+              <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-black text-emerald-300">
+                張張必中
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* 3. 抽數選擇（1 / 3 / 10 抽）+ 香檳金主開撕按鈕 */}
+        <div className="space-y-2.5">
+          {!isDuel && (
+            <div className="grid grid-cols-3 gap-2">
+              {([1, 3, 10] as const).map((cnt) => {
+                const active = drawCount === cnt;
+                const disc = getWishDrawDiscountLabel(cnt);
+                return (
+                  <button
+                    key={cnt}
+                    type="button"
+                    onClick={() => setDrawCount(cnt)}
+                    className={`relative rounded-xl border py-2 text-xs font-black transition cursor-pointer tabular-nums ${
+                      active
+                        ? 'border-amber-300/65 bg-amber-400/[0.14] text-[#FDE68A]'
+                        : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-white/20'
+                    }`}
+                  >
+                    {disc && (
+                      <span className="absolute -top-2 right-1.5 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-1.5 py-0.5 text-[9px] font-black text-[#120d02] leading-none">
+                        {disc}
+                      </span>
+                    )}
+                    {cnt === 1 ? '1 抽' : `${cnt} 連抽`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleOpenDrawModal}
+            className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-3 py-3.5 text-sm font-black text-[#120d02] shadow-[0_10px_30px_rgba(251,191,36,0.22)] hover:brightness-105 active:scale-[0.99] transition cursor-pointer flex items-center justify-center gap-1.5 tabular-nums"
+          >
+            <Sparkles className="h-4 w-4 shrink-0" />
+            <span className="truncate">
+              {isInsufficient
+                ? `差 ${(totalCost - (userPoints ?? 0)).toLocaleString()} 鑽 · 前往儲值`
+                : isDuel
+                ? `立即必中對決 · 💎 ${totalCost.toLocaleString()}`
+                : `立即開撕 ${effectiveCount} 包 · 💎 ${totalCost.toLocaleString()}`}
+            </span>
+          </button>
+        </div>
+
+        {/* 4. 極簡底部：P+ 未中回饋 + 愛心收藏配置 + 分享配置 */}
+        <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/[0.08]">
+          {!isDuel && calculation.energyPerMiss > 0 ? (
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400 tabular-nums truncate">
+              <Zap className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+              <span className="truncate">未中 +{calculation.energyPerMiss.toLocaleString()} P+</span>
+            </span>
+          ) : (
+            <span className="text-[11px] text-slate-500 truncate">點左側卡片增減（上限 10 張）</span>
+          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleSaveCurrentPreset}
+              title={matchedSavedPreset ? '已收藏（點擊移除）' : '收藏目前配置'}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer shrink-0 ${
+                matchedSavedPreset
+                  ? 'border-rose-400/55 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                  : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-rose-400/45 hover:text-rose-300'
+              }`}
+            >
+              <Heart className={`h-3 w-3 ${matchedSavedPreset ? 'fill-rose-400 text-rose-400' : ''}`} />
+              <span>{matchedSavedPreset ? '已收藏' : '收藏'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleShareConfig}
+              className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:border-amber-300/40 hover:text-[#FDE68A] transition cursor-pointer shrink-0"
+            >
+              <Share2 className="h-3 w-3" />
+              <span>分享</span>
             </button>
           </div>
         </div>
       </div>
+    );
+  };
 
-      {/* Toast 提示（高於開卡儀式 z-[100] 與讀取遮罩 z-[130]，確保錯誤訊息永遠可見） */}
-      {toastMsg && (
-        <div className="fixed top-20 left-1/2 z-[150] -translate-x-1/2 w-[90%] max-w-md pointer-events-none">
-          <div
-            className={`rounded-xl border px-4 py-3 text-sm font-medium shadow-2xl flex items-center gap-2 backdrop-blur-xl ${
-              toastMsg.type === 'error'
-                ? 'border-rose-400/40 bg-rose-950/90 text-rose-200'
-                : 'border-emerald-400/40 bg-emerald-950/90 text-emerald-200'
-            }`}
-          >
+  return (
+    <div className="min-h-screen w-full overflow-x-clip text-slate-100 pb-24 lg:pb-12">
+      {/* 全域 Toast 提示 */}
+      {toast && (
+        <div
+          className={`fixed top-20 left-1/2 -translate-x-1/2 z-[150] max-w-[92vw] rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-bold shadow-2xl backdrop-blur-xl flex items-center gap-2 animate-in fade-in-0 slide-in-from-top-2 ${
+            toast.type === 'success'
+              ? 'border-emerald-400/45 bg-[#0a0f1c]/95 text-emerald-300'
+              : 'border-rose-400/45 bg-[#0a0f1c]/95 text-rose-300'
+          }`}
+        >
+          {toast.type === 'success' ? (
+            <Check className="h-4 w-4 shrink-0" />
+          ) : (
             <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{toastMsg.text}</span>
-          </div>
+          )}
+          <span>{toast.text}</span>
         </div>
       )}
 
-      {/* 第一區：選擇組合（官方推薦 1~3 / 玩家熱門 1~3 / 今日隨機組合 / 自己來好了） */}
-      <div ref={comboHubRef} className="scroll-mt-16">
-        <WishComboSelector
-          difficulty={difficulty}
-          sportFilter={sportFilter}
-          sportFilters={SPORT_FILTERS}
-          onChangeSport={(sp) => {
-            setSportFilter(sp);
-            setShowFavoritesOnly(false);
-            setCatalogPage(1);
-          }}
-          officialCombos={officialLazyPresets}
-          popularCombos={playerPopularCombos}
-          dailyRandomCombo={dailyRandomCombo}
-          todayLabel={todayInfo.label}
-          activeComboId={activeComboId}
-          availableCount={comboCandidates.length}
-          loading={loading}
-          onSelectCombo={handleApplyOfficialPreset}
-          onRerollDailyRandom={() => setDailyRandomNonce((n) => n + 1)}
-          onSelectCustom={handleSelectCustomCombo}
-        />
-      </div>
+      <div className="mx-auto max-w-7xl px-3 sm:px-6 pt-3 sm:pt-4 space-y-3">
+        {/* === 1. 標題完全置中（右上角玩法說明）+ 下方緊湊模式切換與 P+ === */}
+        <div className="flex flex-col items-center gap-2">
+          <div className="relative w-full flex items-center justify-center min-h-[36px]">
+            <h1 className="text-2xl sm:text-[28px] font-black tracking-tight text-white text-center">
+              許願<span className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 bg-clip-text text-transparent">卡包</span>
+            </h1>
+            <button
+              type="button"
+              onClick={() => setShowGuideModal(true)}
+              aria-label="玩法說明"
+              title="玩法說明"
+              className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center justify-center gap-1.5 rounded-full border border-amber-300/35 bg-[#0a0f1c]/90 h-8 w-8 sm:h-auto sm:w-auto sm:px-3.5 sm:py-1.5 text-xs sm:text-[13px] font-bold text-[#FDE68A] shadow-[0_6px_20px_rgba(0,0,0,0.45)] hover:border-amber-300/70 hover:bg-amber-400/12 transition cursor-pointer"
+            >
+              <HelpCircle className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+              <span className="hidden sm:inline">玩法說明</span>
+            </button>
+          </div>
 
-      {/* 區塊平滑過渡分隔線 */}
-      <div className="mx-auto max-w-7xl px-3 sm:px-4">
-        <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-amber-300/35 to-transparent" />
-      </div>
-
-      {/* 主內容：桌面雙欄一屏緊湊工作台 / 手機兩步（點選上方組合後自動滑動至此） */}
-      <div ref={workbenchRef} className="mx-auto max-w-7xl px-3 sm:px-4 pt-4 sm:pt-6 scroll-mt-14 sm:scroll-mt-16">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-stretch">
-          {/* 左欄：A 賞卡庫挑選區 */}
-          <div className={`lg:col-span-7 flex flex-col justify-between gap-2 ${mobileStep === 2 ? 'hidden lg:flex' : 'flex'}`}>
-            {/* STEP 1 步驟提示 + 快速返回選組合 */}
-            <div className="flex items-center justify-between gap-2 mt-1 mb-1">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-[3px] h-5 rounded-full bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-600 shrink-0" aria-hidden="true" />
-                <div className="flex items-baseline gap-2 leading-snug min-w-0">
-                  <span className="font-black text-white text-sm sm:text-base shrink-0">
-                    {isBeginner
-                      ? '挑選 B＋C 賞卡片'
-                      : isAdvanced
-                      ? '挑選 A＋B 賞卡片'
-                      : '挑選 A 賞卡片'}
-                  </span>
-                  <span className="hidden lg:inline text-xs font-medium text-slate-400 tabular-nums truncate">
-                    {isBeginner
-                      ? '1～10 張 · 上限 NT$50,000'
-                      : isAdvanced
-                      ? '2～10 張混搭 · 上限 NT$300,000 · 單張最高 90%'
-                      : '1～10 張 · 上限 NT$150,000'}
-                  </span>
-                </div>
-              </div>
+          <div className="relative w-full flex items-center justify-center">
+            {/* 雙模式切換器（居中） */}
+            <div className="inline-flex rounded-2xl border border-amber-300/30 bg-[#0a0f1c]/90 p-1 shadow-[0_8px_28px_rgba(0,0,0,0.6)]">
               <button
                 type="button"
-                onClick={scrollToComboHub}
-                className="shrink-0 inline-flex items-center gap-1 rounded-full border border-white/[0.12] bg-white/[0.04] [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-[#FDE68A] px-2.5 py-1 text-[11px] font-bold text-slate-200 transition-colors cursor-pointer"
+                onClick={() => handleSwitchMode('sniper')}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 sm:px-5 py-1.5 sm:py-2 text-sm font-black transition cursor-pointer ${
+                  playMode === 'sniper'
+                    ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_18px_rgba(251,191,36,0.3)]'
+                    : 'text-slate-300 hover:text-white'
+                }`}
               >
-                <ArrowUp className="h-3 w-3 text-[#FDE68A]" />
-                <span>重選組合</span>
+                <Crosshair className="h-4 w-4" />
+                <span>狙擊模式</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchMode('duel')}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 sm:px-5 py-1.5 sm:py-2 text-sm font-black transition cursor-pointer ${
+                  playMode === 'duel'
+                    ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_18px_rgba(251,191,36,0.3)]'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Swords className="h-4 w-4" />
+                <span>必中對決</span>
               </button>
             </div>
 
-            {/* 手機版精簡組合工具列（僅在有選卡或已存組合時出現，未選卡時 0 佔位） */}
-            {(selectedIds.length > 0 || savedPresets.length > 0) && (
-            <div className="lg:hidden rounded-xl border border-white/[0.08] bg-[#0a0f1c]/90 px-2.5 py-1.5 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {selectedIds.length > 0 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setShowSavePresetInput((v) => !v)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-amber-300/30 bg-amber-400/10 px-2 py-0.5 text-[10.5px] font-semibold text-amber-200 cursor-pointer"
-                    >
-                      <Bookmark className="h-3 w-3" />
-                      <span>儲存</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleShareCombo(selectedIds, calculation?.singlePrice ?? singlePrice)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-slate-200 cursor-pointer"
-                    >
-                      <Share2 className="h-3 w-3 text-cyan-300" />
-                      <span>分享</span>
-                    </button>
-                  </>
+            {/* 電腦版右側 P+ 紅利膠囊 */}
+            {userBonusPoints !== null && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (redeemableCount > 0) {
+                    setRedeemableOnly((v) => !v);
+                  } else {
+                    showToast('success', `目前持有 ${userBonusPoints.toLocaleString()} P+，達卡片市價即可免費直接兌換！`);
+                  }
+                }}
+                className={`hidden lg:inline-flex lg:absolute lg:right-0 lg:top-1/2 lg:-translate-y-1/2 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs xl:text-[13px] font-black tabular-nums transition cursor-pointer shadow-[0_6px_20px_rgba(0,0,0,0.45)] ${
+                  redeemableOnly
+                    ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-300'
+                    : redeemableCount > 0
+                    ? 'border-amber-300/50 bg-amber-400/12 text-[#FDE68A] hover:bg-amber-400/20'
+                    : 'border-white/[0.12] bg-[#0a0f1c]/90 text-slate-200'
+                }`}
+              >
+                <Zap className="h-3.5 w-3.5 text-amber-300" />
+                <span>{userBonusPoints.toLocaleString()} P+</span>
+                {redeemableCount > 0 && (
+                  <span className="rounded-full bg-emerald-400/20 border border-emerald-400/40 px-2 py-0.5 text-[10.5px] font-black text-emerald-300 leading-none">
+                    可換 {redeemableCount} 張
+                  </span>
                 )}
-                {savedPresets.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowPresetsDrawer((v) => !v)}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10.5px] font-medium cursor-pointer ${
-                      showPresetsDrawer
-                        ? 'border-amber-300/50 bg-amber-400/15 text-amber-200'
-                        : 'border-white/10 bg-white/[0.04] text-slate-300'
-                    }`}
-                  >
-                    <span>已存 ({savedPresets.length})</span>
-                  </button>
-                )}
-                {selectedIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedIds([])}
-                    className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-400/30 bg-rose-500/10 px-2 py-0.5 text-[10.5px] font-medium text-rose-300 cursor-pointer"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    <span>清除</span>
-                  </button>
-                )}
-              </div>
-              {showSavePresetInput && (
-                <div className="flex items-center gap-1.5">
-                  <input
-                    value={presetNameInput}
-                    onChange={(e) => setPresetNameInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleSavePreset();
-                    }}
-                    placeholder="輸入組合名稱..."
-                    maxLength={24}
-                    className="flex-1 min-w-0 rounded-lg border border-amber-300/40 bg-black/50 px-2.5 py-1 text-base sm:text-[11px] text-white outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSavePreset}
-                    className="shrink-0 rounded-lg bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2.5 py-1 text-[11px] font-bold text-[#120d02] cursor-pointer"
-                  >
-                    儲存
-                  </button>
-                </div>
-              )}
-              {showPresetsDrawer && savedPresets.length > 0 && (
-                <div className="max-h-24 overflow-y-auto space-y-1 rounded-lg border border-white/[0.08] bg-black/40 p-1.5">
-                  {savedPresets.map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex items-center justify-between gap-1.5 rounded bg-white/[0.03] px-2 py-1 text-[11px]"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleApplyPreset(p)}
-                        className="flex-1 min-w-0 text-left truncate text-slate-100 cursor-pointer"
-                      >
-                        <span className="font-semibold">{p.name}</span>
-                        <span className="ml-1 text-[10px] text-slate-400 tabular-nums">
-                          ({p.cardIds.length}張)
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleShareCombo(p.cardIds, p.singlePrice, p.name, p.difficulty)}
-                        className="p-0.5 text-slate-400 hover:text-cyan-300 cursor-pointer"
-                      >
-                        <Share2 className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeletePreset(p.id)}
-                        className="p-0.5 text-slate-500 hover:text-rose-400 cursor-pointer"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {/* 簡易顯示已選卡片（預設收合僅顯示 1 張，點擊右側下拉按鈕展開全部名單） */}
-              {selectedCards.length > 0 && (
-                <div className="space-y-1">
-                  {(mobileSelectedExpanded ? selectedCards : selectedCards.slice(0, 1)).map((c, idx) => (
-                    <div
-                      key={c.id}
-                      className="flex items-center justify-between gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-2 py-1 text-[10.5px]"
-                    >
-                      <span className="truncate font-medium text-slate-100 flex-1 min-w-0">
-                        {c.title}
-                      </span>
-                      <span className="shrink-0 font-bold text-amber-200 tabular-nums">
-                        NT${c.value.toLocaleString()}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedIds((prev) => prev.filter((id) => id !== c.id))}
-                        className="shrink-0 p-0.5 text-slate-500 hover:text-rose-400 cursor-pointer"
-                        title="移除此卡"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                      {idx === 0 && selectedCards.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => setMobileSelectedExpanded((v) => !v)}
-                          title={mobileSelectedExpanded ? '收合名單' : '展開全部已選卡片'}
-                          className="shrink-0 inline-flex items-center gap-0.5 rounded bg-amber-400/15 border border-amber-300/35 px-1.5 py-0.5 text-[10px] font-bold text-[#FDE68A] cursor-pointer"
-                        >
-                          {!mobileSelectedExpanded && (
-                            <span className="tabular-nums">+{selectedCards.length - 1}</span>
-                          )}
-                          <ChevronDown
-                            className={`h-3 w-3 transition-transform duration-200 ${
-                              mobileSelectedExpanded ? 'rotate-180' : ''
-                            }`}
-                          />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+              </button>
             )}
+          </div>
+        </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap gap-1.5 pb-0.5 w-full sm:w-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {/* === 2. 主工作台：左寬卡牆 + 右固定狙擊控制台（左右等高切齊，選卡前後視窗不跳動）=== */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 xl:gap-5 items-start lg:items-stretch">
+          {/* 左側：乾淨卡牆 */}
+          <div ref={cardWallRef} className="lg:col-span-8 min-w-0 space-y-3.5">
+            {/* 無外框懸浮篩選區（與星空背景融合） */}
+            <div className="space-y-2.5">
+              {/* 第一排：運動分類 ＋ 我的愛心配置 ＋ 排序 ＋ 搜尋框 */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
+                  {availableSports.map((sp) => (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => setSportFilter(sp.id)}
+                      className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                        sportFilter === sp.id
+                          ? 'bg-gradient-to-r from-[#FDE68A]/20 to-amber-400/10 border border-amber-300/55 text-[#FDE68A]'
+                          : 'border border-transparent text-slate-400 hover:bg-white/[0.05] hover:text-white'
+                      }`}
+                    >
+                      {sp.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* 愛心按鈕：開啟並調用已儲存的配置 */}
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowFavoritesOnly(true);
-                    setCatalogPage(1);
-                  }}
-                  className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-medium transition cursor-pointer ${
-                    showFavoritesOnly
-                      ? 'bg-rose-500/25 border border-rose-400/60 text-rose-200 font-bold'
-                      : 'border border-white/[0.08] bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
+                  onClick={() => setShowPresetsModal(true)}
+                  aria-label="我的收藏配置"
+                  title="我的收藏配置"
+                  className={`ml-auto sm:ml-0 shrink-0 inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer tabular-nums ${
+                    savedPresets.length > 0
+                      ? 'border-rose-400/45 bg-rose-500/12 text-rose-300 hover:bg-rose-500/20'
+                      : 'border-white/[0.08] bg-white/[0.04] text-slate-300 hover:border-rose-400/40 hover:text-rose-300'
                   }`}
                 >
-                  <Heart className={`h-3 w-3 ${showFavoritesOnly ? 'fill-rose-400 text-rose-400' : 'text-rose-400'}`} />
-                  <span>我的最愛</span>
-                  {activeFavoriteCount > 0 && (
-                    <span className="tabular-nums text-[10px] opacity-85">({activeFavoriteCount})</span>
-                  )}
-                </button>
-                {SPORT_FILTERS.map((f) => (
-                  <button
-                    key={f.id}
-                    onClick={() => {
-                      setShowFavoritesOnly(false);
-                      setSportFilter(f.id);
-                      setCatalogPage(1);
-                    }}
-                    className={`shrink-0 rounded-full px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-medium transition cursor-pointer ${
-                      !showFavoritesOnly && sportFilter === f.id
-                        ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-bold'
-                        : 'border border-white/[0.08] bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
+                  <Heart
+                    className={`h-3.5 w-3.5 ${
+                      savedPresets.length > 0 ? 'fill-rose-400 text-rose-400' : ''
                     }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
+                  />
+                  {savedPresets.length > 0 && <span>{savedPresets.length}</span>}
+                </button>
 
-              <div className="flex items-center gap-1.5 w-full sm:w-auto flex-wrap">
-                {isBeginner && (
-                  <div className="inline-flex items-center rounded-lg border border-white/[0.1] bg-black/40 p-0.5 text-[11px] shrink-0">
-                    {([
-                      { id: 'all', label: '全部' },
-                      { id: 'B', label: 'B 賞' },
-                      { id: 'C', label: 'C 賞' },
-                    ] as const).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => {
-                          setBeginnerTierFilter(tab.id);
-                          setCatalogPage(1);
-                        }}
-                        className={`rounded-md px-2 py-0.5 font-bold transition cursor-pointer ${
-                          beginnerTierFilter === tab.id
-                            ? tab.id === 'C'
-                              ? 'bg-emerald-400/20 text-emerald-200 border border-emerald-300/45'
-                              : tab.id === 'B'
-                              ? 'bg-cyan-400/25 text-cyan-200 border border-cyan-300/45'
-                              : 'bg-amber-400/25 text-[#FDE68A] border border-amber-300/45'
-                            : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {isAdvanced && (
-                  <div className="inline-flex items-center rounded-lg border border-white/[0.1] bg-black/40 p-0.5 text-[11px] shrink-0">
-                    {([
-                      { id: 'all', label: '全部' },
-                      { id: 'A', label: 'A 賞' },
-                      { id: 'B', label: 'B 賞' },
-                    ] as const).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => {
-                          setAdvancedTierFilter(tab.id);
-                          setCatalogPage(1);
-                        }}
-                        className={`rounded-md px-2 py-0.5 font-bold transition cursor-pointer ${
-                          advancedTierFilter === tab.id
-                            ? tab.id === 'B'
-                              ? 'bg-cyan-400/25 text-cyan-200 border border-cyan-300/45'
-                              : 'bg-amber-400/25 text-[#FDE68A] border border-amber-300/45'
-                            : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
                 <button
                   type="button"
-                  onClick={() => {
-                    setPriceSort((prev) => (prev === 'desc' ? 'asc' : 'desc'));
-                    setCatalogPage(1);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-amber-200 hover:border-amber-300/45 hover:bg-white/[0.07] transition whitespace-nowrap shrink-0 cursor-pointer"
-                  title="切換價格高低排序"
+                  onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 text-xs font-bold text-slate-200 hover:border-amber-300/45 hover:text-[#FDE68A] transition cursor-pointer"
+                  title="切換價格排序"
                 >
-                  <ArrowUpDown className="h-3 w-3 text-amber-300" />
-                  <span>{priceSort === 'desc' ? '價格高 → 低' : '價格低 → 高'}</span>
+                  <ArrowUpDown className="h-3.5 w-3.5 text-amber-300/80" />
+                  <span>{sortOrder === 'desc' ? '高→低' : '低→高'}</span>
                 </button>
 
-                <div className="relative flex-1 sm:w-48">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-400" />
+                <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[160px]">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                   <input
+                    type="text"
                     value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setCatalogPage(1);
-                    }}
-                    placeholder="搜尋球員或卡片..."
-                    className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] pl-7 pr-2.5 py-1 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-300/50"
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="搜尋球星、年份或編號..."
+                    className="w-full rounded-xl border border-white/[0.08] bg-black/45 pl-8 pr-7 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-amber-300/50 focus:outline-none transition"
                   />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="清除搜尋"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
+              </div>
+
+              {/* 第二排：精品曜石質感 ABCD 賞互動儀表卡（即時機率光條 ＋ 一鍵看卡） */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {(['A', 'B', 'C', 'D'] as const).map((tier) => {
+                  const isD = tier === 'D';
+                  const active = !isD && tierFilter === tier;
+                  const oddsVal = tierLiveOdds ? tierLiveOdds[tier] : null;
+                  const barPct = oddsVal !== null ? Math.min(100, Math.max(oddsVal > 0 ? 4 : 0, oddsVal)) : 0;
+                  const subText = isD
+                    ? `保底 ${liveDPhysicalProbPct}% 實體卡`
+                    : tierPriceRanges[tier] || '查看卡片';
+
+                  const styleMap = {
+                    A: {
+                      topLine: 'via-[#FDE68A]/85',
+                      glow: 'bg-amber-400/20',
+                      pill: 'bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] shadow-[0_2px_10px_rgba(253,230,138,0.28)]',
+                      odds: 'text-[#FDE68A]',
+                      bar: 'from-amber-400 via-[#FDE68A] to-amber-200',
+                      activeBox:
+                        'border-amber-300/75 bg-gradient-to-b from-amber-400/[0.16] via-[#0e1526]/95 to-[#080d18]/95 shadow-[0_10px_28px_rgba(245,158,11,0.22),inset_0_1px_0_rgba(253,230,138,0.35)] -translate-y-0.5',
+                      idleBox:
+                        'border-amber-300/20 bg-gradient-to-b from-[#11182b]/90 via-[#0a0f1c]/95 to-[#070b14]/95 hover:border-amber-300/55 hover:-translate-y-0.5 shadow-[0_8px_22px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)]',
+                    },
+                    B: {
+                      topLine: 'via-slate-200/75',
+                      glow: 'bg-slate-200/15',
+                      pill: 'bg-gradient-to-r from-white via-slate-200 to-slate-300 text-[#0f172a] shadow-[0_2px_10px_rgba(226,232,240,0.22)]',
+                      odds: 'text-slate-100',
+                      bar: 'from-slate-400 via-slate-200 to-white',
+                      activeBox:
+                        'border-slate-200/70 bg-gradient-to-b from-slate-200/[0.15] via-[#0e1526]/95 to-[#080d18]/95 shadow-[0_10px_28px_rgba(203,213,225,0.18),inset_0_1px_0_rgba(255,255,255,0.28)] -translate-y-0.5',
+                      idleBox:
+                        'border-white/[0.1] bg-gradient-to-b from-[#11182b]/90 via-[#0a0f1c]/95 to-[#070b14]/95 hover:border-slate-300/50 hover:-translate-y-0.5 shadow-[0_8px_22px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)]',
+                    },
+                    C: {
+                      topLine: 'via-emerald-300/80',
+                      glow: 'bg-emerald-400/18',
+                      pill: 'bg-gradient-to-r from-emerald-200 via-emerald-300 to-emerald-400 text-[#052e16] shadow-[0_2px_10px_rgba(52,211,153,0.25)]',
+                      odds: 'text-emerald-300',
+                      bar: 'from-emerald-500 via-emerald-300 to-emerald-200',
+                      activeBox:
+                        'border-emerald-400/75 bg-gradient-to-b from-emerald-500/[0.16] via-[#0b191c]/95 to-[#070d14]/95 shadow-[0_10px_28px_rgba(16,185,129,0.22),inset_0_1px_0_rgba(110,231,183,0.3)] -translate-y-0.5',
+                      idleBox:
+                        'border-emerald-400/20 bg-gradient-to-b from-[#0e1924]/90 via-[#0a0f1c]/95 to-[#070b14]/95 hover:border-emerald-400/55 hover:-translate-y-0.5 shadow-[0_8px_22px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)]',
+                    },
+                    D: {
+                      topLine: 'via-cyan-300/75',
+                      glow: 'bg-cyan-400/16',
+                      pill: 'bg-gradient-to-r from-cyan-200 via-sky-300 to-cyan-400 text-[#082f49] shadow-[0_2px_10px_rgba(56,189,248,0.22)]',
+                      odds: 'text-cyan-200',
+                      bar: 'from-sky-500 via-cyan-300 to-cyan-100',
+                      activeBox:
+                        'border-cyan-300/70 bg-gradient-to-b from-cyan-400/[0.16] via-[#0b1626]/95 to-[#070b14]/95 shadow-[0_10px_28px_rgba(56,189,248,0.2),inset_0_1px_0_rgba(165,243,252,0.3)] -translate-y-0.5',
+                      idleBox:
+                        'border-cyan-300/20 bg-gradient-to-b from-[#0e172a]/90 via-[#0a0f1c]/95 to-[#070b14]/95 hover:border-cyan-300/55 hover:-translate-y-0.5 shadow-[0_8px_22px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)]',
+                    },
+                  }[tier];
+
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      onClick={() => {
+                        if (isD) {
+                          setPoolPreviewTier('D');
+                        } else {
+                          setTierFilter((prev) => (prev === tier ? 'all' : tier));
+                        }
+                      }}
+                      className={`group relative overflow-hidden rounded-2xl border px-3 py-2.5 text-left transition-all duration-200 ease-out cursor-pointer tabular-nums backdrop-blur-xl ${
+                        active ? styleMap.activeBox : styleMap.idleBox
+                      }`}
+                    >
+                      {/* 頂部金屬細光邊條 */}
+                      <span
+                        className={`pointer-events-none absolute inset-x-3 top-0 h-[1.5px] bg-gradient-to-r from-transparent ${styleMap.topLine} to-transparent transition-opacity ${
+                          active ? 'opacity-100' : 'opacity-45 group-hover:opacity-90'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {/* 右上角柔光暈 */}
+                      <span
+                        className={`pointer-events-none absolute -top-6 -right-6 h-16 w-16 rounded-full blur-xl transition-opacity ${styleMap.glow} ${
+                          active ? 'opacity-90' : 'opacity-25 group-hover:opacity-65'
+                        }`}
+                        aria-hidden="true"
+                      />
+
+                      <div className="relative z-10 flex items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center justify-center rounded-lg px-2 py-0.5 text-[11px] font-black tracking-wide leading-tight ${styleMap.pill}`}
+                        >
+                          {tier}賞
+                        </span>
+
+                        {oddsVal !== null ? (
+                          <span
+                            className={`font-mono text-base sm:text-[17px] font-black tracking-tight leading-none ${
+                              oddsVal > 0 ? styleMap.odds : 'text-slate-600'
+                            }`}
+                          >
+                            {oddsVal.toFixed(1)}
+                            <span className="text-[11px] font-bold opacity-85 ml-0.5">%</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-slate-400 group-hover:text-slate-200 transition">
+                            <span>看卡</span>
+                            <Eye className="h-3 w-3" />
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="relative z-10 mt-2 flex items-center justify-between gap-1 text-[10.5px] font-semibold text-slate-300/85">
+                        <span className="truncate">{subText}</span>
+                        {isD && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-cyan-200/85 group-hover:text-cyan-200 shrink-0">
+                            <Eye className="h-3 w-3" />
+                          </span>
+                        )}
+                      </div>
+
+                      {/* 底部動態即時機率能量光軌 */}
+                      <div className="relative z-10 mt-2 h-[3px] w-full overflow-hidden rounded-full bg-white/[0.07]">
+                        <div
+                          className={`h-full rounded-full bg-gradient-to-r ${styleMap.bar} transition-all duration-300 ease-out`}
+                          style={{ width: `${oddsVal !== null ? barPct : active ? 100 : 18}%` }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
+            {/* 卡片網格（每頁嚴格 2 行：手機 4 張 / 筆電 6 張 / 大螢幕 8 張，其餘分頁） */}
             {loading ? (
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.02] py-20 text-slate-400">
-                <Loader2 className="h-6 w-6 animate-spin text-amber-300 mb-2" />
-                <span className="text-xs">讀取許願 {isBeginner ? 'B＋C 賞' : 'A 賞'}卡庫中...</span>
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+                {Array.from({ length: pageSize }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="aspect-[3/4.5] rounded-2xl border border-white/[0.06] bg-[#0a0f1c]/70 animate-pulse"
+                  />
+                ))}
               </div>
-            ) : filteredCatalog.length === 0 ? (
-              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] py-16 text-center text-sm text-slate-400">
-                目前沒有符合條件的可選 {isBeginner ? 'B＋C 賞' : 'A 賞'}卡片，請稍後再來或調整篩選條件。
+            ) : filteredCards.length === 0 ? (
+              <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c]/80 py-16 text-center space-y-2">
+                <Sparkles className="mx-auto h-8 w-8 text-slate-600" />
+                <div className="text-sm font-bold text-slate-300">目前篩選條件下沒有符合的現貨卡片</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTierFilter('all');
+                    setSearchQuery('');
+                    setRedeemableOnly(false);
+                  }}
+                  className="mt-1 inline-flex items-center rounded-xl border border-amber-300/40 bg-amber-400/10 px-4 py-1.5 text-xs font-bold text-[#FDE68A] hover:bg-amber-400/20 cursor-pointer"
+                >
+                  清除篩選
+                </button>
               </div>
             ) : (
               <>
-              <div className="grid grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-1.5 sm:gap-2">
-                {pagedCatalog.map((card) => {
+              <div
+                onTouchStart={(e) => {
+                  if (totalPages <= 1 || e.touches.length !== 1) return;
+                  const t = e.touches[0];
+                  wallTouchRef.current = { startX: t.clientX, startY: t.clientY, swiped: false };
+                }}
+                onTouchMove={(e) => {
+                  const st = wallTouchRef.current;
+                  if (!st || totalPages <= 1 || e.touches.length !== 1) return;
+                  const dx = e.touches[0].clientX - st.startX;
+                  const dy = e.touches[0].clientY - st.startY;
+                  if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+                    st.swiped = true;
+                    setWallDragX(Math.max(-40, Math.min(40, dx * 0.35)));
+                  }
+                }}
+                onTouchEnd={(e) => {
+                  const st = wallTouchRef.current;
+                  setWallDragX(0);
+                  if (!st || totalPages <= 1) return;
+                  const touch = e.changedTouches[0];
+                  if (touch) {
+                    const dx = touch.clientX - st.startX;
+                    const dy = touch.clientY - st.startY;
+                    if (Math.abs(dx) >= 38 && Math.abs(dx) > Math.abs(dy)) {
+                      st.swiped = true;
+                      if (dx < 0 && safePage < totalPages) {
+                        goToPage(safePage + 1);
+                      } else if (dx > 0 && safePage > 1) {
+                        goToPage(safePage - 1);
+                      }
+                    }
+                  }
+                }}
+                onTouchCancel={() => {
+                  setWallDragX(0);
+                  wallTouchRef.current = null;
+                }}
+                style={wallDragX !== 0 ? { transform: `translateX(${wallDragX}px)` } : undefined}
+                className={`grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 touch-pan-y ${
+                  wallDragX === 0 ? 'transition-transform duration-200 ease-out' : 'transition-none'
+                }`}
+              >
+                {paginatedCards.map((card) => {
                   const isSelected = selectedIds.includes(card.id);
-                  const hasActiveReservation = isReservationActive(card.reservedUntil);
-                  const isReservedByMe = Boolean(hasActiveReservation && card.reservedByMe);
-                  const isReservedByOther = Boolean(hasActiveReservation && !card.reservedByMe);
-                  const isLockedOut = isReservedByOther || Boolean(lockedSport && card.sport !== lockedSport);
-                  const canRedeemNow = currentEnergy >= card.value;
-                  const remainMin = hasActiveReservation && card.reservedUntil
-                    ? Math.max(1, Math.ceil((new Date(card.reservedUntil).getTime() - Date.now()) / 60000))
-                    : 0;
+                  const isReservedByOther = isReservationActive(card.reservedUntil) && !card.reservedByMe;
+                  const duelPct = playMode === 'duel' && isSelected ? customProbs[card.id] : null;
+                  const canQuickRedeem =
+                    !isReservedByOther && userBonusPoints !== null && userBonusPoints >= card.value;
+
                   return (
                     <div
                       key={card.id}
                       role="button"
                       tabIndex={0}
-                      onClick={(e) => toggleCard(card, e.currentTarget)}
-                      className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition-all duration-200 ${
-                        isSelected
-                          ? 'border-amber-300/75 bg-gradient-to-b from-amber-400/[0.14] via-[#101728] to-[#0a0f1c] shadow-[0_0_20px_rgba(251,191,36,0.16),inset_0_1px_0_rgba(253,230,138,0.35)] cursor-pointer'
-                          : isLockedOut
-                          ? 'border-white/[0.05] bg-white/[0.01] opacity-45 cursor-not-allowed'
-                          : 'border-white/[0.08] bg-gradient-to-b from-white/[0.04] to-[#0a0f1c]/90 hover:border-amber-300/35 hover:bg-white/[0.05] hover:-translate-y-0.5 cursor-pointer'
+                      onClick={() => {
+                        if (wallTouchRef.current?.swiped) {
+                          wallTouchRef.current = null;
+                          return;
+                        }
+                        handleSelectCard(card, false);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectCard(card, false);
+                        }
+                      }}
+                      className={`group relative flex flex-col overflow-hidden rounded-2xl border p-2 transition-all duration-200 cursor-pointer select-none ${
+                        isReservedByOther
+                          ? 'border-white/[0.05] bg-[#0a0f1c]/50 opacity-55 cursor-not-allowed'
+                          : isSelected
+                          ? 'border-amber-300/80 bg-gradient-to-b from-amber-400/[0.15] via-[#0e1529] to-[#0a0f1c] shadow-[0_14px_36px_rgba(251,191,36,0.16)] -translate-y-0.5'
+                          : 'border-white/[0.08] bg-[#0a0f1c]/85 hover:border-amber-300/45 hover:bg-[#0e1529]/95 hover:shadow-[0_12px_32px_rgba(0,0,0,0.65)] hover:-translate-y-0.5'
                       }`}
                     >
-                      {isSelected && (
-                        <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A] to-transparent z-10" />
-                      )}
-                      {isSelected && (
-                        <div className="absolute right-1.5 top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-b from-[#FEF3C7] to-amber-400 text-[#120d02] shadow-[0_2px_8px_rgba(245,158,11,0.45)]">
-                          <Check className="h-3 w-3 stroke-[3]" />
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={(e) => toggleFavorite(card.id, e)}
-                        title={favoriteIds.includes(card.id) ? '移除我的最愛' : '加入我的最愛'}
-                        className={`absolute ${
-                          isSelected ? 'right-7' : 'right-1.5'
-                        } top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border backdrop-blur-md transition-[opacity,color,border-color,background-color] duration-150 cursor-pointer ${
-                          favoriteIds.includes(card.id)
-                            ? 'border-rose-400/60 bg-rose-500/25 text-rose-400 opacity-100'
-                            : 'border-white/15 bg-[#0a0f1c]/75 text-slate-300 lg:opacity-0 lg:group-hover:opacity-100 [@media(hover:hover)]:hover:text-rose-300 [@media(hover:hover)]:hover:border-rose-400/40'
-                        }`}
-                      >
-                        <Heart
-                          className={`h-2.5 w-2.5 ${favoriteIds.includes(card.id) ? 'fill-rose-400' : ''}`}
-                        />
-                      </button>
-                      {isReservedByMe ? (
-                        <div className="absolute left-1.5 top-1.5 z-10 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-1.5 py-0.5 text-[9.5px] font-black text-[#120d02] flex items-center gap-0.5 shadow">
-                          <Lock className="h-2.5 w-2.5" />
-                          <span>鎖定 {remainMin}分</span>
-                        </div>
-                      ) : isReservedByOther ? (
-                        <div className="absolute left-1.5 top-1.5 z-10 rounded-full border border-rose-400/50 bg-[#0a0f1c]/85 backdrop-blur-md px-1.5 py-0.5 text-[9.5px] font-bold text-rose-300 flex items-center gap-0.5">
-                          <Lock className="h-2.5 w-2.5" />
-                          <span>鎖定中</span>
-                        </div>
-                      ) : canRedeemNow ? (
-                        <button
-                          type="button"
-                          disabled={redeemingId === card.id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleRedeem(card);
-                          }}
-                          title="直接消耗 P+ 紅利點數免費兌換此卡"
-                          className="absolute left-1.5 top-1.5 z-10 rounded-full border border-emerald-400/50 bg-[#0a0f1c]/85 hover:border-emerald-300 hover:bg-emerald-500/20 px-2 py-0.5 text-[9.5px] font-bold text-emerald-300 backdrop-blur-md shadow cursor-pointer transition disabled:opacity-60"
-                        >
-                          {redeemingId === card.id ? '兌換中...' : '可兌換'}
-                        </button>
-                      ) : null}
-
-                      <div className="relative aspect-[3/4] w-full bg-gradient-to-b from-[#11192c] via-[#090e1a] to-[#060a14] p-1.5 flex items-center justify-center overflow-hidden shadow-[inset_0_0_16px_rgba(0,0,0,0.65)]">
+                      {/* 博物館級純淨展櫃圖框（底部零遮擋，完整展示鑑定卡盒） */}
+                      <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.06)_0%,#050811_78%)] border border-white/[0.05] flex items-center justify-center p-2">
                         {card.imageUrl ? (
                           <img
                             src={card.imageUrl}
                             alt={card.title}
-                            className="h-full w-full object-contain transition duration-300 group-hover:scale-105 drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)]"
                             loading="lazy"
+                            className="h-full w-full object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.75)] transition-transform duration-300 group-hover:scale-[1.04]"
+                            referrerPolicy="no-referrer"
                           />
                         ) : (
-                          <Sparkles className="h-7 w-7 text-amber-300/30" />
+                          <Sparkles className="h-7 w-7 text-slate-600" />
                         )}
-                        {(isAdvanced || isBeginner) && (
+
+                        {/* 左上角：極簡賞級／鎖定微標籤 */}
+                        <div className="absolute left-1.5 top-1.5 flex items-center gap-1">
                           <span
-                            className={`pointer-events-none absolute bottom-1.5 left-1.5 z-10 rounded-md border px-1.5 py-[1px] text-[9px] font-black shadow backdrop-blur-md ${
-                              card.rewardTier === 'C'
-                                ? 'bg-[#0a0f1c]/85 border-emerald-400/50 text-emerald-300'
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-black leading-none backdrop-blur-md ${
+                              card.rewardTier === 'A'
+                                ? 'bg-amber-400/20 text-[#FDE68A] border border-amber-300/50'
                                 : card.rewardTier === 'B'
-                                ? 'bg-[#0a0f1c]/85 border-cyan-300/50 text-cyan-200'
-                                : 'bg-[#0a0f1c]/85 border-amber-300/55 text-[#FDE68A]'
+                                ? 'bg-slate-200/20 text-slate-100 border border-slate-300/45'
+                                : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/45'
                             }`}
                           >
-                            {card.rewardTier === 'C' ? 'C賞' : card.rewardTier === 'B' ? 'B賞' : 'A賞'}
+                            {card.rewardTier}賞
                           </span>
+                          {isReservedByOther && (
+                            <span className="inline-flex items-center gap-0.5 rounded-md bg-black/85 px-1.5 py-0.5 text-[9px] font-bold text-rose-300 border border-rose-400/40">
+                              <Lock className="h-2.5 w-2.5" />
+                              鎖定
+                            </span>
+                          )}
+                          {card.reservedByMe && (
+                            <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 border border-emerald-400/45">
+                              <Lock className="h-2.5 w-2.5" />
+                              已鎖
+                            </span>
+                          )}
+                        </div>
+
+                        {/* 右上角：選中金色勾選 / 放大看詳情小圖示 */}
+                        {isSelected ? (
+                          <span className="absolute right-1.5 top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-1.5 text-[10px] font-black text-[#120d02] shadow-md tabular-nums">
+                            {duelPct ? `${duelPct}%` : <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDetailCard(card);
+                            }}
+                            aria-label="放大查看卡片詳情"
+                            className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-white/15 bg-black/75 text-slate-300 opacity-85 sm:opacity-0 sm:group-hover:opacity-100 hover:border-amber-300/60 hover:text-[#FDE68A] transition cursor-pointer"
+                          >
+                            <ZoomIn className="h-3 w-3" />
+                          </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setZoomSide('front');
-                            setZoomBackError(false);
-                            setZoomCard(card);
-                          }}
-                          title="放大檢視卡片資訊"
-                          className="absolute bottom-1.5 right-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-white/15 bg-[#0a0f1c]/80 text-slate-300 lg:opacity-0 lg:group-hover:opacity-100 [@media(hover:hover)]:hover:border-amber-300/60 [@media(hover:hover)]:hover:text-[#FDE68A] backdrop-blur-sm transition-[opacity,border-color,color] duration-150 cursor-pointer"
-                        >
-                          <ZoomIn className="h-2.5 w-2.5" />
-                        </button>
                       </div>
 
-                      <div className="flex flex-1 flex-col justify-between px-2 py-1.5 border-t border-white/[0.06] bg-black/25">
-                        <div className="hidden sm:line-clamp-2 text-[10.5px] font-medium text-slate-200 leading-[1.3] min-h-[27px]" title={card.title}>
-                          {card.title}
-                        </div>
-                        <div className="mt-1 flex items-center justify-center sm:justify-between gap-1">
-                          <span className="text-[11px] font-black text-[#FDE68A] tabular-nums tracking-tight">
-                            NT${card.value.toLocaleString()}
+                      {/* 底部資訊區：極簡置中價格與兌換狀態 */}
+                      <div className="mt-2 px-1 pb-0.5 flex items-center justify-center gap-1.5" title={card.title}>
+                        <span className="text-xs sm:text-[13px] font-black text-[#FDE68A] tabular-nums">
+                          NT${card.value.toLocaleString()}
+                        </span>
+                        {canQuickRedeem && (
+                          <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[9.5px] font-black text-emerald-300">
+                            可兌換
                           </span>
-                        </div>
+                        )}
                       </div>
                     </div>
                   );
                 })}
               </div>
 
-              {/* A 賞分頁控制（每頁最多 6 張） */}
-              {catalogTotalPages > 1 && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#0a0f1c]/75 px-3 py-1.5 text-xs text-slate-300 tabular-nums">
-                  <span>
-                    共 {filteredCatalog.length} 張・第 {safeCatalogPage} / {catalogTotalPages} 頁
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={safeCatalogPage <= 1}
-                      onClick={() => setCatalogPage((p) => Math.max(1, p - 1))}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-slate-200 hover:border-amber-300/45 hover:text-amber-200 disabled:opacity-35 cursor-pointer"
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                      上一頁
-                    </button>
-                    <button
-                      type="button"
-                      disabled={safeCatalogPage >= catalogTotalPages}
-                      onClick={() => setCatalogPage((p) => Math.min(catalogTotalPages, p + 1))}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-slate-200 hover:border-amber-300/45 hover:text-amber-200 disabled:opacity-35 cursor-pointer"
-                    >
-                      下一頁
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
+              {/* 無外框極簡置中分頁列 */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-center gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => goToPage(safePage - 1)}
+                    className="inline-flex items-center gap-1 rounded-full border border-white/[0.09] bg-[#0a0f1c]/80 px-3 py-1.5 text-xs font-bold text-slate-200 hover:border-amber-300/45 hover:text-[#FDE68A] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">上一頁</span>
+                  </button>
+
+                  <div className="flex items-center gap-1">
+                    {pageNumbers.map((item, idx) =>
+                      item === 'ellipsis' ? (
+                        <span key={`el-${idx}`} className="px-1 text-xs text-slate-500">
+                          …
+                        </span>
+                      ) : (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => goToPage(item)}
+                          className={`h-8 min-w-8 rounded-full px-2 text-xs font-black tabular-nums transition cursor-pointer ${
+                            item === safePage
+                              ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-sm'
+                              : 'border border-white/[0.08] bg-[#0a0f1c]/70 text-slate-300 hover:border-amber-300/40 hover:text-[#FDE68A]'
+                          }`}
+                        >
+                          {item}
+                        </button>
+                      )
+                    )}
                   </div>
+
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => goToPage(safePage + 1)}
+                    className="inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-amber-400/10 px-3 py-1.5 text-xs font-black text-[#FDE68A] hover:bg-amber-400/20 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
+                  >
+                    <span className="hidden sm:inline">下一頁</span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               )}
               </>
             )}
           </div>
 
-          {/* 右欄：專屬許願池試算與開抽面板（縮小卡包＋左右並排清單，一屏完封） */}
-          <div className={`lg:col-span-5 flex flex-col mt-3 lg:mt-0 ${mobileStep === 1 ? 'hidden lg:flex' : 'flex'}`}>
-            {/* 手機版 STEP 2 步驟提示（與 STEP 1 香檳金光條風格一致） */}
-            <div className="lg:hidden flex items-center gap-2 mb-2.5">
-              <span className="w-[3px] h-4 rounded-full bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-600 shrink-0" aria-hidden="true" />
-              <span className="font-black text-white text-sm">
-                {isAdvanced ? '調整各卡機率配比（合計 100%）' : '調整單抽金額或目標機率'}
-              </span>
-            </div>
-            <div className="relative h-full flex flex-col justify-between rounded-2xl border border-white/[0.1] bg-[#0a0f1c]/82 backdrop-blur-2xl p-4 sm:p-5 shadow-[0_24px_64px_rgba(0,0,0,0.8)] gap-3.5 overflow-hidden">
-              {/* 頂部香檳金極細光線 */}
+          {/* 右側（電腦版常駐）：🎯 狙擊／對決控制台（與左側卡牆維持等高切齊，不因選卡前後劇烈縮放） */}
+          <div className="hidden lg:flex lg:col-span-4 min-w-0">
+            <div
+              className={`relative w-full overflow-y-auto lg:min-h-[500px] lg:max-h-[calc(100dvh-5.5rem)] lg:sticky lg:top-20 rounded-2xl border border-white/[0.1] border-t-amber-300/65 bg-[#0a0f1c]/95 p-4 xl:p-5 shadow-[0_24px_64px_rgba(0,0,0,0.85)] backdrop-blur-2xl flex flex-col ${
+                selectedCards.length === 0 ? 'justify-center' : 'justify-between'
+              }`}
+            >
               <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/75 to-transparent" />
-              <div className="pointer-events-none absolute -top-16 right-4 w-56 h-32 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.08)_0%,transparent_70%)]" />
-
-              {/* 上半部：已選 A 賞清單／高級場機率配置 */}
-              <div className={`${isAdvanced ? 'flex' : 'hidden lg:flex'} flex-col gap-3`}>
-                {/* 進度條 + 儲存/分享組合 + 已選目標清單 */}
-                <div ref={packTargetRef} className="flex-1 min-w-0 w-full flex flex-col gap-2">
-                  <div>
-                    <div className="flex items-center justify-between text-[11px] gap-1">
-                      <span className="font-semibold text-white whitespace-nowrap">
-                        {isBeginner
-                          ? `專屬 B＋C 賞（${selectedCards.length}/${maxCardsForDiff}）`
-                          : isAdvanced
-                          ? `專屬決戰池（${selectedCards.length}/${WISH_PACK_CONFIG.MAX_CARDS}）`
-                          : `專屬 A 賞（${selectedCards.length}/${WISH_PACK_CONFIG.MAX_CARDS}）`}
-                      </span>
-                      <span className="text-amber-200 font-semibold tabular-nums truncate">
-                        NT${totalSelectedValue.toLocaleString()} / {maxTotalValueForDiff.toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-500 transition-all"
-                        style={{
-                          width: `${Math.min(100, (totalSelectedValue / maxTotalValueForDiff) * 100)}%`,
-                        }}
-                      />
-                    </div>
-
-                    {/* 儲存組合 / 我的組合 / 分享按鈕列（統一低調曜石工具條，不搶主視線） */}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setShowSavePresetInput((v) => !v)}
-                        disabled={selectedIds.length === 0}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold text-slate-200 [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-[#FDE68A] disabled:opacity-40 transition-colors cursor-pointer"
-                      >
-                        <Bookmark className="h-3 w-3 text-[#FDE68A]" />
-                        <span>儲存</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleShareCombo(
-                            selectedIds,
-                            calculation?.singlePrice ?? singlePrice
-                          )
-                        }
-                        disabled={selectedIds.length === 0}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold text-slate-200 [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-[#FDE68A] disabled:opacity-40 transition-colors cursor-pointer"
-                      >
-                        <Share2 className="h-3 w-3 text-cyan-300" />
-                        <span>分享</span>
-                      </button>
-                      {savedPresets.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setShowPresetsDrawer((v) => !v)}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                            showPresetsDrawer
-                              ? 'border-amber-300/50 bg-amber-400/15 text-[#FDE68A]'
-                              : 'border-white/[0.08] bg-white/[0.03] text-slate-300 [@media(hover:hover)]:hover:text-white'
-                          }`}
-                        >
-                          <span>已存 ({savedPresets.length})</span>
-                        </button>
-                      )}
-                      {selectedIds.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedIds([])}
-                          title="一鍵清除已加入的卡片"
-                          className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-400 [@media(hover:hover)]:hover:bg-rose-500/10 [@media(hover:hover)]:hover:text-rose-300 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                          <span>清除</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {/* 儲存組合名稱輸入框 */}
-                    {showSavePresetInput && (
-                      <div className="mt-1.5 flex items-center gap-1.5">
-                        <input
-                          value={presetNameInput}
-                          onChange={(e) => setPresetNameInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') handleSavePreset();
-                          }}
-                          placeholder="輸入組合名稱（如：Kobe 衝刺包）"
-                          maxLength={24}
-                          className="flex-1 min-w-0 rounded-lg border border-amber-300/40 bg-black/50 px-2.5 py-1 text-base sm:text-[11px] text-white outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleSavePreset}
-                          className="shrink-0 rounded-lg bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2.5 py-1 text-[11px] font-bold text-[#120d02] cursor-pointer"
-                        >
-                          儲存
-                        </button>
-                      </div>
-                    )}
-
-                    {/* 已存組合快選清單 */}
-                    {showPresetsDrawer && savedPresets.length > 0 && (
-                      <div className="mt-1.5 max-h-28 overflow-y-auto space-y-1 rounded-xl border border-white/[0.08] bg-black/40 p-1.5">
-                        {savedPresets.map((p) => (
-                          <div
-                            key={p.id}
-                            className="flex items-center justify-between gap-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] px-2 py-1 text-[11px]"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => handleApplyPreset(p)}
-                              className="flex-1 min-w-0 text-left truncate text-slate-100 hover:text-amber-200 cursor-pointer"
-                            >
-                              <span className="font-semibold">{p.name}</span>
-                              <span className="ml-1.5 text-[10px] text-slate-400 tabular-nums">
-                                ({p.cardIds.length}張 · {p.singlePrice}鑽)
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleShareCombo(p.cardIds, p.singlePrice, p.name, p.difficulty)}
-                              title="分享此組合"
-                              className="p-1 text-slate-400 hover:text-cyan-300 cursor-pointer"
-                            >
-                              <Share2 className="h-3 w-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeletePreset(p.id)}
-                              title="刪除組合"
-                              className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {selectedCards.length === 0 ? null : isAdvanced ? (
-                    selectedCards.length < WISH_PACK_CONFIG.ADVANCED_MIN_CARDS ? (
-                      <div className="rounded-xl border border-amber-300/30 bg-amber-400/[0.06] px-3 py-2.5 text-[11px] text-amber-200 leading-relaxed">
-                        已選 1 張卡片，請再從左側挑選至少 <span className="font-black text-white">1 張卡片</span>（A＋B 賞皆可自由混搭），滿 2 張即可自訂每張卡機率（合計 100%）！
-                      </div>
-                    ) : (
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
-                          <span className="text-slate-300 font-semibold">
-                            拖動滑桿或一鍵套用主卡勝率
-                          </span>
-                          <div className="flex items-center gap-1">
-                            {[10, 50, 90].map((quickPct) => {
-                              const primaryId = liveSelectedIds[0];
-                              const othersCount = Math.max(1, selectedCards.length - 1);
-                              const minPrimary = Math.max(
-                                WISH_PACK_CONFIG.ADVANCED_MIN_SINGLE_PROB_PCT,
-                                100 - othersCount * WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT
-                              );
-                              const maxPrimary = Math.min(
-                                WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT,
-                                100 - othersCount * WISH_PACK_CONFIG.ADVANCED_MIN_SINGLE_PROB_PCT
-                              );
-                              const validQuick = quickPct >= minPrimary && quickPct <= maxPrimary;
-                              if (!primaryId || !validQuick) return null;
-                              const isCurrentQuick = (customProbs[primaryId] ?? 0) === quickPct;
-                              return (
-                                <button
-                                  key={quickPct}
-                                  type="button"
-                                  onClick={() =>
-                                    setCustomProbs((prev) =>
-                                      rebalanceCustomProbs(liveSelectedIds, prev, primaryId, quickPct)
-                                    )
-                                  }
-                                  className={`rounded-md border px-1.5 py-0.5 text-[10px] font-black font-mono tabular-nums transition-colors cursor-pointer ${
-                                    isCurrentQuick
-                                      ? 'border-amber-300 bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02]'
-                                      : 'border-white/15 bg-white/[0.04] text-slate-200 hover:border-amber-300/50 hover:text-[#FDE68A]'
-                                  }`}
-                                  title={`將首張主卡設為 ${quickPct}%`}
-                                >
-                                  {quickPct}%
-                                </button>
-                              );
-                            })}
-                            <button
-                              type="button"
-                              onClick={() => setCustomProbs(buildEvenCustomProbs(liveSelectedIds))}
-                              className="rounded-md border border-amber-300/35 bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold text-[#FDE68A] hover:bg-amber-400/20 cursor-pointer"
-                            >
-                              均分
-                            </button>
-                          </div>
-                        </div>
-                        <div className="max-h-[260px] space-y-1.5 overflow-y-auto pr-0.5">
-                          {selectedCards.map((card) => {
-                            const pct = customProbs[card.id] ?? 0;
-                            const othersCount = Math.max(1, selectedCards.length - 1);
-                            const minCardPct = Math.max(
-                              WISH_PACK_CONFIG.ADVANCED_MIN_SINGLE_PROB_PCT,
-                              100 - othersCount * WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT
-                            );
-                            const maxCardPct = Math.min(
-                              WISH_PACK_CONFIG.ADVANCED_MAX_SINGLE_PROB_PCT,
-                              100 - othersCount * WISH_PACK_CONFIG.ADVANCED_MIN_SINGLE_PROB_PCT
-                            );
-                            return (
-                              <div
-                                key={card.id}
-                                className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 space-y-2 text-[11px]"
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  {/* 卡片迷你實圖縮圖（直覺辨識是哪一張卡） */}
-                                  <div className="relative h-10 w-8 shrink-0 rounded-md overflow-hidden border border-white/15 bg-[#060a14] flex items-center justify-center">
-                                    {card.imageUrl ? (
-                                      <img
-                                        src={card.imageUrl}
-                                        alt={card.title}
-                                        className="h-full w-full object-contain"
-                                      />
-                                    ) : (
-                                      <Sparkles className="h-3 w-3 text-amber-300/40" />
-                                    )}
-                                    <span
-                                      className={`absolute bottom-0 inset-x-0 text-center text-[8px] font-black leading-tight ${
-                                        card.rewardTier === 'B'
-                                          ? 'bg-cyan-500/90 text-[#06131a]'
-                                          : 'bg-amber-300/95 text-[#120d02]'
-                                      }`}
-                                    >
-                                      {card.rewardTier === 'B' ? 'B' : 'A'}
-                                    </span>
-                                  </div>
-                                  <div className="min-w-0 flex-1">
-                                    <div className="truncate font-semibold text-slate-100 leading-tight" title={card.title}>
-                                      {card.title}
-                                    </div>
-                                    <div className="text-[10.5px] font-mono text-slate-400 tabular-nums mt-0.5">
-                                      NT${card.value.toLocaleString()}
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-0.5 shrink-0">
-                                    <input
-                                      type="number"
-                                      inputMode="numeric"
-                                      min={minCardPct}
-                                      max={maxCardPct}
-                                      value={customProbDrafts[card.id] !== undefined ? customProbDrafts[card.id] : String(pct)}
-                                      onChange={(e) => {
-                                        const raw = e.target.value;
-                                        setCustomProbDrafts((prev) => ({ ...prev, [card.id]: raw }));
-                                        const v = Number(raw);
-                                        if (raw !== '' && Number.isFinite(v) && v >= minCardPct && v <= maxCardPct) {
-                                          setCustomProbs((prev) =>
-                                            rebalanceCustomProbs(liveSelectedIds, prev, card.id, v)
-                                          );
-                                        }
-                                      }}
-                                      onBlur={() => {
-                                        const raw = customProbDrafts[card.id];
-                                        if (raw !== undefined) {
-                                          const v = Number(raw);
-                                          if (raw !== '' && Number.isFinite(v)) {
-                                            setCustomProbs((prev) =>
-                                              rebalanceCustomProbs(liveSelectedIds, prev, card.id, v)
-                                            );
-                                          }
-                                          setCustomProbDrafts((prev) => {
-                                            const next = { ...prev };
-                                            delete next[card.id];
-                                            return next;
-                                          });
-                                        }
-                                      }}
-                                      className="w-12 rounded border border-amber-300/40 bg-black/50 px-1 py-0.5 text-right text-base sm:text-[11px] font-black text-[#FDE68A] tabular-nums outline-none focus:border-amber-300"
-                                    />
-                                    <span className="text-[10px] font-bold text-amber-200">%</span>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedIds((prev) => prev.filter((id) => id !== card.id))}
-                                    className="rounded p-0.5 text-slate-500 hover:bg-white/10 hover:text-rose-400 cursor-pointer"
-                                  >
-                                    <X className="h-3 w-3" />
-                                  </button>
-                                </div>
-                                <input
-                                  type="range"
-                                  min={minCardPct}
-                                  max={maxCardPct}
-                                  step={1}
-                                  value={pct}
-                                  onChange={(e) => {
-                                    const v = Number(e.target.value);
-                                    setCustomProbs((prev) =>
-                                      rebalanceCustomProbs(liveSelectedIds, prev, card.id, v)
-                                    );
-                                  }}
-                                  className="w-full h-1.5 accent-amber-300 cursor-pointer"
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )
-                  ) : (
-                    <div className="max-h-[296px] space-y-1.5 overflow-y-auto pr-0.5">
-                      {calculation?.cards.map((item) => {
-                        const matchedCard = selectedCards.find((c) => c.id === item.cardId);
-                        return (
-                          <div
-                            key={item.cardId}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.05] px-2 py-1.5 text-[11px] transition-colors"
-                          >
-                            <div className="relative h-9 w-7 shrink-0 rounded-md overflow-hidden border border-white/15 bg-[#060a14] flex items-center justify-center">
-                              {matchedCard?.imageUrl ? (
-                                <img
-                                  src={matchedCard.imageUrl}
-                                  alt={item.title}
-                                  className="h-full w-full object-contain"
-                                />
-                              ) : (
-                                <Sparkles className="h-3 w-3 text-amber-300/40" />
-                              )}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1">
-                                {isBeginner && matchedCard?.rewardTier && (
-                                  <span
-                                    className={`shrink-0 rounded px-1 py-0.2 text-[9px] font-black ${
-                                      matchedCard.rewardTier === 'C'
-                                        ? 'bg-emerald-400/20 text-emerald-300 border border-emerald-400/35'
-                                        : 'bg-cyan-400/20 text-cyan-200 border border-cyan-300/35'
-                                    }`}
-                                  >
-                                    {matchedCard.rewardTier}
-                                  </span>
-                                )}
-                                <span className="truncate font-semibold text-slate-100">{item.title}</span>
-                              </div>
-                              <div className="text-[10px] text-slate-400 tabular-nums mt-0.5">
-                                NT${item.value.toLocaleString()}
-                              </div>
-                            </div>
-                            <div className="text-right shrink-0">
-                              <div className="font-black text-[#FDE68A] tabular-nums">
-                                {(item.probability * 100).toFixed(2)}%
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedIds((prev) => prev.filter((id) => id !== item.cardId))}
-                              className="rounded-md p-1 text-slate-500 hover:bg-white/10 hover:text-rose-400 transition cursor-pointer"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* STEP 2：定價 / 定率模式切換（高級場改顯示單抽即時定價摘要） */}
-              {calculation && (
-                <>
-                  {isAdvanced ? (
-                    <div className="pt-0.5">
-                      <div className="rounded-2xl border border-amber-300/35 bg-gradient-to-br from-amber-400/[0.11] via-[#101628]/80 to-[#080d18]/90 p-4 space-y-3">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-slate-200">高級場單抽定價（僅限單抽）</span>
-                          <span className="rounded-full bg-emerald-500/15 border border-emerald-400/35 px-2 py-0.5 text-[10.5px] font-bold text-emerald-300 tabular-nums">
-                            合計 100%
-                          </span>
-                        </div>
-
-                        <div className="flex items-baseline justify-between gap-2 tabular-nums">
-                          <div className="flex items-center gap-2">
-                            <Gem className="h-5 w-5 text-cyan-300 shrink-0" />
-                            <span className="font-numbers text-3xl font-black tracking-tight text-white">
-                              {calculation.singlePrice.toLocaleString()}
-                            </span>
-                            <span className="text-xs sm:text-sm font-bold text-slate-300">鑽 / 抽</span>
-                          </div>
-                        </div>
-
-                        {/* 單一視覺化 A / B 勝率佔比條（取代兩張重複的大方塊） */}
-                        <div className="space-y-1.5 pt-2 border-t border-white/[0.07]">
-                          <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
-                            <span className="text-[#FDE68A]">
-                              A 賞 {(calculation.probA * 100).toFixed(0)}%
-                            </span>
-                            <span className="text-cyan-200">
-                              B 賞 {(calculation.probB * 100).toFixed(0)}%
-                            </span>
-                          </div>
-                          <div className="h-2 w-full rounded-full overflow-hidden bg-white/[0.06] flex">
-                            <div
-                              className="h-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 transition-[width] duration-200 ease-out-expo"
-                              style={{ width: `${Math.max(0, Math.min(100, calculation.probA * 100))}%` }}
-                            />
-                            <div
-                              className="h-full bg-gradient-to-r from-cyan-400/80 to-sky-400/80 transition-[width] duration-200 ease-out-expo"
-                              style={{ width: `${Math.max(0, Math.min(100, calculation.probB * 100))}%` }}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="text-[10.5px] text-slate-400">
-                          全池皆自選實卡（無 D 賞）· 累計消費升級會員（不另計 P+ 紅利）
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-3 pt-0.5">
-                      {/* 整合型定價 × 定率操控台（雙核心儀表＋滑桿＋快捷檔位合一，消除多層堆疊） */}
-                      <div className="rounded-2xl border border-white/[0.09] bg-black/35 p-3 sm:p-3.5 space-y-3">
-                        {/* 雙核心點擊切換儀表 */}
-                        <div className="grid grid-cols-2 gap-2">
-                          {/* 左卡：單抽價格 */}
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => {
-                              if (mode !== 'price') {
-                                if (calculation?.singlePrice) {
-                                  const synced = snapToPriceStep(
-                                    calculation.singlePrice,
-                                    calculation.minPrice,
-                                    calculation.maxPrice
-                                  );
-                                  setSinglePrice(synced);
-                                  setSinglePriceInput(String(synced));
-                                }
-                                setMode('price');
-                              }
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                if (mode !== 'price') {
-                                  if (calculation?.singlePrice) {
-                                    const synced = snapToPriceStep(
-                                      calculation.singlePrice,
-                                      calculation.minPrice,
-                                      calculation.maxPrice
-                                    );
-                                    setSinglePrice(synced);
-                                    setSinglePriceInput(String(synced));
-                                  }
-                                  setMode('price');
-                                }
-                              }
-                            }}
-                            className={`rounded-xl border p-2.5 sm:p-3 transition-[border-color,background-color,box-shadow] duration-150 cursor-pointer select-none ${
-                              mode === 'price'
-                                ? 'border-amber-300/65 bg-gradient-to-b from-amber-400/[0.14] to-amber-400/[0.03] shadow-[inset_0_1px_0_rgba(255,251,235,0.22)]'
-                                : 'border-white/[0.07] bg-white/[0.025] [@media(hover:hover)]:hover:border-white/20 [@media(hover:hover)]:hover:bg-white/[0.05]'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-[11px] font-bold text-slate-300">單抽價格</span>
-                              <span
-                                className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-black leading-none ${
-                                  mode === 'price'
-                                    ? 'bg-[#FDE68A] text-[#120d02]'
-                                    : 'text-slate-400'
-                                }`}
-                              >
-                                {mode === 'price' ? '調整中' : '切換'}
-                              </span>
-                            </div>
-
-                            <div className="mt-2 flex items-center gap-1.5 tabular-nums">
-                              {mode === 'price' ? (
-                                <div className="flex items-center gap-1.5 w-full rounded-lg border border-amber-300/35 bg-black/50 px-2 py-1 focus-within:border-amber-300/80 transition-colors">
-                                  <Gem className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
-                                  <input
-                                    type="number"
-                                    inputMode="numeric"
-                                    min={calculation.minPrice}
-                                    max={calculation.maxPrice}
-                                    step={WISH_PRICE_STEP}
-                                    value={singlePriceInput}
-                                    onClick={(e) => e.stopPropagation()}
-                                    onChange={(e) => {
-                                      const raw = e.target.value;
-                                      setSinglePriceInput(raw);
-                                      const num = Number(raw);
-                                      if (
-                                        raw !== '' &&
-                                        Number.isFinite(num) &&
-                                        num >= calculation.minPrice &&
-                                        num % WISH_PRICE_STEP === 0
-                                      ) {
-                                        setSinglePrice(Math.min(calculation.maxPrice, num));
-                                      }
-                                    }}
-                                    onBlur={() => {
-                                      const parsed = Number(singlePriceInput);
-                                      const snapped = snapToPriceStep(
-                                        Number.isFinite(parsed) && parsed > 0 ? parsed : calculation.minPrice,
-                                        calculation.minPrice,
-                                        calculation.maxPrice
-                                      );
-                                      setSinglePrice(snapped);
-                                      setSinglePriceInput(String(snapped));
-                                    }}
-                                    aria-label="單抽金額"
-                                    className="w-full min-w-0 bg-transparent font-numbers text-xl sm:text-2xl leading-none font-black tracking-tight text-white tabular-nums outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                  />
-                                  <span className="shrink-0 text-[11px] font-bold text-slate-400">鑽</span>
-                                </div>
-                              ) : (
-                                <div className="flex items-baseline gap-1.5 py-1">
-                                  <Gem className="h-3.5 w-3.5 text-cyan-300 shrink-0 self-center" />
-                                  <span className="font-numbers truncate text-xl sm:text-2xl leading-none font-black tracking-tight text-white">
-                                    {calculation.singlePrice.toLocaleString()}
-                                  </span>
-                                  <span className="shrink-0 text-[11px] font-bold text-slate-400">鑽</span>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="mt-1 text-[10px] text-slate-400 tabular-nums">
-                              每 {WISH_PRICE_STEP} 鑽一階
-                            </div>
-                          </div>
-
-                          {/* 右卡：目標大獎機率 */}
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => {
-                              if (mode !== 'prob') {
-                                const rawCurrentPct = (isBeginner ? calculation?.probB || 0 : calculation?.probA || 0) * 100;
-                                let syncedProb: number;
-                                if (rawCurrentPct >= probRangeInfo.maxPct - 0.05) {
-                                  syncedProb = probRangeInfo.maxPct;
-                                } else if (rawCurrentPct <= probRangeInfo.minPct + 0.05) {
-                                  syncedProb = probRangeInfo.minPct;
-                                } else {
-                                  syncedProb = Math.max(
-                                    probRangeInfo.minPct,
-                                    Math.min(probRangeInfo.maxPct, Math.round(rawCurrentPct))
-                                  );
-                                }
-                                setTargetProbPct(syncedProb);
-                                setTargetProbInput(String(syncedProb));
-                                setMode('prob');
-                              }
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                if (mode !== 'prob') {
-                                  const rawCurrentPct = (isBeginner ? calculation?.probB || 0 : calculation?.probA || 0) * 100;
-                                  let syncedProb: number;
-                                  if (rawCurrentPct >= probRangeInfo.maxPct - 0.05) {
-                                    syncedProb = probRangeInfo.maxPct;
-                                  } else if (rawCurrentPct <= probRangeInfo.minPct + 0.05) {
-                                    syncedProb = probRangeInfo.minPct;
-                                  } else {
-                                    syncedProb = Math.max(
-                                      probRangeInfo.minPct,
-                                      Math.min(probRangeInfo.maxPct, Math.round(rawCurrentPct))
-                                    );
-                                  }
-                                  setTargetProbPct(syncedProb);
-                                  setTargetProbInput(String(syncedProb));
-                                  setMode('prob');
-                                }
-                              }
-                            }}
-                            className={`rounded-xl border p-2.5 sm:p-3 transition-[border-color,background-color,box-shadow] duration-150 cursor-pointer select-none ${
-                              mode === 'prob'
-                                ? 'border-amber-300/65 bg-gradient-to-b from-amber-400/[0.14] to-amber-400/[0.03] shadow-[inset_0_1px_0_rgba(255,251,235,0.22)]'
-                                : 'border-white/[0.07] bg-white/[0.025] [@media(hover:hover)]:hover:border-white/20 [@media(hover:hover)]:hover:bg-white/[0.05]'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-[11px] font-bold text-amber-200/90">
-                                {isBeginner ? 'B＋C 賞機率' : 'A 賞機率'}
-                              </span>
-                              <span
-                                className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-black leading-none ${
-                                  mode === 'prob'
-                                    ? 'bg-[#FDE68A] text-[#120d02]'
-                                    : 'text-slate-400'
-                                }`}
-                              >
-                                {mode === 'prob' ? '調整中' : '切換'}
-                              </span>
-                            </div>
-
-                            <div className="mt-2 flex items-center gap-1 tabular-nums">
-                              {mode === 'prob' ? (
-                                <div className="flex items-center gap-1 w-full rounded-lg border border-amber-300/35 bg-black/50 px-2 py-1 focus-within:border-amber-300/80 transition-colors">
-                                  <input
-                                    type="number"
-                                    inputMode="decimal"
-                                    min={probRangeInfo.minPct}
-                                    max={probRangeInfo.maxPct}
-                                    step={1}
-                                    value={targetProbInput}
-                                    onClick={(e) => e.stopPropagation()}
-                                    onChange={(e) => {
-                                      const raw = e.target.value;
-                                      setTargetProbInput(raw);
-                                      const num = Number(raw);
-                                      if (raw !== '' && Number.isFinite(num) && num > 0) {
-                                        if (num >= probRangeInfo.maxPct) {
-                                          setTargetProbPct(probRangeInfo.maxPct);
-                                        } else if (num <= probRangeInfo.minPct) {
-                                          setTargetProbPct(probRangeInfo.minPct);
-                                        } else {
-                                          setTargetProbPct(Math.round(num));
-                                        }
-                                      }
-                                    }}
-                                    onBlur={() => {
-                                      const parsed = Number(targetProbInput);
-                                      let snapped: number;
-                                      if (!Number.isFinite(parsed) || parsed <= probRangeInfo.minPct) {
-                                        snapped = probRangeInfo.minPct;
-                                      } else if (parsed >= probRangeInfo.maxPct) {
-                                        snapped = probRangeInfo.maxPct;
-                                      } else {
-                                        snapped = Math.max(
-                                          probRangeInfo.minPct,
-                                          Math.min(probRangeInfo.maxPct, Math.round(parsed))
-                                        );
-                                      }
-                                      setTargetProbPct(snapped);
-                                      setTargetProbInput(String(snapped));
-                                    }}
-                                    aria-label={isBeginner ? '目標 B＋C 賞機率' : '目標 A 賞機率'}
-                                    className="w-full min-w-0 bg-transparent font-numbers text-xl sm:text-2xl leading-none font-black tracking-tight text-[#FDE68A] tabular-nums outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                  />
-                                  <span className="shrink-0 text-sm font-black text-[#FDE68A]">%</span>
-                                </div>
-                              ) : (
-                                <div className="py-1">
-                                  <span className="font-numbers truncate text-xl sm:text-2xl leading-none font-black tracking-tight text-[#FDE68A]">
-                                    {((isBeginner ? calculation.probB : calculation.probA) * 100).toFixed(2)}%
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="mt-1 text-[10px] text-slate-400 tabular-nums truncate">
-                              {mode === 'prob'
-                                ? `實際 ${((isBeginner ? calculation.probB : calculation.probA) * 100).toFixed(2)}% · 上限 ${probRangeInfo.maxPct}%`
-                                : `上限 ${probRangeInfo.maxPct}%`}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* 內嵌香檳金滑桿＋一鍵快選檔位 */}
-                        {mode === 'price' ? (() => {
-                          const snappedVal = snapToPriceStep(singlePrice, calculation.minPrice, calculation.maxPrice);
-                          const span = Math.max(1, calculation.maxPrice - calculation.minPrice);
-                          const fillPct = Math.max(0, Math.min(100, ((snappedVal - calculation.minPrice) / span) * 100));
-                          const quickPriceStops = Array.from(
-                            new Map(
-                              [
-                                { label: '最低', val: calculation.minPrice },
-                                {
-                                  label: '25%',
-                                  val: snapToPriceStep(
-                                    calculation.minPrice + span * 0.25,
-                                    calculation.minPrice,
-                                    calculation.maxPrice
-                                  ),
-                                },
-                                {
-                                  label: '50%',
-                                  val: snapToPriceStep(
-                                    calculation.minPrice + span * 0.5,
-                                    calculation.minPrice,
-                                    calculation.maxPrice
-                                  ),
-                                },
-                                { label: '最高', val: calculation.maxPrice },
-                              ].map((s) => [s.val, s])
-                            ).values()
-                          );
-                          return (
-                            <div className="space-y-2 pt-0.5">
-                              <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                                <span className="text-slate-400 font-medium">滑動或輸入單抽鑽石</span>
-                                <div className="flex items-center gap-1">
-                                  {quickPriceStops.map((stop) => {
-                                    const active = snappedVal === stop.val;
-                                    return (
-                                      <button
-                                        key={stop.label}
-                                        type="button"
-                                        onClick={() => {
-                                          setSinglePrice(stop.val);
-                                          setSinglePriceInput(String(stop.val));
-                                        }}
-                                        className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold tabular-nums transition-colors cursor-pointer ${
-                                          active
-                                            ? 'border-amber-300 bg-[#FDE68A] text-[#120d02]'
-                                            : 'border-white/[0.1] bg-white/[0.04] text-slate-300 [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-[#FDE68A]'
-                                        }`}
-                                      >
-                                        {stop.label}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                              <input
-                                type="range"
-                                min={calculation.minPrice}
-                                max={calculation.maxPrice}
-                                step={WISH_PRICE_STEP}
-                                value={snappedVal}
-                                onChange={(e) => {
-                                  const v = snapToPriceStep(
-                                    Number(e.target.value),
-                                    calculation.minPrice,
-                                    calculation.maxPrice
-                                  );
-                                  setSinglePrice(v);
-                                  setSinglePriceInput(String(v));
-                                }}
-                                style={{
-                                  background: `linear-gradient(to right, #FDE68A 0%, #F59E0B ${fillPct}%, rgba(255,255,255,0.12) ${fillPct}%, rgba(255,255,255,0.12) 100%)`,
-                                }}
-                                className="h-2 w-full appearance-none rounded-full cursor-pointer accent-amber-300 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-gradient-to-b [&::-webkit-slider-thumb]:from-[#FFFBEB] [&::-webkit-slider-thumb]:to-amber-400 [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[#120d02] [&::-webkit-slider-thumb]:shadow-[0_0_12px_rgba(253,230,138,0.65)]"
-                              />
-                              <div className="flex justify-between text-[10px] font-medium text-slate-400 tabular-nums">
-                                <span>{calculation.minPrice.toLocaleString()} 鑽</span>
-                                <span>{calculation.maxPrice.toLocaleString()} 鑽</span>
-                              </div>
-                            </div>
-                          );
-                        })() : (() => {
-                          const maxTick = Math.max(1, probRangeInfo.ticks.length - 1);
-                          const fillPct = Math.max(0, Math.min(100, (activeProbTickIndex / maxTick) * 100));
-                          const midIdx = Math.floor(maxTick / 2);
-                          const quickProbStops = Array.from(
-                            new Map(
-                              [
-                                { label: '最低', idx: 0, val: probRangeInfo.ticks[0] ?? probRangeInfo.minPct },
-                                { label: '中檔', idx: midIdx, val: probRangeInfo.ticks[midIdx] ?? probRangeInfo.minPct },
-                                { label: '上限', idx: maxTick, val: probRangeInfo.ticks[maxTick] ?? probRangeInfo.maxPct },
-                              ].map((s) => [s.val, s])
-                            ).values()
-                          );
-                          return (
-                            <div className="space-y-2 pt-0.5">
-                              <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                                <span className="text-slate-400 font-medium">
-                                  {isBeginner ? '滑動調整 B＋C 賞機率' : '滑動調整 A 賞機率'}
-                                </span>
-                                <div className="flex items-center gap-1">
-                                  {quickProbStops.map((stop) => {
-                                    const active = activeProbTickIndex === stop.idx;
-                                    return (
-                                      <button
-                                        key={stop.label}
-                                        type="button"
-                                        onClick={() => {
-                                          setTargetProbPct(stop.val);
-                                          setTargetProbInput(String(stop.val));
-                                        }}
-                                        className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold tabular-nums transition-colors cursor-pointer ${
-                                          active
-                                            ? 'border-amber-300 bg-[#FDE68A] text-[#120d02]'
-                                            : 'border-white/[0.1] bg-white/[0.04] text-slate-300 [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-[#FDE68A]'
-                                        }`}
-                                      >
-                                        {stop.label}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                              <input
-                                type="range"
-                                min={0}
-                                max={Math.max(0, probRangeInfo.ticks.length - 1)}
-                                step={1}
-                                disabled={probRangeInfo.ticks.length <= 1}
-                                value={activeProbTickIndex}
-                                onChange={(e) => {
-                                  const idx = Number(e.target.value);
-                                  const v = probRangeInfo.ticks[idx] ?? probRangeInfo.minPct;
-                                  setTargetProbPct(v);
-                                  setTargetProbInput(String(v));
-                                }}
-                                style={{
-                                  background: `linear-gradient(to right, #FDE68A 0%, #F59E0B ${fillPct}%, rgba(255,255,255,0.12) ${fillPct}%, rgba(255,255,255,0.12) 100%)`,
-                                }}
-                                className="h-2 w-full appearance-none rounded-full cursor-pointer accent-amber-300 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-gradient-to-b [&::-webkit-slider-thumb]:from-[#FFFBEB] [&::-webkit-slider-thumb]:to-amber-400 [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[#120d02] [&::-webkit-slider-thumb]:shadow-[0_0_12px_rgba(253,230,138,0.65)]"
-                              />
-                              <div className="flex justify-between text-[10px] font-medium text-slate-400 tabular-nums">
-                                <span>{probRangeInfo.minPct}%</span>
-                                <span>上限 {probRangeInfo.maxPct}%</span>
-                              </div>
-                            </div>
-                          );
-                        })()}
-                      </div>
-
-                      {/* 整合型全池賞別機率分佈條 ＋ 可點擊卡表列（取代三張分離暗框） */}
-                      <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 space-y-2.5">
-                        {/* 視覺化全池佔比條 */}
-                        <div className="h-1.5 w-full rounded-full overflow-hidden bg-white/[0.06] flex">
-                          {isBeginner ? (
-                            <>
-                              <div
-                                className="h-full bg-gradient-to-r from-[#FDE68A] to-amber-400 transition-[width] duration-200 ease-out-expo"
-                                style={{ width: `${Math.max(0, Math.min(100, calculation.probB * 100))}%` }}
-                              />
-                              <div
-                                className="h-full bg-slate-500/70 transition-[width] duration-200 ease-out-expo"
-                                style={{ width: `${Math.max(0, Math.min(100, calculation.probD * 100))}%` }}
-                              />
-                            </>
-                          ) : (
-                            <>
-                              <div
-                                className="h-full bg-gradient-to-r from-[#FDE68A] to-amber-400 transition-[width] duration-200 ease-out-expo"
-                                style={{ width: `${Math.max(0, Math.min(100, calculation.probA * 100))}%` }}
-                              />
-                              <div
-                                className="h-full bg-amber-500/75 transition-[width] duration-200 ease-out-expo"
-                                style={{ width: `${Math.max(0, Math.min(100, calculation.probB * 100))}%` }}
-                              />
-                              <div
-                                className="h-full bg-cyan-400/75 transition-[width] duration-200 ease-out-expo"
-                                style={{ width: `${Math.max(0, Math.min(100, calculation.probC * 100))}%` }}
-                              />
-                              <div
-                                className="h-full bg-slate-500/65 transition-[width] duration-200 ease-out-expo"
-                                style={{ width: `${Math.max(0, Math.min(100, calculation.probD * 100))}%` }}
-                              />
-                            </>
-                          )}
-                        </div>
-
-                        {/* 可點擊賞別卡表入口 */}
-                        <div className={`grid ${isBeginner ? 'grid-cols-1' : 'grid-cols-3 divide-x divide-white/[0.07]'}`}>
-                          {(isBeginner ? (['D'] as const) : (['B', 'C', 'D'] as const)).map((tierKey) => {
-                            const tierCount = sportFilteredSharedPools.filter((s) => s.rewardTier === tierKey).length;
-                            const probText =
-                              tierKey === 'B'
-                                ? `${(calculation.probB * 100).toFixed(2)}%`
-                                : tierKey === 'C'
-                                ? `${(calculation.probC * 100).toFixed(2)}%`
-                                : `${(calculation.probD * 100).toFixed(2)}%`;
-                            const dotCls =
-                              tierKey === 'B'
-                                ? 'bg-amber-400'
-                                : tierKey === 'C'
-                                ? 'bg-cyan-400'
-                                : 'bg-slate-400';
-
-                            if (isBeginner) {
-                              return (
-                                <button
-                                  key={tierKey}
-                                  type="button"
-                                  onClick={() => setTierModalOpen(tierKey)}
-                                  className="group flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
-                                >
-                                  <span className="flex items-center gap-2 text-xs">
-                                    <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0" />
-                                    <span className="font-bold text-slate-200">D 賞實體保底</span>
-                                    <span className="text-[11px] text-slate-400 tabular-nums">{tierCount} 張</span>
-                                  </span>
-                                  <span className="flex items-center gap-1.5 text-xs font-bold tabular-nums text-slate-200 [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-colors">
-                                    <span>{probText}</span>
-                                    <ChevronRight className="w-3.5 h-3.5 text-slate-400 [@media(hover:hover)]:group-hover:text-[#FDE68A]" />
-                                  </span>
-                                </button>
-                              );
-                            }
-
-                            return (
-                              <button
-                                key={tierKey}
-                                type="button"
-                                onClick={() => setTierModalOpen(tierKey)}
-                                className="group first:pl-0 last:pr-0 px-2.5 text-left transition-colors cursor-pointer"
-                              >
-                                <div className="flex items-center justify-between gap-1 text-[10.5px]">
-                                  <span className="inline-flex items-center gap-1.5 font-bold text-slate-300 [@media(hover:hover)]:group-hover:text-white">
-                                    <span className={`w-1.5 h-1.5 rounded-full ${dotCls} shrink-0`} />
-                                    <span>{tierKey} 賞</span>
-                                  </span>
-                                  <span className="text-[10px] text-slate-500 tabular-nums">{tierCount}張</span>
-                                </div>
-                                <div className="mt-0.5 flex items-center justify-between gap-1">
-                                  <span className="font-numbers text-xs sm:text-[13px] font-black text-white tabular-nums">
-                                    {probText}
-                                  </span>
-                                  <span className="text-[10px] text-slate-400 [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-colors">
-                                    卡表›
-                                  </span>
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* STEP 3 主 CTA 按鈕（手機版與電腦版統一顯示） */}
-                  <button
-                    type="button"
-                    disabled={drawing}
-                    onClick={() => openPackCeremony(1)}
-                    className="w-full rounded-xl bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 py-3.5 text-sm sm:text-base font-black text-[#120d02] shadow-[inset_0_1px_0_rgba(255,255,255,0.82),0_10px_28px_rgba(245,158,11,0.34)] [@media(hover:hover)]:hover:brightness-105 active:scale-[0.98] disabled:opacity-50 cursor-pointer transition-[transform,filter,box-shadow] duration-150 ease-out-expo tabular-nums"
-                  >
-                    {isAdvanced
-                      ? `高級決戰・立即單抽（${calculation.singlePrice.toLocaleString()} 鑽）→`
-                      : `確認卡包並開抽（${calculation.singlePrice.toLocaleString()} 鑽 / 抽）→`}
-                  </button>
-
-                  <div className="flex items-center justify-center gap-1.5 text-[10px] text-slate-400 pt-0.5">
-                    <ShieldCheck className="h-3 w-3 text-emerald-400" />
-                    <span>每抽皆為獨立機率・接入 Provably Fair 公開雜湊驗證</span>
-                  </div>
-                </>
-              )}
+              {renderConsoleContent(false)}
             </div>
           </div>
         </div>
       </div>
 
-      {/* 手機版 Step 1 底部懸浮摘要列（高級場需選滿 2 張才可進入 STEP 2） */}
-      {mobileStep === 1 && selectedCards.length > 0 && (
-        <div className="fixed bottom-[calc(4.9rem+env(safe-area-inset-bottom))] left-3 right-16 z-40 lg:hidden">
+      {/* === 手機版底部浮動快捷列（選好卡但面板收合時顯示，一鍵拉開開抽）=== */}
+      {selectedCards.length > 0 && !mobileSheetOpen && (
+        <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 lg:hidden">
           <button
-            onClick={() => {
-              if (isAdvanced && selectedCards.length < WISH_PACK_CONFIG.ADVANCED_MIN_CARDS) {
-                showToast('error', '高級決戰場請至少挑選 2 張卡片（A＋B 賞皆可混搭）！');
-                return;
-              }
-              setMobileStep(2);
-            }}
-            className="flex w-full items-center justify-between rounded-2xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-4 py-2.5 text-[#120d02] shadow-[0_10px_30px_rgba(0,0,0,0.65)] transition cursor-pointer"
+            type="button"
+            onClick={() => setMobileSheetOpen(true)}
+            className="w-full flex items-center justify-between gap-3 rounded-2xl border border-amber-300/55 bg-[#0a0f1c]/95 p-3 shadow-[0_16px_48px_rgba(0,0,0,0.9)] backdrop-blur-xl cursor-pointer"
           >
-            <div className="text-left">
-              <div className="text-xs font-extrabold">
-                {isBeginner
-                  ? `已選 ${selectedCards.length} / ${maxCardsForDiff} 張 B＋C 賞`
-                  : isAdvanced
-                  ? `已選 ${selectedCards.length} / ${WISH_PACK_CONFIG.MAX_CARDS} 張 A＋B 賞`
-                  : `已選 ${selectedCards.length} / ${WISH_PACK_CONFIG.MAX_CARDS} 張 A 賞`}
-              </div>
-              <div className="text-[11px] font-semibold tabular-nums opacity-85">
-                總值 NT${totalSelectedValue.toLocaleString()}
+            <div className="flex items-center gap-2.5 min-w-0">
+              {primaryCard?.imageUrl && (
+                <img
+                  src={primaryCard.imageUrl}
+                  alt=""
+                  className="h-11 w-8 rounded-lg border border-amber-300/40 bg-black/50 object-contain shrink-0"
+                  referrerPolicy="no-referrer"
+                />
+              )}
+              <div className="text-left min-w-0">
+                <div className="text-xs font-black text-white truncate">
+                  {selectedCards.length === 1 ? primaryCard?.title : `已選 ${selectedCards.length} 張目標卡`}
+                </div>
+                <div className="text-[11px] font-bold text-[#FDE68A] tabular-nums">
+                  {calculation
+                    ? playMode === 'duel'
+                      ? `必中價 💎 ${calculation.singlePrice.toLocaleString()}`
+                      : `命中 ${((activeDifficulty === 'beginner' ? calculation.probB : calculation.probA) * 100).toFixed(1)}% · 💎 ${calculation.singlePrice.toLocaleString()}/抽`
+                    : '再選 1 張即可開始對決'}
+                </div>
               </div>
             </div>
-            <div className="inline-flex items-center gap-1 text-xs font-black">
-              {isAdvanced && selectedCards.length < WISH_PACK_CONFIG.ADVANCED_MIN_CARDS
-                ? '再選 1 張繼續'
-                : 'STEP 2 設定抽卡'}
-              <ChevronRight className="h-4 w-4" />
-            </div>
+            <span className="shrink-0 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-3.5 py-2 text-xs font-black text-[#120d02]">
+              調整 / 開撕
+            </span>
           </button>
         </div>
       )}
 
-      {/* A 賞卡片縮小飛入專屬卡包動畫層 */}
-      {flyingCard && (
+      {/* === 手機版底部滑出「🎯 狙擊控制台」Bottom Sheet === */}
+      {mobileSheetOpen && (
         <div
-          className="fixed z-50 pointer-events-none rounded-2xl border-2 border-amber-300 bg-[#0a0f1c]/95 shadow-[0_0_32px_rgba(251,191,36,0.55)] overflow-hidden flex items-center justify-center p-2"
-          style={{
-            left: flyingCard.fromX,
-            top: flyingCard.fromY,
-            width: flyingCard.fromW,
-            height: flyingCard.fromH,
-            transform: flyingCard.active
-              ? `translate3d(${flyingCard.toX - flyingCard.fromX}px, ${flyingCard.toY - flyingCard.fromY}px, 0) scale(0.22) rotate(10deg)`
-              : 'translate3d(0, 0, 0) scale(1) rotate(0deg)',
-            opacity: flyingCard.active ? 0.15 : 1,
-            transition: 'transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 520ms ease-in',
-            willChange: 'transform, opacity',
-          }}
+          className="fixed inset-0 z-[80] flex items-end bg-black/75 backdrop-blur-sm lg:hidden animate-in fade-in-0 duration-150"
+          onClick={() => setMobileSheetOpen(false)}
         >
-          {flyingCard.imageUrl ? (
-            <img src={flyingCard.imageUrl} alt={flyingCard.title} className="h-full w-full object-contain" />
-          ) : (
-            <Sparkles className="h-10 w-10 text-amber-300" />
-          )}
+          <div
+            className="relative w-full max-h-[86dvh] overflow-y-auto rounded-t-3xl border-t-2 border-t-amber-300/65 border-x border-white/10 bg-[#0a0f1c] px-4 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(0,0,0,0.9)] animate-in slide-in-from-bottom-6 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" />
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-xs font-black text-[#FDE68A] tracking-wider">
+                {playMode === 'duel' ? '⚔️ 必中對決控制台' : '🎯 單卡狙擊控制台'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileSheetOpen(false)}
+                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-bold text-slate-300 cursor-pointer"
+              >
+                <span>換卡片</span>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            {renderConsoleContent(true)}
+          </div>
         </div>
       )}
 
-      {/* 五階段專屬開卡儀式彈窗（開啟時才動態載入） */}
-      {openingModalOpen && (
-        <WishPackOpeningModal
-          open={openingModalOpen}
-          onClose={() => {
-            setOpeningModalOpen(false);
-            if (pendingRemoveIdsRef.current.length > 0) {
-              const toRemove = new Set(pendingRemoveIdsRef.current);
-              pendingRemoveIdsRef.current = [];
-              setSelectedIds((prev) => prev.filter((id) => !toRemove.has(id)));
-            }
-            loadCatalog();
-          }}
-          sport={lockedSport || sportFilter}
-          topCard={topSelectedCard}
-          selectedCount={selectedCards.length}
-          singlePrice={calculation?.singlePrice ?? singlePrice}
-          probAPct={
-            calculation
-              ? isAdvanced
-                ? 100
-                : (isBeginner ? calculation.probB : calculation.probA) * 100
-              : 0
-          }
-          tierLabel={isAdvanced ? '決戰' : isBeginner ? 'B＋C 賞' : 'A 賞'}
-          singleDrawOnly={isAdvanced}
-          energyPerMiss={calculation?.energyPerMiss}
-          energyRatePct={Math.round((rtpConfig.energyRate ?? DEFAULT_WISH_PACK_RTP.energyRate) * 100)}
-          selectedCardProbs={calculation?.cards || []}
-          selectedCards={selectedCards}
-          initialDrawCount={isAdvanced ? 1 : openingInitialCount}
-          userPoints={userPoints}
-          userBonusPoints={userBonusPoints}
-          onExecuteDraw={executeWishDraw}
-          onGoTopUp={(shortfall) => {
-            setOpeningModalOpen(false);
-            if (pendingRemoveIdsRef.current.length > 0) {
-              const toRemove = new Set(pendingRemoveIdsRef.current);
-              pendingRemoveIdsRef.current = [];
-              setSelectedIds((prev) => prev.filter((id) => !toRemove.has(id)));
-            }
-            setTopUpShortfall(Math.max(0, Math.ceil(Number(shortfall || 0))));
-            setTopUpOpen(true);
-          }}
-        />
-      )}
+      {/* === 卡片詳情 Modal（3D 看背卡 / 鎖卡 5 分鐘 / P+ 免費兌換）=== */}
+      <WishCardDetailModal
+        card={detailCard}
+        onClose={() => setDetailCard(null)}
+        isSelected={detailCard ? selectedIds.includes(detailCard.id) : false}
+        isDuelMode={playMode === 'duel'}
+        onSelectCard={(c) => handleSelectCard(c, true)}
+        isReservedByOther={Boolean(detailCard && isReservationActive(detailCard.reservedUntil) && !detailCard.reservedByMe)}
+        isReservedByMe={Boolean(detailCard?.reservedByMe)}
+        lockingId={lockingId}
+        onLockCard={handleLockCard}
+        userLockQuota={userLockQuota}
+        userBonusPoints={userBonusPoints}
+        redeemingId={redeemingId}
+        onRedeemCard={(c) => setRedeemConfirmCard(c)}
+      />
 
-      {/* 餘額不足直達儲值視窗（開啟時才動態載入） */}
-      {topUpOpen && (
-        <PurchasePointsDialog
-          open={topUpOpen}
-          requiredShortfall={topUpShortfall}
-          onOpenChange={(open) => {
-            setTopUpOpen(open);
-            if (!open) {
-              setTopUpShortfall(0);
-              loadCatalog();
-            }
-          }}
-        />
-      )}
-
-      {/* B / C / D 賞卡片一覽彈窗（點擊機率框才顯示） */}
-      {tierModalOpen && (() => {
-        const tierCards = sportFilteredSharedPools
-          .filter((s) => s.rewardTier === tierModalOpen)
-          .sort((a, b) => (tierModalSort === 'desc' ? b.value - a.value : a.value - b.value));
-        const sumInv = tierCards.reduce((acc, s) => acc + (s.value > 0 ? 1 / Math.max(1, s.value) : 0), 0);
-        const dPhysProb = calculation
-          ? computeDPhysicalCardProb(
-              calculation.singlePrice,
-              calculation.probD,
-              sharedAvg.avgDValue,
-              isAdvanced ? WISH_PACK_CONFIG.ADVANCED_LAMBDA_D : rtpConfig.lambdaD,
-              rtpConfig.enableRandomFillerCards !== false
-            )
-          : 0;
-        const tierProbTotal = calculation
-          ? tierModalOpen === 'B'
-            ? calculation.probB
-            : tierModalOpen === 'C'
-            ? calculation.probC
-            : calculation.probD * dPhysProb
-          : 0;
-
-        return (
-          <div
-            onClick={() => setTierModalOpen(null)}
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl border border-amber-300/35 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.9)] overflow-hidden"
-            >
-              <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
-                <div>
-                  <h3 className="text-base font-black text-[#FDE68A] flex items-center gap-2">
-                    <span>
-                      {activeSharedSport
-                        ? `${SPORT_FILTERS.find((f) => f.id === activeSharedSport)?.label || ''} `
-                        : ''}
-                      {tierModalOpen} 賞卡片一覽（共 {tierCards.length} 張）
-                    </span>
-                  </h3>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    採單卡價值反比權重計算，越稀有高價機率越低、越親民機率越高
-                  </p>
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setTierModalSort((s) => (s === 'desc' ? 'asc' : 'desc'))}
-                      className="inline-flex items-center gap-1 rounded-lg border border-amber-300/35 bg-amber-400/10 px-2.5 py-1 text-[11px] font-semibold text-[#FDE68A] hover:bg-amber-400/20 cursor-pointer"
-                    >
-                      <ArrowUpDown className="h-3 w-3" />
-                      <span>{tierModalSort === 'desc' ? '價格高 → 低' : '價格低 → 高'}</span>
-                    </button>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setTierModalOpen(null)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-5">
-                {tierCards.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-slate-400">
-                    此賞別目前尚無實體卡片（抽中時將自動以等值鑽石／保底小卡發放）
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                    {tierCards.map((item) => {
-                      const inv = item.value > 0 ? 1 / Math.max(1, item.value) : 0;
-                      const cardProbPct =
-                        calculation && sumInv > 0 && inv > 0
-                          ? `${(tierProbTotal * (inv / sumInv) * 100).toFixed(2)}%`
-                          : '待選A賞';
-                      return (
-                        <div
-                          key={item.id}
-                          className="flex flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]"
-                        >
-                          <div className="aspect-[3/4] w-full bg-black/45 p-2 flex items-center justify-center overflow-hidden">
-                            {item.imageUrl ? (
-                              <img
-                                src={item.imageUrl}
-                                alt={item.title}
-                                className="h-full w-full object-contain"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <Sparkles className="h-6 w-6 text-amber-300/30" />
-                            )}
-                          </div>
-                          <div className="p-2.5 flex-1 flex flex-col justify-between gap-1">
-                            <div className="line-clamp-2 text-[11px] font-medium text-slate-100 leading-snug">
-                              {item.title}
-                            </div>
-                            <div className="flex items-center justify-between text-[11px] tabular-nums">
-                              <span className="font-bold text-amber-200">NT${item.value.toLocaleString()}</span>
-                              <span className="font-bold text-cyan-300">{cardProbPct}</span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* 許願自組卡包 5 步驟遊玩 SOP 教學彈窗 */}
-      {showRulesModal && (
+      {/* === P+ 紅利免費兌換確認視窗 === */}
+      {redeemConfirmCard && (
         <div
-          onClick={() => setShowRulesModal(false)}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
+          onClick={() => !redeemingId && setRedeemConfirmCard(null)}
         >
           <div
+            className="w-full max-w-sm rounded-2xl border border-emerald-400/40 bg-[#0a0f1c] p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[88vh] flex flex-col rounded-2xl border border-amber-300/35 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.9)] overflow-hidden"
           >
-            <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-amber-300" />
+            <div className="flex items-center gap-2 text-emerald-300 font-black text-base">
+              <Zap className="h-5 w-5" />
+              <span>確認使用 P+ 紅利免費兌換？</span>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              將扣除 <strong className="text-[#FDE68A] tabular-nums">{redeemConfirmCard.value.toLocaleString()} P+</strong>，直接把「
+              <strong className="text-white">{redeemConfirmCard.title}</strong>」收入您的收藏卡庫！
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={Boolean(redeemingId)}
+                onClick={() => setRedeemConfirmCard(null)}
+                className="rounded-xl border border-white/10 bg-white/[0.04] py-2.5 text-xs font-bold text-slate-300 cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(redeemingId)}
+                onClick={() => executeRedeem(redeemConfirmCard)}
+                className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-black text-[#120d02] flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {redeemingId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                <span>確認兌換</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* === 保底公池預覽視窗（B / C / D 賞）=== */}
+      {poolPreviewTier && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
+          onClick={() => setPoolPreviewTier(null)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[82dvh] flex flex-col overflow-hidden rounded-2xl border border-white/10 border-t-amber-300/65 bg-[#0a0f1c] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+              <div>
                 <h3 className="text-sm sm:text-base font-black text-[#FDE68A]">
-                  許願自組卡包・遊玩教學 SOP
+                  {poolPreviewTier} 賞保底獎池清單
                 </h3>
+                <p className="text-[11px] text-slate-400">未中目標卡時，將依機率抽出以下保底好禮</p>
               </div>
               <button
-                onClick={() => setShowRulesModal(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+                type="button"
+                onClick={() => setPoolPreviewTier(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.05] text-slate-300 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {poolPreviewItems.length === 0 ? (
+                <div className="col-span-full py-10 text-center text-xs text-slate-400">
+                  此賞別由系統隨機實體卡／回血點數保底派發
+                </div>
+              ) : (
+                poolPreviewItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-2.5 text-center space-y-1.5"
+                  >
+                    <div className="aspect-[3/4] w-full rounded-lg bg-black/50 overflow-hidden flex items-center justify-center p-1">
+                      {item.imageUrl ? (
+                        <img src={item.imageUrl} alt={item.title} className="h-full w-full object-contain" referrerPolicy="no-referrer" />
+                      ) : (
+                        <Sparkles className="h-6 w-6 text-amber-300/40" />
+                      )}
+                    </div>
+                    <div className="text-[11px] font-bold text-white line-clamp-2">{item.title}</div>
+                    <div className="text-[11px] font-black text-[#FDE68A] tabular-nums">
+                      NT${item.value.toLocaleString()}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* === 我的收藏配置彈窗（點擊愛心隨時一鍵調用）=== */}
+      {showPresetsModal && (
+        <div
+          className="fixed inset-0 z-[105] flex items-center justify-center bg-black/80 p-3.5 sm:p-5 backdrop-blur-md animate-in fade-in-0 duration-150"
+          onClick={() => setShowPresetsModal(false)}
+        >
+          <div
+            className="relative w-full max-w-lg max-h-[82dvh] flex flex-col rounded-2xl border border-white/10 border-t-2 border-t-amber-300/70 bg-[#0a0f1c] shadow-[0_24px_64px_rgba(0,0,0,0.92)] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-[3px] h-6 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
+                <div className="flex items-center gap-1.5">
+                  <Heart className="h-4 w-4 fill-rose-400 text-rose-400" />
+                  <h3 className="text-base font-black text-white">我的許願配置</h3>
+                  <span className="text-xs font-mono font-bold text-slate-400 tabular-nums">
+                    ({savedPresets.length})
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPresetsModal(false)}
+                aria-label="關閉收藏配置"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-slate-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5 space-y-3 text-xs text-slate-300 leading-relaxed">
-              <div className="rounded-xl border border-amber-300/30 bg-amber-400/[0.06] p-3.5 space-y-1.5">
-                <div className="font-black text-[#FDE68A]">STEP 1｜選擇您的許願難度（三大戰場）</div>
-                <ul className="space-y-1 text-[11.5px] text-slate-200 list-disc pl-4">
-                  <li>
-                    <span className="font-bold text-cyan-200">初級・小資場</span>：無 A 賞，自由搭配 <span className="font-bold text-white">1～10 張同運動 B＋C 賞</span>（總值上限 NT$50,000）＋ 實體 D 賞保底，最高機率達 <span className="font-bold text-amber-200">50%</span>。
-                  </li>
-                  <li>
-                    <span className="font-bold text-[#FDE68A]">中級・經典場</span>：自選 <span className="font-bold text-white">1～10 張同運動 A 賞</span>（總值上限 NT$150,000）＋ B / C / D 全賞，最高機率 <span className="font-bold text-amber-200">25%</span>。
-                  </li>
-                  <li>
-                    <span className="font-bold text-rose-300">高級・決戰場</span>：同運動 <span className="font-bold text-white">A＋B 賞自由混搭（2～10 張，總值上限 NT$300,000）</span>，無 D 賞、<span className="font-bold text-rose-200">全池僅開自選實卡</span>！每張卡自由調整機率（1%～90%、合計 100%），僅限單抽（本場採超高返獎率，不另發 P+ 紅利，仍累計消費升級會員）！
-                  </li>
-                </ul>
-                <p className="text-[11px] text-slate-400 pt-0.5">
-                  ※ 同一卡包限選單一運動分類，副獎池也會自動對應同一運動，絕不混搭。
-                </p>
-              </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+              {savedPresets.length === 0 ? (
+                <div className="py-12 text-center space-y-2.5">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-slate-500">
+                    <Heart className="h-5 w-5" />
+                  </div>
+                  <p className="text-sm font-bold text-slate-200">還沒有儲存的配置</p>
+                  <p className="text-xs text-slate-400">
+                    選好球卡與機率後，點擊右下角「♡ 收藏」即可保存，下次隨時一鍵叫出！
+                  </p>
+                </div>
+              ) : (
+                savedPresets.map((preset) => {
+                  const liveAvailableCount = preset.cardIds.filter((id) => {
+                    const c = cardMap.get(id);
+                    return Boolean(c && (!isReservationActive(c.reservedUntil) || c.reservedByMe));
+                  }).length;
+                  const canApply =
+                    preset.playMode === 'duel'
+                      ? liveAvailableCount >= WISH_PACK_CONFIG.ADVANCED_MIN_CARDS
+                      : liveAvailableCount >= 1;
 
-              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 space-y-1">
-                <div className="font-black text-amber-200">STEP 2｜自由調整「單抽金額」或「目標機率」</div>
-                <p>支援滑桿拖動或直接輸入數字，單抽金額越高、大獎命中率同步提升。所有賞別與單卡機率皆 100% 公開透明，點擊 B / C / D 賞即可檢視完整卡表。</p>
-              </div>
+                  return (
+                    <div
+                      key={preset.id}
+                      className="rounded-xl border border-white/[0.08] bg-white/[0.03] hover:border-amber-300/35 p-3 flex items-center justify-between gap-3 transition"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        {/* 迷你重疊卡片縮圖 */}
+                        <div className="flex items-center -space-x-2 shrink-0">
+                          {preset.previewCards.slice(0, 3).map((pc) => (
+                            <div
+                              key={pc.id}
+                              className="h-12 w-9 rounded-md border border-white/15 bg-[#050811] overflow-hidden shadow-md"
+                            >
+                              {pc.imageUrl ? (
+                                <img
+                                  src={pc.imageUrl}
+                                  alt={pc.title}
+                                  className="h-full w-full object-contain"
+                                  referrerPolicy="no-referrer"
+                                />
+                              ) : (
+                                <Sparkles className="h-3.5 w-3.5 text-slate-600 m-auto mt-4" />
+                              )}
+                            </div>
+                          ))}
+                        </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 space-y-1">
-                <div className="font-black text-amber-200">STEP 3｜點擊開卡・連抽專屬折扣＋全方位咪牌</div>
-                <p>
-                  支援 <span className="font-bold text-white">1 抽</span>、<span className="font-bold text-[#FDE68A]">3 連抽（97 折）</span>、<span className="font-bold text-[#FDE68A]">10 連抽（95 折）</span>，全程採用 SHA-256 公開公平驗證。撕開專屬金屬卡包後可全方向滑動咪牌，連抽自動累計戰利品總結。
-                </p>
-              </div>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="rounded-full border border-amber-300/35 bg-amber-400/12 px-2 py-0.5 text-[10px] font-black text-[#FDE68A]">
+                              {preset.playMode === 'duel' ? '必中對決' : '狙擊模式'}
+                            </span>
+                            <span className="text-xs font-black text-white tabular-nums">
+                              {preset.cardIds.length} 張
+                            </span>
+                            {preset.playMode === 'sniper' && (
+                              <span className="text-[11px] font-bold text-cyan-300 font-mono tabular-nums">
+                                💎 {preset.singlePrice.toLocaleString()}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 text-[11px] tabular-nums">
+                            <span
+                              className={
+                                liveAvailableCount === preset.cardIds.length
+                                  ? 'text-emerald-400 font-bold'
+                                  : liveAvailableCount > 0
+                                  ? 'text-amber-300 font-bold'
+                                  : 'text-rose-400 font-bold'
+                              }
+                            >
+                              {liveAvailableCount === preset.cardIds.length
+                                ? '全部現貨可抽'
+                                : liveAvailableCount > 0
+                                ? `尚有 ${liveAvailableCount}/${preset.cardIds.length} 張有貨`
+                                : '已全數售出'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 space-y-1">
-                <div className="font-black text-amber-200">STEP 4｜會員等級 P+ 紅利回饋與卡片兌換</div>
-                <p>每次鑽石消費皆會累積升級會員等級，並依等級獲得對應比例的「P+ 紅利點數回饋」（可於頂部資產概覽查看目前等級回饋 % 數）。P+ 紅利全站通用，達標即可直接點擊卡片左上角綠色「可兌換」按鈕免費帶走！</p>
-              </div>
-
-              <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/[0.07] p-3.5 space-y-1">
-                <div className="font-black text-emerald-300">STEP 5｜會員專屬「🔒 卡片鎖定保護 5 分鐘」＆即時回收</div>
-                <p>
-                  鎖定期間他人無法抽走該張卡片（每人同時限鎖 1 張，冷卻 30 分鐘）。每日免費保護次數依會員等級贈送：<span className="font-bold text-white">資深 1 次・卡牌大師 2 次・殿堂 3 次・傳奇 4 次・P+卡神 5 次</span>；新手／進階或免費額度用完時，可花費 <span className="font-bold text-amber-200">100 鑽石</span> 啟動 5 分鐘保護！抽中卡片皆入收藏庫，可隨時申請出貨或依檯面價 90% 站內快速轉點回收。
-                </p>
-              </div>
-            </div>
-
-            <div className="border-t border-white/[0.08] p-3.5 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowRulesModal(false)}
-                className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-6 py-2 text-xs font-black text-[#120d02] cursor-pointer"
-              >
-                我知道了，開始組包！
-              </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={!canApply}
+                          onClick={() => handleApplySavedPreset(preset)}
+                          className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-3.5 py-2 text-xs font-black text-[#120d02] hover:brightness-105 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
+                        >
+                          套用
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSavedPreset(preset.id)}
+                          aria-label="刪除此配置"
+                          className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-slate-400 hover:border-rose-400/40 hover:text-rose-400 transition cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* 能量兌換確認彈窗（取代瀏覽器原生 confirm，強化扣除能量明細） */}
-      {redeemConfirmCard && (() => {
-        const afterEnergy = Math.max(
-          0,
-          Math.round((currentEnergy - redeemConfirmCard.value) * 100) / 100
-        );
-        const isSubmitting = redeemingId === redeemConfirmCard.id;
-        return (
-          <div
-            onClick={() => !isSubmitting && setRedeemConfirmCard(null)}
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-md overflow-hidden rounded-2xl border border-amber-300/45 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#060912] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.92)] space-y-4"
-            >
-              <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300/80 to-transparent pointer-events-none" />
+      {/* === 三步驟橫向圖像玩法說明跳窗（首次進入自動彈出，可勾選不再顯示；點右上「玩法說明」亦可重開）=== */}
+      <WishPackGuideModal open={showGuideModal} onClose={handleCloseGuideModal} />
 
-              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-white">
-                  <Zap className="h-4 w-4 text-amber-300" />
-                  <span>確認消耗 P+ 紅利兌換</span>
-                </div>
-                {!isSubmitting && (
-                  <button
-                    type="button"
-                    onClick={() => setRedeemConfirmCard(null)}
-                    className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
+      {/* === 五階段開卡儀式彈窗 === */}
+      <WishPackOpeningModal
+        open={openingModalOpen}
+        onClose={() => {
+          setOpeningModalOpen(false);
+          if (pendingRemoveIdsRef.current.length > 0) {
+            const removeSet = new Set(pendingRemoveIdsRef.current);
+            pendingRemoveIdsRef.current = [];
+            setSelectedIds((prev) => {
+              const next = prev.filter((id) => !removeSet.has(id));
+              if (next.length === 0) setMobileSheetOpen(false);
+              return next;
+            });
+          }
+          loadCatalog();
+        }}
+        sport={activeSport}
+        topCard={primaryCard}
+        selectedCount={selectedCards.length}
+        singlePrice={calculation?.singlePrice || 0}
+        probAPct={
+          calculation
+            ? Math.round((activeDifficulty === 'beginner' ? calculation.probB : calculation.probA) * 1000) / 10
+            : 0
+        }
+        tierLabel={
+          playMode === 'duel'
+            ? '100% 必中對決'
+            : activeDifficulty === 'beginner'
+            ? '小資精選目標'
+            : '頂級 A 賞目標'
+        }
+        singleDrawOnly={playMode === 'duel'}
+        energyPerMiss={calculation?.energyPerMiss ?? 0}
+        energyRatePct={Math.round((rtpConfig.energyRate ?? 0.1) * 100)}
+        selectedCardProbs={calculation?.cards || []}
+        selectedCards={selectedCards}
+        initialDrawCount={openingInitialCount}
+        userPoints={userPoints}
+        userBonusPoints={userBonusPoints}
+        onExecuteDraw={executeWishDraw}
+        onGoTopUp={(shortfall) => {
+          setOpeningModalOpen(false);
+          setTopUpShortfall(shortfall);
+          setTopUpOpen(true);
+        }}
+      />
 
-              {/* 目標卡片預覽 */}
-              <div className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
-                <div className="h-16 w-12 shrink-0 rounded-lg bg-black/40 p-1 flex items-center justify-center overflow-hidden">
-                  {redeemConfirmCard.imageUrl ? (
-                    <img
-                      src={redeemConfirmCard.imageUrl}
-                      alt={redeemConfirmCard.title}
-                      className="h-full w-full object-contain"
-                    />
-                  ) : (
-                    <Sparkles className="h-5 w-5 text-amber-300/40" />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-white line-clamp-2 leading-snug">
-                    {redeemConfirmCard.title}
-                  </div>
-                  <div className="mt-1 text-[11px] text-amber-200 font-semibold tabular-nums">
-                    卡片價值 NT${redeemConfirmCard.value.toLocaleString()}
-                  </div>
-                </div>
-              </div>
-
-              {/* P+ 紅利扣除算式明細 */}
-              <div className="rounded-xl border border-rose-400/25 bg-black/45 p-4 space-y-2 text-xs tabular-nums">
-                <div className="flex items-center justify-between text-slate-300">
-                  <span>目前持有 P+ 紅利</span>
-                  <span className="font-bold text-amber-200">
-                    {currentEnergy.toLocaleString()} P+
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-rose-400">
-                  <span>本次兌換扣除 P+</span>
-                  <span className="text-sm font-black">
-                    - {redeemConfirmCard.value.toLocaleString()} P+
-                  </span>
-                </div>
-                <div className="border-t border-white/[0.1] pt-2 flex items-center justify-between">
-                  <span className="font-semibold text-slate-200">兌換後剩餘 P+</span>
-                  <span className="text-base font-black text-white">
-                    {afterEnergy.toLocaleString()} P+
-                  </span>
-                </div>
-              </div>
-
-              <p className="text-[11px] text-slate-400 text-center leading-relaxed">
-                確認兌換後將立即扣除 P+ 紅利點數，卡片直接入庫且無法退還點數。
-              </p>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => setRedeemConfirmCard(null)}
-                  className="rounded-xl border border-white/15 bg-white/[0.04] py-2.5 text-xs font-semibold text-slate-200 hover:bg-white/[0.08] disabled:opacity-50 cursor-pointer"
-                >
-                  再想想
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => executeRedeem(redeemConfirmCard)}
-                  className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-black text-[#120d02] shadow-[0_6px_20px_rgba(251,191,36,0.3)] hover:brightness-105 disabled:opacity-50 cursor-pointer"
-                >
-                  {isSubmitting ? '兌換處理中...' : '確認扣除並兌換'}
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* 卡片放大檢視彈窗 */}
-      {zoomCard && (
-        <div
-          onClick={() => setZoomCard(null)}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-amber-300/40 bg-[#0a0f1c] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.9)] space-y-4"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold text-white leading-snug">{zoomCard.title}</h3>
-                <div className="mt-1 flex items-center gap-2 text-xs tabular-nums">
-                  <span className="font-bold text-[#FDE68A]">
-                    NT${zoomCard.value.toLocaleString()}
-                  </span>
-                  <span className="text-slate-400">· 庫存 {zoomCard.stock}</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setZoomCard(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div
-              onClick={() => {
-                if (!zoomCard.backImageUrl) return;
-                setZoomSide((s) => (s === 'front' ? 'back' : 'front'));
-              }}
-              className={`relative aspect-[3/4] max-h-[52vh] mx-auto w-full rounded-xl border border-white/[0.08] bg-black/40 p-3 flex items-center justify-center overflow-hidden ${
-                zoomCard.backImageUrl ? 'cursor-pointer group' : ''
-              }`}
-              title={zoomCard.backImageUrl ? '點擊翻面檢視' : undefined}
-            >
-              {zoomSide === 'back' && zoomBackError ? (
-                <div className="flex flex-col items-center justify-center gap-2 text-center px-4">
-                  <Sparkles className="h-8 w-8 text-amber-300/40" />
-                  <div className="text-xs font-semibold text-slate-300">此卡尚未上傳背面圖片</div>
-                  <div className="text-[11px] text-slate-500">點擊畫面或按鈕翻回正面</div>
-                </div>
-              ) : (zoomSide === 'back' && zoomCard.backImageUrl ? zoomCard.backImageUrl : zoomCard.imageUrl) ? (
-                <img
-                  key={`${zoomCard.id}-${zoomSide}`}
-                  src={zoomSide === 'back' && zoomCard.backImageUrl ? zoomCard.backImageUrl : zoomCard.imageUrl}
-                  alt={zoomCard.title}
-                  onError={() => {
-                    if (zoomSide === 'back') setZoomBackError(true);
-                  }}
-                  className="h-full w-full object-contain transition-transform duration-300"
-                />
-              ) : (
-                <Sparkles className="h-10 w-10 text-amber-300/30" />
-              )}
-              {zoomCard.backImageUrl && (
-                <>
-                  <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full border border-white/15 bg-black/70 px-2.5 py-0.5 text-[10px] font-bold text-slate-200 backdrop-blur-sm">
-                    {zoomSide === 'front' ? '正面' : '背面'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setZoomSide((s) => (s === 'front' ? 'back' : 'front'));
-                    }}
-                    className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full border border-amber-300/50 bg-black/80 px-3 py-1.5 text-[11px] font-bold text-[#FDE68A] hover:bg-amber-400/20 shadow-lg backdrop-blur-sm cursor-pointer transition"
-                  >
-                    <RotateCw className="h-3.5 w-3.5" />
-                    <span>{zoomSide === 'front' ? '翻至背面' : '翻回正面'}</span>
-                  </button>
-                </>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={(e) => toggleFavorite(zoomCard.id, e)}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition cursor-pointer ${
-                  favoriteIds.includes(zoomCard.id)
-                    ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
-                    : 'border-white/15 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]'
-                }`}
-              >
-                <Heart
-                  className={`h-3.5 w-3.5 ${favoriteIds.includes(zoomCard.id) ? 'fill-rose-400 text-rose-400' : ''}`}
-                />
-                <span>{favoriteIds.includes(zoomCard.id) ? '已收藏' : '最愛'}</span>
-              </button>
-              {!isReservationActive(zoomCard.reservedUntil) && (
-                <button
-                  type="button"
-                  disabled={reservingId === zoomCard.id}
-                  onClick={(e) => handleReserveCard(zoomCard, e)}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-amber-300/45 bg-amber-400/15 px-3 py-2.5 text-xs font-bold text-[#FDE68A] hover:bg-amber-400/25 transition cursor-pointer disabled:opacity-50"
-                >
-                  <Lock className="h-3.5 w-3.5" />
-                  <span>
-                    {reservingId === zoomCard.id
-                      ? '鎖定中...'
-                      : (userLockQuota?.freeRemainingToday ?? 0) > 0
-                      ? `免費鎖定 (${userLockQuota?.freeRemainingToday})`
-                      : '100鑽鎖定'}
-                  </span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  toggleCard(zoomCard);
-                  setZoomCard(null);
-                }}
-                className="flex-1 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-extrabold text-[#120d02] hover:brightness-105 cursor-pointer"
-              >
-                {selectedIds.includes(zoomCard.id)
-                  ? `移出專屬 ${isBeginner ? 'B＋C 賞' : isAdvanced ? '決戰池' : 'A 賞'}`
-                  : `加入專屬 ${isBeginner ? 'B＋C 賞' : isAdvanced ? '決戰池' : 'A 賞'}`}
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* === 儲值鑽石彈窗 === */}
+      {topUpOpen && (
+        <PurchasePointsDialog
+          open={topUpOpen}
+          onOpenChange={(open) => {
+            setTopUpOpen(open);
+            if (!open) loadCatalog();
+          }}
+          requiredShortfall={topUpShortfall}
+        />
       )}
     </div>
   );
@@ -3929,8 +2501,14 @@ function WishPackPageContent() {
 
 export default function WishPackPage() {
   return (
-    <Suspense fallback={<div className="min-h-[calc(100dvh-160px)]" />}>
-      <WishPackPageContent />
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center text-slate-400">
+          <Loader2 className="h-6 w-6 animate-spin text-[#FDE68A]" />
+        </div>
+      }
+    >
+      <WishPackSniperPageContent />
     </Suspense>
   );
 }

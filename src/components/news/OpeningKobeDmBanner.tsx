@@ -166,7 +166,7 @@ export function OpeningKobeDmBanner({
   const cardImageUrl = heroConfig.cardImageUrl || liveData?.cardImageUrl || '';
   const cardName = heroConfig.cardName || liveData?.cardName || 'Kobe Bryant PSA 認證親筆簽名球衣卡';
   const badgeText = heroConfig.badgeText || 'GRAND OPENING 開幕慶';
-  const cardBadgeText = heroConfig.cardBadgeText || 'A 賞・金包大獎';
+  const cardBadgeText = heroConfig.cardBadgeText || 'A賞大獎';
   const ctaLabel = heroConfig.ctaLabel || '立即前往開抽';
   const targetPoolId = heroConfig.poolId || liveData?.poolId || '';
   const ctaHref = targetPoolId ? `/draw?poolId=${encodeURIComponent(targetPoolId)}` : '/draw';

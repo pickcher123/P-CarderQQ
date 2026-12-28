@@ -1,29 +1,21 @@
 'use client';
 
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Wrench, 
-  Clock, 
-  ShieldAlert, 
-  RefreshCw, 
-  MessageCircle, 
-  Lock, 
-  ExternalLink, 
-  Sparkles,
-  ArrowRight,
-  KeyRound,
-  CheckCircle2,
-  AlertTriangle
+import React,{ useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  Wrench,
+  Clock,
+  ShieldAlert,MessageCircle,
+  Lock,
+  ExternalLink,KeyRound
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle,DialogFooter } from '@/components/ui/dialog';
 import { SafeImage } from '@/components/safe-image';
 import type { MaintenanceConfig } from '@/types/system';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
-import { useAuth } from '@/firebase';
 
 interface MaintenanceScreenProps {
   config?: MaintenanceConfig;
@@ -33,8 +25,6 @@ interface MaintenanceScreenProps {
 export function MaintenanceScreen({ config, defaultContactUrl }: MaintenanceScreenProps) {
   const router = useRouter();
   const { toast } = useToast();
-  const auth = useAuth();
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [isAdminDialogOpen, setIsAdminDialogOpen] = useState(false);
   const [adminPasscode, setAdminPasscode] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
@@ -43,17 +33,6 @@ export function MaintenanceScreen({ config, defaultContactUrl }: MaintenanceScre
   const message = config?.message?.trim() || '為維護最佳抽卡機台連線品質與系統安全，平台目前正在進行例行升級與維護作業。維護期間暫時關閉前台各項服務，預計很快恢復，造成不便敬請見諒！';
   const estimatedEndTime = config?.estimatedEndTime?.trim();
   const contactUrl = config?.contactUrl?.trim() || defaultContactUrl || 'https://line.me';
-
-  const handleRefresh = () => {
-    setIsRefreshing(true);
-    toast({
-      title: '正在檢查系統狀態',
-      description: '正在連線確認最新維護進度...',
-    });
-    setTimeout(() => {
-      window.location.reload();
-    }, 1200);
-  };
 
   const handleAdminBypass = (e: React.FormEvent) => {
     e.preventDefault();

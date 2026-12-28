@@ -1,26 +1,19 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useState,useMemo,useEffect } from 'react';
+import { useParams,useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { useCollection, useFirestore, useMemoFirebase, useDoc, useUser } from "@/firebase";
-import { collection, query, where, doc } from "firebase/firestore";
-import { getSafeRemaining, getSafeTotal, isPoolPubliclyVisible, toEpochSec } from "@/lib/draw-utils";
+import { useCollection,useFirestore,useMemoFirebase,useDoc,useUser } from "@/firebase";
+import { collection,doc } from "firebase/firestore";
+import { getSafeRemaining,getSafeTotal,isPoolPubliclyVisible,toEpochSec } from "@/lib/draw-utils";
 import { syncLocalPromoClaimsToFirestore } from "@/lib/promo-draw-service";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Package, Sparkles, Disc3, Info, Search, XCircle, ChevronRight, Filter } from 'lucide-react';
+import { ArrowLeft,Package,Sparkles,Info,Search,XCircle } from 'lucide-react';
 import { PoolCard } from '@/components/pool-card';
 import { usePoolCardsMap } from '@/lib/pool-cards-cache';
 import { usePublicPools } from '@/hooks/use-public-pools';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -28,7 +21,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { cn } from '@/lib/utils';
 
 interface CardPool {
   id: string;
@@ -236,7 +228,7 @@ export default function DrawCategoryPage() {
                                     </p>
                                     <p className="flex items-start gap-3">
                                         <span className="text-[#FDE68A] font-black font-code text-base shrink-0">02.</span>
-                                        <span>五色卡包下方即時公開各包剩餘數量與抽取機率。</span>
+                                        <span>卡池內即時公開各賞別剩餘數量與抽取機率。</span>
                                     </p>
                                     <p className="flex items-start gap-3">
                                         <span className="text-[#FDE68A] font-black font-code text-base shrink-0">03.</span>

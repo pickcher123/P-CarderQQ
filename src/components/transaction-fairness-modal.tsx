@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React,{ useState } from 'react';
 import Link from 'next/link';
 import {
   Dialog,
@@ -15,19 +15,17 @@ import {
   ShieldCheck,
   Copy,
   Check,
-  ExternalLink,
-  Sparkles,
-  ArrowRight,
+  ExternalLink,ArrowRight,
   Sliders,
   CheckCircle2,
   Lock,
   UserCheck,
   Hash,
   ChevronDown,
-  ChevronUp,
+  ChevronUp
 } from 'lucide-react';
-import { ProvablyFairData, getOrDeriveProvablyFairForTx, verifyFairRolls, type FairRollsVerification } from '@/lib/provably-fair';
-import { verifyMerkleProof, type FairnessAnchorRecord } from '@/lib/merkle-anchor';
+import { ProvablyFairData,getOrDeriveProvablyFairForTx,verifyFairRolls,type FairRollsVerification } from '@/lib/provably-fair';
+import { verifyMerkleProof,type FairnessAnchorRecord } from '@/lib/merkle-anchor';
 
 interface TransactionFairnessModalProps {
   transaction: {

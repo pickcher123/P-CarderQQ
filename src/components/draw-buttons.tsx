@@ -1,8 +1,7 @@
-import { useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { Loader2, Sparkles, Ticket, Flame } from 'lucide-react';
-import { DiamondIcon, PPlusIcon } from '@/components/icons';
+import { Sparkles,Ticket } from 'lucide-react';
+import { DiamondIcon,PPlusIcon } from '@/components/icons';
 
 import { CardPool } from '@/types/draw';
 

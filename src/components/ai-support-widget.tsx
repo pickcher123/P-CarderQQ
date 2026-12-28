@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React,{ useState,useEffect,useRef,useCallback } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { useUser } from '@/firebase';
@@ -25,8 +25,7 @@ import {
 } from 'lucide-react';
 import type {
   ShippingOrderSummary,
-  SupportActionLink,
-  SupportQuickReply,
+  SupportActionLink
 } from '@/lib/ai-support-service';
 
 interface ChatMessage {

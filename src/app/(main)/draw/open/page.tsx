@@ -1,66 +1,49 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState,useEffect,useCallback,useRef,useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
-
-const DrawPrizePreviewModal = dynamic(
-    () => import('@/components/draw/DrawPrizePreviewModal').then((m) => m.DrawPrizePreviewModal),
-    { ssr: false }
-);
 import { Button } from '@/components/ui/button';
 import { CardItem } from '@/components/card-item';
 import { RandomPlayerCard } from '@/components/random-player-card';
-import { cn, cleanFirestoreData } from '@/lib/utils';
-import Image from 'next/image';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import * as VisuallyHiddenPrimitive from "@radix-ui/react-visually-hidden";
-import { Gem, Sparkles, Loader2, RotateCcw, ArrowLeft, PlayCircle, FastForward, Check, Disc3, RotateCw, Clock, ChevronsUp, X, ShieldCheck, Star, Trophy, Layers, Zap, AlertCircle, Ban, ChevronRight, Hash, Download } from 'lucide-react';
-import { PackPreview, RevealComponent, DrawResults } from '@/components/draw';
-
-const CelebrationVFX = dynamic(() => import('@/components/draw/CelebrationVFX').then(m => m.CelebrationVFX), { ssr: false });
-const CloveSummoningAnimation = dynamic(() => import('@/components/draw/CloveSummoningAnimation').then(m => m.CloveSummoningAnimation), { ssr: false });
-const KujiNumberPickerDialog = dynamic(() => import('@/components/draw/kuji-number-picker-dialog').then(m => m.KujiNumberPickerDialog), { ssr: false });
-const BoxOpeningStage = dynamic(() => import('@/components/draw/BoxOpeningStage').then(m => m.BoxOpeningStage), { ssr: false });
-const VictoryShareCardButton = dynamic(() => import('@/components/draw/VictoryShareCardButton').then(m => m.VictoryShareCardButton), { ssr: false });
+import { cn,cleanFirestoreData } from '@/lib/utils';
+import { Sparkles,Loader2,ArrowLeft,FastForward,Disc3,ShieldCheck,Zap,AlertCircle,ChevronRight } from 'lucide-react';
+import { PackPreview } from '@/components/draw';
 import { extractMemberCode } from '@/lib/member-number';
-import { rarityVisuals, pointPrizeRarityStyles } from '@/lib/draw-constants';
-import { drawFromPool, drawKujiTickets } from '@/lib/draw-utils';
+import { rarityVisuals } from '@/lib/draw-constants';
+import { drawFromPool,drawKujiTickets } from '@/lib/draw-utils';
 import { createProvablyFairRound } from '@/lib/provably-fair';
-import { fetchFairCommitment, generateClientSeed, revealMatchesCommitment } from '@/lib/fair-client';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { fetchFairCommitment,generateClientSeed,revealMatchesCommitment } from '@/lib/fair-client';
+import { useRouter,useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { useUser, useAuth, useDoc, useFirestore, useMemoFirebase, useCollection } from '@/firebase';
-import { addDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
-import { collection, query, where, getDoc, doc, serverTimestamp, increment, runTransaction, getDocs, updateDoc, Timestamp, limit, setDoc, onSnapshot } from 'firebase/firestore';
-import { getAuth } from 'firebase/auth';
-import { getApp } from 'firebase/app';
+import { useUser,useDoc,useFirestore,useMemoFirebase } from '@/firebase';
+import { collection,doc,serverTimestamp,increment,runTransaction,setDoc } from 'firebase/firestore';
 import type { UserProfile } from '@/types/user-profile';
-import { useSystemConfig } from '@/components/providers/system-config-provider';
-import type { Card, CardPool, DrawnPrize, PointPrize, Rarity, Step } from '@/types/draw';
-import { Logo, PPlusIcon, CrossedCardsIcon } from '@/components/icons';
+import type { Card,CardPool,DrawnPrize,Step } from '@/types/draw';
+import { PPlusIcon } from '@/components/icons';
 import { DrawButtons } from '@/components/draw-buttons';
-import { Badge } from '@/components/ui/badge';
 import { userLevels } from '@/components/member-level-crown';
 import { useToast } from '@/hooks/use-toast';
 import { getTaiwanDateString } from '@/lib/daily-wheel';
-import { format } from 'date-fns';
-import { getEffectiveTicketCount, syncLocalPromoClaimsToFirestore, getLocalAvailableTicketsCount } from '@/lib/promo-draw-service';
+import { getEffectiveTicketCount,syncLocalPromoClaimsToFirestore,getLocalAvailableTicketsCount } from '@/lib/promo-draw-service';
 import { usePoolCardsMap } from '@/lib/pool-cards-cache';
 import {
   type PeelCorner,
   PEEL_CORNER_LABELS,
   detectPeelCorner,
-  detectPeelDirectionFromSwipe,
-  isNearCornerHotspot,
-  computeCornerPeelPercent,
-  getCornerPeelGeometry,
+  detectPeelDirectionFromSwipe,computeCornerPeelPercent,
+  getCornerPeelGeometry
 } from '@/lib/corner-peel';
+
+const DrawPrizePreviewModal = dynamic(
+    () => import('@/components/draw/DrawPrizePreviewModal').then((m) => m.DrawPrizePreviewModal),
+    { ssr: false }
+);
+
+const CelebrationVFX = dynamic(() => import('@/components/draw/CelebrationVFX').then(m => m.CelebrationVFX), { ssr: false });
+const CloveSummoningAnimation = dynamic(() => import('@/components/draw/CloveSummoningAnimation').then(m => m.CloveSummoningAnimation), { ssr: false });
+const KujiNumberPickerDialog = dynamic(() => import('@/components/draw/kuji-number-picker-dialog').then(m => m.KujiNumberPickerDialog), { ssr: false });
+const VictoryShareCardButton = dynamic(() => import('@/components/draw/VictoryShareCardButton').then(m => m.VictoryShareCardButton), { ssr: false });
 
 // 方案 A 壓軸排序：多抽時自動將小獎（D白包/C銅包/普通卡）排在前面，將金包(A)/黑包(SP)/傳奇卡/最後賞留作最終壓軸
 function sortPrizesForSuspense<T extends DrawnPrize>(prizes: T[]): T[] {
@@ -84,78 +67,6 @@ function sortPrizesForSuspense<T extends DrawnPrize>(prizes: T[]): T[] {
     if (rankDiff !== 0) return rankDiff;
     return getVal(a) - getVal(b);
   });
-}
-
-enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
-}
-
-interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId: string | undefined;
-    email: string | null | undefined;
-    emailVerified: boolean | undefined;
-    isAnonymous: boolean | undefined;
-    tenantId: string | null | undefined;
-    providerInfo: {
-      providerId: string;
-      displayName: string | null;
-      email: string | null;
-      photoUrl: string | null;
-    }[];
-  }
-}
-
-function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  const errMsg = error instanceof Error ? error.message : String(error);
-  if (process.env.NODE_ENV !== 'production') {
-    const auth = getAuth(getApp());
-    const errInfo: FirestoreErrorInfo = {
-      error: errMsg,
-      authInfo: {
-        userId: auth.currentUser?.uid || 'unknown',
-        email: auth.currentUser?.email || 'unknown',
-        emailVerified: auth.currentUser?.emailVerified || false,
-        isAnonymous: auth.currentUser?.isAnonymous || false,
-        tenantId: auth.currentUser?.tenantId || null,
-        providerInfo: auth.currentUser?.providerData.map(provider => ({
-          providerId: provider.providerId,
-          displayName: provider.displayName || '',
-          email: provider.email || '',
-          photoUrl: provider.photoURL || ''
-        })) || []
-      },
-      operationType,
-      path
-    };
-    console.error('Firestore Error Info: ', errInfo.error, errInfo.path, errInfo.authInfo);
-  } else {
-    console.error('Firestore Error:', operationType, path);
-  }
-
-  // 轉換為親切提示
-  let userFriendlyMessage = '系統發生異常，請稍後再試。';
-  const errorMessage = errMsg.toLowerCase();
-
-  if (errorMessage.includes('permission')) {
-    userFriendlyMessage = '權限不足，請重新整理頁面。';
-  } else if (errorMessage.includes('unavailable') || errorMessage.includes('timeout')) {
-    userFriendlyMessage = '交易逾時，若點數已扣除請稍候查看背包。';
-  } else if (errorMessage.includes('insufficient') || errorMessage.includes('點數不足')) {
-    userFriendlyMessage = '點數不足，無法進行抽卡。';
-  } else if (errorMessage.includes('fully sold') || errorMessage.includes('sold out')) {
-    userFriendlyMessage = '卡包已售罄。';
-  }
-
-  throw new Error(userFriendlyMessage);
 }
 
 // Types moved to @/types/draw.ts
@@ -453,7 +364,6 @@ export default function OpenPackPage() {
         }
     }, [isTrialParam]);
     
-    const { systemConfig } = useSystemConfig();
     const userProfileRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, "users", user.uid) : null, [firestore, user]);
     const { data: userProfile, isLoading: isLoadingUserProfile } = useDoc<UserProfile>(userProfileRef);
     
@@ -673,7 +583,6 @@ export default function OpenPackPage() {
         setIsTrialMode(true);
         let drawn: any[] = [];
         const numbersToDraw = (chosenNumbers && chosenNumbers.length > 0) ? chosenNumbers : (selectedNumbers.length > 0 ? selectedNumbers : undefined);
-        const isKujiPool = !!(cardPool.enablePickNumber || (cardPool.kujiTickets && cardPool.kujiTickets.length > 0) || (numbersToDraw && numbersToDraw.length > 0));
 
         if (numbersToDraw && numbersToDraw.length > 0) {
             const kujiRes = drawKujiTickets(cardPool, numbersToDraw, numbersToDraw.length, allCardsMap);
@@ -1410,7 +1319,6 @@ export default function OpenPackPage() {
         const g = startGestureRef.current;
         const elapsed = Date.now() - g.time;
         const moveDist = Math.hypot(e.clientX - g.x, e.clientY - g.y);
-        const rect = squeezeRef.current?.getBoundingClientRect();
 
         // 輕觸卡片任意處（或四個折角）即可立即掀開，不限於角落熱區
         if (elapsed < 300 && moveDist < 12) {

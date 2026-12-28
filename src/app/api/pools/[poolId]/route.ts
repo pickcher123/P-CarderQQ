@@ -3,11 +3,11 @@ import { adminDb } from '@/lib/firebase-admin';
 import { computePoolTierAndRarityCounts } from '@/lib/public-pool-sanitizer';
 
 const TIER_SEALED_LABEL: Record<string, string> = {
-  A: '金包大獎（完售後解封）',
-  SP: '黑金隱藏包（完售後解封）',
-  B: '銀包獎項（完售後解封）',
-  C: '銅包獎項',
-  D: '星光包獎項',
+  A: 'A賞大獎（完售後解封）',
+  SP: 'SP賞隱藏大獎（完售後解封）',
+  B: 'B賞獎項（完售後解封）',
+  C: 'C賞獎項',
+  D: 'D賞獎項',
   LAST: '最後賞大獎',
 };
 

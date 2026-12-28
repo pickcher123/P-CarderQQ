@@ -1,25 +1,33 @@
 'use client';
 
-import { useState, useEffect, useMemo, useId, memo } from 'react';
+import { useState,useEffect,useMemo,useId,useRef,memo } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { useUser, useFirestore, useMemoFirebase, useDoc } from "@/firebase";
-import { doc, updateDoc } from 'firebase/firestore';
+import { useUser,useFirestore,useMemoFirebase,useDoc } from "@/firebase";
+import { doc } from 'firebase/firestore';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Trophy, Clock, Zap, Star, Diamond, Layers, X, Package, Sparkles, Eye, ChevronLeft, ChevronRight, Gift, Ticket, Lock, Unlock, Flame, AlertCircle, ShieldAlert, Heart, HelpCircle, ShieldCheck, RefreshCw, Truck, ArrowRight, Loader2 } from 'lucide-react';
-import { PPlusIcon, DiamondIcon, SportCategoryIcon, type SportCategoryKey } from '@/components/icons';
+import { Trophy,Clock,Zap,Star,Diamond,Layers,X,Package,Sparkles,Eye,ChevronLeft,ChevronRight,Gift,Ticket,Lock,Unlock,Flame,AlertCircle,ShieldAlert,Heart,ShieldCheck,RefreshCw,Truck,ArrowRight,Loader2 } from 'lucide-react';
+import { PPlusIcon,DiamondIcon,SportCategoryIcon,type SportCategoryKey } from '@/components/icons';
 import { SafeImage } from '@/components/safe-image';
 import { getTaiwanDateString } from '@/lib/daily-wheel';
 import { format } from 'date-fns';
 import { RandomPlayerCard } from '@/components/random-player-card';
 import { userLevels } from '@/components/member-level-crown';
-import { getEffectiveTicketCount, syncLocalPromoClaimsToFirestore } from '@/lib/promo-draw-service';
+import { getEffectiveTicketCount,syncLocalPromoClaimsToFirestore } from '@/lib/promo-draw-service';
 import { BlindBoxVisual } from '@/components/draw/BlindBoxVisual';
 import { PoolRuleDisclosure } from '@/components/draw/pool-rule-disclosure';
 import { FairCommitmentBadge } from '@/components/draw/fair-commitment-badge';
+import { HYBRID_TIER_META } from '@/lib/hybrid-pool-preset';
+import type { HybridTierCode } from '@/types/draw';
+import { useAutoMatteImage } from '@/hooks/use-auto-matte-image';
+import { isCardIdSettled } from '@/lib/pool-cards-cache';
+import { useToast } from '@/hooks/use-toast';
+import { useFavoritePools } from '@/hooks/use-favorite-pools';
+import { useSystemConfig } from '@/components/providers/system-config-provider';
+import { getBonusMultiplier } from '@/lib/bonus-event';
 
 const PoolCardPreviewModal = dynamic(
     () => import('@/components/draw/PoolCardPreviewModal').then((m) => m.PoolCardPreviewModal),
@@ -29,14 +37,6 @@ const PoolHybridBoardModal = dynamic(
     () => import('@/components/draw/PoolHybridBoardModal').then((m) => m.PoolHybridBoardModal),
     { ssr: false }
 );
-import { HYBRID_TIER_META } from '@/lib/hybrid-pool-preset';
-import type { HybridTierCode } from '@/types/draw';
-import { useAutoMatteImage } from '@/hooks/use-auto-matte-image';
-import { isCardIdSettled } from '@/lib/pool-cards-cache';
-import { useToast } from '@/hooks/use-toast';
-import { useFavoritePools } from '@/hooks/use-favorite-pools';
-import { useSystemConfig } from '@/components/providers/system-config-provider';
-import { getBonusMultiplier } from '@/lib/bonus-event';
 
 const VerifyAgeModal = dynamic(() => import('@/components/verify-age-modal').then(m => m.VerifyAgeModal), { ssr: false });
 const PromoRedeemModal = dynamic(() => import('@/components/events/PromoRedeemModal').then(m => m.PromoRedeemModal), { ssr: false });
@@ -165,7 +165,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     const [isDrawing, setIsDrawing] = useState(false);
     const [isInventoryOpen, setIsInventoryOpen] = useState(false);
     const [inventoryFilterRarity, setInventoryFilterRarity] = useState<Rarity | 'all'>('all');
-    const [inventoryFilterTier, setInventoryFilterTier] = useState<'all' | 'A' | 'SP' | 'B' | 'C' | 'D'>('all');
+    const [inventoryFilterTier, setInventoryFilterTier] = useState<'all' | 'A' | 'SP' | 'B' | 'C' | 'D' | 'LAST'>('all');
 
     // 點擊卡池上的特定賞別（金包／黑包／銀包／銅包／星光包）開啟清冊時，保留全部獎項展示並平滑捲動至該賞位置
     useEffect(() => {
@@ -202,6 +202,9 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     const [isPromoModalOpen, setIsPromoModalOpen] = useState(false);
     const [localTicketRefresh] = useState(0);
     const [selectedPrizeIndex, setSelectedPrizeIndex] = useState(0);
+    const [activeShowcaseTier, setActiveShowcaseTier] = useState<'A' | 'SP' | 'B' | 'C' | 'D' | 'LAST'>('A');
+    const [showcaseDragX, setShowcaseDragX] = useState(0);
+    const showcaseTouchRef = useRef<{ startX: number; startY: number; swiped: boolean } | null>(null);
 
     // 🌟 3D 陀螺儀微傾斜與雷射流光 (Holo Foil) - 透過純 DOM 與 CSS 變數處理，零 React 重繪
     const handleCardMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -453,18 +456,20 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     const remainingPercent = Math.max(0, Math.min(100, Math.round((remainingPacks / totalPacks) * 100)));
     const isLastChance = remainingPacks > 0 && remainingPercent <= 30;
 
-    // 🎯 明池盲開 ＋ 隱藏 SP 模式即時統計
+    // 🎯 明池盲開 ＋ 隱藏 SP 模式即時統計（含各包色剩餘與初始總數）
     const hybridStats = useMemo(() => {
         const counts: Record<'A' | 'SP' | 'B' | 'C' | 'D', number> = { A: 0, SP: 0, B: 0, C: 0, D: 0 };
+        const totals: Record<'A' | 'SP' | 'B' | 'C' | 'D', number> = { A: 0, SP: 0, B: 0, C: 0, D: 0 };
         const serverTier = (pool as any).publicTierRemaining;
-        if (pool.isHybridBlindSpMode && remainingPacks > 0) {
+        const serverTierTotal = (pool as any).publicTierTotal;
+        if (pool.isHybridBlindSpMode) {
             if (serverTier && typeof serverTier === 'object') {
                 counts.A = Math.max(0, Number(serverTier.A || 0));
                 counts.SP = Math.max(0, Number(serverTier.SP || 0));
                 counts.B = Math.max(0, Number(serverTier.B || 0));
                 counts.C = Math.max(0, Number(serverTier.C || 0));
                 counts.D = Math.max(0, Number(serverTier.D || 0));
-            } else {
+            } else if (remainingPacks > 0) {
                 pool.cards?.forEach((c) => {
                     if (!c?.cardId || c.quantity <= 0) return;
                     const cardData = allCardsMap.get(c.cardId);
@@ -478,6 +483,32 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                     if (tier in counts) counts[tier as keyof typeof counts] += p.quantity;
                 });
             }
+
+            if (serverTierTotal && typeof serverTierTotal === 'object') {
+                totals.A = Math.max(counts.A, Number(serverTierTotal.A || 0));
+                totals.SP = Math.max(counts.SP, Number(serverTierTotal.SP || 0));
+                totals.B = Math.max(counts.B, Number(serverTierTotal.B || 0));
+                totals.C = Math.max(counts.C, Number(serverTierTotal.C || 0));
+                totals.D = Math.max(counts.D, Number(serverTierTotal.D || 0));
+            } else {
+                pool.cards?.forEach((c) => {
+                    if (!c?.cardId) return;
+                    const tier = pool.cardTiers?.[c.cardId] || (pool.cardRarities?.[c.cardId] === 'legendary' ? 'A' : pool.cardRarities?.[c.cardId] === 'rare' ? 'B' : 'C');
+                    if (tier in totals) totals[tier as keyof typeof totals] += Math.max(1, Number((c as any).initialQuantity ?? c.quantity ?? 1));
+                });
+                pool.pointPrizes?.forEach((p) => {
+                    if (!p) return;
+                    const tier = p.tierCode || (p.rarity === 'rare' ? 'C' : 'D');
+                    if (tier in totals) totals[tier as keyof typeof totals] += Math.max(0, Number((p as any).initialQuantity ?? p.quantity ?? 0));
+                });
+                const sumT = totals.A + totals.SP + totals.B + totals.C + totals.D;
+                if (totalPacks > sumT) {
+                    totals.D += totalPacks - sumT;
+                }
+                (['A', 'SP', 'B', 'C', 'D'] as const).forEach((t) => {
+                    if (totals[t] < counts[t]) totals[t] = counts[t];
+                });
+            }
         }
         const topSum = counts.A + counts.SP + counts.B;
         const doubleHitRatePct = remainingPacks > 0 ? (topSum / remainingPacks) * 100 : 0;
@@ -488,8 +519,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
             remainingPacks <= snipeThreshold &&
             (counts.A + counts.SP) > 0
         );
-        return { counts, doubleHitRatePct, isSnipeAlert };
-    }, [pool, allCardsMap, remainingPacks]);
+        return { counts, totals, doubleHitRatePct, isSnipeAlert };
+    }, [pool, allCardsMap, remainingPacks, totalPacks]);
 
     // 🎯 動態抽卡選項：剩餘不足 10 包時不顯示 10 抽，並自動提供全包/包尾選項
     const drawOptions = useMemo(() => {
@@ -677,8 +708,6 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
             }
         }
 
-        const rarityOrder: Record<string, number> = { legendary: 3, rare: 2, common: 1 };
-
         availableCards.sort((a, b) => {
             // 最貴的卡片永遠優先顯示（依卡片價值由高到低排序）
             const valA = Number(a.cardVal) || 0;
@@ -754,6 +783,14 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 const data = allCardsMap.get(c.cardId);
                 const rarity = pool.cardRarities?.[c.cardId] || 'common';
                 if (data) {
+                    const resolvedVal = Number(
+                        pool.cardCosts?.[c.cardId] ??
+                        (data as any).sellPrice ??
+                        (data as any).estimatedValue ??
+                        (data as any).price ??
+                        (data as any).value ??
+                        0
+                    );
                     list.push({
                         id: c.cardId,
                         type: 'card',
@@ -762,6 +799,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         backImageUrl: data.backImageUrl,
                         rarity,
                         quantity: c.quantity,
+                        sellPrice: Number.isFinite(resolvedVal) ? resolvedVal : 0,
                         isSoldOut: isBlindSanitized ? false : (c.quantity <= 0 || data.isSold),
                         isPoints: false,
                     });
@@ -806,6 +844,110 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
         }
         return list;
     }, [pool, allCardsMap]);
+
+    // 🎯 依包色整理賞別卡片群組與價格區間（含最後賞 LAST，供 GodPack 左側包色展台與右側即時配率表聯動）
+    const hybridTierGroups = useMemo(() => {
+        const pullOrder = ['A', 'SP', 'B', 'C', 'D'] as const;
+        type TierKey = 'A' | 'SP' | 'B' | 'C' | 'D' | 'LAST';
+        type TierGroupItem = {
+            tier: TierKey;
+            prizes: any[];
+            remaining: number;
+            total: number;
+            minPrice: number;
+            maxPrice: number;
+            isPointsOnly: boolean;
+            pointsVal: number;
+        };
+        const groups: Record<TierKey, TierGroupItem> = {
+            A: { tier: 'A', prizes: [], remaining: 0, total: 0, minPrice: 0, maxPrice: 0, isPointsOnly: false, pointsVal: 0 },
+            SP: { tier: 'SP', prizes: [], remaining: 0, total: 0, minPrice: 0, maxPrice: 0, isPointsOnly: false, pointsVal: 0 },
+            B: { tier: 'B', prizes: [], remaining: 0, total: 0, minPrice: 0, maxPrice: 0, isPointsOnly: false, pointsVal: 0 },
+            C: { tier: 'C', prizes: [], remaining: 0, total: 0, minPrice: 0, maxPrice: 0, isPointsOnly: false, pointsVal: 0 },
+            D: { tier: 'D', prizes: [], remaining: 0, total: 0, minPrice: 0, maxPrice: 0, isPointsOnly: false, pointsVal: 0 },
+            LAST: { tier: 'LAST', prizes: [], remaining: 0, total: 0, minPrice: 0, maxPrice: 0, isPointsOnly: false, pointsVal: 0 },
+        };
+
+        pullOrder.forEach((tierCode) => {
+            const prizes = allPrizesInPool
+                .filter((x: any) => {
+                    if (x.type === 'points' || x.isPoints) {
+                        const pTier = x.tierCode || (x.rarity === 'rare' ? 'C' : 'D');
+                        return pTier === tierCode;
+                    }
+                    const cTier = x.tierCode || pool.cardTiers?.[x.id] || (x.rarity === 'legendary' ? 'A' : x.rarity === 'rare' ? 'B' : 'C');
+                    return cTier === tierCode;
+                })
+                .sort((a: any, b: any) => Number(b.sellPrice || b.announcedValue || 0) - Number(a.sellPrice || a.announcedValue || 0));
+
+            const physicalPrices = prizes
+                .filter((p: any) => !p.isPoints)
+                .map((p: any) => Number(p.sellPrice || p.announcedValue || 0))
+                .filter((v: number) => Number.isFinite(v) && v > 0);
+            const isPointsOnly = prizes.length > 0 && prizes.every((p: any) => p.isPoints);
+            const rawPts = isPointsOnly ? Number(prizes[0]?.points || 0) : 0;
+            const pointsVal = Number.isFinite(rawPts) && rawPts > 0 && rawPts !== 50 ? Math.round(rawPts) : 40;
+
+            groups[tierCode] = {
+                tier: tierCode,
+                prizes,
+                remaining: hybridStats.counts[tierCode] || 0,
+                total: hybridStats.totals[tierCode] || 0,
+                minPrice: physicalPrices.length > 0 ? Math.min(...physicalPrices) : 0,
+                maxPrice: physicalPrices.length > 0 ? Math.max(...physicalPrices) : 0,
+                isPointsOnly,
+                pointsVal,
+            };
+        });
+
+        const hasLastPrize = Boolean(pool.lastPrizeCardId);
+        if (hasLastPrize) {
+            const lpVal = Number(
+                (pool as any).lastPrizeCost ??
+                (lastPrizeCard as any)?.sellPrice ??
+                (lastPrizeCard as any)?.estimatedValue ??
+                (lastPrizeCard as any)?.price ??
+                (lastPrizeCard as any)?.value ??
+                0
+            );
+            const lpEntry = lastPrizeCard
+                ? [{
+                      id: lastPrizeCard.id || pool.lastPrizeCardId,
+                      type: 'card',
+                      tierCode: 'LAST',
+                      name: lastPrizeCard.name,
+                      imageUrl: lastPrizeCard.imageUrl,
+                      backImageUrl: lastPrizeCard.backImageUrl,
+                      rarity: 'legendary',
+                      quantity: (pool as any).lastPrizeClaimed ? 0 : 1,
+                      sellPrice: Number.isFinite(lpVal) ? lpVal : 0,
+                      isLastPrize: true,
+                      isPoints: false,
+                  }]
+                : [];
+            groups.LAST = {
+                tier: 'LAST',
+                prizes: lpEntry,
+                remaining: (pool as any).lastPrizeClaimed ? 0 : 1,
+                total: 1,
+                minPrice: Number.isFinite(lpVal) && lpVal > 0 ? lpVal : 0,
+                maxPrice: Number.isFinite(lpVal) && lpVal > 0 ? lpVal : 0,
+                isPointsOnly: false,
+                pointsVal: 0,
+            };
+        }
+
+        const activePullTiers = pullOrder.filter(
+            (t) => groups[t].total > 0 || groups[t].remaining > 0 || groups[t].prizes.length > 0
+        );
+        const activeTiers: TierKey[] = hasLastPrize ? [...activePullTiers, 'LAST'] : [...activePullTiers];
+
+        return { groups, activePullTiers, activeTiers, hasLastPrize };
+    }, [allPrizesInPool, pool, lastPrizeCard, hybridStats]);
+
+    const safeShowcaseTier: 'A' | 'SP' | 'B' | 'C' | 'D' | 'LAST' = hybridTierGroups.activeTiers.includes(activeShowcaseTier)
+        ? activeShowcaseTier
+        : (hybridTierGroups.activeTiers[0] || 'A');
 
     const executeDraw = (draws: number, useTicket: boolean = false, useEventTicket: boolean = false) => {
         setIsFreeTicketConfirmOpen(false);
@@ -1130,20 +1272,6 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         </div>
 
                         <div className="relative z-10 justify-self-end flex items-center gap-1.5 pointer-events-auto">
-                            {pool.isHybridBlindSpMode && (
-                                <button
-                                    type="button"
-                                    title="God Pack 一番賞 玩法說明"
-                                    aria-label="God Pack 一番賞 玩法說明"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        setIsGodPackRulesOpen(true);
-                                    }}
-                                    className="w-6 h-6 rounded-full flex items-center justify-center border bg-[#0a0f1c]/95 hover:bg-amber-400/15 border-amber-300/30 hover:border-amber-300/70 text-[#FDE68A]/85 hover:text-[#FDE68A] transition-[background-color,border-color,color,transform] duration-150 active:scale-95 cursor-pointer"
-                                >
-                                    <HelpCircle className="w-3.5 h-3.5" />
-                                </button>
-                            )}
                             <button
                                 type="button"
                                 title={isPoolTracked ? '已追蹤此卡池（點擊取消）' : '追蹤此卡池'}
@@ -1345,8 +1473,370 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                     </h2>
                 </div>
 
-                {/* 🏆 主卡面展示區 (消除中介框盒，背景四向羽化無縫溶入卡池機台) */}
+                {/* 🏆 主卡面展示區：GodPack 一番賞採用「包色切換展台（金包／銀包／銅包／星光包）」，點展台直開該賞完整卡表 */}
                 {(() => {
+                    if (pool.isHybridBlindSpMode && hybridTierGroups.activeTiers.length > 0) {
+                        const tiers = hybridTierGroups.activeTiers;
+                        const curIdx = Math.max(0, tiers.indexOf(safeShowcaseTier));
+                        const prevTier = tiers[(curIdx - 1 + tiers.length) % tiers.length];
+                        const nextTier = tiers[(curIdx + 1) % tiers.length];
+                        const curGroup = hybridTierGroups.groups[safeShowcaseTier];
+                        const getTierBoxName = (t: 'A' | 'SP' | 'B' | 'C' | 'D' | 'LAST') =>
+                            t === 'LAST' ? '最後賞' : (HYBRID_TIER_META[t]?.boxName || t);
+                        const curBoxName = getTierBoxName(safeShowcaseTier);
+                        const isLastShowcase = safeShowcaseTier === 'LAST';
+                        const tierTheme =
+                            isLastShowcase
+                                ? {
+                                      title: 'text-[#FDE68A]',
+                                      border: 'border-amber-300/65 hover:border-amber-200/95',
+                                      bg: 'from-amber-400/[0.16] via-[#131024] to-[#070b15]',
+                                      pill: 'border-amber-300/60 bg-gradient-to-r from-[#FDE68A]/20 to-amber-400/15 text-[#FDE68A]',
+                                      dot: 'bg-amber-300',
+                                  }
+                                : safeShowcaseTier === 'A'
+                                ? {
+                                      title: 'text-[#FDE68A]',
+                                      border: 'border-amber-300/50 hover:border-amber-300/85',
+                                      bg: 'from-amber-400/[0.11] via-[#0b1122] to-[#070b15]',
+                                      pill: 'border-amber-300/45 bg-amber-400/15 text-[#FDE68A]',
+                                      dot: 'bg-[#FDE68A]',
+                                  }
+                                : safeShowcaseTier === 'SP'
+                                ? {
+                                      title: 'text-[#FDE68A]',
+                                      border: 'border-amber-300/60 hover:border-amber-300/90',
+                                      bg: 'from-amber-300/[0.12] via-[#090d18] to-black',
+                                      pill: 'border-amber-300/55 bg-black/80 text-[#FDE68A]',
+                                      dot: 'bg-amber-300',
+                                  }
+                                : safeShowcaseTier === 'B'
+                                ? {
+                                      title: 'text-slate-100',
+                                      border: 'border-slate-300/40 hover:border-slate-200/75',
+                                      bg: 'from-slate-300/[0.09] via-[#0b1122] to-[#070b15]',
+                                      pill: 'border-slate-300/40 bg-slate-200/10 text-slate-100',
+                                      dot: 'bg-slate-200',
+                                  }
+                                : safeShowcaseTier === 'C'
+                                ? {
+                                      title: 'text-emerald-300',
+                                      border: 'border-emerald-400/45 hover:border-emerald-300/80',
+                                      bg: 'from-emerald-500/[0.12] via-[#0b1122] to-[#070b15]',
+                                      pill: 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300',
+                                      dot: 'bg-emerald-400',
+                                  }
+                                : {
+                                      title: 'text-cyan-200',
+                                      border: 'border-cyan-300/35 hover:border-cyan-300/70',
+                                      bg: 'from-cyan-400/[0.08] via-[#0b1122] to-[#070b15]',
+                                      pill: 'border-cyan-300/40 bg-cyan-400/12 text-cyan-200',
+                                      dot: 'bg-cyan-300',
+                                  };
+
+                        const previewCards = curGroup.prizes.slice(0, 4);
+                        const extraCount = Math.max(0, curGroup.prizes.length - 4);
+                        const priceRangeLabel = curGroup.isPointsOnly
+                            ? `回收價值 ${curGroup.pointsVal} 鑽`
+                            : curGroup.minPrice > 0 && curGroup.maxPrice > 0
+                            ? curGroup.minPrice === curGroup.maxPrice
+                                ? `NT$${curGroup.maxPrice.toLocaleString()}`
+                                : `NT$${curGroup.minPrice.toLocaleString()} ～ NT$${curGroup.maxPrice.toLocaleString()}`
+                            : curGroup.prizes.length > 0
+                            ? `共 ${curGroup.prizes.length} 款典藏卡`
+                            : `${curBoxName}精選`;
+
+                        return (
+                            <div className="mb-2.5 w-full flex flex-col items-center">
+                                {/* 頂部目前賞別名稱（極簡純標題） */}
+                                <div className="flex items-center justify-center gap-1.5 mb-2">
+                                    {isLastShowcase && <Star className="w-4 h-4 text-[#FDE68A] fill-[#FDE68A]" />}
+                                    <span className={cn("text-base sm:text-lg font-black tracking-wider", tierTheme.title)}>
+                                        {curBoxName}
+                                    </span>
+                                </div>
+
+                                {/* 左右包色切換箭頭（含相鄰包色名稱）＋ 中央可點擊展開卡表展台 */}
+                                <div className="relative w-full flex items-center justify-center gap-1.5 sm:gap-2.5">
+                                    {tiers.length > 1 && (
+                                        <button
+                                            type="button"
+                                            aria-label={`切換至 ${getTierBoxName(prevTier)}`}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setActiveShowcaseTier(prevTier);
+                                            }}
+                                            className="shrink-0 flex flex-col items-center gap-1 group/prev cursor-pointer px-1"
+                                        >
+                                            <span className="w-8 h-8 rounded-full bg-[#0a0f1c]/90 group-hover/prev:bg-amber-400/20 border border-white/15 group-hover/prev:border-amber-300/70 text-slate-200 group-hover/prev:text-[#FDE68A] flex items-center justify-center shadow-lg transition active:scale-95">
+                                                <ChevronLeft className="w-4 h-4" />
+                                            </span>
+                                            <span className="text-[10.5px] font-black text-slate-400 group-hover/prev:text-[#FDE68A] transition whitespace-nowrap">
+                                                {getTierBoxName(prevTier)}
+                                            </span>
+                                        </button>
+                                    )}
+
+                                    {/* 中央展櫃框（支援手機左右滑動切換賞別；點擊展開該賞完整卡表） */}
+                                    <div
+                                        role="button"
+                                        tabIndex={0}
+                                        onTouchStart={(e) => {
+                                            if (tiers.length <= 1 || e.touches.length !== 1) return;
+                                            const t = e.touches[0];
+                                            showcaseTouchRef.current = { startX: t.clientX, startY: t.clientY, swiped: false };
+                                        }}
+                                        onTouchMove={(e) => {
+                                            const st = showcaseTouchRef.current;
+                                            if (!st || tiers.length <= 1 || e.touches.length !== 1) return;
+                                            const dx = e.touches[0].clientX - st.startX;
+                                            const dy = e.touches[0].clientY - st.startY;
+                                            if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+                                                st.swiped = true;
+                                                setShowcaseDragX(Math.max(-36, Math.min(36, dx * 0.35)));
+                                            }
+                                        }}
+                                        onTouchEnd={(e) => {
+                                            const st = showcaseTouchRef.current;
+                                            setShowcaseDragX(0);
+                                            if (!st || tiers.length <= 1) return;
+                                            const touch = e.changedTouches[0];
+                                            if (touch) {
+                                                const dx = touch.clientX - st.startX;
+                                                const dy = touch.clientY - st.startY;
+                                                if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy)) {
+                                                    st.swiped = true;
+                                                    setActiveShowcaseTier(dx < 0 ? nextTier : prevTier);
+                                                }
+                                            }
+                                        }}
+                                        onTouchCancel={() => {
+                                            setShowcaseDragX(0);
+                                            showcaseTouchRef.current = null;
+                                        }}
+                                        onClick={() => {
+                                            if (showcaseTouchRef.current?.swiped) {
+                                                showcaseTouchRef.current = null;
+                                                return;
+                                            }
+                                            if (isLastShowcase && lastPrizeCard) {
+                                                setPreviewCard({ ...lastPrizeCard, rarity: 'legendary', isLastPrize: true });
+                                            } else {
+                                                setInventoryFilterTier(safeShowcaseTier);
+                                                setIsInventoryOpen(true);
+                                            }
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault();
+                                                if (isLastShowcase && lastPrizeCard) {
+                                                    setPreviewCard({ ...lastPrizeCard, rarity: 'legendary', isLastPrize: true });
+                                                } else {
+                                                    setInventoryFilterTier(safeShowcaseTier);
+                                                    setIsInventoryOpen(true);
+                                                }
+                                            }
+                                        }}
+                                        style={showcaseDragX !== 0 ? { transform: `translateX(${showcaseDragX}px)` } : undefined}
+                                        className={cn(
+                                            "group/showcase relative flex-1 max-w-[330px] rounded-2xl border bg-gradient-to-b p-3 sm:p-3.5 cursor-pointer shadow-[0_16px_42px_rgba(0,0,0,0.68)] hover:-translate-y-0.5 select-none overflow-hidden touch-pan-y",
+                                            showcaseDragX === 0 ? "transition-all duration-200" : "transition-none",
+                                            tierTheme.border,
+                                            tierTheme.bg
+                                        )}
+                                    >
+                                        {/* 🔒 保護鎖／預定倒數遮罩 */}
+                                        {poolStatus.status === 'locked' && (
+                                            <div className="absolute inset-0 z-[25] pointer-events-none bg-[#0a0f1c]/55 backdrop-blur-[2px] flex items-center justify-center px-4">
+                                                <div className="w-full max-w-[215px] rounded-2xl bg-[#0a0f1c]/95 border border-amber-300/55 shadow-xl px-3.5 py-2.5 text-center space-y-1.5">
+                                                    <div className="flex items-center justify-center gap-1.5">
+                                                        <Lock className="w-3.5 h-3.5 text-[#FDE68A]" />
+                                                        <span className="text-xs font-black text-white">其他玩家抽卡中</span>
+                                                    </div>
+                                                    <p className="text-[11px] font-bold text-slate-300 tabular-nums">
+                                                        剩餘 <span className="text-[#FDE68A] font-mono font-black">{poolStatus.message}</span> 後開放
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )}
+                                        {poolStatus.status === 'not-started' && (
+                                            <div className="absolute inset-0 z-[25] pointer-events-none bg-[#0a0f1c]/50 backdrop-blur-[2px] flex items-center justify-center px-4">
+                                                <div className="w-full max-w-[225px] rounded-2xl bg-[#0a0f1c]/95 border border-amber-300/55 shadow-xl px-3.5 py-3 text-center space-y-1">
+                                                    <div className="text-[11px] font-black text-amber-200">預定開賣倒數</div>
+                                                    <p className="text-base font-mono font-black text-[#FDE68A] tabular-nums">
+                                                        {(poolStatus as any).countdownText || poolStatus.message}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* 圖片智慧排列（1 張大圖 / 2 張並排 / 3 張置中對稱 / 4+ 張 2×2 精品展櫃） */}
+                                        <div className="min-h-[215px] sm:min-h-[245px] flex items-center justify-center">
+                                            {(hasPendingShowcaseCards || (isLastShowcase && !lastPrizeCard)) && previewCards.length === 0 ? (
+                                                <div className="flex flex-col items-center gap-2 text-[#FDE68A]">
+                                                    <Loader2 className="w-6 h-6 animate-spin" />
+                                                    <span className="text-xs font-bold">載入{curBoxName}卡面...</span>
+                                                </div>
+                                            ) : curGroup.isPointsOnly || previewCards.length === 1 ? (
+                                                (() => {
+                                                    const single = previewCards[0];
+                                                    if (!single) return null;
+                                                    return (
+                                                        <div className="w-full flex flex-col items-center justify-center gap-2 py-1">
+                                                            <div className="relative w-[155px] sm:w-[172px] aspect-[3/4] rounded-xl bg-black/45 border border-white/10 p-1.5 flex items-center justify-center overflow-hidden shadow-[0_12px_28px_rgba(0,0,0,0.75)]">
+                                                                {single.isPoints ? (
+                                                                    <RandomPlayerCard
+                                                                        rarity={single.rarity}
+                                                                        points={single.points}
+                                                                        title={single.name}
+                                                                        showBuybackHint={true}
+                                                                        className="!w-auto h-full aspect-[3/5] mx-auto !rounded-lg"
+                                                                    />
+                                                                ) : (
+                                                                    <SafeImage
+                                                                        src={single.isHiddenSpPlaceholder ? '/secret_sp_card.jpg?v=2' : single.imageUrl}
+                                                                        alt={single.name}
+                                                                        sizes="180px"
+                                                                        fill
+                                                                        className={single.isHiddenSpPlaceholder ? 'object-cover' : 'object-contain p-1'}
+                                                                    />
+                                                                )}
+                                                            </div>
+                                                            <p className="text-xs font-bold text-slate-200 line-clamp-1 max-w-[240px] text-center">
+                                                                {single.name}
+                                                            </p>
+                                                        </div>
+                                                    );
+                                                })()
+                                            ) : previewCards.length === 2 ? (
+                                                <div className="w-full grid grid-cols-2 gap-2.5">
+                                                    {previewCards.map((c: any) => (
+                                                        <div
+                                                            key={c.id}
+                                                            className="relative aspect-[3/4] rounded-xl bg-black/50 border border-white/10 p-1.5 overflow-hidden shadow-lg"
+                                                        >
+                                                            {c.isPoints ? (
+                                                                <RandomPlayerCard
+                                                                    rarity={c.rarity}
+                                                                    points={c.points}
+                                                                    title={c.name}
+                                                                    showBuybackHint={false}
+                                                                    className="!w-auto h-full aspect-[3/5] mx-auto !rounded-md"
+                                                                />
+                                                            ) : (
+                                                                <SafeImage
+                                                                    src={c.isHiddenSpPlaceholder ? '/secret_sp_card.jpg?v=2' : c.imageUrl}
+                                                                    alt={c.name}
+                                                                    sizes="140px"
+                                                                    fill
+                                                                    className={c.isHiddenSpPlaceholder ? 'object-cover' : 'object-contain p-1'}
+                                                                />
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <div className="w-full grid grid-cols-2 gap-2">
+                                                    {previewCards.map((c: any, idx: number) => (
+                                                        <div
+                                                            key={c.id}
+                                                            className={cn(
+                                                                "relative aspect-[3/3.6] rounded-xl bg-black/50 border border-white/10 p-1 overflow-hidden shadow-md group-hover/showcase:border-white/20 transition",
+                                                                previewCards.length === 3 && idx === 2 && "col-span-2 w-1/2 mx-auto"
+                                                            )}
+                                                        >
+                                                            {c.isPoints ? (
+                                                                <RandomPlayerCard
+                                                                    rarity={c.rarity}
+                                                                    points={c.points}
+                                                                    title={c.name}
+                                                                    showBuybackHint={false}
+                                                                    className="!w-auto h-full aspect-[3/5] mx-auto !rounded-md"
+                                                                />
+                                                            ) : (
+                                                                <SafeImage
+                                                                    src={c.isHiddenSpPlaceholder ? '/secret_sp_card.jpg?v=2' : c.imageUrl}
+                                                                    alt={c.name}
+                                                                    sizes="130px"
+                                                                    fill
+                                                                    className={c.isHiddenSpPlaceholder ? 'object-cover' : 'object-contain p-0.5'}
+                                                                />
+                                                            )}
+                                                            {idx === 3 && extraCount > 0 && (
+                                                                <div className="absolute inset-0 bg-black/65 backdrop-blur-[1px] flex flex-col items-center justify-center z-20">
+                                                                    <span className="text-base font-black text-[#FDE68A] tabular-nums">
+                                                                        +{extraCount}
+                                                                    </span>
+                                                                    <span className="text-[10px] font-bold text-slate-200">
+                                                                        查看全部
+                                                                    </span>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* 底部：該賞價值區間 ＋ 點擊查看該賞完整卡表／預覽提示 */}
+                                        <div className="mt-2.5 pt-2 border-t border-white/[0.08] flex flex-col items-center gap-1.5">
+                                            <span className={cn("inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-mono font-black tabular-nums", tierTheme.pill)}>
+                                                {priceRangeLabel}
+                                            </span>
+                                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-300 group-hover/showcase:text-[#FDE68A] transition">
+                                                <Eye className="w-3 h-3" />
+                                                <span>
+                                                    {isLastShowcase
+                                                        ? '點此放大檢視最後賞大圖'
+                                                        : `點此查看「${curBoxName}」完整卡表`}
+                                                </span>
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    {tiers.length > 1 && (
+                                        <button
+                                            type="button"
+                                            aria-label={`切換至 ${getTierBoxName(nextTier)}`}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setActiveShowcaseTier(nextTier);
+                                            }}
+                                            className="shrink-0 flex flex-col items-center gap-1 group/next cursor-pointer px-1"
+                                        >
+                                            <span className="w-8 h-8 rounded-full bg-[#0a0f1c]/90 group-hover/next:bg-amber-400/20 border border-white/15 group-hover/next:border-amber-300/70 text-slate-200 group-hover/next:text-[#FDE68A] flex items-center justify-center shadow-lg transition active:scale-95">
+                                                <ChevronRight className="w-4 h-4" />
+                                            </span>
+                                            <span className="text-[10.5px] font-black text-slate-400 group-hover/next:text-[#FDE68A] transition whitespace-nowrap">
+                                                {getTierBoxName(nextTier)}
+                                            </span>
+                                        </button>
+                                    )}
+                                </div>
+
+                                {/* 底部包色快速切換圓點 */}
+                                {tiers.length > 1 && (
+                                    <div className="w-full mt-2.5 flex items-center justify-center gap-1.5">
+                                        {tiers.map((t) => (
+                                            <button
+                                                key={t}
+                                                type="button"
+                                                aria-label={`切換至 ${getTierBoxName(t)}`}
+                                                onClick={() => setActiveShowcaseTier(t)}
+                                                className={cn(
+                                                    "h-1.5 rounded-full transition-all cursor-pointer",
+                                                    safeShowcaseTier === t
+                                                        ? cn("w-5", tierTheme.dot)
+                                                        : "w-1.5 bg-white/20 hover:bg-white/40"
+                                                )}
+                                            />
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    }
+
                     const featuredPrize = currentFeaturedPrize;
                     if (hasPendingShowcaseCards) {
                         return (
@@ -1643,7 +2133,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                 </button>
                             </div>
                         )}
-                        {/* 📊 賞別微統計與剩餘進度條（隱藏未配置的 0% 空賞，顯示真實剩餘包數與機率） */}
+                        {/* 📊 賞別即時配率表（金包 / 銀包 / 銅包 / 星光包：剩 X/Y 包 ＋ 機率 %，與左側包色展台聯動） */}
                         {pool.isHybridBlindSpMode ? (
                             <div className={cn(
                                 desktopHorizontal
@@ -1651,112 +2141,188 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     : "mb-2.5 bg-white/[0.04] rounded-xl border border-amber-300/35 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] space-y-2"
                             )}>
                                 {(() => {
-                                    const allTiers = ['A', 'SP', 'B', 'C', 'D'] as const;
+                                    const displayTiers = hybridTierGroups.activePullTiers.length > 0
+                                        ? hybridTierGroups.activePullTiers
+                                        : (['A', 'B', 'C', 'D'] as const);
                                     const denom = (hybridStats.counts.A + hybridStats.counts.SP + hybridStats.counts.B + hybridStats.counts.C + hybridStats.counts.D) || remainingPacks;
-                                    // 只顯示此卡池有剩餘或確實配置過的賞別，隱藏 0% 無關空格
-                                    const activeTiers = allTiers.filter((t) => hybridStats.counts[t] > 0);
-                                    const displayTiers = activeTiers.length > 0 ? activeTiers : allTiers;
 
-                                    const getTileCls = (t: 'A' | 'SP' | 'B' | 'C' | 'D') =>
-                                        t === 'A'
-                                            ? 'bg-gradient-to-br from-amber-400/[0.15] to-amber-500/[0.04] [@media(hover:hover)]:hover:border-amber-300/75 border-amber-300/45 text-[#FDE68A]'
-                                            : t === 'SP'
-                                              ? 'bg-gradient-to-br from-amber-300/[0.12] to-black/60 [@media(hover:hover)]:hover:border-amber-300/80 border-amber-300/50 text-[#FDE68A]'
-                                              : t === 'B'
-                                                ? 'bg-white/[0.04] [@media(hover:hover)]:hover:border-slate-300/55 border-white/[0.12] text-slate-100'
-                                                : t === 'C'
-                                                  ? 'bg-cyan-400/[0.06] [@media(hover:hover)]:hover:border-cyan-300/50 border-cyan-300/25 text-cyan-200'
-                                                  : 'bg-white/[0.03] [@media(hover:hover)]:hover:border-white/25 border-white/[0.09] text-slate-300';
-
-                                    const renderHorizontalTile = (t: 'A' | 'SP' | 'B' | 'C' | 'D') => {
-                                        const count = hybridStats.counts[t];
-                                        const pct = denom > 0 ? (count / denom) * 100 : 0;
-                                        const pctLabel = pct <= 0 ? '0%' : pct >= 100 ? '100%' : `${Number(pct.toFixed(1))}%`;
-                                        return (
-                                            <button
-                                                key={t}
-                                                type="button"
-                                                onClick={() => {
-                                                    setInventoryFilterTier(t);
-                                                    setIsInventoryOpen(true);
-                                                }}
-                                                title={`點擊查看 ${HYBRID_TIER_META[t].label} 卡表`}
-                                                className={cn(
-                                                    'rounded-xl border px-3.5 py-2.5 cursor-pointer transition-[transform,border-color,background-color] duration-150 ease-out-expo active:scale-[0.97] flex items-center justify-between gap-2 text-left',
-                                                    getTileCls(t)
-                                                )}
-                                            >
-                                                <div className="min-w-0">
-                                                    <div className="font-black text-sm leading-tight whitespace-nowrap">
-                                                        {HYBRID_TIER_META[t].boxName}
-                                                    </div>
-                                                    <div className="text-[10.5px] font-mono text-slate-400 tabular-nums mt-0.5 whitespace-nowrap">
-                                                        剩 {count.toLocaleString()} 包
-                                                    </div>
-                                                </div>
-                                                <span className="font-numbers text-lg font-black tabular-nums whitespace-nowrap">
-                                                    {pctLabel}
-                                                </span>
-                                            </button>
-                                        );
+                                    const getRowStyle = (t: 'A' | 'SP' | 'B' | 'C' | 'D', isFocused: boolean) => {
+                                        if (t === 'A' || t === 'SP') {
+                                            return {
+                                                dot: 'bg-gradient-to-br from-[#FDE68A] to-amber-500 shadow-[0_0_8px_rgba(253,230,138,0.55)]',
+                                                name: 'text-[#FDE68A]',
+                                                pct: 'text-[#FDE68A]',
+                                                row: isFocused
+                                                    ? 'border-amber-300/65 bg-amber-400/[0.12] shadow-[0_0_18px_rgba(253,230,138,0.1)]'
+                                                    : 'border-white/[0.07] bg-white/[0.025] hover:border-amber-300/40 hover:bg-amber-400/[0.06]',
+                                            };
+                                        }
+                                        if (t === 'B') {
+                                            return {
+                                                dot: 'bg-gradient-to-br from-white to-slate-400',
+                                                name: 'text-slate-100',
+                                                pct: 'text-slate-100',
+                                                row: isFocused
+                                                    ? 'border-slate-300/55 bg-slate-200/[0.1]'
+                                                    : 'border-white/[0.07] bg-white/[0.025] hover:border-slate-300/35 hover:bg-white/[0.05]',
+                                            };
+                                        }
+                                        if (t === 'C') {
+                                            return {
+                                                dot: 'bg-gradient-to-br from-emerald-300 to-emerald-500 shadow-[0_0_8px_rgba(52,211,153,0.45)]',
+                                                name: 'text-emerald-300',
+                                                pct: 'text-emerald-300',
+                                                row: isFocused
+                                                    ? 'border-emerald-400/55 bg-emerald-500/[0.12]'
+                                                    : 'border-white/[0.07] bg-white/[0.025] hover:border-emerald-400/40 hover:bg-emerald-500/[0.06]',
+                                            };
+                                        }
+                                        return {
+                                            dot: 'bg-gradient-to-br from-cyan-200 to-sky-400',
+                                            name: 'text-cyan-200',
+                                            pct: 'text-slate-200',
+                                            row: isFocused
+                                                ? 'border-cyan-300/50 bg-cyan-400/[0.1]'
+                                                : 'border-white/[0.07] bg-white/[0.025] hover:border-cyan-300/35 hover:bg-white/[0.05]',
+                                        };
                                     };
 
                                     return (
-                                        <>
-                                            {/* 桌機橫向模式：依實際存在賞別自動等分排版（不再顯示空 0% 空格） */}
-                                            {desktopHorizontal && (
-                                                <div
-                                                    className={cn(
-                                                        'hidden lg:grid gap-2',
-                                                        displayTiers.length === 1
-                                                            ? 'grid-cols-1'
-                                                            : displayTiers.length === 2 || displayTiers.length === 4
-                                                            ? 'grid-cols-2'
-                                                            : 'grid-cols-3'
-                                                    )}
-                                                >
-                                                    {displayTiers.map((t) => renderHorizontalTile(t))}
-                                                </div>
-                                            )}
+                                        <div className="space-y-1.5">
+                                            {displayTiers.map((t) => {
+                                                const count = hybridStats.counts[t];
+                                                const initTotal = Math.max(count, hybridStats.totals[t] || count);
+                                                const pct = denom > 0 ? (count / denom) * 100 : 0;
+                                                const pctLabel = pct <= 0 ? '0.0%' : pct >= 100 ? '100%' : `${pct.toFixed(1)}%`;
+                                                const isFocused = safeShowcaseTier === t;
+                                                const st = getRowStyle(t, isFocused);
 
-                                            {/* 手機版與列表模式：依實際存在賞別自動等分 */}
-                                            <div className={cn(
-                                                "grid gap-1.5 text-center font-mono text-[10px]",
-                                                displayTiers.length === 1 ? "grid-cols-1" :
-                                                displayTiers.length === 2 ? "grid-cols-2" :
-                                                displayTiers.length === 3 ? "grid-cols-3" :
-                                                displayTiers.length === 4 ? "grid-cols-4" : "grid-cols-5",
-                                                desktopHorizontal && "lg:hidden"
-                                            )}>
-                                                {displayTiers.map((t) => {
-                                                    const count = hybridStats.counts[t];
-                                                    const pct = denom > 0 ? (count / denom) * 100 : 0;
-                                                    const pctLabel = pct <= 0 ? '0%' : pct >= 100 ? '100%' : `${Number(pct.toFixed(1))}%`;
-                                                    return (
+                                                return (
+                                                    <div
+                                                        key={t}
+                                                        role="button"
+                                                        tabIndex={0}
+                                                        onClick={() => {
+                                                            if (safeShowcaseTier === t) {
+                                                                setInventoryFilterTier(t);
+                                                                setIsInventoryOpen(true);
+                                                            } else {
+                                                                setActiveShowcaseTier(t);
+                                                            }
+                                                        }}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                                e.preventDefault();
+                                                                setActiveShowcaseTier(t);
+                                                            }
+                                                        }}
+                                                        title={`點一下預覽${HYBRID_TIER_META[t].boxName}，再點一次查看完整卡表`}
+                                                        className={cn(
+                                                            'w-full rounded-xl border px-3 py-2 sm:px-3.5 sm:py-2.5 grid grid-cols-[minmax(76px,1fr)_auto_minmax(64px,auto)_auto] items-center gap-2 sm:gap-3 transition-all duration-150 cursor-pointer select-none',
+                                                            st.row
+                                                        )}
+                                                    >
+                                                        {/* 欄 1：包色名稱 */}
+                                                        <div className="flex items-center gap-2 min-w-0">
+                                                            <span className={cn('w-2.5 h-2.5 rounded-full shrink-0', st.dot)} />
+                                                            <span className={cn('font-black text-sm sm:text-[15px] tracking-wide whitespace-nowrap', st.name)}>
+                                                                {HYBRID_TIER_META[t].boxName}
+                                                            </span>
+                                                        </div>
+
+                                                        {/* 欄 2：剩 X / Y 包 */}
+                                                        <div className="text-right font-mono text-xs sm:text-[13px] tabular-nums whitespace-nowrap text-slate-400">
+                                                            剩{' '}
+                                                            <span className={cn('font-black', count > 0 ? 'text-white' : 'text-slate-500')}>
+                                                                {count.toLocaleString()}
+                                                            </span>
+                                                            <span className="text-slate-500">/{initTotal.toLocaleString()}</span> 包
+                                                        </div>
+
+                                                        {/* 欄 3：即時機率 % */}
+                                                        <div className={cn('text-right font-numbers font-black text-sm sm:text-base tabular-nums whitespace-nowrap', st.pct)}>
+                                                            {pctLabel}
+                                                        </div>
+
+                                                        {/* 欄 4：快速開啟該賞卡表按鈕 */}
                                                         <button
-                                                            key={t}
                                                             type="button"
-                                                            onClick={() => {
+                                                            aria-label={`查看${HYBRID_TIER_META[t].boxName}完整卡表`}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setActiveShowcaseTier(t);
                                                                 setInventoryFilterTier(t);
                                                                 setIsInventoryOpen(true);
                                                             }}
-                                                            title={`點擊查看 ${HYBRID_TIER_META[t].label} 卡表`}
-                                                            className={cn(
-                                                                'rounded-lg py-1.5 px-1 border cursor-pointer transition-[transform,border-color,background-color] duration-150 active:scale-[0.96]',
-                                                                getTileCls(t)
-                                                            )}
+                                                            className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/[0.04] hover:bg-amber-400/20 text-slate-400 hover:text-[#FDE68A] transition cursor-pointer shrink-0"
                                                         >
-                                                            <div className="font-black leading-none whitespace-nowrap text-[9.5px]">
-                                                                {HYBRID_TIER_META[t].boxName}
-                                                            </div>
-                                                            <div className="font-black tabular-nums mt-1 leading-tight text-xs">
-                                                                {pctLabel}
-                                                            </div>
+                                                            <ChevronRight className="w-3.5 h-3.5" />
                                                         </button>
-                                                    );
-                                                })}
-                                            </div>
-                                        </>
+                                                    </div>
+                                                );
+                                            })}
+
+                                            {/* ★ 最後賞專屬列（緊接於星光包下方，點選立刻於左側預覽最後賞卡片） */}
+                                            {hybridTierGroups.hasLastPrize && (
+                                                <div
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    onClick={() => {
+                                                        if (safeShowcaseTier === 'LAST' && lastPrizeCard) {
+                                                            setPreviewCard({ ...lastPrizeCard, rarity: 'legendary', isLastPrize: true });
+                                                        } else {
+                                                            setActiveShowcaseTier('LAST');
+                                                        }
+                                                    }}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter' || e.key === ' ') {
+                                                            e.preventDefault();
+                                                            setActiveShowcaseTier('LAST');
+                                                        }
+                                                    }}
+                                                    title="點一下預覽最後賞大獎，再點一次放大檢視"
+                                                    className={cn(
+                                                        'w-full rounded-xl border px-3 py-2 sm:px-3.5 sm:py-2.5 grid grid-cols-[minmax(76px,1fr)_auto_minmax(64px,auto)_auto] items-center gap-2 sm:gap-3 transition-all duration-150 cursor-pointer select-none',
+                                                        safeShowcaseTier === 'LAST'
+                                                            ? 'border-amber-300/75 bg-gradient-to-r from-amber-400/[0.16] via-purple-500/[0.08] to-amber-400/[0.08] shadow-[0_0_20px_rgba(253,230,138,0.16)]'
+                                                            : 'border-amber-300/30 bg-gradient-to-r from-amber-400/[0.07] via-purple-500/[0.04] to-transparent hover:border-amber-300/60 hover:bg-amber-400/[0.11]'
+                                                    )}
+                                                >
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <Star className="w-3.5 h-3.5 text-[#FDE68A] fill-[#FDE68A] shrink-0" />
+                                                        <span className="font-black text-sm sm:text-[15px] tracking-wide text-[#FDE68A] whitespace-nowrap">
+                                                            最後賞
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="text-right font-mono text-xs sm:text-[13px] tabular-nums whitespace-nowrap text-amber-200/85">
+                                                        {(pool as any).lastPrizeClaimed ? '已領取' : '抽完最後 1 包即送'}
+                                                    </div>
+
+                                                    <div className="text-right font-black text-xs sm:text-[13px] tabular-nums whitespace-nowrap text-[#FDE68A]">
+                                                        {(pool as any).lastPrizeClaimed ? '0/1' : '贈送'}
+                                                    </div>
+
+                                                    <button
+                                                        type="button"
+                                                        aria-label="檢視最後賞大圖"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setActiveShowcaseTier('LAST');
+                                                            if (lastPrizeCard) {
+                                                                setPreviewCard({ ...lastPrizeCard, rarity: 'legendary', isLastPrize: true });
+                                                            } else {
+                                                                setInventoryFilterTier('LAST');
+                                                                setIsInventoryOpen(true);
+                                                            }
+                                                        }}
+                                                        className="flex h-6 w-6 items-center justify-center rounded-lg bg-amber-400/15 hover:bg-amber-400/30 text-[#FDE68A] transition cursor-pointer shrink-0"
+                                                    >
+                                                        <ChevronRight className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
                                     );
                                 })()}
                                 <div className="pt-2.5 border-t border-white/[0.06] space-y-1.5">
@@ -2308,44 +2874,44 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                 <div className="flex items-center justify-between gap-2 flex-wrap">
                                     <p className="font-black text-[#FDE68A] text-xs flex items-center gap-1.5">
                                         <Package className="w-3.5 h-3.5" />
-                                        <span>五色卡包賞別圖鑑</span>
+                                        <span>賞別圖鑑</span>
                                     </p>
-                                    <span className="text-[10px] text-slate-400">點擊卡池五色方塊即可查看卡表與機率</span>
+                                    <span className="text-[10px] text-slate-400">點擊各賞別即可查看完整卡表與即時機率</span>
                                 </div>
 
                                 <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
                                     {[
                                         {
-                                            name: '黑金包',
-                                            tier: 'SP賞',
+                                            name: 'SP賞',
+                                            tier: '隱藏大獎',
                                             packClass: 'bg-gradient-to-b from-slate-800/90 via-black to-slate-950 border-amber-300/65 text-[#FDE68A] shadow-[0_6px_16px_rgba(0,0,0,0.65)]',
                                             notchClass: 'bg-amber-300/60',
                                             Icon: Sparkles,
                                         },
                                         {
-                                            name: '金包',
-                                            tier: 'A賞',
+                                            name: 'A賞',
+                                            tier: '頂級大獎',
                                             packClass: 'bg-gradient-to-b from-[#FDE68A]/30 via-amber-400/18 to-amber-900/35 border-amber-300/65 text-[#FDE68A] shadow-[0_6px_16px_rgba(245,158,11,0.18)]',
                                             notchClass: 'bg-amber-300/50',
                                             Icon: Trophy,
                                         },
                                         {
-                                            name: '銀包',
-                                            tier: 'B賞',
+                                            name: 'B賞',
+                                            tier: '精選好卡',
                                             packClass: 'bg-gradient-to-b from-slate-200/20 via-slate-400/12 to-slate-800/40 border-slate-300/45 text-slate-100',
                                             notchClass: 'bg-slate-300/45',
                                             Icon: Star,
                                         },
                                         {
-                                            name: '銅包',
-                                            tier: 'C賞',
-                                            packClass: 'bg-gradient-to-b from-amber-700/35 via-amber-900/25 to-stone-950/60 border-amber-600/50 text-amber-200',
-                                            notchClass: 'bg-amber-500/45',
+                                            name: 'C賞',
+                                            tier: '回血好卡',
+                                            packClass: 'bg-gradient-to-b from-emerald-500/25 via-emerald-900/20 to-slate-950/60 border-emerald-400/50 text-emerald-300',
+                                            notchClass: 'bg-emerald-400/50',
                                             Icon: Layers,
                                         },
                                         {
-                                            name: '星光包',
-                                            tier: 'D賞',
+                                            name: 'D賞',
+                                            tier: '保底獎項',
                                             packClass: 'bg-gradient-to-b from-white/[0.08] via-white/[0.03] to-black/50 border-white/15 text-slate-300',
                                             notchClass: 'bg-white/25',
                                             Icon: Zap,
@@ -2380,8 +2946,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             SP 神秘封印寶庫
                                         </span>
                                         <span className="text-[11px] text-slate-200 leading-snug">
-                                            <strong className="text-white">A 賞大獎第 1 抽即有機會一發入魂！</strong>
-                                            全池集氣推進至解鎖門檻（預設 <strong className="text-[#FDE68A] font-mono tabular-nums">{typeof pool.spUnlockProgressPct === 'number' ? pool.spUnlockProgressPct : 20}%</strong>）後，額外解除 <strong className="text-[#FDE68A]">黑金包 SP 神秘封印</strong>（不公開卡圖，僅公告大獎價值）。
+                                            <strong className="text-white">A賞大獎第 1 抽即有機會一發入魂！</strong>
+                                            全池集氣推進至解鎖門檻（預設 <strong className="text-[#FDE68A] font-mono tabular-nums">{typeof pool.spUnlockProgressPct === 'number' ? pool.spUnlockProgressPct : 20}%</strong>）後，額外解除 <strong className="text-[#FDE68A]">SP賞神秘封印</strong>（不公開卡圖，僅公告大獎價值）。
                                         </span>
                                     </div>
                                     {(() => {
@@ -2572,14 +3138,46 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             </Button>
                         </div>
 
-                        {/* 賞別快速切換標籤列（GodPack 一番賞直接完整展示全部卡包，點選卡池上的各賞自動捲動定位） */}
+                        {/* 賞別快速切換標籤列（支援直接單獨查看某一包色，或切回全部卡包完整一覽） */}
                         {pool.isHybridBlindSpMode ? (
-                            <div className="flex items-center justify-between gap-2 pb-2 mb-3">
-                                <span className="px-3 py-1 rounded-full text-xs font-black bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border border-amber-300 shadow-sm">
-                                    全部卡包完整一覽
-                                </span>
-                                <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-                                    共 {allPrizesInPool.length} 款品項 · 剩餘 <span className="text-[#FDE68A] font-bold">{remainingPacks}</span> 包
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-3">
+                                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                                    <button
+                                        type="button"
+                                        onClick={() => setInventoryFilterTier('all')}
+                                        className={cn(
+                                            'px-3 py-1 rounded-full text-xs font-black transition-all cursor-pointer whitespace-nowrap border',
+                                            inventoryFilterTier === 'all'
+                                                ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-300 shadow-sm'
+                                                : 'bg-white/[0.04] text-slate-300 hover:text-white border-white/10'
+                                        )}
+                                    >
+                                        全部卡包
+                                    </button>
+                                    {hybridTierGroups.activeTiers.map((t) => {
+                                        const isLast = t === 'LAST';
+                                        const label = isLast
+                                            ? `最後賞 (${(pool as any).lastPrizeClaimed ? '0/1' : '1/1'})`
+                                            : `${HYBRID_TIER_META[t].boxName} (${hybridStats.counts[t]}/${Math.max(hybridStats.counts[t], hybridStats.totals[t] || hybridStats.counts[t])})`;
+                                        return (
+                                            <button
+                                                key={t}
+                                                type="button"
+                                                onClick={() => setInventoryFilterTier(t)}
+                                                className={cn(
+                                                    'px-3 py-1 rounded-full text-xs font-black transition-all cursor-pointer whitespace-nowrap border tabular-nums',
+                                                    inventoryFilterTier === t
+                                                        ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-300 shadow-sm'
+                                                        : 'bg-white/[0.04] text-slate-300 hover:text-white border-white/10'
+                                                )}
+                                            >
+                                                {label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">
+                                    剩餘 <span className="text-[#FDE68A] font-bold">{remainingPacks}</span> / {totalPacks} 包
                                 </span>
                             </div>
                         ) : (
@@ -2644,9 +3242,14 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                 </div>
                             )}
 
-                            {/* 各稀有度群組（SP 賞置於 A 賞與 B 賞之間） */}
+                            {/* 各稀有度群組（選中特定包色時直接呈現該賞完整卡表，選「全部卡包」呈現全賞單；選「最後賞」只顯示下方最後賞專區） */}
                             {pool.isHybridBlindSpMode ? (
-                                (['A', 'SP', 'B', 'C', 'D'] as const).map((tierCode) => {
+                                (inventoryFilterTier === 'all'
+                                    ? (['A', 'SP', 'B', 'C', 'D'] as const)
+                                    : inventoryFilterTier === 'LAST'
+                                    ? ([] as const)
+                                    : ([inventoryFilterTier] as const)
+                                ).map((tierCode) => {
                                     const prizes = allPrizesInPool.filter((x: any) => {
                                         if (x.type === 'points' || x.isPoints) {
                                             const pTier = x.tierCode || (x.rarity === 'rare' ? 'C' : 'D');
@@ -2928,8 +3531,12 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             })
                             )}
 
-                            {/* 最後賞 特殊區塊（置於所有賞別之後，剩餘 <= 30% 時加強提醒） */}
-                            {lastPrizeCard && (inventoryFilterRarity === 'all' || inventoryFilterRarity === 'legendary') && (
+                            {/* 最後賞 特殊區塊（置於所有賞別之後；切到單獨包色時不干擾，選「全部」或「最後賞」時清楚呈現） */}
+                            {lastPrizeCard && (
+                                pool.isHybridBlindSpMode
+                                    ? (inventoryFilterTier === 'all' || inventoryFilterTier === 'LAST')
+                                    : (inventoryFilterRarity === 'all' || inventoryFilterRarity === 'legendary')
+                            ) && (
                                 <div 
                                     className={cn(
                                         "relative overflow-hidden border-2 p-3 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-purple-500/10 to-slate-950 flex flex-col sm:flex-row items-center gap-3 sm:gap-5 cursor-pointer hover:scale-[1.01] transition-[transform,border-color,box-shadow] group/last",

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React,{ useState,useMemo } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -12,20 +12,14 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
-import { CardPool, KujiTicketItem, Rarity } from '@/types/draw';
-import { DiamondIcon, PPlusIcon } from '@/components/icons';
+import { CardPool,KujiTicketItem } from '@/types/draw';
+import { DiamondIcon,PPlusIcon } from '@/components/icons';
 import {
-  Sparkles,
-  Trophy,
-  CheckCircle2,
-  XCircle,
-  Shuffle,
+  Sparkles,CheckCircle2,Shuffle,
   RotateCcw,
   Layers,
-  Flame,
-  HelpCircle,
+  Flame
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { PoolRuleDisclosure } from '@/components/draw/pool-rule-disclosure';
 
 interface KujiNumberPickerDialogProps {

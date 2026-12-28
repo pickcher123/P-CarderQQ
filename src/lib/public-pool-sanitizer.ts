@@ -58,10 +58,12 @@ export function computePoolTierAndRarityCounts(
   soldCardIds?: Set<string>
 ): {
   tierRemaining: PublicTierRemaining;
+  tierTotal: PublicTierRemaining;
   rarityRemaining: PublicRarityRemaining;
   computedRemainingPacks: number;
 } {
   const tierRemaining: PublicTierRemaining = { A: 0, SP: 0, B: 0, C: 0, D: 0 };
+  const tierTotal: PublicTierRemaining = { A: 0, SP: 0, B: 0, C: 0, D: 0 };
   const rarityRemaining: PublicRarityRemaining = { legendary: 0, rare: 0, common: 0 };
 
   const cards = Array.isArray(poolData.cards) ? poolData.cards : [];
@@ -73,17 +75,13 @@ export function computePoolTierAndRarityCounts(
 
   for (const c of cards) {
     if (!c?.cardId) continue;
-    const qty = Math.max(0, Number(c.quantity || 0));
-    if (qty <= 0) continue;
-    if (soldCardIds?.has(String(c.cardId))) continue;
+    const rawQty = Math.max(0, Number(c.quantity || 0));
+    const initQty = Math.max(
+      1,
+      Number(c.initialQuantity ?? c.totalQuantity ?? rawQty) || 1
+    );
 
     const rarity = (cardRarities[c.cardId] || 'common') as keyof PublicRarityRemaining;
-    if (rarity in rarityRemaining) {
-      rarityRemaining[rarity] += qty;
-    } else {
-      rarityRemaining.common += qty;
-    }
-
     const explicitTier = cardTiers[c.cardId] || c.tierCode;
     const resolvedTier: keyof PublicTierRemaining =
       explicitTier && explicitTier in tierRemaining
@@ -93,20 +91,32 @@ export function computePoolTierAndRarityCounts(
           : rarity === 'rare'
             ? 'B'
             : 'C';
-    tierRemaining[resolvedTier] += qty;
-    sum += qty;
-  }
 
-  for (const p of pointPrizes) {
-    const qty = Math.max(0, Number(p?.quantity || 0));
-    if (qty <= 0) continue;
-    const rarity = (p?.rarity || 'common') as keyof PublicRarityRemaining;
+    // 累計各賞別初始總包數（不含個別已抽/未抽狀態）
+    tierTotal[resolvedTier] += initQty;
+
+    if (rawQty <= 0) continue;
+    if (soldCardIds?.has(String(c.cardId))) continue;
+
     if (rarity in rarityRemaining) {
-      rarityRemaining[rarity] += qty;
+      rarityRemaining[rarity] += rawQty;
     } else {
-      rarityRemaining.common += qty;
+      rarityRemaining.common += rawQty;
     }
 
+    tierRemaining[resolvedTier] += rawQty;
+    sum += rawQty;
+  }
+
+  const pointPrizeTiers: Array<keyof PublicTierRemaining> = [];
+  let hasExplicitPointInit = true;
+  for (const p of pointPrizes) {
+    const qty = Math.max(0, Number(p?.quantity || 0));
+    const explicitInit = Number(p?.initialQuantity ?? p?.totalQuantity ?? 0);
+    if (!Number.isFinite(explicitInit) || explicitInit <= 0) {
+      hasExplicitPointInit = false;
+    }
+    const rarity = (p?.rarity || 'common') as keyof PublicRarityRemaining;
     const explicitTier = p?.tierCode;
     const resolvedTier: keyof PublicTierRemaining =
       explicitTier && explicitTier in tierRemaining
@@ -116,6 +126,17 @@ export function computePoolTierAndRarityCounts(
           : rarity === 'rare'
             ? 'C'
             : 'D';
+
+    pointPrizeTiers.push(resolvedTier);
+    tierTotal[resolvedTier] += explicitInit > 0 ? Math.max(qty, explicitInit) : qty;
+
+    if (qty <= 0) continue;
+    if (rarity in rarityRemaining) {
+      rarityRemaining[rarity] += qty;
+    } else {
+      rarityRemaining.common += qty;
+    }
+
     tierRemaining[resolvedTier] += qty;
     sum += qty;
   }
@@ -125,8 +146,32 @@ export function computePoolTierAndRarityCounts(
       ? Math.max(0, poolData.remainingPacks)
       : sum;
 
+  // 若舊卡池的 pointPrizes 未儲存 initialQuantity，依 totalPacks 反推差額補齊至保底包色（通常是星光包 D）
+  const declaredTotalPacks = Number(poolData.totalPacks || 0);
+  if (declaredTotalPacks > 0 && !hasExplicitPointInit) {
+    const currentTotalSum = tierTotal.A + tierTotal.SP + tierTotal.B + tierTotal.C + tierTotal.D;
+    const deficit = declaredTotalPacks - currentTotalSum;
+    if (deficit > 0) {
+      const targetTier: keyof PublicTierRemaining =
+        pointPrizeTiers.includes('D')
+          ? 'D'
+          : pointPrizeTiers.length > 0
+            ? pointPrizeTiers[pointPrizeTiers.length - 1]
+            : 'D';
+      tierTotal[targetTier] += deficit;
+    }
+  }
+
+  // 保底確保每階總數不低於目前剩餘數
+  (['A', 'SP', 'B', 'C', 'D'] as const).forEach((t) => {
+    if (tierTotal[t] < tierRemaining[t]) {
+      tierTotal[t] = tierRemaining[t];
+    }
+  });
+
   return {
     tierRemaining,
+    tierTotal,
     rarityRemaining,
     computedRemainingPacks: storedRemaining,
   };
@@ -137,7 +182,7 @@ export function sanitizePublicPool(
   rawData: Record<string, any>,
   soldCardIds?: Set<string>
 ): Record<string, any> {
-  const { tierRemaining, rarityRemaining, computedRemainingPacks } = computePoolTierAndRarityCounts(
+  const { tierRemaining, tierTotal, rarityRemaining, computedRemainingPacks } = computePoolTierAndRarityCounts(
     rawData,
     soldCardIds
   );
@@ -266,8 +311,9 @@ export function sanitizePublicPool(
     cardTiers: pickAllowedMap(cardTiers),
     cardRarities: pickAllowedMap(cardRarities),
     cardCertNumbers: pickAllowedMap(cardCertNumbers),
-    // 伺服器彙總後的安全階級剩餘統計（供前台即時算配率 % 與尾盤提醒，但不洩漏單張卡片是否還在）
+    // 伺服器彙總後的安全階級剩餘與初始總數統計（供前台顯示「剩 X / Y 包」與即時配率 %，絕不洩漏單張卡片是否還在）
     publicTierRemaining: tierRemaining,
+    publicTierTotal: tierTotal,
     publicRarityRemaining: rarityRemaining,
     hiddenSpPlaceholders,
     isBlindSanitized: isSealedPool,

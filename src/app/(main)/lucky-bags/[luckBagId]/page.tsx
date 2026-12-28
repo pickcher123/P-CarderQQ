@@ -1,14 +1,13 @@
 'use client';
 
-import { useParams, useRouter } from 'next/navigation';
-import { useDoc, useFirestore, useMemoFirebase } from '@/firebase';
-import { doc, collection, query, getCountFromServer } from 'firebase/firestore';
+import { useParams,useRouter } from 'next/navigation';
+import { useDoc,useFirestore,useMemoFirebase } from '@/firebase';
+import { doc,collection,query,getCountFromServer } from 'firebase/firestore';
 import { LuckBagDetailView } from '@/components/luck-bag-detail-view';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2 } from 'lucide-react';
-import { useEffect, useState, useMemo } from 'react';
-import type { LuckBag, LuckBagWithCount, CardData } from '@/app/(main)/lucky-bags/page';
+import { ArrowLeft,Loader2 } from 'lucide-react';
+import { useEffect,useState,useMemo } from 'react';
+import type { LuckBag,LuckBagWithCount,CardData } from '@/app/(main)/lucky-bags/page';
 import { useCardTemplatesByIdsWithState } from '@/lib/pool-cards-cache';
 
 export default function LuckyBagPage() {
