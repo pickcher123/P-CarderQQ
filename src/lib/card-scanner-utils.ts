@@ -31,12 +31,30 @@ export interface ScannedCardItem {
   name: string;
   category: string;
   sellPrice: number;
+  costPrice?: number;
   grade?: string;
+  gradingCompany?: string;
+  player?: string;
+  year?: number;
+  brand?: string;
+  series?: string;
   rarity?: string;
   cardNumber?: string;
+  serialNumber?: string;
   features?: string[];
+  tags?: string[];
   description?: string;
   targetArea?: string; // 'all' | 'draw' | 'betting' | 'lucky-bag' | 'group-break'
+
+  // AI 上架建檔助手建議欄位
+  recommendedChannel?: 'wish_pack_a' | 'wish_pack_shared' | 'draw_pool' | 'inventory_only';
+  recommendedTier?: string;
+  recommendedPoolId?: string;
+  recommendedPoolName?: string;
+  aiCompletenessScore?: number;
+  aiPricingStatus?: 'ok' | 'underpriced' | 'overpriced' | 'needs_review';
+  aiPricingNote?: string;
+  aiListingApplied?: boolean;
 
   // PSA / BGS 評級標籤文字辨識
   slabLabelText?: string;

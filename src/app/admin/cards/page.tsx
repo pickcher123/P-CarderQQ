@@ -249,10 +249,10 @@ export default function CardsAdminAreaListPage() {
                     </Button>
                     <Button 
                         asChild
-                        className="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 text-white font-black rounded-xl shadow-xs"
+                        className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black rounded-xl shadow-xs"
                     >
                         <Link href="/admin/cards/scanner">
-                            <UploadCloud className="mr-2 h-4 w-4" /> 上傳卡片
+                            <UploadCloud className="mr-2 h-4 w-4" /> 上傳卡片 · AI 上架建檔助手
                         </Link>
                     </Button>
                     <Button 

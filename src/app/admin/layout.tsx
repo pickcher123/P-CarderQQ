@@ -55,7 +55,8 @@ import {
   Sparkles,
   Handshake,
   CornerDownLeft,
-  UserSearch
+  UserSearch,
+  Bot
 } from 'lucide-react';
 import type { SystemConfig } from '@/types/system';
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -95,7 +96,7 @@ const sidebarNavItems: NavSection[] = [
     title: '遊戲與卡池', 
     badge: '玩法',
     items: [
-      { href: '/admin/cards/scanner', label: '上傳卡片', icon: UploadCloud, permission: 'cards', desc: '卡片上傳、邊框偵測與正反面裁切' },
+      { href: '/admin/cards/scanner', label: '上傳卡片 · AI 建檔', icon: UploadCloud, permission: 'cards', desc: '掃描裁切、AI 上架建檔助手與入庫同步上架' },
       { href: '/admin/cards', label: '卡片總管', icon: CreditCard, permission: 'cards', desc: '卡牌資產庫與批次管理' },
       { href: '/admin/card-pools', label: '抽卡管理', icon: Package, permission: 'card-pools', desc: '抽卡機率與卡池設定' },
       { href: '/admin/wish-pack', label: '許願卡包', icon: Sparkles, permission: 'card-pools', desc: 'A 賞卡庫、分檔共用池與機率參數' },
@@ -107,6 +108,7 @@ const sidebarNavItems: NavSection[] = [
     items: [
       { href: '/admin/users', label: '會員資訊', icon: UserCircle, permission: 'users', desc: '帳號查詢、權限與點數' },
       { href: '/admin/shipping', label: '出貨管理', icon: Truck, permission: 'shipping', desc: '實體卡片寄送與單號' },
+      { href: '/admin/ai-support', label: 'AI 客服中心', icon: Bot, permission: 'ai-support', desc: 'LINE@ 與站內 AI 一線客服知識庫與紀錄' },
       { href: '/admin/rewards', label: '會員回饋', icon: Gift, permission: 'rewards', desc: '等級權益、每日轉盤與優惠券' },
     ]
   },

@@ -55,6 +55,7 @@ const PERMISSION_ITEMS = [
     { id: 'rewards', label: '會員回饋（轉盤／優惠券）', category: '會員與行銷' },
     { id: 'news', label: '消息管理', category: '會員與行銷' },
     { id: 'announcements', label: '站內信箱', category: '會員與行銷' },
+    { id: 'ai-support', label: 'AI 客服中心', category: '會員與行銷' },
     { id: 'marketing-emails', label: '行銷郵件', category: '會員與行銷' },
     { id: 'card-exhibitions', label: '卡展行事曆', category: '會員與行銷' },
     { id: 'shipping', label: '出貨管理', category: '會員與行銷' },

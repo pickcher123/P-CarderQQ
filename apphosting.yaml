@@ -26,3 +26,15 @@ env:
     secret: CRON_SECRET
     availability:
       - RUNTIME
+  - variable: LINE_OWNER_ID
+    secret: LINE_OWNER_ID
+    availability:
+      - RUNTIME
+  - variable: LINE_CHANNEL_SECRET
+    secret: LINE_CHANNEL_SECRET
+    availability:
+      - RUNTIME
+  - variable: LINE_CHANNEL_ACCESS_TOKEN
+    secret: LINE_CHANNEL_ACCESS_TOKEN
+    availability:
+      - RUNTIME

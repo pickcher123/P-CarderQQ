@@ -1262,6 +1262,12 @@ export default function UnifiedMemberCenterPage() {
     
     useEffect(() => {
         setIsMounted(true);
+        if (typeof window !== 'undefined') {
+            const tabParam = new URLSearchParams(window.location.search).get('tab');
+            if (tabParam && ['vip', 'profile', 'transactions', 'shipping'].includes(tabParam)) {
+                setActiveTab(tabParam);
+            }
+        }
     }, []);
 
     // 複用全站唯一 UserProfileProvider，零額外重複 onSnapshot

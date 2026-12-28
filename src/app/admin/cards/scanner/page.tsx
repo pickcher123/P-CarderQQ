@@ -71,11 +71,11 @@ import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { useFirestore, useStorage, useCollection, useDoc, useMemoFirebase } from '@/firebase';
-import { collection, addDoc, doc, setDoc, deleteDoc, arrayUnion, serverTimestamp, writeBatch } from '@/lib/audited-firestore';
+import { collection, addDoc, doc, setDoc, deleteDoc, arrayUnion, serverTimestamp, writeBatch, runTransaction } from '@/lib/audited-firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { compressImageToWebP } from '@/lib/image-compress';
 import { v4 as uuidv4 } from 'uuid';
-import { cn } from '@/lib/utils';
+import { cn, cleanFirestoreData } from '@/lib/utils';
 import { 
   CropBox, 
   ScannedCardItem, 
@@ -104,6 +104,20 @@ import {
   formatInventoryConflictSummary,
   normalizeInventoryCode,
 } from '@/lib/inventory-code-guard';
+import {
+  type AiListingAnalyzeResponse,
+  type AiListingCardInput,
+  type AiListingCardSuggestion,
+  type AiListingCommandCardPatch,
+  type PostSaveShelfConfig,
+  inferGradingCompany,
+} from '@/lib/ai-listing-assistant';
+import {
+  AiListingAssistantBar,
+  AiListingAssistantPanel,
+  type ApplySuggestionOptions,
+  type AutoPilotProgressState,
+} from '@/components/admin/AiListingAssistantPanel';
 
 const CATEGORIES = ["籃球", "棒球", "足球", "女孩卡", "女優", "TCG", "其他"];
 
@@ -189,6 +203,28 @@ export default function CardScannerProPage() {
 
   // 統合卡片列表 (正面資訊 + 背面對應)
   const [cards, setCards] = useState<ScannedCardItem[]>([]);
+  const cardsRef = useRef<ScannedCardItem[]>([]);
+  cardsRef.current = cards;
+  const backBoxesRef = useRef<CropBox[]>([]);
+  backBoxesRef.current = backBoxes;
+
+  // ✨ AI 上架建檔助手狀態
+  const [isAiAssistantOpen, setIsAiAssistantOpen] = useState<boolean>(false);
+  const [aiAssistantTab, setAiAssistantTab] = useState<'suggestions' | 'command' | 'shelf'>('suggestions');
+  const [isAiListingAnalyzing, setIsAiListingAnalyzing] = useState<boolean>(false);
+  const [aiListingAnalysis, setAiListingAnalysis] = useState<AiListingAnalyzeResponse | null>(null);
+  const [availableDrawPools, setAvailableDrawPools] = useState<AiListingAnalyzeResponse['availablePools']>([]);
+  const [postSaveShelf, setPostSaveShelf] = useState<PostSaveShelfConfig>({
+    mode: 'inventory_only',
+    wishSharedTier: 'B',
+    drawPoolRarityMode: 'ai_recommended',
+  });
+  const [autoPilot, setAutoPilot] = useState<AutoPilotProgressState>({
+    active: false,
+    stage: 'detect',
+    label: '',
+    detail: '',
+  });
 
   // 批次套用分類/分區 + 總成本均攤 + 多組檔名自動配對佇列 + 上傳完成續掃彈窗
   const [batchApplyCategory, setBatchApplyCategory] = useState<string>('');
@@ -196,7 +232,26 @@ export default function CardScannerProPage() {
   const [batchTotalCostInput, setBatchTotalCostInput] = useState<string>('');
   const [scanQueue, setScanQueue] = useState<Array<{ key: string; label: string; groupNum?: number; frontFile?: File; backFile?: File }>>([]);
   const [scanQueueIndex, setScanQueueIndex] = useState<number>(0);
-  const [saveCompleteInfo, setSaveCompleteInfo] = useState<{ count: number; isPrivateVault: boolean } | null>(null);
+  const [saveCompleteInfo, setSaveCompleteInfo] = useState<{ count: number; isPrivateVault: boolean; shelfMessage?: string } | null>(null);
+
+  // 載入可同步上架的抽卡池清單（供「入庫同步上架」設定使用）
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await adminFetch('/api/admin/ai-listing-assistant');
+        const json = await res.json().catch(() => ({}));
+        if (!cancelled && json?.success && Array.isArray(json.availablePools)) {
+          setAvailableDrawPools(json.availablePools);
+        }
+      } catch {
+        // 忽略首次載入錯誤，待精算時會自動再帶回
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const { allCards: existingAllCards } = useAdminCardsDataset(firestore);
   const existingInventoryCodes = useMemo(() => {
@@ -264,6 +319,8 @@ export default function CardScannerProPage() {
     setFrontBoxes([]);
     setBackBoxes([]);
     setCards([]);
+    cardsRef.current = [];
+    setAiListingAnalysis(null);
     setSelectedFrontBoxId(null);
     setSelectedBackBoxId(null);
     setCurrentSopStep(1);
@@ -825,8 +882,8 @@ export default function CardScannerProPage() {
         console.error('Front crop preview error:', e);
       }
     }
-    setCards((prevCards) =>
-      boxesToCrop.map((box, idx) => {
+    setCards((prevCards) => {
+      const nextCards = boxesToCrop.map((box, idx) => {
         const existing = prevCards.find((c) => c.frontCropBox.id === box.id) || prevCards[idx];
         const recropped = croppedMap.get(box.id);
         const keepCleaned = !recropped
@@ -847,10 +904,18 @@ export default function CardScannerProPage() {
           name: existing?.name || `卡片 #${idx + 1}`,
           category: existing?.category || '籃球',
           sellPrice: existing?.sellPrice || 100,
+          costPrice: existing?.costPrice,
           grade: existing?.grade || 'RAW',
+          gradingCompany: existing?.gradingCompany || '',
+          player: existing?.player || '',
+          year: existing?.year,
+          brand: existing?.brand || '',
+          series: existing?.series || '',
           rarity: existing?.rarity || '',
           cardNumber: existing?.cardNumber || '',
+          serialNumber: existing?.serialNumber || '',
           features: existing?.features || [],
+          tags: existing?.tags || [],
           description: existing?.description || '',
           targetArea: existing?.targetArea || 'all',
           slabLabelText: existing?.slabLabelText || '',
@@ -862,9 +927,19 @@ export default function CardScannerProPage() {
           originalFrontPreview: keepCleaned ? existing?.originalFrontPreview : undefined,
           priceRange: existing?.priceRange || '',
           priceRationale: existing?.priceRationale || '',
+          recommendedChannel: existing?.recommendedChannel,
+          recommendedTier: existing?.recommendedTier,
+          recommendedPoolId: existing?.recommendedPoolId,
+          recommendedPoolName: existing?.recommendedPoolName,
+          aiCompletenessScore: existing?.aiCompletenessScore,
+          aiPricingStatus: existing?.aiPricingStatus,
+          aiPricingNote: existing?.aiPricingNote,
+          aiListingApplied: existing?.aiListingApplied,
         };
-      })
-    );
+      });
+      cardsRef.current = nextCards;
+      return nextCards;
+    });
   };
 
   // 依最新背面裁切框即時重新裁切背面縮圖
@@ -1186,17 +1261,21 @@ export default function CardScannerProPage() {
   };
 
   // 單張卡片 PRO 智慧辨識（若有背面圖會自動連同背面一起送給 AI 雙面聯判，精準抓出卡號與限量編號）
-  const runSingleAiRecognize = async (index: number) => {
-    const card = cards[index];
+  const runSingleAiRecognize = async (index: number, overrideCard?: ScannedCardItem) => {
+    const card = overrideCard || cardsRef.current[index];
     if (!card || !frontImgRef.current) return;
 
-    setCards(prev => prev.map((c, i) => i === index ? { ...c, isAiRecognizing: true } : c));
+    setCards(prev => {
+      const next = prev.map((c, i) => i === index ? { ...c, isAiRecognizing: true } : c);
+      cardsRef.current = next;
+      return next;
+    });
 
     try {
       // 使用輕量高清 JPEG（<= 1280px）送給 AI，杜絕原始大尺寸 PNG 導致 413 傳輸失敗
       const aiDataUrl = await cropImageForAi(frontImgRef.current, card.frontCropBox, 1280);
       let backAiDataUrl: string | undefined;
-      const targetBackBox = card.backCropBox || backBoxes[index];
+      const targetBackBox = card.backCropBox || backBoxesRef.current[index];
       if (backImgRef.current && targetBackBox) {
         try {
           backAiDataUrl = await cropImageForAi(backImgRef.current, targetBackBox, 1280);
@@ -1218,33 +1297,47 @@ export default function CardScannerProPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `AI 辨識失敗 (HTTP ${res.status})`);
 
-      setCards(prev => prev.map((c, i) => {
-        if (i !== index) return c;
-        const newTitle = data.formattedTitle || data.name || c.name;
-        return {
-          ...c,
-          isAiRecognizing: false,
-          name: newTitle,
-          category: data.category || c.category,
-          sellPrice: data.suggestedPrice || c.sellPrice,
-          grade: data.grade || c.grade,
-          rarity: data.features?.[0] || c.rarity,
-          cardNumber: data.cardNumber || c.cardNumber,
-          features: data.features || c.features,
-          description: data.description || c.description,
-          slabLabelText: data.slabLabelText || c.slabLabelText || '',
-          certNumber: data.certNumber || c.certNumber || '',
-          subgrades: data.subgrades || c.subgrades || '',
-          formattedTitle: data.formattedTitle || c.formattedTitle || '',
-        };
-      }));
+      setCards(prev => {
+        const next = prev.map((c, i) => {
+          if (i !== index) return c;
+          const newTitle = data.formattedTitle || data.name || c.name;
+          const resolvedGrade = data.grade || c.grade;
+          const resolvedYear = Number.isFinite(Number(data.year)) && Number(data.year) >= 1900 ? Math.round(Number(data.year)) : c.year;
+          return {
+            ...c,
+            isAiRecognizing: false,
+            name: newTitle,
+            player: data.name || c.player,
+            year: resolvedYear,
+            series: data.series || c.series,
+            category: data.category || c.category,
+            sellPrice: data.suggestedPrice || c.sellPrice,
+            grade: resolvedGrade,
+            gradingCompany: inferGradingCompany(resolvedGrade, data.slabLabelText || c.slabLabelText),
+            rarity: data.features?.[0] || c.rarity,
+            cardNumber: data.cardNumber || c.cardNumber,
+            features: data.features || c.features,
+            description: data.description || c.description,
+            slabLabelText: data.slabLabelText || c.slabLabelText || '',
+            certNumber: data.certNumber || c.certNumber || '',
+            subgrades: data.subgrades || c.subgrades || '',
+            formattedTitle: data.formattedTitle || c.formattedTitle || '',
+          };
+        });
+        cardsRef.current = next;
+        return next;
+      });
 
       toast({ 
         title: `卡片 #${index + 1} ${backAiDataUrl ? '正反面雙圖' : '正面'}智慧辨識完成！`, 
         description: `${data.name} · ${data.grade}${data.cardNumber ? ` · ${data.cardNumber}` : ''}${data.slabLabelText ? ` · 已抓取標籤` : ''}` 
       });
     } catch (e: any) {
-      setCards(prev => prev.map((c, i) => i === index ? { ...c, isAiRecognizing: false } : c));
+      setCards(prev => {
+        const next = prev.map((c, i) => i === index ? { ...c, isAiRecognizing: false } : c);
+        cardsRef.current = next;
+        return next;
+      });
       toast({ variant: 'destructive', title: '辨識出錯', description: e.message });
     }
   };
@@ -1603,15 +1696,16 @@ export default function CardScannerProPage() {
   };
 
   // 一鍵 PRO 智慧辨識全部正面卡片
-  const runBatchAiRecognize = async () => {
-    if (!frontImgRef.current || cards.length === 0) return;
+  const runBatchAiRecognize = async (sourceCards?: ScannedCardItem[]) => {
+    const targetCards = sourceCards || cardsRef.current;
+    if (!frontImgRef.current || targetCards.length === 0) return;
     setIsBatchAiRunning(true);
 
     try {
-      toast({ title: '開始批次 PRO 智慧辨識...', description: `共 ${cards.length} 張卡片將以 3 路併發進行 AI 視覺解析。` });
+      toast({ title: '開始批次 PRO 智慧辨識...', description: `共 ${targetCards.length} 張卡片將以 3 路併發進行 AI 視覺解析。` });
 
-      await runWithConcurrency(cards, 3, async (_card, idx) => {
-        await runSingleAiRecognize(idx);
+      await runWithConcurrency(targetCards, 3, async (cardItem, idx) => {
+        await runSingleAiRecognize(idx, cardItem);
       });
 
       toast({ title: '🎉 全部卡片 PRO 智慧辨識完畢！', description: '已結合正反面資訊完成辨識，接下來可直接聯網查詢精準市場卡價。' });
@@ -1623,17 +1717,18 @@ export default function CardScannerProPage() {
   };
 
   // 🌟 SOP 步驟 4：查詢市場卡價行情 (整合正反面卡號、限量、評級標籤，聯網比對 eBay / 130point / 台灣市場行情)
-  const handleBatchPriceCheck = async () => {
-    if (cards.length === 0) return;
+  const handleBatchPriceCheck = async (options?: { openQcAfter?: boolean; sourceCards?: ScannedCardItem[] }) => {
+    const targetCards = options?.sourceCards || cardsRef.current;
+    if (targetCards.length === 0) return;
     setIsBatchPriceChecking(true);
 
     try {
       toast({
         title: '正在聯網查詢市場卡價行情...',
-        description: `依據正反面完整品名、卡號、限量與評級等級，比對全體 ${cards.length} 張卡片的近期成交估價。`,
+        description: `依據正反面完整品名、卡號、限量與評級等級，比對全體 ${targetCards.length} 張卡片的近期成交估價。`,
       });
 
-      const payloadCards = cards.map(c => ({
+      const payloadCards = targetCards.map(c => ({
         id: c.id,
         name: c.name,
         formattedTitle: c.formattedTitle || '',
@@ -1664,31 +1759,318 @@ export default function CardScannerProPage() {
         throw new Error('AI 未回傳有效估價資料，請確認卡片品名與評級後重試');
       }
 
-      setCards(prev => prev.map(card => {
-        const est = estimates.find(e => e.id === card.id);
-        if (est) {
-          return {
-            ...card,
-            sellPrice: est.suggestedPrice || card.sellPrice,
-            priceRange: est.priceRange || '',
-            priceRationale: est.rationale || '',
-          };
-        }
-        return card;
-      }));
+      setCards(prev => {
+        const next = prev.map(card => {
+          const est = estimates.find(e => e.id === card.id);
+          if (est) {
+            return {
+              ...card,
+              sellPrice: est.suggestedPrice || card.sellPrice,
+              priceRange: est.priceRange || '',
+              priceRationale: est.rationale || '',
+            };
+          }
+          return card;
+        });
+        cardsRef.current = next;
+        return next;
+      });
 
-      // 步驟 4 完成後，前進至步驟 5 (品管核對) 並開啟 QC Modal
+      // 步驟 4 完成後，前進至步驟 5 (品管核對)
       setCurrentSopStep(5);
-      setIsQcModalOpen(true);
+      if (options?.openQcAfter !== false) {
+        setIsQcModalOpen(true);
+      }
 
       toast({
         title: data.usedLiveSearch ? '🎉 即時聯網卡價查詢完畢！' : '🎉 AI 卡價行情估算完畢！',
-        description: `已更新 ${estimates.length} 張卡片建議售價與行情依據，請於品管視窗確認。`,
+        description: `已更新 ${estimates.length} 張卡片建議售價與行情依據。`,
       });
     } catch (e: any) {
       toast({ variant: 'destructive', title: '卡價行情查詢失敗', description: e.message });
     } finally {
       setIsBatchPriceChecking(false);
+    }
+  };
+
+  // ✨ AI 上架建檔助手：將目前掃描清單序列化為 API 輸入
+  const buildListingAssistantInputs = (sourceCards: ScannedCardItem[]): AiListingCardInput[] =>
+    sourceCards.map((c) => ({
+      id: c.id,
+      index: c.index,
+      name: c.name,
+      formattedTitle: c.formattedTitle,
+      category: c.category,
+      sellPrice: Number(c.sellPrice || 0),
+      costPrice: Number(c.costPrice || 0) || undefined,
+      grade: c.grade,
+      gradingCompany: c.gradingCompany,
+      player: c.player,
+      year: c.year,
+      brand: c.brand,
+      series: c.series,
+      cardNumber: c.cardNumber,
+      serialNumber: c.serialNumber,
+      certNumber: c.certNumber,
+      subgrades: c.subgrades,
+      slabLabelText: c.slabLabelText,
+      features: c.features,
+      tags: c.tags,
+      description: c.description,
+      inventoryCode: c.inventoryCode,
+      priceRange: c.priceRange,
+      priceRationale: c.priceRationale,
+      hasBackImage: Boolean(c.backPreview),
+      hasRemovedSticker: Boolean(c.hasRemovedSticker),
+    }));
+
+  // ✨ AI 上架建檔助手：執行整批建檔精算（標準化品名、文案、搜尋標籤、續編庫存碼、定價健檢、上架推薦）
+  const runAiListingAnalyze = async (options?: { openPanelAfter?: boolean; sourceCards?: ScannedCardItem[] }) => {
+    const targetCards = options?.sourceCards || cardsRef.current;
+    if (targetCards.length === 0) {
+      toast({ variant: 'destructive', title: '尚無掃描卡片', description: '請先上傳卡片圖片並切分出裁切框。' });
+      return null;
+    }
+    setIsAiListingAnalyzing(true);
+    try {
+      const res = await adminFetch('/api/admin/ai-listing-assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'analyze',
+          cards: buildListingAssistantInputs(targetCards),
+          extraExistingCodes: Array.from(existingInventoryCodes),
+        }),
+      });
+      const json: AiListingAnalyzeResponse = await res.json().catch(() => ({} as any));
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || `AI 上架建檔精算失敗 (HTTP ${res.status})`);
+      }
+
+      setAiListingAnalysis(json);
+      if (Array.isArray(json.availablePools)) {
+        setAvailableDrawPools(json.availablePools);
+      }
+
+      // 同步將完整度評分、定價健檢與推薦去向標記回每張卡片草稿（不強制覆蓋原品名/售價，由管理員點擊套用）
+      const sugById = new Map(json.suggestions.map((s) => [s.id, s]));
+      setCards((prev) => {
+        const next = prev.map((card) => {
+          const s = sugById.get(card.id);
+          if (!s) return card;
+          return {
+            ...card,
+            recommendedChannel: s.recommendedChannel,
+            recommendedTier: s.recommendedTier,
+            recommendedPoolId: s.recommendedPoolId,
+            recommendedPoolName: s.recommendedPoolName,
+            aiCompletenessScore: s.completenessScore,
+            aiPricingStatus: s.pricingStatus,
+            aiPricingNote: s.pricingNote,
+          };
+        });
+        cardsRef.current = next;
+        return next;
+      });
+
+      if (options?.openPanelAfter !== false) {
+        setAiAssistantTab('suggestions');
+        setIsAiAssistantOpen(true);
+      }
+
+      toast({
+        title: `✨ AI 上架建檔精算完成（平均完整度 ${json.summary.averageCompleteness} 分）`,
+        description: `已完成 ${json.suggestions.length} 張卡片的標準化品名、文案、搜尋標籤、庫存續編碼與上架推薦！`,
+      });
+      return json;
+    } catch (e: any) {
+      toast({ variant: 'destructive', title: 'AI 上架建檔精算失敗', description: e?.message || '請稍後再試' });
+      return null;
+    } finally {
+      setIsAiListingAnalyzing(false);
+    }
+  };
+
+  // 套用單張 AI 建檔建議
+  const applyListingSuggestionToCard = (
+    card: ScannedCardItem,
+    sug: AiListingCardSuggestion,
+    opts: ApplySuggestionOptions
+  ): ScannedCardItem => ({
+    ...card,
+    ...(opts.applyTitle && sug.standardizedTitle
+      ? { name: sug.standardizedTitle, formattedTitle: sug.standardizedTitle }
+      : {}),
+    ...(opts.applyCategory && sug.category ? { category: sug.category } : {}),
+    ...(opts.applyPrice && sug.suggestedPrice > 0 ? { sellPrice: sug.suggestedPrice } : {}),
+    ...(opts.applyInventoryCode && sug.suggestedInventoryCode
+      ? { inventoryCode: sug.suggestedInventoryCode }
+      : {}),
+    ...(opts.applyStructuredMeta
+      ? {
+          player: sug.player || card.player,
+          year: sug.year ?? card.year,
+          brand: sug.brand || card.brand,
+          series: sug.series || card.series,
+          gradingCompany: sug.gradingCompany || card.gradingCompany,
+          grade: sug.grade || card.grade,
+          cardNumber: sug.cardNumber || card.cardNumber,
+          serialNumber: sug.serialNumber || card.serialNumber,
+          features: sug.features.length > 0 ? sug.features : card.features,
+        }
+      : {}),
+    ...(opts.applyMarketingCopyAndTags
+      ? {
+          description: sug.marketingCopy || card.description,
+          tags: sug.tags.length > 0 ? sug.tags : card.tags,
+        }
+      : {}),
+    recommendedChannel: sug.recommendedChannel,
+    recommendedTier: sug.recommendedTier,
+    recommendedPoolId: sug.recommendedPoolId,
+    recommendedPoolName: sug.recommendedPoolName,
+    aiCompletenessScore: sug.completenessScore,
+    aiPricingStatus: sug.pricingStatus,
+    aiPricingNote: sug.pricingNote,
+    aiListingApplied: true,
+  });
+
+  const handleApplyAllAiSuggestions = (opts: ApplySuggestionOptions) => {
+    if (!aiListingAnalysis?.suggestions?.length) return;
+    const sugById = new Map(aiListingAnalysis.suggestions.map((s) => [s.id, s]));
+    setCards((prev) => {
+      const next = prev.map((card) => {
+        const sug = sugById.get(card.id);
+        return sug ? applyListingSuggestionToCard(card, sug, opts) : card;
+      });
+      cardsRef.current = next;
+      return next;
+    });
+    setCurrentSopStep(5);
+    toast({
+      title: `✅ 已一鍵套用 ${aiListingAnalysis.suggestions.length} 張 AI 建檔建議！`,
+      description: '已寫入標準化欄位與賣點文案，可設定同步上架或直接進入 QC 品管入庫。',
+    });
+  };
+
+  const handleApplySingleAiSuggestion = (sug: AiListingCardSuggestion, opts: ApplySuggestionOptions) => {
+    setCards((prev) => {
+      const next = prev.map((card) => (card.id === sug.id ? applyListingSuggestionToCard(card, sug, opts) : card));
+      cardsRef.current = next;
+      return next;
+    });
+    toast({ title: '已套用單張 AI 建檔建議', description: sug.standardizedTitle });
+  };
+
+  // ✨ AI 自然語言指令批次精修
+  const handleRunAiListingCommand = async (instruction: string) => {
+    try {
+      const res = await adminFetch('/api/admin/ai-listing-assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'command',
+          instruction,
+          cards: buildListingAssistantInputs(cardsRef.current),
+          extraExistingCodes: Array.from(existingInventoryCodes),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || `AI 指令解析失敗 (HTTP ${res.status})`);
+      }
+      return {
+        summary: String(json.summary || ''),
+        patches: Array.isArray(json.patches) ? json.patches : [],
+        model: json.model,
+      };
+    } catch (e: any) {
+      toast({ variant: 'destructive', title: 'AI 指令執行失敗', description: e?.message || '請稍後再試' });
+      return null;
+    }
+  };
+
+  const handleApplyAiCommandPatches = (patches: AiListingCommandCardPatch[]) => {
+    if (patches.length === 0) return;
+    const patchById = new Map(patches.map((p) => [p.id, p]));
+    setCards((prev) => {
+      const next = prev.map((card) => {
+        const p = patchById.get(card.id);
+        if (!p) return card;
+        return {
+          ...card,
+          ...p.fields,
+          aiListingApplied: true,
+        };
+      });
+      cardsRef.current = next;
+      return next;
+    });
+    toast({
+      title: `✨ 已套用 AI 指令變更（${patches.length} 張卡片）`,
+      description: '所有欄位已同步更新至掃描草稿。',
+    });
+  };
+
+  // 🚀 一鍵 AI 全自動建檔流水線（邊框偵測 → 雙面辨識 → 聯網查價 → AI 上架建檔精算）
+  const handleRunAutoPilot = async () => {
+    if (!frontImageSrc || !frontImgRef.current) {
+      toast({ variant: 'destructive', title: '請先上傳正面掃描圖', description: '上傳卡片正面圖後即可啟動一鍵 AI 全自動建檔。' });
+      return;
+    }
+
+    try {
+      // Stage 1: AI 正反面邊框偵測
+      setAutoPilot({
+        active: true,
+        stage: 'detect',
+        label: '步驟 1/4：AI 偵測邊框中...',
+        detail: backImageSrc ? '正在同步偵測正面與背面卡片外框並校正歪斜' : '正在偵測正面卡片外框並校正歪斜',
+      });
+      await runDualAiDetection();
+      await new Promise((r) => setTimeout(r, 150));
+
+      const afterDetectCards = cardsRef.current;
+      if (afterDetectCards.length === 0) {
+        throw new Error('未能偵測到有效卡片框，請先手動新增或調整裁切框。');
+      }
+
+      // Stage 2: 正反面 PRO 智慧辨識
+      setAutoPilot({
+        active: true,
+        stage: 'recognize',
+        label: `步驟 2/4：AI 智慧辨識 (${afterDetectCards.length} 張)...`,
+        detail: backImageSrc ? '正反面雙圖聯判球星、卡號、限量編號與 PSA/BGS 標籤' : '辨識球星、系列、卡號與評級標籤',
+      });
+      await runBatchAiRecognize(afterDetectCards);
+
+      // Stage 3: 聯網查詢市場卡價
+      setAutoPilot({
+        active: true,
+        stage: 'price',
+        label: '步驟 3/4：聯網查詢市場卡價...',
+        detail: '比對 eBay / 130point 近期成交行情與新台幣建議售價',
+      });
+      await handleBatchPriceCheck({ openQcAfter: false, sourceCards: cardsRef.current });
+
+      // Stage 4: AI 上架建檔精算
+      setAutoPilot({
+        active: true,
+        stage: 'listing',
+        label: '步驟 4/4：AI 上架建檔精算...',
+        detail: '正在產生標準化品名、賣點文案、雙語標籤、不重複庫存碼與上架推薦',
+      });
+      await runAiListingAnalyze({ openPanelAfter: true, sourceCards: cardsRef.current });
+
+      setAutoPilot({
+        active: false,
+        stage: 'done',
+        label: '全自動建檔完成',
+        detail: '',
+      });
+    } catch (e: any) {
+      setAutoPilot({ active: false, stage: 'detect', label: '', detail: '' });
+      toast({ variant: 'destructive', title: '全自動建檔中斷', description: e?.message || '請檢查圖片後重試' });
     }
   };
 
@@ -1887,13 +2269,21 @@ export default function CardScannerProPage() {
         preparedPayloads[i] = {
           inventoryCode: normalizeInventoryCode(card.inventoryCode) || null,
           name: card.name,
+          title: card.name,
+          player: card.player || null,
+          year: Number.isFinite(Number(card.year)) && Number(card.year) >= 1900 ? Math.round(Number(card.year)) : null,
+          brand: card.brand || null,
+          series: card.series || null,
           category: card.category,
           sellPrice: Number.isFinite(Number(card.sellPrice)) && Number(card.sellPrice) >= 0 ? Number(card.sellPrice) : 0,
           costPrice: Number.isFinite(Number((card as any).costPrice)) && Number((card as any).costPrice) > 0 ? Number((card as any).costPrice) : 0,
           grade: card.grade || 'RAW',
+          gradingCompany: card.gradingCompany || inferGradingCompany(card.grade, card.slabLabelText),
           rarity: card.rarity || '',
           cardNumber: card.cardNumber || '',
+          serialNumber: card.serialNumber || null,
           features: card.features || [],
+          tags: Array.isArray(card.tags) ? card.tags : [],
           slabLabelText: card.slabLabelText || null,
           certNumber: card.certNumber || null,
           subgrades: card.subgrades || null,
@@ -1911,33 +2301,115 @@ export default function CardScannerProPage() {
         setSaveProgress({ current: uploadedCount, total: cards.length });
       });
 
-      // 3. 使用 writeBatch 批次寫入 Firestore（每 400 筆一個 batch）
+      // 3. 使用 writeBatch 批次寫入 Firestore（每 400 筆一個 batch），同時記錄新建 docId 供後續同步上架
       const CHUNK_SIZE = 400;
+      const createdEntries: Array<{ docId: string; card: ScannedCardItem }> = [];
       for (let start = 0; start < preparedPayloads.length; start += CHUNK_SIZE) {
         const chunk = preparedPayloads.slice(start, start + CHUNK_SIZE);
         const batch = writeBatch(firestore);
-        chunk.forEach((payload) => {
+        chunk.forEach((payload, offset) => {
           const newRef = doc(collection(firestore, targetCollection));
           batch.set(newRef, payload);
+          createdEntries.push({ docId: newRef.id, card: cards[start + offset] });
         });
         await batch.commit();
       }
 
       const savedCount = preparedPayloads.length;
+      let shelfMessage = '';
+
+      // 4. 若管理員在「AI 上架建檔助手」設定了入庫同步上架，自動執行安全上架同步
+      if (!isPrivateVault && createdEntries.length > 0 && postSaveShelf.mode !== 'inventory_only') {
+        const createdIds = createdEntries.map((e) => e.docId);
+        try {
+          if (
+            postSaveShelf.mode === 'wish_pack_auto' ||
+            postSaveShelf.mode === 'wish_pack_catalog' ||
+            postSaveShelf.mode === 'wish_pack_shared'
+          ) {
+            const dest =
+              postSaveShelf.mode === 'wish_pack_auto'
+                ? 'auto'
+                : postSaveShelf.mode === 'wish_pack_shared'
+                  ? 'shared'
+                  : 'catalog';
+            const wishRes = await adminFetch('/api/admin/wish-pack', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                target: 'import_from_all_cards',
+                cardIds: createdIds,
+                dest,
+                rewardTier: postSaveShelf.wishSharedTier || 'B',
+              }),
+            });
+            const wishJson = await wishRes.json().catch(() => ({}));
+            if (wishRes.ok && wishJson?.success) {
+              shelfMessage = `並已同步上架 ${wishJson.importedCount ?? createdIds.length} 張至「許願卡包」（${
+                dest === 'auto' ? '自動分流 A/B/C/D 賞' : dest === 'catalog' ? 'A 賞目錄' : `共用池 ${postSaveShelf.wishSharedTier || 'B'} 賞`
+              }）！`;
+            } else {
+              shelfMessage = `（卡片已入庫，但許願卡包同步失敗：${wishJson?.error || '請至許願卡包手動匯入'}）`;
+            }
+          } else if (postSaveShelf.mode === 'draw_pool' && postSaveShelf.targetPoolId) {
+            const poolRef = doc(firestore, 'cardPools', postSaveShelf.targetPoolId);
+            await runTransaction(firestore, async (tx) => {
+              const pSnap = await tx.get(poolRef);
+              if (!pSnap.exists()) throw new Error('找不到指定的目標抽卡池');
+              const pData = pSnap.data() || {};
+              const existingPoolCards = Array.isArray(pData.cards) ? [...pData.cards] : [];
+              const existingRarities = { ...(pData.cardRarities || {}) };
+              let added = 0;
+
+              createdEntries.forEach(({ docId, card }) => {
+                if (existingPoolCards.some((x: any) => x?.cardId === docId)) return;
+                existingPoolCards.push({ cardId: docId, quantity: 1 });
+                let resolvedRarity: 'legendary' | 'rare' | 'common' = 'common';
+                if (postSaveShelf.drawPoolRarityMode && postSaveShelf.drawPoolRarityMode !== 'ai_recommended') {
+                  resolvedRarity = postSaveShelf.drawPoolRarityMode;
+                } else if (card.recommendedTier === 'legendary' || card.recommendedTier === 'A' || Number(card.sellPrice) >= 8000) {
+                  resolvedRarity = 'legendary';
+                } else if (card.recommendedTier === 'rare' || card.recommendedTier === 'B' || Number(card.sellPrice) >= 2500) {
+                  resolvedRarity = 'rare';
+                }
+                existingRarities[docId] = resolvedRarity;
+                added += 1;
+              });
+
+              tx.update(
+                poolRef,
+                cleanFirestoreData({
+                  cards: existingPoolCards,
+                  cardRarities: existingRarities,
+                  totalPacks: Number(pData.totalPacks || 0) + added,
+                  remainingPacks: Number(pData.remainingPacks || 0) + added,
+                })
+              );
+            });
+            shelfMessage = `並已同步上架 ${createdEntries.length} 張至抽卡池「${postSaveShelf.targetPoolName || postSaveShelf.targetPoolId}」！`;
+          }
+        } catch (shelfErr: any) {
+          console.warn('Post-save shelf sync error:', shelfErr);
+          shelfMessage = `（卡片已安全入庫，但同步上架發生錯誤：${shelfErr?.message || '請稍後手動分配'}）`;
+        }
+      }
+
       toast({
         title: isPrivateVault ? '🔒 已加入私人卡庫！' : '🎉 批次匯入成功！',
         description: isPrivateVault
           ? `已將 ${savedCount} 張卡片安全收錄至「私密卡庫（個人收藏）」，完全與前台及後台玩法隔離。`
-          : usedFallbackStorage
-            ? `已成功將 ${savedCount} 張球員卡以高清直存模式安全匯入卡片資產庫！`
-            : `已成功將 ${savedCount} 張球員卡無損匯入卡片資產庫。`,
+          : shelfMessage
+            ? `已成功匯入 ${savedCount} 張卡片至資產庫，${shelfMessage}`
+            : usedFallbackStorage
+              ? `已成功將 ${savedCount} 張球員卡以高清直存模式安全匯入卡片資產庫！`
+              : `已成功將 ${savedCount} 張球員卡無損匯入卡片資產庫。`,
       });
 
       if (!isPrivateVault) {
         invalidateAdminCardsCache();
       }
       setIsQcModalOpen(false);
-      setSaveCompleteInfo({ count: savedCount, isPrivateVault });
+      setSaveCompleteInfo({ count: savedCount, isPrivateVault, shelfMessage });
     } catch (e: any) {
       toast({ variant: 'destructive', title: '匯入失敗', description: e.message });
     } finally {
@@ -2217,7 +2689,7 @@ export default function CardScannerProPage() {
                 <>
                   <Button
                     size="sm"
-                    onClick={runBatchAiRecognize}
+                    onClick={() => runBatchAiRecognize()}
                     disabled={isBatchAiRunning || cards.length === 0}
                     className="h-9 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black text-xs shadow-md gap-1.5"
                   >
@@ -2253,7 +2725,7 @@ export default function CardScannerProPage() {
                 <>
                   <Button
                     size="sm"
-                    onClick={handleBatchPriceCheck}
+                    onClick={() => handleBatchPriceCheck()}
                     disabled={isBatchPriceChecking || cards.length === 0}
                     className="h-9 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs shadow-md gap-1.5"
                   >
@@ -2338,6 +2810,22 @@ export default function CardScannerProPage() {
           </div>
         </div>
       </div>
+
+      {/* ✨ AI 上架建檔助手整合指揮條（結合掃描器：一鍵全自動建檔、智慧精算、指令精修、入庫同步上架） */}
+      <AiListingAssistantBar
+        hasFrontImage={Boolean(frontImageSrc)}
+        cardCount={cards.length}
+        isAnalyzing={isAiListingAnalyzing}
+        autoPilot={autoPilot}
+        analysis={aiListingAnalysis}
+        postSaveShelf={postSaveShelf}
+        onRunAutoPilot={handleRunAutoPilot}
+        onRunAnalyzeOnly={() => runAiListingAnalyze({ openPanelAfter: true })}
+        onOpenPanel={(tab) => {
+          if (tab) setAiAssistantTab(tab);
+          setIsAiAssistantOpen(true);
+        }}
+      />
 
       {/* ========================================================================= */}
       {/* 🚀 上方工作區塊：【正面編輯區 (Front Side)】                              */}
@@ -3072,6 +3560,54 @@ export default function CardScannerProPage() {
                               </p>
                             )}
                           </div>
+
+                          {/* ✨ AI 上架建檔摘要標籤（若有賣點文案、搜尋標籤或 AI 推薦去向） */}
+                          {(card.aiListingApplied || card.recommendedChannel || (card.tags && card.tags.length > 0) || card.description) && (
+                            <div
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setAiAssistantTab('suggestions');
+                                setIsAiAssistantOpen(true);
+                              }}
+                              className="rounded-lg bg-slate-900 text-slate-100 border border-amber-300/35 px-2.5 py-1.5 space-y-1 cursor-pointer hover:border-amber-300/70 transition-colors"
+                              title="點擊開啟 AI 上架建檔助手工作台檢視或精修"
+                            >
+                              <div className="flex items-center justify-between gap-1.5 flex-wrap text-[10px]">
+                                <span className="font-black text-[#FDE68A] flex items-center gap-1">
+                                  <Sparkles className="w-3 h-3 shrink-0" />
+                                  {card.aiListingApplied ? 'AI 建檔已套用' : 'AI 建檔建議'}
+                                  {typeof card.aiCompletenessScore === 'number' && (
+                                    <span className="font-mono tabular-nums text-emerald-300">
+                                      · {card.aiCompletenessScore}%
+                                    </span>
+                                  )}
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  {card.recommendedChannel && (
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-300/35 text-amber-200 text-[9px] font-bold">
+                                      {card.recommendedChannel === 'wish_pack_a'
+                                        ? '推：許願 A 賞'
+                                        : card.recommendedChannel === 'wish_pack_shared'
+                                          ? `推：許願 ${card.recommendedTier || '共用'} 賞`
+                                          : card.recommendedChannel === 'draw_pool'
+                                            ? `推：${card.recommendedPoolName || '抽卡池'}`
+                                            : '推：卡片總管'}
+                                    </span>
+                                  )}
+                                  {card.tags && card.tags.length > 0 && (
+                                    <span className="text-[9px] text-cyan-300 font-bold tabular-nums">
+                                      {card.tags.length} 標籤
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              {card.description && (
+                                <p className="text-[10px] text-slate-300 leading-snug line-clamp-2">
+                                  {card.description}
+                                </p>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -3856,6 +4392,32 @@ export default function CardScannerProPage() {
             </div>
           )}
 
+          {/* ✨ 入庫同步上架提示條 */}
+          <div className="mt-2 px-3.5 py-2.5 rounded-xl bg-[#0a0f1c] border border-amber-300/40 text-slate-100 text-xs flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#FDE68A] shrink-0" />
+              <span>
+                <strong className="text-[#FDE68A]">入庫後同步上架：</strong>
+                {postSaveShelf.mode === 'inventory_only' && '僅入庫至卡片總管 (allCards)'}
+                {postSaveShelf.mode === 'wish_pack_auto' && '入庫並自動分流上架至「許願卡包」（≥8,000 A 賞，其餘 B/C/D 共用池）'}
+                {postSaveShelf.mode === 'wish_pack_catalog' && '入庫並全部上架至「許願卡包 A 賞目錄」'}
+                {postSaveShelf.mode === 'wish_pack_shared' && `入庫並全部上架至「許願共用池 ${postSaveShelf.wishSharedTier || 'B'} 賞」`}
+                {postSaveShelf.mode === 'draw_pool' && `入庫並同步加入抽卡池「${postSaveShelf.targetPoolName || '尚未選擇'}」`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsQcModalOpen(false);
+                setAiAssistantTab('shelf');
+                setIsAiAssistantOpen(true);
+              }}
+              className="px-2.5 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/45 text-[#FDE68A] text-[11px] font-bold cursor-pointer"
+            >
+              修改上架設定
+            </button>
+          </div>
+
           <DialogFooter className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-200 pt-4 mt-3">
             <div className="flex items-center gap-2">
               <Button
@@ -4164,8 +4726,16 @@ export default function CardScannerProPage() {
               <CheckCircle2 className="w-5 h-5 text-emerald-600" />
               {saveCompleteInfo?.isPrivateVault ? '私密卡庫入庫完成！' : '批次上傳入庫完成！'}
             </DialogTitle>
-            <DialogDescription className="text-slate-600 text-xs pt-1">
-              已成功寫入 <strong className="text-slate-900">{saveCompleteInfo?.count || 0}</strong> 張卡片至資料庫。請問接下來要？
+            <DialogDescription className="text-slate-600 text-xs pt-1 space-y-1.5">
+              <span className="block">
+                已成功寫入 <strong className="text-slate-900">{saveCompleteInfo?.count || 0}</strong> 張卡片至資料庫。
+              </span>
+              {saveCompleteInfo?.shelfMessage && (
+                <span className="block p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">
+                  {saveCompleteInfo.shelfMessage}
+                </span>
+              )}
+              <span className="block">請問接下來要？</span>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex flex-col sm:flex-row gap-2 pt-2">
@@ -4191,6 +4761,31 @@ export default function CardScannerProPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ✨ AI 上架建檔助手完整工作台（建檔健檢與建議 / AI 指令精修 / 入庫同步上架設定） */}
+      <AiListingAssistantPanel
+        open={isAiAssistantOpen}
+        onOpenChange={setIsAiAssistantOpen}
+        activeTab={aiAssistantTab}
+        onTabChange={setAiAssistantTab}
+        cards={cards}
+        analysis={aiListingAnalysis}
+        availablePools={availableDrawPools}
+        isAnalyzing={isAiListingAnalyzing}
+        onRunAnalyze={async () => {
+          await runAiListingAnalyze({ openPanelAfter: false });
+        }}
+        onApplyAllSuggestions={handleApplyAllAiSuggestions}
+        onApplySingleSuggestion={handleApplySingleAiSuggestion}
+        onRunCommand={handleRunAiListingCommand}
+        onApplyCommandPatches={handleApplyAiCommandPatches}
+        postSaveShelf={postSaveShelf}
+        onChangePostSaveShelf={setPostSaveShelf}
+        onProceedToQc={() => {
+          setCurrentSopStep(5);
+          setIsQcModalOpen(true);
+        }}
+      />
 
     </div>
   );
