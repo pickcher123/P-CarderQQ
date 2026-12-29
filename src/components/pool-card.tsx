@@ -200,7 +200,6 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     const [pendingDraws, setPendingDraws] = useState<number>(0);
     const [pendingTicketMode, setPendingTicketMode] = useState<'none' | 'free' | 'event'>('none');
     const [isPromoModalOpen, setIsPromoModalOpen] = useState(false);
-    const [localTicketRefresh] = useState(0);
     const [selectedPrizeIndex, setSelectedPrizeIndex] = useState(0);
     const [activeShowcaseTier, setActiveShowcaseTier] = useState<'A' | 'SP' | 'B' | 'C' | 'D' | 'LAST'>('A');
     const [showcaseDragX, setShowcaseDragX] = useState(0);
@@ -232,9 +231,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
     };
 
     const effectiveTickets = useMemo(() => {
-        void localTicketRefresh;
         return getEffectiveTicketCount(userProfile);
-    }, [userProfile, localTicketRefresh]);
+    }, [userProfile]);
 
     // 免費券同步已上移至頁面層級統一執行，避免每張 PoolCard 重複觸發
 
@@ -1305,7 +1303,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 {/* ================= 2. 卡包袋身主體 (BOOSTER PACK MAIN BODY) ================= */}
                 <div className={cn(
                     "relative w-full p-3 sm:p-5 flex flex-col justify-between transition-[border-color,box-shadow] duration-300 overflow-hidden",
-                    desktopHorizontal ? "bg-transparent lg:p-5" : "bg-[#0a0f1c]",
+                    desktopHorizontal ? "bg-[#0a0f1c]/[0.96] lg:px-6 lg:py-4" : "bg-[#0a0f1c]",
                     isLastChance && "shadow-[inset_0_0_28px_rgba(245,158,11,0.12)]"
                 )}>
                     {/* 僅於列表卡片模式顯示卡包鋁箔拉絲與浮水印；詳情頁橫向大視窗改為純淨星空玻璃舞台 */}
@@ -1564,8 +1562,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     </span>
                                 </div>
 
-                                {/* 左右包色切換箭頭（含相鄰包色名稱）＋ 中央可點擊展開卡表展台 */}
-                                <div className="relative w-full flex items-center justify-center gap-1.5 sm:gap-2.5">
+                                {/* 左右包色切換箭頭（精工曜石圓鍵）＋ 中央可點擊展開卡表展台 */}
+                                <div className="relative w-full flex items-center justify-center gap-1.5 sm:gap-2">
                                     {tiers.length > 1 && (
                                         <button
                                             type="button"
@@ -1574,12 +1572,12 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                 e.stopPropagation();
                                                 setActiveShowcaseTier(prevTier);
                                             }}
-                                            className="shrink-0 flex flex-col items-center gap-1 group/prev cursor-pointer px-1"
+                                            className="shrink-0 flex flex-col items-center gap-1 group/prev cursor-pointer px-0.5"
                                         >
-                                            <span className="w-8 h-8 rounded-full bg-[#0a0f1c]/90 group-hover/prev:bg-amber-400/20 border border-white/15 group-hover/prev:border-amber-300/70 text-slate-200 group-hover/prev:text-[#FDE68A] flex items-center justify-center shadow-lg transition active:scale-95">
+                                            <span className="w-8 h-8 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:group-hover/prev:border-amber-300/70 text-slate-200 [@media(hover:hover)]:group-hover/prev:text-[#FDE68A] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_6px_16px_rgba(0,0,0,0.6)] transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.92]">
                                                 <ChevronLeft className="w-4 h-4" />
                                             </span>
-                                            <span className="text-[10.5px] font-black text-slate-400 group-hover/prev:text-[#FDE68A] transition whitespace-nowrap">
+                                            <span className="text-[10.5px] font-black text-slate-400 [@media(hover:hover)]:group-hover/prev:text-[#FDE68A] transition-colors whitespace-nowrap">
                                                 {getTierBoxName(prevTier)}
                                             </span>
                                         </button>
@@ -1589,6 +1587,11 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     <div
                                         role="button"
                                         tabIndex={0}
+                                        aria-label={
+                                            isLastShowcase
+                                                ? `放大檢視最後賞大圖（${priceRangeLabel}）`
+                                                : `查看「${curBoxName}」完整卡表（${priceRangeLabel}）`
+                                        }
                                         onTouchStart={(e) => {
                                             if (tiers.length <= 1 || e.touches.length !== 1) return;
                                             const t = e.touches[0];
@@ -1647,8 +1650,9 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         }}
                                         style={showcaseDragX !== 0 ? { transform: `translateX(${showcaseDragX}px)` } : undefined}
                                         className={cn(
-                                            "group/showcase relative flex-1 max-w-[360px] px-1 py-1.5 sm:px-2 cursor-pointer hover:-translate-y-0.5 select-none touch-pan-y",
-                                            showcaseDragX === 0 ? "transition-all duration-200" : "transition-none"
+                                            "group/showcase relative flex-1 px-1 py-1 sm:px-1.5 cursor-pointer [@media(hover:hover)]:hover:-translate-y-0.5 select-none touch-pan-y",
+                                            previewCards.length === 3 ? "max-w-[430px]" : "max-w-[340px]",
+                                            showcaseDragX === 0 ? "transition-transform duration-200 ease-[var(--ease-out)]" : "transition-none"
                                         )}
                                     >
                                         {/* 🔒 保護鎖／預定倒數遮罩 */}
@@ -1676,8 +1680,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             </div>
                                         )}
 
-                                        {/* 無邊框無黑底懸浮展台（1 張大圖 / 2 張並排 / 3 張置中對稱 / 4+ 張 2×2 懸浮陳列） */}
-                                        <div className="min-h-[225px] sm:min-h-[260px] flex items-center justify-center">
+                                        {/* 無邊框無黑底懸浮展台（1 張大圖 / 2 張並排 / 3 張橫向三連星展台（桌機首屏零截斷） / 4+ 張 2×2 緊湊陳列） */}
+                                        <div className="min-h-[210px] sm:min-h-[235px] flex items-center justify-center">
                                             {(hasPendingShowcaseCards || (isLastShowcase && !lastPrizeCard)) && previewCards.length === 0 ? (
                                                 <div className="flex flex-col items-center gap-2 text-[#FDE68A]">
                                                     <Loader2 className="w-6 h-6 animate-spin" />
@@ -1688,8 +1692,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                     const single = previewCards[0];
                                                     if (!single) return null;
                                                     return (
-                                                        <div className="w-full flex flex-col items-center justify-center gap-2.5 py-1">
-                                                            <div className="relative w-[170px] sm:w-[192px] aspect-[3/4] flex items-center justify-center">
+                                                        <div className="w-full flex flex-col items-center justify-center gap-2 py-1">
+                                                            <div className="relative w-[160px] sm:w-[180px] aspect-[3/4] flex items-center justify-center">
                                                                 {single.isPoints ? (
                                                                     <RandomPlayerCard
                                                                         rarity={single.rarity}
@@ -1707,7 +1711,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                         className={
                                                                             single.isHiddenSpPlaceholder
                                                                                 ? 'object-cover rounded-xl drop-shadow-[0_18px_34px_rgba(0,0,0,0.85)]'
-                                                                                : 'object-contain drop-shadow-[0_18px_34px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover/showcase:scale-[1.03]'
+                                                                                : 'object-contain drop-shadow-[0_18px_34px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover/showcase:scale-[1.03]'
                                                                         }
                                                                     />
                                                                 )}
@@ -1719,7 +1723,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                     );
                                                 })()
                                             ) : previewCards.length === 2 ? (
-                                                <div className="w-full grid grid-cols-2 gap-3.5 sm:gap-4">
+                                                <div className="w-full grid grid-cols-2 gap-3 sm:gap-3.5">
                                                     {previewCards.map((c: any) => (
                                                         <div
                                                             key={c.id}
@@ -1742,7 +1746,42 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                     className={
                                                                         c.isHiddenSpPlaceholder
                                                                             ? 'object-cover rounded-xl drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]'
-                                                                            : 'object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover/showcase:scale-[1.03]'
+                                                                            : 'object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover/showcase:scale-[1.03]'
+                                                                    }
+                                                                />
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : previewCards.length === 3 ? (
+                                                /* 三星橫向並排展台（單排 3 張完整呈現，徹底解決上 2 下 1 過高截斷抽卡鈕的問題） */
+                                                <div className="w-full grid grid-cols-3 gap-2 sm:gap-2.5 items-center py-2">
+                                                    {previewCards.map((c: any, idx: number) => (
+                                                        <div
+                                                            key={c.id}
+                                                            className={cn(
+                                                                "relative aspect-[3/4] flex items-center justify-center",
+                                                                idx === 1 && "sm:-translate-y-1.5 sm:scale-[1.04] z-10"
+                                                            )}
+                                                        >
+                                                            {c.isPoints ? (
+                                                                <RandomPlayerCard
+                                                                    rarity={c.rarity}
+                                                                    points={c.points}
+                                                                    title={c.name}
+                                                                    showBuybackHint={false}
+                                                                    className="!w-auto h-full aspect-[3/5] mx-auto !rounded-md drop-shadow-[0_14px_26px_rgba(0,0,0,0.85)]"
+                                                                />
+                                                            ) : (
+                                                                <SafeImage
+                                                                    src={c.isHiddenSpPlaceholder ? '/secret_sp_card.jpg?v=2' : c.imageUrl}
+                                                                    alt={c.name}
+                                                                    sizes="140px"
+                                                                    fill
+                                                                    className={
+                                                                        c.isHiddenSpPlaceholder
+                                                                            ? 'object-cover rounded-xl drop-shadow-[0_14px_26px_rgba(0,0,0,0.85)]'
+                                                                            : 'object-contain drop-shadow-[0_14px_26px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover/showcase:scale-[1.03]'
                                                                     }
                                                                 />
                                                             )}
@@ -1750,14 +1789,11 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                     ))}
                                                 </div>
                                             ) : (
-                                                <div className="w-full grid grid-cols-2 gap-3 sm:gap-3.5">
+                                                <div className="w-full max-w-[290px] sm:max-w-[305px] grid grid-cols-2 gap-2.5 sm:gap-3">
                                                     {previewCards.map((c: any, idx: number) => (
                                                         <div
                                                             key={c.id}
-                                                            className={cn(
-                                                                "relative aspect-[3/3.75] flex items-center justify-center",
-                                                                previewCards.length === 3 && idx === 2 && "col-span-2 w-1/2 mx-auto"
-                                                            )}
+                                                            className="relative aspect-[3/3.65] flex items-center justify-center"
                                                         >
                                                             {c.isPoints ? (
                                                                 <RandomPlayerCard
@@ -1776,13 +1812,13 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                     className={
                                                                         c.isHiddenSpPlaceholder
                                                                             ? 'object-cover rounded-xl drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]'
-                                                                            : 'object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover/showcase:scale-[1.03]'
+                                                                            : 'object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover/showcase:scale-[1.03]'
                                                                     }
                                                                 />
                                                             )}
                                                             {idx === 3 && extraCount > 0 && (
                                                                 <div className="absolute inset-0 rounded-xl bg-black/55 backdrop-blur-[1px] flex flex-col items-center justify-center z-20">
-                                                                    <span className="text-base font-black text-[#FDE68A] tabular-nums">
+                                                                    <span className="text-base font-black text-[#FDE68A] font-numbers">
                                                                         +{extraCount}
                                                                     </span>
                                                                     <span className="text-[10px] font-bold text-slate-200">
@@ -1796,12 +1832,12 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             )}
                                         </div>
 
-                                        {/* 底部：該賞價值區間 ＋ 點擊查看該賞完整卡表／預覽提示（無邊線俐落呈現） */}
-                                        <div className="mt-3 flex flex-col items-center gap-1.5">
-                                            <span className={cn("inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-mono font-black tabular-nums", tierTheme.pill)}>
+                                        {/* 底部：該賞價值區間 ＋ 點擊查看該賞完整卡表／預覽提示 */}
+                                        <div className="mt-2.5 flex flex-col items-center gap-1.5">
+                                            <span className={cn("inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-numbers font-black", tierTheme.pill)}>
                                                 {priceRangeLabel}
                                             </span>
-                                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-300 group-hover/showcase:text-[#FDE68A] transition">
+                                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-300 [@media(hover:hover)]:group-hover/showcase:text-[#FDE68A] transition-colors">
                                                 <Eye className="w-3 h-3" />
                                                 <span>
                                                     {isLastShowcase
@@ -1820,12 +1856,12 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                 e.stopPropagation();
                                                 setActiveShowcaseTier(nextTier);
                                             }}
-                                            className="shrink-0 flex flex-col items-center gap-1 group/next cursor-pointer px-1"
+                                            className="shrink-0 flex flex-col items-center gap-1 group/next cursor-pointer px-0.5"
                                         >
-                                            <span className="w-8 h-8 rounded-full bg-[#0a0f1c]/90 group-hover/next:bg-amber-400/20 border border-white/15 group-hover/next:border-amber-300/70 text-slate-200 group-hover/next:text-[#FDE68A] flex items-center justify-center shadow-lg transition active:scale-95">
+                                            <span className="w-8 h-8 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:group-hover/next:border-amber-300/70 text-slate-200 [@media(hover:hover)]:group-hover/next:text-[#FDE68A] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_6px_16px_rgba(0,0,0,0.6)] transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.92]">
                                                 <ChevronRight className="w-4 h-4" />
                                             </span>
-                                            <span className="text-[10.5px] font-black text-slate-400 group-hover/next:text-[#FDE68A] transition whitespace-nowrap">
+                                            <span className="text-[10.5px] font-black text-slate-400 [@media(hover:hover)]:group-hover/next:text-[#FDE68A] transition-colors whitespace-nowrap">
                                                 {getTierBoxName(nextTier)}
                                             </span>
                                         </button>
@@ -2690,15 +2726,15 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     key={drawCount}
                                     disabled={!canDraw || isDrawing}
                                     className={cn(
-                                        "relative h-auto min-h-[54px] sm:min-h-[58px] lg:min-h-[70px] py-2 lg:py-3 rounded-xl transition-[transform,border-color,background-color,filter,opacity] duration-150 ease-out-expo active:scale-[0.97] overflow-hidden border group cursor-pointer select-none",
+                                        "relative h-auto min-h-[54px] sm:min-h-[58px] lg:min-h-[68px] py-2 lg:py-2.5 rounded-xl transition-[transform,border-color,background-color,box-shadow,filter,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.96] active:translate-y-[1px] overflow-hidden border group cursor-pointer select-none",
                                         isSingleDrawOnly
                                             ? "px-4 sm:px-5 flex flex-row items-center justify-between gap-3"
-                                            : "px-1.5 flex flex-col items-center justify-center",
+                                            : "px-2 flex flex-col items-center justify-center",
                                         isHighlighted
                                             ? opt.isAllIn
-                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-400 to-rose-400 text-[#120d02] border-amber-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_6px_22px_rgba(244,63,94,0.28)] [@media(hover:hover)]:hover:brightness-105"
-                                                : "bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] border-amber-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_6px_22px_rgba(251,191,36,0.28)] [@media(hover:hover)]:hover:brightness-105"
-                                            : "bg-white/[0.04] [@media(hover:hover)]:hover:bg-white/[0.08] border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/45 text-white shadow-sm"
+                                                ? "bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#F43F5E] text-[#1a1103] border-[#FFFBEB]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-2px_0_rgba(159,18,57,0.45),0_8px_22px_rgba(244,63,94,0.28)] [@media(hover:hover)]:hover:brightness-105"
+                                                : "bg-gradient-to-b from-[#FFF7D6] via-[#FDE68A] to-[#DDA027] text-[#1a1103] border-[#FFFBEB]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-2px_0_rgba(146,64,14,0.45),0_8px_22px_rgba(251,191,36,0.28)] [@media(hover:hover)]:hover:brightness-105 [@media(hover:hover)]:hover:-translate-y-0.5"
+                                            : "bg-gradient-to-b from-[#172139] via-[#10182b] to-[#0a0f1d] border-white/[0.11] border-t-white/[0.2] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-2px_0_rgba(0,0,0,0.65),0_4px_12px_rgba(0,0,0,0.5)] [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:border-amber-300/60 [@media(hover:hover)]:hover:from-amber-300/[0.16] [@media(hover:hover)]:hover:via-[#151e34] [@media(hover:hover)]:hover:to-[#0d1424] [@media(hover:hover)]:hover:shadow-[inset_0_1px_0_rgba(253,230,138,0.4),0_8px_18px_rgba(0,0,0,0.6)]"
                                     )}
                                     onClick={() => handleDraw(drawCount)}
                                 >
@@ -2708,11 +2744,11 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     {isSingleDrawOnly ? (
                                         <>
                                             {/* 方案 A：單抽專屬橫向分欄精品 CTA */}
-                                            <span className="flex items-center gap-1.5 font-black text-sm sm:text-base tracking-tight text-[#120d02]">
-                                                <Sparkles className="w-4 h-4 text-[#120d02] shrink-0" />
+                                            <span className="flex items-center gap-1.5 font-black text-sm sm:text-base tracking-tight text-[#1a1103]">
+                                                <Sparkles className="w-4 h-4 text-[#1a1103] shrink-0" />
                                                 <span>立即開抽 · {label}</span>
                                             </span>
-                                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#120d02]/90 border border-amber-200/35 text-[#FDE68A] font-mono font-black text-xs sm:text-sm tabular-nums shadow-inner shrink-0">
+                                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#120d02]/90 border border-amber-200/35 text-[#FDE68A] font-numbers font-black text-xs sm:text-sm shadow-inner shrink-0">
                                                 <span>{price.toLocaleString()}</span>
                                                 {isPPoint ? (
                                                     <PPlusIcon className="w-3.5 h-3.5 text-amber-300 shrink-0" />
@@ -2726,23 +2762,23 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         <>
                                             {/* 優惠/全包/餘額不足極簡角標 */}
                                             {opt.isAllIn ? (
-                                                <span className="absolute top-0 right-0 bg-[#120d02]/90 text-[#FDE68A] font-black text-[8px] px-1.5 py-0.5 rounded-bl-lg leading-none z-10 border-l border-b border-amber-300/30">
+                                                <span className="absolute top-0 right-0 bg-[#120d02]/90 text-[#FDE68A] font-black text-[8.5px] px-1.5 py-0.5 rounded-bl-lg leading-none z-10 border-l border-b border-amber-300/30">
                                                     全包
                                                 </span>
                                             ) : savings > 0 ? (
                                                 <span className={cn(
-                                                    "absolute top-0 right-0 font-black text-[8px] px-1.5 py-0.5 rounded-bl-lg leading-none z-10",
+                                                    "absolute top-0 right-0 font-black font-numbers text-[8.5px] px-1.5 py-0.5 rounded-bl-lg leading-none z-10",
                                                     isHighlighted
-                                                        ? "bg-[#120d02]/85 text-[#FDE68A]"
-                                                        : "bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02]"
+                                                        ? "bg-[#1a1103]/90 text-[#FDE68A]"
+                                                        : "bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#1a1103]"
                                                 )}>
                                                     省{savings >= 10000 ? `${(savings / 1000).toFixed(0)}k` : savings}
                                                 </span>
                                             ) : isBalanceShort ? (
                                                 <span className={cn(
-                                                    "absolute top-0 right-0 font-bold text-[8px] px-1.5 py-0.5 rounded-bl-lg leading-none z-10",
+                                                    "absolute top-0 right-0 font-bold text-[8.5px] px-1.5 py-0.5 rounded-bl-lg leading-none z-10",
                                                     isHighlighted
-                                                        ? "bg-[#120d02]/80 text-rose-300"
+                                                        ? "bg-[#1a1103]/85 text-rose-300"
                                                         : "bg-rose-500/20 text-rose-300"
                                                 )}>
                                                     餘額不足
@@ -2751,9 +2787,9 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
 
                                             {/* 抽數名稱 */}
                                             <span className={cn(
-                                                "font-black text-xs sm:text-sm lg:text-base tracking-tight leading-tight",
+                                                "font-black text-xs sm:text-sm lg:text-[15px] tracking-tight leading-tight",
                                                 isHighlighted 
-                                                    ? "text-[#120d02]" 
+                                                    ? "text-[#1a1103] drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]" 
                                                     : "text-slate-100 [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-colors"
                                             )}>
                                                 {label}
@@ -2761,14 +2797,14 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             
                                             {/* 價格標示 */}
                                             <span className={cn(
-                                                "flex items-center justify-center font-numbers font-black text-xs sm:text-sm lg:text-base tracking-tight mt-0.5 lg:mt-1 leading-none tabular-nums",
-                                                isHighlighted ? "text-[#120d02]" : isBalanceShort ? "text-rose-300" : "text-amber-200"
+                                                "flex items-center justify-center font-numbers font-black text-xs sm:text-sm lg:text-[15px] tracking-tight mt-0.5 lg:mt-1 leading-none",
+                                                isHighlighted ? "text-[#1a1103]" : isBalanceShort ? "text-rose-300" : "text-[#FDE68A]"
                                             )}>
                                                 <span>{price.toLocaleString()}</span>
                                                 {isPPoint ? (
-                                                    <PPlusIcon className={cn("w-3.5 h-3.5 ml-0.5 shrink-0", isHighlighted ? "text-[#120d02]" : "text-amber-300")} />
+                                                    <PPlusIcon className={cn("w-3.5 h-3.5 ml-1 shrink-0", isHighlighted ? "text-[#1a1103]" : "text-amber-300")} />
                                                 ) : (
-                                                    <DiamondIcon className={cn("w-3.5 h-3.5 ml-0.5 shrink-0", isHighlighted ? "text-[#120d02]" : "text-cyan-300")} />
+                                                    <DiamondIcon className={cn("w-3.5 h-3.5 ml-1 shrink-0", isHighlighted ? "text-[#1a1103]" : "text-cyan-300")} />
                                                 )}
                                             </span>
                                         </>
@@ -3448,15 +3484,13 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                 const prizeTier = c.tierCode || pool.cardTiers?.[c.id];
                                                 const isMaskedSp = Boolean(c.isHiddenSpPlaceholder || (prizeTier === 'SP' && c.type !== 'points' && (!pool.spRevealed || (c.quantity ?? 0) > 0)));
                                                 const spMarketValue = Number(c.announcedValue ?? pool.cardCosts?.[c.id] ?? c.sellPrice ?? 0);
-                                                const spUnlockPct = typeof pool.spUnlockProgressPct === 'number' && Number.isFinite(pool.spUnlockProgressPct)
-                                                    ? Math.max(0, Math.min(50, pool.spUnlockProgressPct))
-                                                    : 20;
-                                                const earlyBirdPct = Math.max(0, Math.min(100, Number(pool.spEarlyBirdBonusPct || 0)));
-                                                const earlyBirdPPoints = earlyBirdPct > 0
-                                                    ? Math.round(Number(pool.price || 0) * (earlyBirdPct / 100))
-                                                    : Math.max(0, Number(pool.spEarlyBirdBonusPPoints || 0));
-                                                const drawnProgressPct = Math.min(100, Math.max(0, Math.round(((totalPacks - remainingPacks) / Math.max(1, totalPacks)) * 100)));
-                                                const isSpUnlocked = spUnlockPct === 0 || drawnProgressPct >= spUnlockPct;
+                                                const {
+                                                    spUnlockPct,
+                                                    earlyBirdPct,
+                                                    earlyBirdPPoints,
+                                                    displayDrawnPct: drawnProgressPct,
+                                                    isSpUnlocked,
+                                                } = spEarlyBirdInfo;
 
                                                 if (isMaskedSp) {
                                                     return (

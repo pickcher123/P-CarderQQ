@@ -39,4 +39,5 @@ export interface UserProfile {
   displayName?: string; // 顯示名稱
   inviteCount?: number; // 成功邀請好友數量
   lastCheckInDate?: string; // 最後每日簽到日期 (yyyy-MM-dd)
+  termsAcceptedVersion?: string; // 已同意之服務條款版本號
 }

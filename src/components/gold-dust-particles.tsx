@@ -168,7 +168,6 @@ export function GoldDustParticles({
     };
 
     window.addEventListener('resize', handleResize);
-    window.addEventListener('scroll', handleScroll, { passive: true });
 
     const render = (now = 0) => {
       if (!prefersReducedMotion) {
@@ -257,12 +256,14 @@ export function GoldDustParticles({
       };
     }
 
+    window.addEventListener('scroll', handleScroll, { passive: true });
     render();
 
     const handleVisibility = () => {
       if (document.hidden) {
         cancelAnimationFrame(animationFrameId);
       } else {
+        cancelAnimationFrame(animationFrameId);
         animationFrameId = requestAnimationFrame(render);
       }
     };

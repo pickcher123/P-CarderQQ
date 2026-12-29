@@ -2,8 +2,9 @@
 
 import { useState,useEffect,useMemo,useRef,Suspense } from 'react';
 import { SafeImage } from '@/components/safe-image';
-import { useCollection,useFirestore,useMemoFirebase } from '@/firebase';
-import { collection,query,orderBy } from 'firebase/firestore';
+import { useRequest,useFirestore,useMemoFirebase } from '@/firebase';
+import { collection,query,orderBy,limit } from 'firebase/firestore';
+import { sanitizeHtml } from '@/lib/sanitize-html';
 import { format } from 'date-fns';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -94,10 +95,10 @@ function NewsPageContent() {
 
   const newsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
-    return query(collection(firestore, 'news'), orderBy('createdAt', 'desc'));
+    return query(collection(firestore, 'news'), orderBy('createdAt', 'desc'), limit(50));
   }, [firestore]);
 
-  const { data: newsItems, isLoading: isLoadingNews } = useCollection<NewsItem>(newsQuery);
+  const { data: newsItems, isLoading: isLoadingNews } = useRequest<NewsItem[]>(newsQuery);
 
   // 合併雲端最新消息與官方旗艦公告 (置頂優先，接著時間由新到舊)
   const effectiveNews = useMemo(() => {
@@ -287,11 +288,21 @@ function NewsPageContent() {
               ) : (
                 filteredNews.map((item) => {
                   const hasCoverImage = item.type === 'image' && Boolean(item.imageUrl);
-                  const formattedDate = item.createdAt ? format(new Date(item.createdAt.seconds * 1000), 'yyyy-MM-dd') : '';
+                  const createdSec = item.createdAt?.seconds;
+                  const formattedDate =
+                    typeof createdSec === 'number' && Number.isFinite(createdSec)
+                      ? format(new Date(createdSec * 1000), 'yyyy-MM-dd')
+                      : '';
                   return (
                   <div 
                     key={item.id} 
                     onClick={() => setSelectedNews(item)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedNews(item);
+                      }
+                    }}
                     className="group relative block cursor-pointer select-none"
                     role="button"
                     tabIndex={0}
@@ -443,7 +454,11 @@ function NewsPageContent() {
               </div>
               <div className="flex items-center gap-1.5 text-slate-400 text-xs font-mono">
                 <Calendar className="w-3.5 h-3.5 text-amber-400" />
-                <span>{selectedNews?.createdAt ? format(new Date(selectedNews.createdAt.seconds * 1000), 'yyyy-MM-dd HH:mm') : '---'}</span>
+                <span>
+                  {typeof selectedNews?.createdAt?.seconds === 'number' && Number.isFinite(selectedNews.createdAt.seconds)
+                    ? format(new Date(selectedNews.createdAt.seconds * 1000), 'yyyy-MM-dd HH:mm')
+                    : '---'}
+                </span>
               </div>
             </div>
 
@@ -460,7 +475,7 @@ function NewsPageContent() {
             {selectedNews?.content && (
               <div 
                 className="prose prose-invert max-w-none text-slate-300 leading-relaxed text-xs sm:text-sm md:text-base font-medium break-words space-y-3"
-                dangerouslySetInnerHTML={{ __html: selectedNews.content }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedNews.content) }}
               />
             )}
           </div>
@@ -481,7 +496,11 @@ function NewsPageContent() {
               )}
               {selectedNews?.eventUrl && (
                 <Button asChild variant="outline" size="sm" className="rounded-xl border-amber-300/40 text-[#FDE68A] hover:text-white hover:bg-amber-400/15 text-xs font-bold gap-1">
-                  <Link href={selectedNews.eventUrl} target={/^https?:\/\//i.test(selectedNews.eventUrl) ? '_blank' : undefined}>
+                  <Link
+                    href={selectedNews.eventUrl}
+                    target={/^https?:\/\//i.test(selectedNews.eventUrl) ? '_blank' : undefined}
+                    rel={/^https?:\/\//i.test(selectedNews.eventUrl) ? 'noopener noreferrer' : undefined}
+                  >
                     前往活動連結
                     <ExternalLink className="w-3.5 h-3.5" />
                   </Link>

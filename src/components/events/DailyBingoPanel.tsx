@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
-import confetti from 'canvas-confetti';
 import {
   Sparkles,
   Trophy,
@@ -18,6 +17,8 @@ import {
   Phone,
   History,
   Grid3X3,
+  Star,
+  X,
 } from 'lucide-react';
 import { useUser } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
@@ -252,11 +253,15 @@ export function DailyBingoPanel() {
         throw new Error(json?.error || '選號失敗，請改選其他號碼。');
       }
 
-      confetti({
-        particleCount: 45,
-        spread: 60,
-        origin: { y: 0.65 },
-      });
+      import('canvas-confetti')
+        .then(({ default: confetti }) => {
+          confetti({
+            particleCount: 45,
+            spread: 60,
+            origin: { y: 0.65 },
+          });
+        })
+        .catch(() => {});
 
       toast({
         title: `🎯 成功鎖定第 ${json.number} 號！`,
@@ -279,9 +284,17 @@ export function DailyBingoPanel() {
 
   if (loading) {
     return (
-      <div className="py-16 flex flex-col items-center justify-center gap-2.5 text-xs text-slate-400">
-        <Loader2 className="w-6 h-6 animate-spin text-[#FDE68A]" />
-        <span>讀取號碼中...</span>
+      <div className="space-y-3 py-1">
+        {/* 讀取骨架屏：維持彈窗高度不跳動，並保留「讀取號碼中...」提示 */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="h-7 w-40 rounded-full bg-white/[0.05] animate-pulse" />
+          <div className="h-7 w-36 rounded-full bg-white/[0.05] animate-pulse" />
+        </div>
+        <div className="h-[68px] rounded-xl border border-white/[0.06] bg-white/[0.03] animate-pulse" />
+        <div className="rounded-xl border border-white/[0.06] bg-[#070b14]/70 py-14 flex flex-col items-center justify-center gap-2.5 text-xs text-slate-400">
+          <Loader2 className="w-5 h-5 animate-spin text-[#FDE68A]" />
+          <span className="font-medium tracking-wide">讀取號碼中...</span>
+        </div>
       </div>
     );
   }
@@ -349,13 +362,15 @@ export function DailyBingoPanel() {
       : activeHistoryDraw.winners
     : [];
   const fillPercent = Math.min(100, Math.round((data.pickedCount / Math.max(1, totalNumbers)) * 100));
+  const remainingSlots = Math.max(0, totalNumbers - data.pickedCount);
+  const myRangeIdx = data.myNumber ? Math.floor((data.myNumber - 1) / 50) : -1;
 
   return (
     <div className="space-y-3">
-      {/* 0. 頂部輕量工具列：左邊期別狀態與即時進度條 × 右邊低調次級切換（不與主標題金條搶戲） */}
+      {/* 0. 頂部輕量狀態列：期別與即時剩餘進度 × 滑動式次級分頁切換 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/[0.08] px-2.5 py-1 text-[11px] font-black text-[#FDE68A] tabular-nums">
+          <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/[0.08] px-2.5 text-[11px] font-black text-[#FDE68A] font-numbers">
             <span
               className={cn(
                 'h-1.5 w-1.5 rounded-full',
@@ -364,13 +379,18 @@ export function DailyBingoPanel() {
             />
             <span>{data.dateStr.slice(5)} 期</span>
           </span>
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-300 tabular-nums">
+          <div className="flex items-center gap-2 text-[11px] text-slate-300 font-numbers">
             <span className="font-bold text-slate-200">
               已搶 <strong className="text-[#FDE68A]">{data.pickedCount}</strong>/{totalNumbers}
+              {data.status === 'open' && (
+                <span className="hidden xs:inline text-slate-400 font-medium ml-1.5">
+                  (剩 {remainingSlots})
+                </span>
+              )}
             </span>
             <div className="hidden sm:block w-16 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 transition-[width] duration-300"
+                className="h-full rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 transition-[width] duration-300 ease-[var(--ease-out)]"
                 style={{ width: `${Math.max(4, fillPercent)}%` }}
               />
             </div>
@@ -379,23 +399,29 @@ export function DailyBingoPanel() {
               onClick={() => fetchStatus(true)}
               disabled={refreshing}
               title="重新整理盤面"
-              className="p-1 rounded-md text-slate-400 hover:text-[#FDE68A] hover:bg-white/[0.05] transition-colors cursor-pointer"
+              aria-label="重新整理盤面"
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.09] bg-gradient-to-b from-[#161f36] to-[#0b101e] text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_2px_4px_rgba(0,0,0,0.45)] [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.92] active:translate-y-[0.5px] transition-[transform,color,border-color] duration-150 ease-[var(--ease-out)] cursor-pointer"
             >
               <RefreshCw className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')} />
             </button>
           </div>
         </div>
 
-        {/* 克制次級分頁切換（曜石玻璃，不再與頂部主分頁疊出雙金條） */}
-        <div className="inline-flex items-center gap-0.5 rounded-full bg-black/50 p-0.5 border border-white/[0.08]">
+        {/* 克制次級分段切換（凹槽曜石底座 × 微金屬浮起切換塊） */}
+        <div className="relative inline-grid grid-cols-2 items-center rounded-full bg-[#060912] p-0.5 border border-white/[0.09] shadow-[inset_0_2px_5px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.05)]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-gradient-to-b from-white/[0.15] via-white/[0.08] to-white/[0.04] border border-amber-300/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_6px_rgba(0,0,0,0.55)] transition-transform duration-200 ease-[var(--ease-out)]"
+            style={{ transform: viewTab === 'history' ? 'translateX(100%)' : 'translateX(0%)' }}
+          />
           <button
             type="button"
             onClick={() => setViewTab('board')}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold transition-[background-color,color,border-color] duration-150 cursor-pointer',
+              'relative z-10 inline-flex h-7 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-bold transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] cursor-pointer whitespace-nowrap',
               viewTab === 'board'
-                ? 'bg-white/[0.11] text-[#FDE68A] border border-amber-300/35'
-                : 'text-slate-400 hover:text-white border border-transparent'
+                ? 'text-[#FDE68A]'
+                : 'text-slate-400 [@media(hover:hover)]:hover:text-white'
             )}
           >
             <Grid3X3 className="w-3 h-3 shrink-0" />
@@ -408,16 +434,16 @@ export function DailyBingoPanel() {
               setSelectedHistoryIdx(0);
             }}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold transition-[background-color,color,border-color] duration-150 cursor-pointer',
+              'relative z-10 inline-flex h-7 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-bold transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] cursor-pointer whitespace-nowrap',
               viewTab === 'history'
-                ? 'bg-white/[0.11] text-[#FDE68A] border border-amber-300/35'
-                : 'text-slate-400 hover:text-white border border-transparent'
+                ? 'text-[#FDE68A]'
+                : 'text-slate-400 [@media(hover:hover)]:hover:text-white'
             )}
           >
             <History className="w-3 h-3 shrink-0" />
-            <span>近 3 期名單</span>
+            <span>近 3 期</span>
             {recentDraws.length > 0 && (
-              <span className="px-1.5 py-0 rounded-full text-[9.5px] font-mono tabular-nums bg-amber-400/15 text-[#FDE68A]">
+              <span className="px-1.5 rounded-full text-[9.5px] font-numbers bg-amber-400/15 text-[#FDE68A]">
                 {recentDraws.length}
               </span>
             )}
@@ -428,7 +454,7 @@ export function DailyBingoPanel() {
       {viewTab === 'history' ? (
         <div className="space-y-3">
           {recentDraws.length === 0 ? (
-            <div className="rounded-xl border border-white/[0.08] bg-black/40 py-12 px-4 text-center space-y-2">
+            <div className="rounded-xl border border-white/[0.08] bg-[#070b14]/80 py-12 px-4 text-center space-y-2">
               <Trophy className="w-8 h-8 text-amber-300/40 mx-auto" />
               <p className="text-sm font-bold text-slate-200">尚無歷史開獎紀錄</p>
               <p className="text-xs text-slate-400">每晚 {drawTimeText} 開獎後將自動收錄最近 3 期中獎號碼與名單。</p>
@@ -445,23 +471,23 @@ export function DailyBingoPanel() {
                       type="button"
                       onClick={() => setSelectedHistoryIdx(idx)}
                       className={cn(
-                        'rounded-xl border px-2.5 py-2 text-left transition cursor-pointer',
+                        'rounded-xl border px-2.5 py-2 text-left active:scale-[0.97] transition-[transform,border-color,background-color] duration-150 ease-[var(--ease-out)] cursor-pointer',
                         isActive
-                          ? 'border-amber-300/60 bg-gradient-to-b from-amber-400/[0.15] to-white/[0.03]'
-                          : 'border-white/[0.08] bg-white/[0.025] hover:border-amber-300/35'
+                          ? 'border-amber-300/60 bg-gradient-to-b from-amber-400/[0.14] to-[#0a0f1c]'
+                          : 'border-white/[0.08] bg-[#070b14]/80 [@media(hover:hover)]:hover:border-amber-300/35'
                       )}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className={cn('text-xs font-black font-mono tabular-nums', isActive ? 'text-[#FDE68A]' : 'text-slate-200')}>
+                        <span className={cn('text-xs font-black font-numbers', isActive ? 'text-[#FDE68A]' : 'text-slate-200')}>
                           {draw.dateStr.slice(5)}
                         </span>
                         {idx === 0 && (
-                          <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-amber-400/20 text-[#FDE68A]">
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-400/20 text-[#FDE68A] leading-none">
                             最新
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] text-slate-400 mt-0.5 tabular-nums truncate">
+                      <div className="text-[10px] text-slate-400 mt-1 font-numbers truncate">
                         {draw.matchedWinnersCount} 人中獎 · {draw.pickedCount}/{draw.totalNumbers} 號
                       </div>
                     </button>
@@ -470,27 +496,27 @@ export function DailyBingoPanel() {
               </div>
 
               {activeHistoryDraw && (
-                <div className="rounded-xl border border-amber-300/25 bg-black/45 p-3 space-y-3">
+                <div className="rounded-xl border border-white/[0.09] bg-[#070b14]/85 p-3 space-y-3">
                   {/* 期別摘要 + 篩選切換 */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.07]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/[0.07]">
                     <div className="space-y-0.5">
-                      <div className="text-xs font-black text-[#FDE68A] flex items-center gap-1.5 tabular-nums">
+                      <div className="text-xs font-black text-[#FDE68A] flex items-center gap-1.5 font-numbers">
                         <Trophy className="w-3.5 h-3.5 shrink-0" />
                         <span>{activeHistoryDraw.dateStr} 開獎結果</span>
                       </div>
-                      <div className="text-[10.5px] text-slate-400 tabular-nums">
+                      <div className="text-[10.5px] text-slate-400 font-numbers">
                         共 {activeHistoryDraw.pickedCount} / {activeHistoryDraw.totalNumbers} 人參與 ·{' '}
                         <span className="text-emerald-300 font-bold">{activeHistoryDraw.matchedWinnersCount} 人中獎</span>
                       </div>
                     </div>
 
-                    <div className="inline-flex items-center rounded-lg bg-black/50 p-0.5 border border-white/[0.08] text-[10.5px]">
+                    <div className="inline-flex items-center rounded-lg bg-black/55 p-0.5 border border-white/[0.08] text-[10.5px]">
                       <button
                         type="button"
                         onClick={() => setOnlyMatchedHistory(false)}
                         className={cn(
-                          'px-2 py-1 rounded-md font-bold transition cursor-pointer tabular-nums',
-                          !onlyMatchedHistory ? 'bg-amber-400/20 text-[#FDE68A]' : 'text-slate-400 hover:text-white'
+                          'px-2.5 py-1 rounded-md font-bold active:scale-[0.97] transition-[transform,background-color,color] duration-150 cursor-pointer font-numbers',
+                          !onlyMatchedHistory ? 'bg-amber-400/20 text-[#FDE68A]' : 'text-slate-400 [@media(hover:hover)]:hover:text-white'
                         )}
                       >
                         全部獎號 ({activeHistoryDraw.winners.length})
@@ -499,8 +525,8 @@ export function DailyBingoPanel() {
                         type="button"
                         onClick={() => setOnlyMatchedHistory(true)}
                         className={cn(
-                          'px-2 py-1 rounded-md font-bold transition cursor-pointer tabular-nums',
-                          onlyMatchedHistory ? 'bg-emerald-500/20 text-emerald-300' : 'text-slate-400 hover:text-white'
+                          'px-2.5 py-1 rounded-md font-bold active:scale-[0.97] transition-[transform,background-color,color] duration-150 cursor-pointer font-numbers',
+                          onlyMatchedHistory ? 'bg-emerald-500/20 text-emerald-300' : 'text-slate-400 [@media(hover:hover)]:hover:text-white'
                         )}
                       >
                         中獎名單 ({activeHistoryDraw.matchedWinnersCount})
@@ -514,25 +540,25 @@ export function DailyBingoPanel() {
                       本期所有開出獎號皆為空號流局，可切換「全部獎號」檢視開出號碼。
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[300px] overflow-y-auto pr-0.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[300px] overflow-y-auto custom-scrollbar pr-0.5">
                       {displayedHistoryWinners.map((w, wIdx) => {
                         const isMatched = Boolean(w.displayName);
                         return (
                           <div
                             key={`${activeHistoryDraw.dateStr}-${w.number}-${wIdx}`}
                             className={cn(
-                              'rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 text-xs tabular-nums',
+                              'rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 text-xs font-numbers',
                               w.isMe
-                                ? 'border-emerald-400/60 bg-emerald-500/15'
+                                ? 'border-emerald-400/55 bg-emerald-500/12'
                                 : isMatched
-                                ? 'border-amber-300/40 bg-amber-400/[0.08]'
+                                ? 'border-amber-300/35 bg-amber-400/[0.06]'
                                 : 'border-white/[0.06] bg-white/[0.02]'
                             )}
                           >
                             <div className="flex items-center gap-2 min-w-0">
                               <span
                                 className={cn(
-                                  'inline-flex h-6 min-w-[34px] items-center justify-center rounded-md font-mono text-[11px] font-black shrink-0',
+                                  'inline-flex h-6 min-w-[36px] items-center justify-center rounded-md font-numbers text-[11px] font-black shrink-0',
                                   w.isMe
                                     ? 'bg-emerald-400 text-[#052e16]'
                                     : isMatched
@@ -543,7 +569,7 @@ export function DailyBingoPanel() {
                                 #{w.number}
                               </span>
                               <div className="min-w-0">
-                                <div className="flex items-center gap-1">
+                                <div className="flex items-center gap-1.5">
                                   <span className={cn('text-[11px] font-bold', isMatched ? 'text-white' : 'text-slate-300')}>
                                     {w.tierName}
                                   </span>
@@ -558,8 +584,13 @@ export function DailyBingoPanel() {
                             <div className="text-right min-w-0 shrink-0">
                               {isMatched ? (
                                 <div className="flex flex-col items-end leading-tight">
-                                  <span className={cn('text-[11px] font-bold truncate max-w-[110px]', w.isMe ? 'text-emerald-300' : 'text-[#FDE68A]')}>
-                                    {w.isMe ? `🎉 ${w.displayName}` : w.displayName}
+                                  <span className={cn('inline-flex items-center gap-1 text-[11px] font-bold truncate max-w-[120px]', w.isMe ? 'text-emerald-300' : 'text-[#FDE68A]')}>
+                                    {w.isMe && (
+                                      <span className="rounded bg-emerald-400/20 border border-emerald-400/40 px-1 py-0 text-[9px] font-black text-emerald-300">
+                                        我
+                                      </span>
+                                    )}
+                                    <span className="truncate">{w.displayName}</span>
                                   </span>
                                   {w.memberCode && (
                                     <span className="text-[9.5px] font-mono text-slate-400">
@@ -593,38 +624,41 @@ export function DailyBingoPanel() {
         </div>
       ) : (
       <>
-      {/* 1. 本期鑽石獎池一覽（頭獎香檳金主位 × 曜石玻璃獎項卡） */}
-      <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+      {/* 1. 一體化本期鑽石獎池展條（gap-px 精準 1px 內框線，桌機 4×1、手機 2×2 皆零多餘邊線） */}
+      <div className="rounded-xl border border-white/[0.09] bg-white/[0.07] grid grid-cols-2 sm:grid-cols-4 gap-px overflow-hidden">
         {data.config.prizes.map((tier, idx) => (
           <div
             key={tier.id}
             className={cn(
-              'relative rounded-xl border px-2 py-2 sm:py-2.5 text-center tabular-nums overflow-hidden',
+              'relative px-3 py-2.5 text-center font-numbers overflow-hidden',
               idx === 0
-                ? 'border-amber-300/60 bg-gradient-to-b from-amber-400/[0.18] via-amber-400/[0.07] to-[#0a0f1c] shadow-[inset_0_1px_0_rgba(253,230,138,0.35),0_8px_20px_rgba(251,191,36,0.12)]'
-                : 'border-white/[0.08] bg-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]'
+                ? 'bg-[#090f1d]'
+                : 'bg-[#070b14]'
             )}
           >
             {idx === 0 && (
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A] to-transparent" />
+              <>
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-amber-400/[0.15] via-amber-400/[0.04] to-transparent" />
+                <div className="pointer-events-none absolute inset-x-4 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A] to-transparent" />
+              </>
             )}
-            <div className="flex items-center justify-center gap-1">
+            <div className="relative z-10 flex items-center justify-center gap-1">
               {idx === 0 && <Trophy className="w-3 h-3 text-[#FDE68A] shrink-0" />}
               <span
                 className={cn(
-                  'text-[10px] sm:text-[11px] font-bold',
+                  'text-[11px] font-bold',
                   idx === 0 ? 'text-[#FDE68A]' : 'text-slate-400'
                 )}
               >
                 {tier.tierName}
               </span>
-              <span className="text-[9.5px] text-slate-500 font-semibold">×{tier.count}</span>
+              <span className="text-[10px] text-slate-500 font-semibold">×{tier.count}</span>
             </div>
-            <div className="mt-1 flex items-center justify-center gap-1">
+            <div className="relative z-10 mt-1 flex items-center justify-center gap-1">
               <DiamondIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
               <span
                 className={cn(
-                  'text-base sm:text-lg font-black font-mono leading-none tracking-tight',
+                  'text-base sm:text-[19px] font-black leading-none tracking-[-0.02em]',
                   idx === 0 ? 'text-[#FDE68A]' : 'text-white'
                 )}
               >
@@ -635,16 +669,18 @@ export function DailyBingoPanel() {
         ))}
       </div>
 
-      {/* 2. 個人票券／開獎狀態橫幅（精簡為單一條理清晰的焦點狀態欄，零重複資訊） */}
+      {/* 2. 個人票券／開獎狀態橫幅（單一條理清晰的焦點票根欄，零 Emoji 雜訊） */}
       {data.status === 'upcoming' ? (
-        <div className="rounded-xl border border-amber-300/45 bg-gradient-to-r from-amber-400/[0.14] via-amber-400/[0.05] to-black/35 px-3.5 py-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <Clock className="w-4 h-4 text-[#FDE68A] shrink-0" />
+        <div className="rounded-xl border border-amber-300/40 bg-gradient-to-r from-amber-400/[0.12] via-amber-400/[0.04] to-[#070b14] px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-300/35 bg-amber-400/12 text-[#FDE68A]">
+              <Clock className="w-4 h-4" />
+            </span>
             <div className="min-w-0">
-              <div className="text-xs font-black text-[#FDE68A] tabular-nums">
+              <div className="text-xs font-black text-[#FDE68A] font-numbers">
                 今日 {openTimeText} 準時開放搶號（剩餘 {untilOpenLabel}）
               </div>
-              <div className="text-[11px] text-slate-300">
+              <div className="text-[11px] text-slate-300 mt-0.5">
                 免費選 1 號，每晚 {drawTimeText} 自動開獎送鑽石
               </div>
             </div>
@@ -654,31 +690,42 @@ export function DailyBingoPanel() {
           </span>
         </div>
       ) : data.status === 'locked' && !data.myNumber ? (
-        <div className="rounded-xl border border-white/[0.1] bg-white/[0.03] px-3 py-2 flex items-center justify-between gap-2 text-xs">
+        <div className="rounded-xl border border-white/[0.09] bg-[#070b14]/80 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 text-slate-200">
             <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            <span>本期已截單，將於 <strong className="text-[#FDE68A] tabular-nums">{drawTimeText}</strong> 準時開獎</span>
+            <span>本期已截單，將於 <strong className="text-[#FDE68A] font-numbers">{drawTimeText}</strong> 準時開獎</span>
           </div>
-          <span className="text-[10.5px] text-slate-400 shrink-0">{isOvernightOpen ? `今晚 ${openTimeText} 開下期` : `明日 ${openTimeText} 開放`}</span>
+          <span className="text-[10.5px] text-slate-400 shrink-0 font-numbers">{isOvernightOpen ? `今晚 ${openTimeText} 開下期` : `明日 ${openTimeText} 開放`}</span>
         </div>
       ) : data.myWin ? (
-        <div className="rounded-xl border border-amber-300/65 bg-gradient-to-r from-amber-400/20 via-amber-300/10 to-emerald-500/15 px-3.5 py-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <Trophy className="w-5 h-5 text-[#FDE68A] shrink-0" />
+        <div className="rounded-xl border border-amber-300/60 bg-gradient-to-r from-amber-400/[0.18] via-amber-300/[0.08] to-emerald-500/[0.12] px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] shadow-sm">
+              <Trophy className="w-4 h-4" />
+            </span>
             <div className="min-w-0">
-              <div className="text-xs font-black text-[#FDE68A]">
-                🎉 恭喜您！第 {data.myWin.number} 號喜中【{data.myWin.tierName}】
+              <div className="text-xs font-black text-[#FDE68A] font-numbers">
+                恭喜中獎！第 {data.myWin.number} 號喜獲【{data.myWin.tierName}】
               </div>
-              <div className="text-[11px] text-emerald-300 font-semibold">
-                +{data.myWin.diamonds} 鑽石已自動匯入您的帳戶！
+              <div className="text-[11px] text-emerald-300 font-semibold font-numbers inline-flex items-center gap-1 mt-0.5">
+                <DiamondIcon className="w-3 h-3 text-cyan-300 shrink-0" />
+                <span>+{data.myWin.diamonds} 鑽石已自動匯入您的帳戶</span>
               </div>
             </div>
           </div>
         </div>
       ) : data.myNumber ? (
-        <div className="relative rounded-xl border border-amber-300/40 bg-gradient-to-r from-amber-400/[0.12] via-[#10182b] to-[#0a0f1c] px-3.5 py-2 flex items-center justify-between gap-2 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => {
+            if (myRangeIdx >= 0) setActiveRangeIdx(myRangeIdx);
+            setInspectedNumber(data.myNumber);
+          }}
+          className="group w-full text-left relative rounded-xl border border-amber-300/40 bg-gradient-to-r from-amber-400/[0.12] via-[#0e1629] to-[#0a0f1c] px-3.5 py-2.5 flex items-center justify-between gap-2 overflow-hidden active:scale-[0.99] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-amber-300/65 cursor-pointer"
+          title="點擊快速定位我的號碼"
+        >
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="inline-flex h-7 min-w-[34px] items-center justify-center rounded-lg bg-gradient-to-br from-[#FFF3C4] via-[#FDE68A] to-amber-400 px-2 font-mono text-xs font-black text-[#120d02] shadow-[0_2px_10px_rgba(251,191,36,0.35)] tabular-nums shrink-0">
+            <span className="inline-flex h-8 min-w-[42px] items-center justify-center rounded-lg border border-[#FFFBEB]/75 bg-gradient-to-b from-[#FFF7D6] via-[#FDE68A] to-[#D99B26] px-2 font-numbers text-xs font-black text-[#1a1103] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.4),0_4px_12px_rgba(251,191,36,0.32)] shrink-0">
               #{data.myNumber}
             </span>
             <div className="min-w-0 leading-tight">
@@ -686,7 +733,7 @@ export function DailyBingoPanel() {
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span>本期已鎖定幸運號碼</span>
               </div>
-              <div className="text-[10.5px] text-slate-400 tabular-nums mt-0.5">
+              <div className="text-[10.5px] text-slate-400 font-numbers mt-0.5">
                 固定機率 1/{totalNumbers} · {data.status === 'drawn' ? '本期未中獎，下期再拚！' : `${data.dateStr} ${drawTimeText} 自動開獎`}
               </div>
             </div>
@@ -694,24 +741,24 @@ export function DailyBingoPanel() {
           <span className="hidden sm:inline-flex items-center rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300 shrink-0">
             已參賽
           </span>
-        </div>
+        </button>
       ) : !user ? (
-        <div className="rounded-xl border border-white/[0.1] bg-white/[0.03] px-3 py-2 flex items-center justify-between gap-2 text-xs">
-          <span className="text-slate-300">
-            登入並完成姓名＋電話，即可免費選 1 號拚 <strong className="text-[#FDE68A]">{data.config.prizes[0]?.diamonds ?? 500} 鑽</strong>！
+        <div className="rounded-xl border border-white/[0.09] bg-[#070b14]/85 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
+          <span className="text-slate-300 leading-snug">
+            登入並完成姓名＋電話，即可免費選 1 號拚 <strong className="text-[#FDE68A] font-numbers">{data.config.prizes[0]?.diamonds ?? 300} 鑽</strong>
           </span>
           <Link
             href="/login"
-            className="rounded-lg bg-gradient-to-r from-[#FDE68A] to-amber-400 px-3 py-1 text-[11px] font-black text-[#120d02] shrink-0"
+            className="rounded-lg border border-[#FFFBEB]/50 bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] px-3.5 py-1.5 text-[11px] font-black text-[#1a1103] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_12px_rgba(251,191,36,0.28)] active:scale-[0.96] active:translate-y-[0.5px] transition-[transform,filter] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:brightness-105 shrink-0"
           >
             前往登入
           </Link>
         </div>
       ) : needInlineProfile ? (
-        <div className="rounded-xl border border-amber-300/40 bg-amber-400/[0.07] p-3 space-y-2">
+        <div className="rounded-xl border border-amber-300/35 bg-amber-400/[0.06] p-3 space-y-2">
           <div className="flex items-center gap-1.5 text-xs font-bold text-[#FDE68A]">
             <UserCheck className="w-4 h-4 shrink-0" />
-            <span>先填寫姓名與電話，即可點選下方 1～{totalNumbers} 號免費參加！</span>
+            <span>先填寫姓名與電話，即可點選下方 1～{totalNumbers} 號免費參加</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div className="relative">
@@ -721,7 +768,7 @@ export function DailyBingoPanel() {
                 placeholder="真實姓名（例如：王小明）"
                 value={realNameInput}
                 onChange={(e) => setRealNameInput(e.target.value)}
-                className="w-full h-9 rounded-lg border border-white/15 bg-black/50 pl-8 pr-2.5 text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-300/70"
+                className="w-full h-9 rounded-lg border border-white/15 bg-[#070b14] pl-8 pr-2.5 text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-300/70 transition-colors duration-150"
               />
             </div>
             <div className="relative">
@@ -732,7 +779,7 @@ export function DailyBingoPanel() {
                 placeholder="手機號碼（例如：0912345678）"
                 value={phoneInput}
                 onChange={(e) => setPhoneInput(e.target.value)}
-                className="w-full h-9 rounded-lg border border-white/15 bg-black/50 pl-8 pr-2.5 text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-300/70 tabular-nums"
+                className="w-full h-9 rounded-lg border border-white/15 bg-[#070b14] pl-8 pr-2.5 text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-300/70 transition-colors duration-150 font-numbers"
               />
             </div>
           </div>
@@ -741,13 +788,13 @@ export function DailyBingoPanel() {
 
       {/* 4. 開獎結果總覽（21:00 已開獎時顯示） */}
       {data.status === 'drawn' && data.winners.length > 0 && (
-        <div className="rounded-xl border border-amber-300/35 bg-black/50 p-3 space-y-2">
+        <div className="rounded-xl border border-amber-300/30 bg-[#070b14]/85 p-3 space-y-2">
           <div className="flex items-center justify-between text-xs gap-2 flex-wrap">
-            <span className="font-black text-[#FDE68A] flex items-center gap-1.5">
+            <span className="font-black text-[#FDE68A] flex items-center gap-1.5 font-numbers">
               <Trophy className="w-3.5 h-3.5" />
               本期開獎中獎號碼（{data.dateStr}）
             </span>
-            <span className="text-[10px] text-slate-400 tabular-nums">
+            <span className="text-[10px] text-slate-400 font-numbers">
               {isOvernightOpen && minsUntilNextOpen > 0
                 ? `剩餘 ${untilOpenLabel} · ${openTimeText} 開放下期搶號`
                 : `共 ${data.winners.filter((w) => Boolean(w.displayName)).length} 人中獎`}
@@ -763,17 +810,20 @@ export function DailyBingoPanel() {
                   setInspectedNumber(w.number);
                 }}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-bold tabular-nums cursor-pointer transition',
+                  'inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-bold font-numbers cursor-pointer active:scale-[0.96] transition-[transform,border-color,background-color] duration-150 ease-[var(--ease-out)]',
                   w.isMe
                     ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
                     : w.displayName
-                    ? 'border-amber-300/45 bg-amber-400/15 text-[#FDE68A]'
+                    ? 'border-amber-300/45 bg-amber-400/12 text-[#FDE68A]'
                     : 'border-white/10 bg-white/[0.03] text-slate-400'
                 )}
               >
                 <span className="font-black">#{w.number}</span>
                 <span className="text-[9.5px] opacity-85">{w.tierName}</span>
-                <span className="text-cyan-300">{w.diamonds}💎</span>
+                <span className="inline-flex items-center gap-0.5 text-cyan-300">
+                  {w.diamonds}
+                  <DiamondIcon className="w-2.5 h-2.5" />
+                </span>
               </button>
             ))}
           </div>
@@ -782,13 +832,18 @@ export function DailyBingoPanel() {
 
       {/* 5. 點擊號碼後的確認條／玩家檢視條 */}
       {pendingPickNumber !== null && (
-        <div className="rounded-xl border border-amber-300/65 bg-gradient-to-r from-amber-400/[0.16] via-amber-400/[0.08] to-black/50 px-3 py-2.5 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-xs font-black text-[#FDE68A] tabular-nums">
-              確定免費選擇第 {pendingPickNumber} 號？
-            </div>
-            <div className="text-[10.5px] text-slate-300">
-              每人每日限選 1 號，鎖定後不可更改
+        <div className="rounded-xl border border-amber-300/60 bg-gradient-to-r from-amber-400/[0.15] via-[#121a2d] to-[#0a0f1c] px-3 py-2.5 flex items-center justify-between gap-2.5 animate-in fade-in-0 zoom-in-[0.98] duration-150">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="inline-flex h-8 min-w-[38px] items-center justify-center rounded-lg bg-gradient-to-br from-[#FFF3C4] via-[#FDE68A] to-amber-400 px-2 font-numbers text-xs font-black text-[#120d02] shrink-0">
+              #{pendingPickNumber}
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-black text-[#FDE68A] font-numbers">
+                確定免費鎖定第 {pendingPickNumber} 號？
+              </div>
+              <div className="text-[10.5px] text-slate-300">
+                每人每日限選 1 號，鎖定後不可更改
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -796,7 +851,7 @@ export function DailyBingoPanel() {
               type="button"
               disabled={submitting}
               onClick={() => setPendingPickNumber(null)}
-              className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+              className="h-8 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 text-[11px] font-bold text-slate-300 [@media(hover:hover)]:hover:text-white active:scale-[0.96] transition-[transform,color] duration-150 cursor-pointer"
             >
               取消
             </button>
@@ -804,7 +859,7 @@ export function DailyBingoPanel() {
               type="button"
               disabled={submitting}
               onClick={handleConfirmPick}
-              className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-3.5 py-1.5 text-xs font-black text-[#120d02] shadow hover:brightness-105 disabled:opacity-50 cursor-pointer"
+              className="h-8 inline-flex items-center gap-1 rounded-lg border border-[#FFFBEB]/55 bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] px-3.5 text-xs font-black text-[#1a1103] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_14px_rgba(251,191,36,0.3)] [@media(hover:hover)]:hover:brightness-105 active:scale-[0.96] active:translate-y-[0.5px] disabled:opacity-50 transition-[transform,filter] duration-150 ease-[var(--ease-out)] cursor-pointer"
             >
               {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
               <span>確認選號</span>
@@ -814,13 +869,13 @@ export function DailyBingoPanel() {
       )}
 
       {inspectedNumber !== null && pendingPickNumber === null && (
-        <div className="rounded-xl border border-white/[0.12] bg-black/55 px-3 py-2 flex items-center justify-between gap-2 text-xs">
-          <div className="min-w-0">
-            <span className="font-black text-[#FDE68A] tabular-nums mr-2">
-              第 {inspectedNumber} 號
+        <div className="rounded-xl border border-white/[0.12] bg-[#070b14]/90 px-3 py-2 flex items-center justify-between gap-2 text-xs animate-in fade-in-0 duration-150">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <span className="inline-flex h-6 min-w-[34px] items-center justify-center rounded-md border border-amber-300/40 bg-amber-400/12 px-1.5 font-numbers text-[11px] font-black text-[#FDE68A] shrink-0">
+              #{inspectedNumber}
             </span>
             {inspectedPick ? (
-              <span className="text-slate-200">
+              <span className="text-slate-200 truncate">
                 藏家 <strong className="text-white">{inspectedPick.displayName}</strong>
                 <span className="ml-1.5 text-[10.5px] font-mono text-amber-200/80">
                   ({inspectedPick.memberCode})
@@ -830,59 +885,63 @@ export function DailyBingoPanel() {
               <span className="text-slate-400">尚未有人選中（空號）</span>
             )}
             {inspectedWin && (
-              <span className="ml-2 inline-flex items-center gap-0.5 rounded-full bg-amber-400/20 border border-amber-300/45 px-2 py-0.5 text-[10px] font-black text-[#FDE68A]">
-                🏆 {inspectedWin.tierName} {inspectedWin.diamonds}💎
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 border border-amber-300/45 px-2 py-0.5 text-[10px] font-black text-[#FDE68A] font-numbers">
+                <Trophy className="w-2.5 h-2.5 shrink-0" />
+                <span>{inspectedWin.tierName}</span>
+                <span className="inline-flex items-center gap-0.5 text-cyan-300">
+                  {inspectedWin.diamonds}
+                  <DiamondIcon className="w-2.5 h-2.5" />
+                </span>
               </span>
             )}
           </div>
           <button
             type="button"
             onClick={() => setInspectedNumber(null)}
-            className="text-[10.5px] text-slate-400 hover:text-white shrink-0 cursor-pointer"
+            aria-label="關閉號碼檢視"
+            className="flex h-6 w-6 items-center justify-center rounded-md text-slate-400 [@media(hover:hover)]:hover:bg-white/[0.06] [@media(hover:hover)]:hover:text-white active:scale-[0.92] transition-[transform,color,background-color] duration-150 shrink-0 cursor-pointer"
           >
-            關閉
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* 6. 盤面控制列：區間切換 + 圖例說明 + 隨機選號 */}
+      {/* 6. 盤面控制列：精密凹槽區間切換（含「我的號碼」位置提示點） + 精工隨機選號鍵 */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-        <div className="inline-flex items-center gap-1 rounded-xl bg-black/50 p-1 border border-white/[0.08]">
-          {ranges.map((r, idx) => (
-            <button
-              key={r.label}
-              type="button"
-              onClick={() => setActiveRangeIdx(idx)}
-              className={cn(
-                'rounded-lg px-3.5 sm:px-4 py-1 text-[11px] font-black font-mono tabular-nums transition-[background-color,color,border-color] duration-150 cursor-pointer',
-                activeRangeIdx === idx
-                  ? 'bg-amber-400/[0.18] text-[#FDE68A] border border-amber-300/50 shadow-[inset_0_1px_0_rgba(253,230,138,0.2)]'
-                  : 'text-slate-400 hover:text-white border border-transparent'
-              )}
-            >
-              {r.label}
-            </button>
-          ))}
+        <div className="inline-flex items-center gap-1 rounded-xl bg-[#060912] p-1 border border-white/[0.09] shadow-[inset_0_2px_5px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.05)]">
+          {ranges.map((r, idx) => {
+            const hasMine = idx === myRangeIdx;
+            const isActive = activeRangeIdx === idx;
+            return (
+              <button
+                key={r.label}
+                type="button"
+                onClick={() => setActiveRangeIdx(idx)}
+                className={cn(
+                  'relative h-7 rounded-lg px-3.5 text-[11px] font-black font-numbers active:scale-[0.96] transition-[transform,background-color,color,box-shadow,border-color] duration-150 ease-[var(--ease-out)] cursor-pointer border',
+                  isActive
+                    ? 'border-amber-300/55 bg-gradient-to-b from-amber-300/[0.22] via-amber-400/[0.11] to-[#121829] text-[#FDE68A] shadow-[inset_0_1px_0_rgba(253,230,138,0.45),0_2px_8px_rgba(0,0,0,0.55)]'
+                    : 'border-transparent text-slate-400 [@media(hover:hover)]:hover:text-white [@media(hover:hover)]:hover:bg-white/[0.05]'
+                )}
+              >
+                <span>{r.label}</span>
+                {hasMine && (
+                  <span
+                    aria-label="我的號碼在此區間"
+                    className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#FDE68A] shadow-[0_0_6px_rgba(253,230,138,0.85)] ring-2 ring-[#060912]"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex items-center gap-2.5 text-[10.5px] text-slate-400">
-          <span className="hidden sm:inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-sm border border-white/25 bg-white/[0.06]" />
-            <span>可選</span>
-          </span>
-          <span className="hidden sm:inline-flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-400/80" />
-            <span>已搶（點看藏家）</span>
-          </span>
-          <span className="hidden sm:inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-sm bg-gradient-to-r from-[#FDE68A] to-amber-400" />
-            <span>我的號碼</span>
-          </span>
+        <div className="flex items-center gap-2 text-[10.5px] text-slate-400">
           {data.status === 'open' && !data.myNumber && (
             <button
               type="button"
               onClick={handleRandomPick}
-              className="inline-flex items-center gap-1 rounded-lg border border-amber-300/45 bg-amber-400/15 hover:bg-amber-400/25 active:scale-[0.96] px-2.5 py-1 text-[11px] font-black text-[#FDE68A] transition cursor-pointer"
+              className="h-9 inline-flex items-center gap-1.5 rounded-xl border border-amber-300/50 bg-gradient-to-b from-amber-300/[0.2] via-amber-400/[0.1] to-[#111728] shadow-[inset_0_1px_0_rgba(253,230,138,0.45),inset_0_-1px_0_rgba(0,0,0,0.5),0_3px_10px_rgba(0,0,0,0.5)] [@media(hover:hover)]:hover:border-amber-300/75 [@media(hover:hover)]:hover:from-amber-300/[0.28] active:scale-[0.96] active:translate-y-[0.5px] px-3.5 text-[11.5px] font-black text-[#FDE68A] transition-[transform,background-color,border-color,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer"
               title="隨機幫我挑一個空號"
             >
               <Dices className="w-3.5 h-3.5" />
@@ -892,9 +951,9 @@ export function DailyBingoPanel() {
         </div>
       </div>
 
-      {/* 7. 50 格曜石數字矩陣盤面 */}
-      <div className="rounded-xl border border-white/[0.07] bg-black/35 p-2 sm:p-2.5 shadow-[inset_0_2px_12px_rgba(0,0,0,0.55)]">
-        <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
+      {/* 7. 50 格精工曜石按鍵矩陣盤面（立體斜面高光可選鍵 × 內凹已搶格 × 18K 香檳金銘牌我的號碼） */}
+      <div className="rounded-xl border border-white/[0.09] bg-[#060a13] p-2.5 shadow-[inset_0_2px_10px_rgba(0,0,0,0.75)] space-y-2.5">
+        <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5 sm:gap-2">
           {Array.from(
             { length: activeRange.end - activeRange.start + 1 },
             (_, i) => activeRange.start + i
@@ -911,18 +970,18 @@ export function DailyBingoPanel() {
                 type="button"
                 onClick={() => handleCellClick(num)}
                 className={cn(
-                  'relative h-9 sm:h-9 rounded-lg border text-xs font-mono font-black tabular-nums transition-[transform,border-color,background-color,box-shadow,color] duration-150 ease-out-expo active:scale-[0.94] cursor-pointer flex items-center justify-center select-none',
+                  'relative h-9 rounded-[10px] border text-xs font-numbers font-black transition-[transform,border-color,background-color,box-shadow,color] duration-150 ease-[var(--ease-out)] active:scale-[0.94] active:translate-y-[1px] cursor-pointer flex items-center justify-center select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A]/70',
                   winInfo
-                    ? 'border-amber-300 bg-gradient-to-b from-amber-300/35 to-amber-500/15 text-[#FFFBEB] ring-1 ring-amber-300/70 shadow-[0_0_14px_rgba(251,191,36,0.4)]'
+                    ? 'border-[#FDE68A] bg-gradient-to-b from-amber-300/35 via-amber-500/18 to-[#171207] text-[#FFFBEB] shadow-[inset_0_1px_0_rgba(255,251,235,0.6),0_0_16px_rgba(251,191,36,0.38)]'
                     : isMine
-                    ? 'border-[#FFFBEB]/80 bg-gradient-to-br from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] shadow-[0_0_18px_rgba(251,191,36,0.45)]'
+                    ? 'border-[#FFFBEB]/85 bg-gradient-to-b from-[#FFF7D6] via-[#FDE68A] to-[#D99B26] text-[#1a1103] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-2px_0_rgba(146,64,14,0.45),0_4px_16px_rgba(251,191,36,0.38)]'
                     : isPending
-                    ? 'border-amber-300 bg-amber-400/25 text-[#FDE68A] scale-[1.04] shadow-[0_0_14px_rgba(251,191,36,0.28)]'
+                    ? 'border-[#FDE68A] bg-gradient-to-b from-amber-300/30 via-amber-400/15 to-[#12192c] text-[#FFFBEB] -translate-y-[1px] shadow-[inset_0_1px_0_rgba(255,251,235,0.55),0_4px_14px_rgba(251,191,36,0.28)]'
                     : picked
                     ? isInspected
-                      ? 'border-amber-300/70 bg-white/[0.11] text-amber-200'
-                      : 'border-white/[0.05] bg-white/[0.045] text-slate-500 hover:border-amber-300/35 hover:text-slate-200'
-                    : 'border-white/[0.09] bg-[#0e1526]/85 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:border-amber-300/60 hover:bg-amber-400/[0.12] hover:text-[#FDE68A]'
+                      ? 'border-amber-300/65 bg-gradient-to-b from-amber-400/[0.16] to-[#0b1120] text-[#FDE68A] shadow-[inset_0_1px_0_rgba(253,230,138,0.35)]'
+                      : 'border-white/[0.04] bg-[#080d18] text-slate-500/80 shadow-[inset_0_2px_5px_rgba(0,0,0,0.75)] [@media(hover:hover)]:hover:border-amber-300/35 [@media(hover:hover)]:hover:text-slate-200'
+                    : 'border-white/[0.1] border-t-white/[0.18] bg-gradient-to-b from-[#18223a] via-[#10182b] to-[#0b1120] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-1.5px_0_rgba(0,0,0,0.65),0_2px_5px_rgba(0,0,0,0.5)] [@media(hover:hover)]:hover:-translate-y-[1px] [@media(hover:hover)]:hover:border-amber-300/60 [@media(hover:hover)]:hover:from-amber-300/[0.18] [@media(hover:hover)]:hover:via-[#151e34] [@media(hover:hover)]:hover:to-[#0d1424] [@media(hover:hover)]:hover:text-[#FDE68A] [@media(hover:hover)]:hover:shadow-[inset_0_1px_0_rgba(253,230,138,0.45),0_5px_12px_rgba(0,0,0,0.65)] active:shadow-[inset_0_2px_5px_rgba(0,0,0,0.8)]'
                 )}
                 title={
                   picked
@@ -930,18 +989,41 @@ export function DailyBingoPanel() {
                     : `第 ${num} 號（可選擇）`
                 }
               >
-                <span>{num}</span>
+                <span className={cn(isMine && 'drop-shadow-[0_1px_0_rgba(255,255,255,0.45)]')}>
+                  {num}
+                </span>
                 {picked && !isMine && !winInfo && (
-                  <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-400/80" />
+                  <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#FDE68A]/85 shadow-[0_0_5px_rgba(253,230,138,0.65)]" />
                 )}
                 {winInfo && (
-                  <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-300 text-[#120d02] text-[8px] font-black flex items-center justify-center shadow">
-                    ★
+                  <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-gradient-to-b from-[#FFF7D6] to-[#E0A326] text-[#1a1103] flex items-center justify-center shadow-[0_2px_6px_rgba(0,0,0,0.6)]">
+                    <Star className="w-2 h-2 fill-current" />
                   </span>
                 )}
               </button>
             );
           })}
+        </div>
+
+        {/* 盤面內置精簡圖例（與實體立體鍵帽視覺呼應） */}
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06] text-[10.5px] text-slate-400">
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-[4px] border border-white/20 bg-gradient-to-b from-[#1b2640] to-[#0b1120] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]" />
+              <span>可選</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#FDE68A]/85 shadow-[0_0_5px_rgba(253,230,138,0.65)]" />
+              <span>已搶（點擊看藏家）</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-[4px] border border-[#FFFBEB]/60 bg-gradient-to-b from-[#FFF7D6] via-[#FDE68A] to-[#D99B26]" />
+              <span>我的號碼</span>
+            </span>
+          </div>
+          <span className="hidden sm:inline font-numbers text-[10px] text-slate-500">
+            顯示 {activeRange.start}–{activeRange.end} / {totalNumbers}
+          </span>
         </div>
       </div>
 
@@ -949,7 +1031,7 @@ export function DailyBingoPanel() {
       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[10.5px] text-slate-400">
         <span className="inline-flex items-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          <span className="tabular-nums">
+          <span className="font-numbers">
             {isOvernightOpen ? '每晚' : '每日'} {openTimeText} 開放搶號 · {cutoffTimeText} 截單 · {drawTimeText} 準時開獎
           </span>
         </span>

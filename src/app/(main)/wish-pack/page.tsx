@@ -48,9 +48,10 @@ import {
   type SharedPoolAverages,
   type WishPackRtpConfig
 } from '@/lib/wish-pack-math';
-import { WishCardDetailModal,type UnifiedWishCard } from '@/components/wish-pack/WishCardDetailModal';
-import { WishPackGuideModal,WISHPACK_GUIDE_DISMISSED_KEY } from '@/components/wish-pack/WishPackGuideModal';
+import type { UnifiedWishCard } from '@/components/wish-pack/WishCardDetailModal';
 import type { WishDrawResponseData } from '@/components/wish-pack/WishPackOpeningModal';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
+import { PLACEHOLDER_CARD_IMAGE } from '@/lib/placeholders';
 import type {
   WishCatalogCard,
   WishDifficulty,
@@ -59,12 +60,30 @@ import type {
   WishUserEnergyState,
 } from '@/types/wish-pack';
 
+const WISHPACK_GUIDE_DISMISSED_KEY = 'pcarder_wishpack_guide_dismissed_v2';
+
+function handleCardImgError(e: React.SyntheticEvent<HTMLImageElement>) {
+  const el = e.currentTarget;
+  if (!el.dataset.fb) {
+    el.dataset.fb = '1';
+    el.src = PLACEHOLDER_CARD_IMAGE;
+  }
+}
+
 const PurchasePointsDialog = dynamic(
   () => import('@/components/purchase-points-dialog').then((m) => m.PurchasePointsDialog),
   { ssr: false }
 );
 const WishPackOpeningModal = dynamic(
   () => import('@/components/wish-pack/WishPackOpeningModal').then((m) => m.WishPackOpeningModal),
+  { ssr: false }
+);
+const WishCardDetailModal = dynamic(
+  () => import('@/components/wish-pack/WishCardDetailModal').then((m) => m.WishCardDetailModal),
+  { ssr: false }
+);
+const WishPackGuideModal = dynamic(
+  () => import('@/components/wish-pack/WishPackGuideModal').then((m) => m.WishPackGuideModal),
   { ssr: false }
 );
 
@@ -132,6 +151,7 @@ function getEffectiveSinglePriceRange(
 function WishPackSniperPageContent() {
   const auth = useAuth();
   const { user } = useUser();
+  const { userProfile } = useUserProfile();
   const searchParams = useSearchParams();
 
   // === 核心資料 ===
@@ -140,8 +160,12 @@ function WishPackSniperPageContent() {
   const [sharedPools, setSharedPools] = useState<WishSharedPoolItem[]>([]);
   const [rtpConfig, setRtpConfig] = useState<WishPackRtpConfig>(DEFAULT_WISH_PACK_RTP);
   const [userState, setUserState] = useState<WishUserEnergyState | null>(null);
-  const [userPoints, setUserPoints] = useState<number | null>(null);
-  const [userBonusPoints, setUserBonusPoints] = useState<number | null>(null);
+  const [apiUserPoints, setUserPoints] = useState<number | null>(null);
+  const [apiUserBonusPoints, setUserBonusPoints] = useState<number | null>(null);
+  // 即時同步全站 UserProfileProvider 餘額（在頂部 Header 儲值後無需重整即可開抽）
+  const userPoints = typeof userProfile?.points === 'number' ? userProfile.points : apiUserPoints;
+  const userBonusPoints =
+    typeof userProfile?.bonusPoints === 'number' ? userProfile.bonusPoints : apiUserBonusPoints;
   const [userLockQuota, setUserLockQuota] = useState<{
     userLevel: string;
     dailyFreeQuota: number;
@@ -1322,7 +1346,7 @@ function WishPackSniperPageContent() {
           {primaryCard && (
             <div className="flex items-center gap-3 rounded-xl border border-amber-300/35 bg-white/[0.03] p-2.5">
               <div className="h-16 w-12 rounded-lg bg-black/50 border border-white/10 overflow-hidden shrink-0">
-                <img src={primaryCard.imageUrl} alt={primaryCard.title} className="h-full w-full object-contain" referrerPolicy="no-referrer" />
+                <img src={primaryCard.imageUrl} alt={primaryCard.title} onError={handleCardImgError} className="h-full w-full object-contain" referrerPolicy="no-referrer" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-bold text-white line-clamp-2">{primaryCard.title}</div>
@@ -1435,6 +1459,7 @@ function WishPackSniperPageContent() {
                 <img
                   src={primaryCard.imageUrl}
                   alt={primaryCard.title}
+                  onError={handleCardImgError}
                   className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-105"
                   referrerPolicy="no-referrer"
                 />
@@ -1513,6 +1538,7 @@ function WishPackSniperPageContent() {
                         <img
                           src={card.imageUrl}
                           alt={card.title}
+                          onError={handleCardImgError}
                           className="h-full w-full object-contain"
                           referrerPolicy="no-referrer"
                         />
@@ -1535,6 +1561,7 @@ function WishPackSniperPageContent() {
                       <img
                         src={selectedCards[0].imageUrl}
                         alt={selectedCards[0].title}
+                        onError={handleCardImgError}
                         className="h-8 w-6 rounded border border-amber-300/50 bg-black/60 object-contain shrink-0"
                         referrerPolicy="no-referrer"
                       />
@@ -1553,6 +1580,7 @@ function WishPackSniperPageContent() {
                       <img
                         src={selectedCards[1].imageUrl}
                         alt={selectedCards[1].title}
+                        onError={handleCardImgError}
                         className="h-8 w-6 rounded border border-slate-300/45 bg-black/60 object-contain shrink-0"
                         referrerPolicy="no-referrer"
                       />
@@ -1639,7 +1667,7 @@ function WishPackSniperPageContent() {
                         onClick={() => setDetailCard(card)}
                         className="h-9 w-7 shrink-0 overflow-hidden rounded-md border border-white/10 bg-black/50 cursor-pointer"
                       >
-                        <img src={card.imageUrl} alt={card.title} className="h-full w-full object-contain" referrerPolicy="no-referrer" />
+                        <img src={card.imageUrl} alt={card.title} onError={handleCardImgError} className="h-full w-full object-contain" referrerPolicy="no-referrer" />
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="text-[11px] font-bold text-white truncate leading-tight">{card.title}</div>
@@ -2483,6 +2511,7 @@ function WishPackSniperPageContent() {
                               src={card.imageUrl}
                               alt={card.title}
                               loading="lazy"
+                              onError={handleCardImgError}
                               className="max-h-full max-w-full h-full w-full object-contain drop-shadow-[0_14px_22px_rgba(0,0,0,0.82)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:scale-[1.035]"
                               referrerPolicy="no-referrer"
                             />
@@ -2645,6 +2674,7 @@ function WishPackSniperPageContent() {
                     key={c.id}
                     src={c.imageUrl}
                     alt=""
+                    onError={handleCardImgError}
                     className="h-10 w-7.5 rounded-md border border-amber-300/45 bg-[#050811] object-contain shadow-md"
                     referrerPolicy="no-referrer"
                   />
@@ -2722,22 +2752,24 @@ function WishPackSniperPageContent() {
         </div>
       )}
 
-      {/* === 卡片詳情 Modal（3D 看背卡 / 鎖卡 5 分鐘 / P+ 免費兌換）=== */}
-      <WishCardDetailModal
-        card={detailCard}
-        onClose={() => setDetailCard(null)}
-        isSelected={detailCard ? selectedIds.includes(detailCard.id) : false}
-        isDuelMode={playMode === 'duel'}
-        onSelectCard={(c) => handleSelectCard(c, true)}
-        isReservedByOther={Boolean(detailCard && isReservationActive(detailCard.reservedUntil) && !detailCard.reservedByMe)}
-        isReservedByMe={Boolean(detailCard?.reservedByMe)}
-        lockingId={lockingId}
-        onLockCard={handleLockCard}
-        userLockQuota={userLockQuota}
-        userBonusPoints={userBonusPoints}
-        redeemingId={redeemingId}
-        onRedeemCard={(c) => setRedeemConfirmCard(c)}
-      />
+      {/* === 卡片詳情 Modal（按需掛載，未點開 0 JS）=== */}
+      {detailCard && (
+        <WishCardDetailModal
+          card={detailCard}
+          onClose={() => setDetailCard(null)}
+          isSelected={selectedIds.includes(detailCard.id)}
+          isDuelMode={playMode === 'duel'}
+          onSelectCard={(c) => handleSelectCard(c, true)}
+          isReservedByOther={Boolean(isReservationActive(detailCard.reservedUntil) && !detailCard.reservedByMe)}
+          isReservedByMe={Boolean(detailCard.reservedByMe)}
+          lockingId={lockingId}
+          onLockCard={handleLockCard}
+          userLockQuota={userLockQuota}
+          userBonusPoints={userBonusPoints}
+          redeemingId={redeemingId}
+          onRedeemCard={(c) => setRedeemConfirmCard(c)}
+        />
+      )}
 
       {/* === P+ 紅利免費兌換確認視窗 === */}
       {redeemConfirmCard && (
@@ -2818,7 +2850,7 @@ function WishPackSniperPageContent() {
                   >
                     <div className="aspect-[3/4] w-full rounded-lg bg-black/50 overflow-hidden flex items-center justify-center p-1">
                       {item.imageUrl ? (
-                        <img src={item.imageUrl} alt={item.title} className="h-full w-full object-contain" referrerPolicy="no-referrer" />
+                        <img src={item.imageUrl} alt={item.title} onError={handleCardImgError} className="h-full w-full object-contain" referrerPolicy="no-referrer" />
                       ) : (
                         <Sparkles className="h-6 w-6 text-amber-300/40" />
                       )}
@@ -2905,6 +2937,7 @@ function WishPackSniperPageContent() {
                                 <img
                                   src={pc.imageUrl}
                                   alt={pc.title}
+                                  onError={handleCardImgError}
                                   className="h-full w-full object-contain"
                                   referrerPolicy="no-referrer"
                                 />
@@ -2977,56 +3010,60 @@ function WishPackSniperPageContent() {
         </div>
       )}
 
-      {/* === 三步驟橫向圖像玩法說明跳窗（首次進入自動彈出，可勾選不再顯示；點右上「玩法說明」亦可重開）=== */}
-      <WishPackGuideModal open={showGuideModal} onClose={handleCloseGuideModal} />
+      {/* === 三步驟橫向圖像玩法說明跳窗（按需掛載，未顯示 0 JS）=== */}
+      {showGuideModal && (
+        <WishPackGuideModal open={showGuideModal} onClose={handleCloseGuideModal} />
+      )}
 
-      {/* === 五階段開卡儀式彈窗 === */}
-      <WishPackOpeningModal
-        open={openingModalOpen}
-        onClose={() => {
-          setOpeningModalOpen(false);
-          if (pendingRemoveIdsRef.current.length > 0) {
-            const removeSet = new Set(pendingRemoveIdsRef.current);
-            pendingRemoveIdsRef.current = [];
-            setSelectedIds((prev) => {
-              const next = prev.filter((id) => !removeSet.has(id));
-              if (next.length === 0) setMobileSheetOpen(false);
-              return next;
-            });
+      {/* === 五階段開卡儀式彈窗（按需掛載，進入自選卡池不預載 2500+ 行開卡動畫 JS）=== */}
+      {openingModalOpen && (
+        <WishPackOpeningModal
+          open={openingModalOpen}
+          onClose={() => {
+            setOpeningModalOpen(false);
+            if (pendingRemoveIdsRef.current.length > 0) {
+              const removeSet = new Set(pendingRemoveIdsRef.current);
+              pendingRemoveIdsRef.current = [];
+              setSelectedIds((prev) => {
+                const next = prev.filter((id) => !removeSet.has(id));
+                if (next.length === 0) setMobileSheetOpen(false);
+                return next;
+              });
+            }
+            loadCatalog();
+          }}
+          sport={activeSport}
+          topCard={primaryCard}
+          selectedCount={selectedCards.length}
+          singlePrice={calculation?.singlePrice || 0}
+          probAPct={
+            calculation
+              ? Math.round((activeDifficulty === 'beginner' ? calculation.probB : calculation.probA) * 1000) / 10
+              : 0
           }
-          loadCatalog();
-        }}
-        sport={activeSport}
-        topCard={primaryCard}
-        selectedCount={selectedCards.length}
-        singlePrice={calculation?.singlePrice || 0}
-        probAPct={
-          calculation
-            ? Math.round((activeDifficulty === 'beginner' ? calculation.probB : calculation.probA) * 1000) / 10
-            : 0
-        }
-        tierLabel={
-          playMode === 'duel'
-            ? '直球對決（100% 池內出卡）'
-            : activeDifficulty === 'beginner'
-            ? '小資精選目標'
-            : '頂級 A 賞目標'
-        }
-        singleDrawOnly={playMode === 'duel'}
-        energyPerMiss={calculation?.energyPerMiss ?? 0}
-        energyRatePct={Math.round((rtpConfig.energyRate ?? 0.1) * 100)}
-        selectedCardProbs={calculation?.cards || []}
-        selectedCards={selectedCards}
-        initialDrawCount={openingInitialCount}
-        userPoints={userPoints}
-        userBonusPoints={userBonusPoints}
-        onExecuteDraw={executeWishDraw}
-        onGoTopUp={(shortfall) => {
-          setOpeningModalOpen(false);
-          setTopUpShortfall(shortfall);
-          setTopUpOpen(true);
-        }}
-      />
+          tierLabel={
+            playMode === 'duel'
+              ? '直球對決（100% 池內出卡）'
+              : activeDifficulty === 'beginner'
+              ? '小資精選目標'
+              : '頂級 A 賞目標'
+          }
+          singleDrawOnly={playMode === 'duel'}
+          energyPerMiss={calculation?.energyPerMiss ?? 0}
+          energyRatePct={Math.round((rtpConfig.energyRate ?? 0.1) * 100)}
+          selectedCardProbs={calculation?.cards || []}
+          selectedCards={selectedCards}
+          initialDrawCount={openingInitialCount}
+          userPoints={userPoints}
+          userBonusPoints={userBonusPoints}
+          onExecuteDraw={executeWishDraw}
+          onGoTopUp={(shortfall) => {
+            setOpeningModalOpen(false);
+            setTopUpShortfall(shortfall);
+            setTopUpOpen(true);
+          }}
+        />
+      )}
 
       {/* === 儲值鑽石彈窗 === */}
       {topUpOpen && (

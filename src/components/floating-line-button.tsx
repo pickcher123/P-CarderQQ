@@ -96,11 +96,13 @@ export function FloatingLineButton({ systemConfig }: { systemConfig: SystemConfi
 
   return (
     <>
-      <AiSupportWidget
-        open={isAiChatOpen}
-        onClose={() => setIsAiChatOpen(false)}
-        supportLineUrl={supportLineUrl}
-      />
+      {isAiChatOpen && (
+        <AiSupportWidget
+          open={isAiChatOpen}
+          onClose={() => setIsAiChatOpen(false)}
+          supportLineUrl={supportLineUrl}
+        />
+      )}
       <div
         className={cn(
           'fixed z-40 flex flex-col items-end gap-2 pointer-events-auto select-none',

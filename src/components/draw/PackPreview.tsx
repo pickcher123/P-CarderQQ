@@ -1,8 +1,9 @@
 'use client';
 
 import { useState,useEffect } from 'react';
-import { doc } from 'firebase/firestore';
-import { useUser,useFirestore,useDoc,useMemoFirebase } from '@/firebase';
+import dynamic from 'next/dynamic';
+import { useUser,useFirestore } from '@/firebase';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
 import {
   CURRENT_TERMS_VERSION,
   hasLocalLegalConsent,
@@ -17,8 +18,12 @@ import { CardPool } from '@/types/draw';
 import Link from 'next/link';
 import { Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle,DialogTrigger } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { PromoRedeemModal } from '@/components/events/PromoRedeemModal';
 import { getEffectiveTicketCount } from '@/lib/promo-draw-service';
+
+const PromoRedeemModal = dynamic(
+    () => import('@/components/events/PromoRedeemModal').then((m) => m.PromoRedeemModal),
+    { ssr: false }
+);
 
 export function PackPreview({
     cardPool,
@@ -56,11 +61,7 @@ export function PackPreview({
 
     const { user } = useUser();
     const firestore = useFirestore();
-    const userProfileRef = useMemoFirebase(
-        () => (firestore && user ? doc(firestore, 'users', user.uid) : null),
-        [firestore, user]
-    );
-    const { data: userProfile } = useDoc<any>(userProfileRef);
+    const { userProfile } = useUserProfile();
     const hasSavedLegalConsent = Boolean(
         user &&
             (userProfile?.termsAcceptedVersion === CURRENT_TERMS_VERSION ||
@@ -511,17 +512,19 @@ export function PackPreview({
                 </div>
             </div>
 
-            {/* 活動兌換券領取彈窗 */}
-            <PromoRedeemModal 
-                open={isPromoModalOpen} 
-                initialTab="redeem"
-                onOpenChange={(open) => {
-                    setIsPromoModalOpen(open);
-                    if (!open) {
-                        setLocalRefresh(prev => prev + 1);
-                    }
-                }} 
-            />
+            {/* 活動兌換券領取彈窗（按需掛載，未開啟 0 JS） */}
+            {isPromoModalOpen && (
+                <PromoRedeemModal 
+                    open={isPromoModalOpen} 
+                    initialTab="redeem"
+                    onOpenChange={(open) => {
+                        setIsPromoModalOpen(open);
+                        if (!open) {
+                            setLocalRefresh(prev => prev + 1);
+                        }
+                    }} 
+                />
+            )}
         </div>
     );
 }

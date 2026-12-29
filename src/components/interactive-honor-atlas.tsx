@@ -2,22 +2,16 @@
 
 import React,{ useState,useMemo,useEffect,useRef } from 'react';
 import { motion,AnimatePresence } from 'framer-motion';
-import confetti from 'canvas-confetti';
 import {
   Crown,Star,Shield,Lock,
   CheckCircle2,
-  ChevronRight,
   Zap,
   Gift,Percent,
-  Sliders,
-  RotateCcw,
   Sparkle,
   Truck
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Slider } from '@/components/ui/slider';
-import { RefinedPoints } from '@/components/ui/refined-points';
+import { DiamondIcon } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import type { LevelBenefit } from '@/types/system';
@@ -287,11 +281,6 @@ export function InteractiveHonorAtlas({
     });
   }, [configuredBenefits]);
 
-  const maxTierThreshold = useMemo(() => {
-    const lastThreshold = effectiveTiers[effectiveTiers.length - 1]?.threshold ?? 2000000;
-    return Math.max(100000, lastThreshold);
-  }, [effectiveTiers]);
-
   // 當前用戶所在的階級 index
   const userLevelIndex = useMemo(() => {
     const idx = effectiveTiers.findIndex(t => t.level === currentLevel);
@@ -301,6 +290,9 @@ export function InteractiveHonorAtlas({
   // 目前被點選檢視的階級（預設跟隨使用者真實階級，直到手動點選其他節點）
   const [selectedTierIndex, setSelectedTierIndex] = useState<number>(userLevelIndex);
   const hasManuallySelectedRef = useRef(false);
+  const trackScrollRef = useRef<HTMLDivElement | null>(null);
+  const tierNodeRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const hasInitialCenteredRef = useRef(false);
 
   useEffect(() => {
     if (!hasManuallySelectedRef.current) {
@@ -308,31 +300,32 @@ export function InteractiveHonorAtlas({
     }
   }, [userLevelIndex]);
 
+  // 手機／窄螢幕水平捲動時自動將選中（或目前）階級置於軌道中央（不觸發整頁垂直捲動）
+  useEffect(() => {
+    const container = trackScrollRef.current;
+    const node = tierNodeRefs.current[selectedTierIndex];
+    if (!container || !node) return;
+    if (container.scrollWidth <= container.clientWidth + 4) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const nodeRect = node.getBoundingClientRect();
+    const nodeCenterInScroll =
+      container.scrollLeft + (nodeRect.left - containerRect.left) + nodeRect.width / 2;
+    const targetLeft = Math.max(0, nodeCenterInScroll - container.clientWidth / 2);
+
+    container.scrollTo({
+      left: targetLeft,
+      behavior: hasInitialCenteredRef.current ? 'smooth' : 'auto',
+    });
+    hasInitialCenteredRef.current = true;
+  }, [selectedTierIndex, effectiveTiers.length]);
+
   const handleSelectTier = (idx: number) => {
     hasManuallySelectedRef.current = true;
     setSelectedTierIndex(idx);
   };
 
-  // 視圖模式：'pathway' (星軌天梯動態圖譜) vs 'cards' (全像階級卡冊)
-  const [viewMode, setViewMode] = useState<'pathway' | 'cards'>('pathway');
-
-  // 晉級試算器（模擬追加消費鑽石）
-  const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
-  const [simulatedExtraSpend, setSimulatedExtraSpend] = useState<number>(0);
-
-  // 試算後的總累計消費
-  const effectiveSpent = totalSpent + simulatedExtraSpend;
-
-  // 試算後達到的最高階級
-  const simulatedLevelIndex = useMemo(() => {
-    let maxIdx = 0;
-    for (let i = 0; i < effectiveTiers.length; i++) {
-      if (effectiveSpent >= effectiveTiers[i].threshold) {
-        maxIdx = i;
-      }
-    }
-    return maxIdx;
-  }, [effectiveTiers, effectiveSpent]);
+  const effectiveSpent = totalSpent;
 
   // 當前聚焦的階級資料
   const activeTier = effectiveTiers[selectedTierIndex] || effectiveTiers[0];
@@ -356,165 +349,34 @@ export function InteractiveHonorAtlas({
     return Math.max(0, nextTier.threshold - effectiveSpent);
   }, [nextTier, effectiveSpent]);
 
-  // 觸發慶祝特效
+  // 觸發慶祝特效（按需動態載入 canvas-confetti，未點擊 0 JS）
   const triggerConfetti = (e?: React.MouseEvent) => {
     const rect = e?.currentTarget.getBoundingClientRect();
     const x = rect ? (rect.left + rect.width / 2) / window.innerWidth : 0.5;
     const y = rect ? (rect.top + rect.height / 2) / window.innerHeight : 0.5;
 
-    confetti({
-      particleCount: 50,
-      spread: 70,
-      origin: { x, y }
-    });
+    import('canvas-confetti')
+      .then(({ default: confetti }) => {
+        confetti({
+          particleCount: 50,
+          spread: 70,
+          origin: { x, y },
+        });
+      })
+      .catch(() => {});
   };
 
   return (
     <div className="space-y-6 select-none">
+      {/* 🚀 主視覺區域：一體化無框 VIP 階級與星軌天梯 */}
+      <div className="relative">
+          {/* 極克制的頂部香檳微光（不設內層 overflow-hidden，避免在手機版裁出矩形光暈邊界） */}
+          <div
+            className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[320px] sm:w-[460px] h-44 rounded-full blur-[96px] opacity-20 transition-colors duration-500"
+            style={{ backgroundColor: activeTier.glowColor }}
+          />
 
-      {/* 🧮 晉升模擬器展開面板 */}
-      <AnimatePresence>
-        {isSimulatorOpen && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.25 }}
-            className="overflow-hidden"
-          >
-            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-cyan-950/40 via-slate-950 to-slate-900 border border-cyan-500/40 shadow-[0_0_25px_rgba(6,182,212,0.15)] space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                    <Sliders className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-black text-white flex items-center gap-2">
-                      <span>晉級榮耀模擬器</span>
-                      <span className="text-[10px] font-mono font-bold text-cyan-300 bg-cyan-500/15 px-2 py-0.5 rounded-full border border-cyan-500/30">
-                        SIMULATION
-                      </span>
-                    </h4>
-                    <p className="text-[11px] text-slate-400">
-                      模擬增加消費額，即時預覽圖譜星軌點亮狀態與未來可解鎖特權
-                    </p>
-                  </div>
-                </div>
-
-                {simulatedExtraSpend > 0 && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setSimulatedExtraSpend(0)}
-                    className="h-7 px-2 text-[11px] text-slate-400 hover:text-white flex items-center gap-1 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    重設歸零
-                  </Button>
-                )}
-              </div>
-
-              {/* 滑桿與快捷加額按鈕 */}
-              <div className="space-y-3 bg-slate-900/80 p-3 sm:p-4 rounded-xl border border-white/5">
-                <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-slate-400">模擬追加消費：</span>
-                  <span className="text-cyan-300 font-bold text-sm sm:text-base">
-                    +{simulatedExtraSpend.toLocaleString()} 💎 鑽石
-                  </span>
-                </div>
-
-                <Slider
-                  value={[simulatedExtraSpend]}
-                  max={maxTierThreshold}
-                  step={5000}
-                  onValueChange={(vals) => setSimulatedExtraSpend(vals[0] || 0)}
-                  className="py-1"
-                />
-
-                {/* 快捷點選加額按鈕 */}
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <span className="text-[11px] text-slate-400 mr-1">快捷試算：</span>
-                  {[
-                    { label: '+1萬', val: 10000 },
-                    { label: '+5萬', val: 50000 },
-                    { label: '+10萬', val: 100000 },
-                    { label: '+50萬', val: 500000 },
-                    { label: '+100萬', val: 1000000 },
-                    { label: '直達卡神', val: Math.max(0, maxTierThreshold - totalSpent) }
-                  ].map(btn => (
-                    <button
-                      key={btn.label}
-                      type="button"
-                      onClick={() => {
-                        setSimulatedExtraSpend(btn.val);
-                        const matchedTier = [...effectiveTiers].reverse().find(t => (totalSpent + btn.val) >= t.threshold);
-                        handleSelectTier(matchedTier ? effectiveTiers.indexOf(matchedTier) : 0);
-                      }}
-                      className={cn(
-                        "text-[11px] font-mono px-2 py-0.5 rounded-lg border transition-all cursor-pointer",
-                        simulatedExtraSpend === btn.val
-                          ? "bg-cyan-500 text-slate-950 font-bold border-cyan-400 shadow-sm"
-                          : "bg-slate-800/80 hover:bg-slate-700 text-slate-300 border-slate-700"
-                      )}
-                    >
-                      {btn.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 試算結果比對條 */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block">目前實際累計</span>
-                  <div className="mt-0.5">
-                    <RefinedPoints value={totalSpent} currency="diamond" size="sm" showIcon variant="solid" />
-                  </div>
-                  <span className="text-[10px] text-slate-400 block mt-0.5">
-                    ({currentLevel})
-                  </span>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-cyan-950/50 border border-cyan-500/30">
-                  <span className="text-[10px] text-cyan-300 block">模擬預計累計</span>
-                  <div className="mt-0.5">
-                    <RefinedPoints value={effectiveSpent} currency="diamond" size="sm" showIcon variant="luxury" />
-                  </div>
-                  <span className="text-[10px] text-cyan-300 block mt-0.5">
-                    ({effectiveTiers[simulatedLevelIndex]?.level})
-                  </span>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/30">
-                  <span className="text-[10px] text-amber-300 block">預估返還紅利</span>
-                  <div className="mt-0.5">
-                    <RefinedPoints 
-                      value={Math.floor((effectiveSpent * (effectiveTiers[simulatedLevelIndex]?.rate || 0)) / 100)} 
-                      currency="pplus" 
-                      size="sm" 
-                      prefix="+" 
-                      suffix="點" 
-                      variant="luxury" 
-                    />
-                  </div>
-                  <span className="text-[10px] text-amber-300/80 block mt-0.5">
-                    (享 {effectiveTiers[simulatedLevelIndex]?.rate || 0}% 回饋率)
-                  </span>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* 🚀 主視覺區域：星軌天梯動態圖譜 (Pathway View) OR 卡冊全覽 (Cards View) */}
-      {viewMode === 'pathway' ? (
-        <div className="relative p-4 sm:p-6 md:p-8 rounded-[1.75rem] bg-gradient-to-b from-[#0e1424] via-[#090d17] to-[#060810] border border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.6)] backdrop-blur-2xl overflow-hidden">
-          {/* 背景高科技光暈微網格 */}
-          <div className="absolute inset-0 bg-[linear-gradient(to_right,#1f293d15_1px,transparent_1px),linear-gradient(to_bottom,#1f293d15_1px,transparent_1px)] bg-[size:28px_28px] pointer-events-none" />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-3xl h-64 bg-amber-400/[0.04] blur-[100px] pointer-events-none" />
-
-          {/* 🌟 上半部：目前選取階級之極簡整合詳情卡 */}
+          {/* 🌟 上半部：去框化整合式階級總覽（階級識別 ＋ 晉級進度 ＋ 三欄直觀權益條） */}
           <div className="relative z-10">
             <AnimatePresence mode="wait">
               {(() => {
@@ -525,221 +387,245 @@ export function InteractiveHonorAtlas({
                   : Math.min(100, Math.round((effectiveSpent / (activeTier.threshold || 1)) * 100));
 
                 return (
-              <motion.div
-                key={activeTier.level}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.22 }}
-                className={cn(
-                  "relative rounded-2xl p-5 sm:p-6 border bg-gradient-to-br overflow-hidden shadow-2xl transition-all duration-300",
-                  activeTier.borderColor,
-                  activeTier.cardBgGradient
-                )}
-              >
-                {/* 背景光暈效果 */}
-                <div 
-                  className="absolute top-0 right-0 w-80 h-80 rounded-full blur-3xl pointer-events-none opacity-20"
-                  style={{ backgroundColor: activeTier.glowColor }}
-                />
+                  <motion.div
+                    key={activeTier.level}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-4 sm:space-y-5"
+                  >
+                    {/* 第一列：徽章與階級標題（左）＋ 晉級進度條（右） */}
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
+                      {/* 左側：階級徽章 ＋ 名稱與狀態膠囊 */}
+                      <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+                        <div
+                          className={cn(
+                            "w-14 h-14 sm:w-[74px] sm:h-[74px] rounded-2xl flex items-center justify-center border-2 bg-[#0a0f1c] shrink-0 relative",
+                            activeTier.borderColor
+                          )}
+                          style={{ boxShadow: `0 0 24px ${activeTier.glowColor}` }}
+                        >
+                          <div className="w-full h-full rounded-[14px] overflow-hidden">
+                            <ActiveIcon className="w-full h-full object-cover scale-[1.06]" />
+                          </div>
+                        </div>
 
-                <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5">
-                  
-                  {/* 左側：極簡大徽章 + 階級名稱 */}
-                  <div className="flex items-center gap-4 sm:gap-5 min-w-0">
-                    <div 
-                      className={cn(
-                        "w-20 h-20 sm:w-24 sm:h-24 rounded-2xl sm:rounded-3xl flex items-center justify-center border-2 bg-[#0a0f1c] shrink-0 shadow-xl relative group",
-                        activeTier.borderColor
-                      )}
-                      style={{ boxShadow: `0 0 30px ${activeTier.glowColor}` }}
-                    >
-                      <div className="w-full h-full rounded-[14px] sm:rounded-[22px] overflow-hidden">
-                        <ActiveIcon className="w-full h-full object-cover scale-[1.06]" />
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+                            <h3 className={cn("text-xl sm:text-[28px] font-black font-headline tracking-wide leading-none", activeTier.themeColor)}>
+                              {activeTier.level}
+                            </h3>
+                            {isViewingCurrent ? (
+                              <Badge className="bg-amber-400/15 text-[#FDE68A] border-amber-300/40 text-[10px] sm:text-[10.5px] font-bold px-2 py-0.5">
+                                目前階級
+                              </Badge>
+                            ) : isViewingLocked ? (
+                              <Badge className="bg-white/[0.04] text-slate-400 border-white/[0.12] text-[10px] sm:text-[10.5px] font-semibold px-2 py-0.5">
+                                未解鎖預覽
+                              </Badge>
+                            ) : (
+                              <Badge className="bg-emerald-500/15 text-emerald-300 border-emerald-400/35 text-[10px] sm:text-[10.5px] font-bold px-2 py-0.5">
+                                已達成
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-[11.5px] sm:text-xs text-slate-400 tracking-wide truncate">
+                            {activeTier.subtitle}
+                          </p>
+                        </div>
                       </div>
-                      <div className="absolute -inset-1 rounded-3xl border border-amber-300/20 pointer-events-none" />
-                    </div>
 
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <h3 className={cn("text-2xl sm:text-3xl font-black font-headline tracking-wide", activeTier.themeColor)}>
-                          {activeTier.level}
-                        </h3>
-                        {isViewingCurrent && (
-                          <Badge className="bg-amber-400/15 text-[#FDE68A] border-amber-300/40 text-[10.5px] font-bold">
-                            目前階級
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+                      {/* 右側：無框晉級距離與精密進度軌 */}
+                      <div className="w-full lg:w-[340px] space-y-1.5 sm:space-y-2 shrink-0">
+                        <div className="flex items-baseline justify-between gap-2 text-xs">
+                          {isViewingCurrent ? (
+                            nextTier ? (
+                              <>
+                                <span className="text-slate-400 truncate">
+                                  距離「<span className="text-slate-200 font-semibold">{nextTier.level}</span>」尚需
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-cyan-300 font-black font-numbers whitespace-nowrap">
+                                  <DiamondIcon className="w-3.5 h-3.5 shrink-0" />
+                                  {diamondsToNext.toLocaleString()}
+                                  <span className="text-[11px] font-semibold text-cyan-300/80">鑽石</span>
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="text-slate-400">晉級狀態</span>
+                                <span className="inline-flex items-center gap-1 text-[#FDE68A] font-black whitespace-nowrap">
+                                  <Crown className="w-3.5 h-3.5 text-[#FDE68A]" />
+                                  已登頂至高神位
+                                </span>
+                              </>
+                            )
+                          ) : isViewingLocked ? (
+                            <>
+                              <span className="text-slate-400 truncate">距離此階級尚需</span>
+                              <span className="inline-flex items-center gap-1 text-cyan-300 font-black font-numbers whitespace-nowrap">
+                                <DiamondIcon className="w-3.5 h-3.5 shrink-0" />
+                                {(activeTier.threshold - effectiveSpent).toLocaleString()}
+                                <span className="text-[11px] font-semibold text-cyan-300/80">鑽石</span>
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="text-slate-400">解鎖門檻</span>
+                              <span className="text-emerald-400 font-bold whitespace-nowrap">
+                                {activeTier.threshold === 0 ? '初始即享' : `已突破 ${activeTier.threshold.toLocaleString()} 鑽`}
+                              </span>
+                            </>
+                          )}
+                        </div>
 
-                  {/* 右側：整合升級距離、回饋權益與進度條 */}
-                  <div className="w-full lg:w-80 bg-black/40 p-3.5 sm:p-4 rounded-xl border border-white/5 space-y-2.5 shrink-0">
-                    <div className="flex items-center justify-between gap-2 text-xs font-mono">
-                      {isViewingCurrent ? (
-                        nextTier ? (
-                          <>
-                            <span className="text-slate-400 truncate">距離「{nextTier.level}」尚需：</span>
-                            <span className="text-cyan-300 font-black tabular-nums whitespace-nowrap">
-                              💎 {diamondsToNext.toLocaleString()} 鑽石
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <span className="text-slate-400">目前狀態：</span>
-                            <span className="text-[#FDE68A] font-black whitespace-nowrap">👑 已登頂至高神位</span>
-                          </>
-                        )
-                      ) : isViewingLocked ? (
-                        <>
-                          <span className="text-slate-400 truncate">距離此階級尚需：</span>
-                          <span className="text-cyan-300 font-black tabular-nums whitespace-nowrap">
-                            💎 {(activeTier.threshold - effectiveSpent).toLocaleString()} 鑽石
+                        <div className="w-full h-2 rounded-full bg-[#060a14] border border-white/[0.08] shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-amber-500 via-[#FDE68A] to-amber-300 shadow-[0_0_10px_rgba(253,230,138,0.45)] transition-[width] duration-500 ease-[var(--ease-out)]"
+                            style={{ width: `${progressPct}%` }}
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                          <span>
+                            {isViewingCurrent && nextTier
+                              ? `晉升「${nextTier.level}」進度`
+                              : '階級達成率'}
                           </span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="text-slate-400">階級狀態：</span>
-                          <span className="text-emerald-400 font-black whitespace-nowrap">已達成</span>
-                        </>
-                      )}
+                          <span className="font-numbers font-bold text-[#FDE68A]">
+                            {progressPct}%
+                          </span>
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-xs font-mono">
-                      <span className="text-slate-400">消費回饋率：</span>
-                      <span className={cn("font-bold font-mono tabular-nums", activeTier.themeColor)}>
-                        {activeTier.rate}% 紅利點數
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs font-mono">
-                      <span className="text-slate-400">實體出貨運費：</span>
-                      <span className={cn("font-bold", activeTier.freeShipping ? "text-emerald-400" : "text-slate-400")}>
-                        {activeTier.freeShipping ? '免運費' : '一般運費'}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs font-mono">
-                      <span className="text-slate-400">許願免費鎖卡：</span>
-                      <span className={cn("font-bold tabular-nums", (activeTier.freeLockQuota ?? 0) > 0 ? "text-[#FDE68A]" : "text-slate-400")}>
-                        {(activeTier.freeLockQuota ?? 0) > 0
-                          ? `每日 ${activeTier.freeLockQuota} 次（5 分鐘）`
-                          : `${WISH_LOCK_COST_DIAMONDS} 鑽／次`}
-                      </span>
-                    </div>
-
-                    {/* 進度條 */}
-                    <div className="pt-1">
-                      <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-                        <span>{isViewingCurrent && nextTier ? `晉升「${nextTier.level}」進度` : '解鎖達成率'}</span>
-                        <span className="font-mono font-bold text-white tabular-nums">
-                          {progressPct}%
+                    {/* 第二列：三欄無框整合權益指標（手機與桌機皆維持緊湊三欄，不拉長高度） */}
+                    <div className="grid grid-cols-3 divide-x divide-white/[0.07] border-y border-white/[0.07] py-2.5 sm:py-3">
+                      <div className="flex flex-col items-center sm:items-start text-center sm:text-left gap-1 px-1.5 sm:px-0 sm:pr-5 min-w-0">
+                        <span className="text-[10.5px] sm:text-[11px] text-slate-400 inline-flex items-center gap-1 whitespace-nowrap">
+                          <Percent className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FDE68A]/80 shrink-0" />
+                          <span>消費回饋</span>
+                        </span>
+                        <span className={cn("text-sm sm:text-base font-black font-numbers leading-tight whitespace-nowrap", activeTier.themeColor)}>
+                          {activeTier.rate}% <span className="text-[10.5px] sm:text-xs font-semibold text-slate-300">紅利</span>
                         </span>
                       </div>
-                      <div className="w-full h-2 bg-black/50 border border-white/[0.06] rounded-full overflow-hidden">
-                        <div 
-                          className="h-full bg-gradient-to-r from-amber-500 via-[#FDE68A] to-amber-300 transition-all duration-500"
-                          style={{ width: `${progressPct}%` }}
-                        />
+
+                      <div className="flex flex-col items-center sm:items-start text-center sm:text-left gap-1 px-1.5 sm:px-5 min-w-0">
+                        <span className="text-[10.5px] sm:text-[11px] text-slate-400 inline-flex items-center gap-1 whitespace-nowrap">
+                          <Truck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400/85 shrink-0" />
+                          <span>出貨運費</span>
+                        </span>
+                        <span className={cn("text-sm sm:text-base font-black leading-tight whitespace-nowrap", activeTier.freeShipping ? "text-emerald-400" : "text-slate-300")}>
+                          {activeTier.freeShipping ? '全站免運' : '一般運費'}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col items-center sm:items-start text-center sm:text-left gap-1 px-1.5 sm:px-0 sm:pl-5 min-w-0">
+                        <span className="text-[10.5px] sm:text-[11px] text-slate-400 inline-flex items-center gap-1 whitespace-nowrap">
+                          <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FDE68A]/80 shrink-0" />
+                          <span>免費鎖卡</span>
+                        </span>
+                        <span className={cn("text-sm sm:text-base font-black font-numbers leading-tight whitespace-nowrap", (activeTier.freeLockQuota ?? 0) > 0 ? "text-[#FDE68A]" : "text-slate-300")}>
+                          {(activeTier.freeLockQuota ?? 0) > 0 ? (
+                            <>
+                              每日 {activeTier.freeLockQuota} 次
+                              <span className="hidden sm:inline text-xs font-semibold text-amber-200/80">（5 分鐘）</span>
+                            </>
+                          ) : (
+                            `${WISH_LOCK_COST_DIAMONDS} 鑽／次`
+                          )}
+                        </span>
                       </div>
                     </div>
-                  </div>
-                </div>
-              </motion.div>
+                  </motion.div>
                 );
               })()}
             </AnimatePresence>
           </div>
 
-          {/* 🌟 下半部：核心互動天梯星軌 (7 個階級節點 + 連接光軌) */}
-          <div className="relative z-10 mt-5 pt-4 border-t border-white/10">
-            {/* 桌面與平板橫向光軌導航（保留足夠頂部空間避免「目前等級」標籤被 overflow-x 裁切） */}
-            <div className="overflow-x-auto pb-2 pt-9 -mx-2 px-2 scrollbar-thin scrollbar-thumb-slate-800">
-              <div className="min-w-[760px] relative flex items-center justify-between">
-                
-                {/* 橫向發光能量軌道線 */}
-                <div className="absolute top-1/2 -translate-y-1/2 left-6 right-6 h-1.5 bg-slate-800/90 rounded-full overflow-hidden">
+          {/* 🌟 下半部：無縫銜接的 7 階星軌天梯（手機自動置中當前等級，點擊任意階級即時切換上方詳情） */}
+          <div className="relative z-10 pt-1 sm:pt-2">
+            {/* 橫向光軌導航（保留足夠頂部空間避免「目前等級」標籤被 overflow-x 裁切） */}
+            <div
+              ref={trackScrollRef}
+              className="overflow-x-auto pb-2 pt-8 sm:pt-9 -mx-2 px-3 sm:px-2 scrollbar-none"
+            >
+              <div className="min-w-[540px] sm:min-w-[720px] relative flex items-start justify-between">
+
+                {/* 橫向精密凹槽能量軌道線（精準穿過徽章幾何中心） */}
+                <div className="absolute top-[34px] sm:top-[41px] -translate-y-1/2 left-8 right-8 sm:left-9 sm:right-9 h-1.5 bg-[#060a14] border border-white/[0.06] rounded-full overflow-hidden shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)]">
                   {/* 動態點亮軌跡 */}
-                  <div 
-                    className="h-full bg-gradient-to-r from-amber-500 via-[#FDE68A] to-amber-300 shadow-[0_0_12px_rgba(253,230,138,0.45)] transition-all duration-700 ease-out"
-                    style={{ 
-                      width: `${(Math.max(userLevelIndex, simulatedLevelIndex) / (effectiveTiers.length - 1)) * 100}%` 
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-500 via-[#FDE68A] to-amber-300 shadow-[0_0_12px_rgba(253,230,138,0.45)] transition-[width] duration-700 ease-[var(--ease-out)]"
+                    style={{
+                      width: `${(userLevelIndex / (effectiveTiers.length - 1)) * 100}%`
                     }}
                   />
                 </div>
 
-                {/* 7 個節點 */}
+                {/* 7 個階級節點 */}
                 {effectiveTiers.map((tier, idx) => {
                   const Icon = tier.icon;
                   const isCurrent = currentLevel === tier.level;
-                  const isSimulated = simulatedLevelIndex === idx && simulatedExtraSpend > 0;
                   const isUnlocked = effectiveSpent >= tier.threshold;
                   const isSelected = selectedTierIndex === idx;
 
                   return (
-                    <div 
+                    <button
+                      ref={(el) => {
+                        tierNodeRefs.current[idx] = el;
+                      }}
+                      type="button"
                       key={tier.level}
                       onClick={() => {
                         handleSelectTier(idx);
                         if (isCurrent) triggerConfetti();
                       }}
+                      aria-pressed={isSelected}
                       className={cn(
-                        "relative flex flex-col items-center group cursor-pointer transition-all duration-300 p-2",
-                        isSelected ? "scale-105" : "hover:scale-102"
+                        "relative flex flex-col items-center group cursor-pointer transition-transform duration-200 ease-[var(--ease-out)] p-1.5 rounded-2xl active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 shrink-0",
+                        isSelected ? "scale-[1.04]" : "[@media(hover:hover)]:hover:-translate-y-0.5"
                       )}
                     >
-                      {/* 當前定位雷達標籤 */}
+                      {/* 當前定位標籤 */}
                       {isCurrent && (
-                        <motion.div 
+                        <motion.div
                           initial={{ y: -5, opacity: 0 }}
                           animate={{ y: 0, opacity: 1 }}
-                          className="absolute -top-7 flex flex-col items-center pointer-events-none"
+                          className="absolute -top-6 sm:-top-7 flex flex-col items-center pointer-events-none"
                         >
-                          <span className="text-[9px] font-black font-mono tracking-tight px-2 py-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_2px_10px_rgba(253,230,138,0.45)] whitespace-nowrap">
+                          <span className="text-[9px] sm:text-[9.5px] font-black font-numbers tracking-tight px-2 sm:px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#DDA027] text-[#1a1103] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_2px_10px_rgba(253,230,138,0.45)] whitespace-nowrap">
                             目前等級
                           </span>
-                          <span className="w-1.5 h-1.5 rotate-45 bg-amber-300 -mt-0.5" />
-                        </motion.div>
-                      )}
-
-                      {/* 模擬到達標籤 */}
-                      {isSimulated && !isCurrent && (
-                        <motion.div 
-                          initial={{ y: -5, opacity: 0 }}
-                          animate={{ y: 0, opacity: 1 }}
-                          className="absolute -top-7 flex flex-col items-center pointer-events-none"
-                        >
-                          <span className="text-[9px] font-black font-mono tracking-tighter px-1.5 py-0.2 rounded-full bg-amber-400 text-slate-950 shadow-[0_0_10px_rgba(245,158,11,0.8)] whitespace-nowrap animate-pulse">
-                            SIMULATED
-                          </span>
+                          <span className="w-1.5 h-1.5 rotate-45 bg-[#DDA027] -mt-0.5" />
                         </motion.div>
                       )}
 
                       {/* 能量水晶節點本體 */}
-                      <div 
+                      <div
                         className={cn(
-                          "w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-2xl flex items-center justify-center transition-all duration-300 relative border-2 bg-[#0a0f1c]",
+                          "w-14 h-14 sm:w-[70px] sm:h-[70px] rounded-2xl flex items-center justify-center transition-[transform,border-color,box-shadow,opacity,filter] duration-200 ease-[var(--ease-out)] relative border-2 bg-[#0a0f1c]",
                           isSelected
-                            ? cn("ring-2 ring-amber-300/60 ring-offset-2 ring-offset-[#0a0f1c] shadow-2xl scale-105", tier.borderColor)
-                            : isUnlocked 
-                              ? cn(tier.borderColor, "hover:shadow-[0_0_18px_rgba(253,230,138,0.3)]")
-                              : "border-white/[0.12] opacity-55 grayscale hover:opacity-85 hover:grayscale-0"
+                            ? cn("ring-2 ring-amber-300/65 ring-offset-2 ring-offset-[#0a0f1c] shadow-2xl", tier.borderColor)
+                            : isUnlocked
+                              ? cn(tier.borderColor, "[@media(hover:hover)]:group-hover:shadow-[0_0_18px_rgba(253,230,138,0.28)]")
+                              : "border-white/[0.12] opacity-55 grayscale [@media(hover:hover)]:group-hover:opacity-85 [@media(hover:hover)]:group-hover:grayscale-0"
                         )}
                         style={{
-                          boxShadow: isSelected ? `0 0 26px ${tier.glowColor}` : undefined
+                          boxShadow: isSelected ? `0 0 22px ${tier.glowColor}` : undefined
                         }}
                       >
                         <div className="w-full h-full rounded-[14px] overflow-hidden">
-                          <Icon className="w-full h-full object-cover scale-[1.06] transition-transform duration-300 group-hover:scale-[1.12]" />
+                          <Icon className="w-full h-full object-cover scale-[1.06] transition-transform duration-200 [@media(hover:hover)]:group-hover:scale-[1.12]" />
                         </div>
 
                         {/* 解鎖或鎖定微型角標 */}
-                        <div className="absolute -bottom-1.5 -right-1.5 z-10">
+                        <div className="absolute -bottom-1 -right-1 sm:-bottom-1.5 sm:-right-1.5 z-10">
                           {isUnlocked ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 bg-slate-950 rounded-full" />
+                            <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 bg-[#0a0f1c] rounded-full" />
                           ) : (
-                            <Lock className="w-4 h-4 text-slate-500 bg-slate-950 rounded-full" />
+                            <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-500 bg-[#0a0f1c] rounded-full p-0.5" />
                           )}
                         </div>
                       </div>
@@ -747,138 +633,36 @@ export function InteractiveHonorAtlas({
                       {/* 節點下方標題與門檻 */}
                       <div className="mt-2 text-center space-y-0.5">
                         <span className={cn(
-                          "text-xs font-black block tracking-tight transition-colors",
-                          isSelected ? "text-white font-headline" : isUnlocked ? tier.themeColor : "text-slate-500"
+                          "text-[11px] sm:text-xs font-black block tracking-tight transition-colors whitespace-nowrap",
+                          isSelected ? "text-[#FDE68A] font-headline" : isUnlocked ? tier.themeColor : "text-slate-500"
                         )}>
                           {tier.level}
                         </span>
-                        <span className="text-[10px] font-mono text-slate-400 block">
-                          {tier.threshold === 0 ? '無門檻' : `${(tier.threshold / 1000).toFixed(0)}k 💎`}
+                        <span className="inline-flex items-center justify-center gap-0.5 text-[10px] sm:text-[10.5px] font-numbers text-slate-400">
+                          {tier.threshold === 0 ? (
+                            '無門檻'
+                          ) : (
+                            <>
+                              {(tier.threshold / 1000).toFixed(0)}k
+                              <DiamondIcon className="w-2.5 h-2.5 shrink-0 opacity-85" />
+                            </>
+                          )}
                         </span>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
             </div>
+
+            <p className="sm:hidden text-[10.5px] text-slate-400/85 text-center mt-1">
+              左右滑動查看全部 7 階 · 點擊徽章切換預覽權益
+            </p>
+            <p className="hidden sm:block text-[11px] text-slate-500 text-right mt-2">
+              點擊任一階級徽章，即可於上方切換預覽該階級權益與門檻
+            </p>
           </div>
         </div>
-      ) : (
-        /* 🎴 階級全像卡冊模式 (Cards Grid View) */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {effectiveTiers.map((tier, idx) => {
-            const Icon = tier.icon;
-            const isCurrent = currentLevel === tier.level;
-            const isUnlocked = effectiveSpent >= tier.threshold;
-            const isSelected = selectedTierIndex === idx;
-
-            return (
-              <motion.div
-                key={tier.level}
-                whileHover={{ y: -4 }}
-                onClick={() => {
-                  handleSelectTier(idx);
-                  if (isCurrent) triggerConfetti();
-                }}
-                className={cn(
-                  "relative rounded-2xl p-5 border cursor-pointer transition-all duration-300 flex flex-col justify-between overflow-hidden group",
-                  tier.cardBgGradient,
-                  isSelected
-                    ? cn("ring-2 ring-offset-2 ring-offset-slate-950 shadow-2xl", tier.borderColor)
-                    : isUnlocked
-                      ? cn("border-white/10 hover:border-white/30", tier.borderColor)
-                      : "border-slate-800/80 opacity-60 grayscale hover:opacity-90 hover:grayscale-0"
-                )}
-                style={{
-                  boxShadow: isSelected ? `0 0 25px ${tier.glowColor}` : undefined
-                }}
-              >
-                {/* 裝飾性全息反光紋路 */}
-                <div className="absolute -top-12 -right-12 w-32 h-32 rounded-full bg-white/5 blur-2xl group-hover:scale-150 transition-transform duration-500 pointer-events-none" />
-
-                <div className="space-y-3 relative z-10">
-                  <div className="flex items-start justify-between">
-                    <div className={cn("w-14 h-14 rounded-2xl border-2 bg-[#0a0f1c] overflow-hidden shrink-0 shadow-lg", tier.borderColor)}>
-                      <Icon className="w-full h-full object-cover scale-[1.06]" />
-                    </div>
-
-                    <div className="flex flex-col items-end gap-1">
-                      {isCurrent ? (
-                        <Badge className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-none font-black px-2.5 py-0.5 text-xs shadow-md">
-                          當前等級
-                        </Badge>
-                      ) : isUnlocked ? (
-                        <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[10px] font-bold">
-                          已達成
-                        </Badge>
-                      ) : (
-                        <Badge className="bg-slate-800 text-slate-400 border-slate-700 text-[10px] font-mono">
-                          未解鎖
-                        </Badge>
-                      )}
-                      <span className="text-[10px] font-mono text-slate-400">
-                        {tier.threshold === 0 ? '無門檻' : `${tier.threshold.toLocaleString()} 💎`}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <h4 className={cn("text-base font-black font-headline tracking-wide", tier.themeColor)}>
-                      {tier.level}
-                    </h4>
-                    <p className="text-[11px] text-slate-400 leading-tight">
-                      {tier.subtitle}
-                    </p>
-                  </div>
-
-                  {/* 特權簡述 */}
-                  <div className="space-y-1.5 pt-2 border-t border-white/5 text-[11px]">
-                    <div className="flex items-center justify-between text-slate-300">
-                      <span className="flex items-center gap-1">
-                        <Percent className="w-3.5 h-3.5 text-cyan-400" />
-                        消費回饋
-                      </span>
-                      <span className="font-mono font-bold text-white tabular-nums">{tier.rate}%</span>
-                    </div>
-                    <div className="flex items-center justify-between text-slate-300">
-                      <span className="flex items-center gap-1">
-                        <Truck className="w-3.5 h-3.5 text-emerald-400" />
-                        實體運費
-                      </span>
-                      <span className={cn("font-bold", tier.freeShipping ? "text-emerald-400" : "text-slate-500")}>
-                        {tier.freeShipping ? '享免運優惠' : '一般運費'}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-slate-300">
-                      <span className="flex items-center gap-1">
-                        <Lock className="w-3.5 h-3.5 text-amber-300" />
-                        免費鎖卡
-                      </span>
-                      <span className={cn("font-mono font-bold tabular-nums", (tier.freeLockQuota ?? 0) > 0 ? "text-[#FDE68A]" : "text-slate-500")}>
-                        {(tier.freeLockQuota ?? 0) > 0 ? `每日 ${tier.freeLockQuota} 次` : `${WISH_LOCK_COST_DIAMONDS} 鑽/次`}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-slate-300">
-                      <span className="flex items-center gap-1">
-                        <Gift className="w-3.5 h-3.5 text-amber-400" />
-                        核心特權
-                      </span>
-                      <span className="text-slate-400 truncate max-w-[130px]">
-                        {tier.perks[2]?.title || tier.perks[1]?.title}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-3 mt-3 border-t border-white/5 flex items-center justify-between text-[11px] text-slate-400">
-                  <span className="italic truncate max-w-[200px]">「{tier.motto}」</span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }

@@ -159,20 +159,16 @@ interface LeaderboardEntry {
 function LeaderboardDialog({
     children,
     currentUser,
-    currentUserAP,
     isUserAdmin,
 }: {
     children: React.ReactNode;
     currentUser?: { id: string; username: string; userLevel: string; totalSpent: number; claimedCount: number } | null;
-    currentUserAP?: number;
     isUserAdmin?: boolean;
 }) {
     const firestore = useFirestore();
     const [open, setOpen] = useState(false);
-    const [activeBoard, setActiveBoard] = useState<'spending' | 'achievements'>('spending');
     const [spendingRanking, setSpendingRanking] = useState<LeaderboardEntry[]>([]);
-    const [achievementRanking, setAchievementRanking] = useState<LeaderboardEntry[]>([]);
-    const [myRanks, setMyRanks] = useState<{ spending: number | null; achievement: number | null }>({ spending: null, achievement: null });
+    const [mySpendingRank, setMySpendingRank] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -188,7 +184,6 @@ function LeaderboardDialog({
             const data = await res.json().catch(() => ({}));
 
             let spendList: LeaderboardEntry[] = Array.isArray(data?.spendingRanking) ? data.spendingRanking : [];
-            let achList: LeaderboardEntry[] = Array.isArray(data?.achievementRanking) ? data.achievementRanking : [];
 
             // 本地開發未配置 Firebase Admin 金鑰時，管理員自動改由 Firestore 客戶端回退讀取，一般會員至少顯示本人紀錄
             if (spendList.length === 0 && firestore && isUserAdmin) {
@@ -206,70 +201,28 @@ function LeaderboardDialog({
                         };
                     });
                     spendList = [...entries].sort((a, b) => b.totalSpent - a.totalSpent).slice(0, 20);
-                    achList = [...entries].sort((a, b) => {
-                        if (b.achievementPoints !== a.achievementPoints) return b.achievementPoints - a.achievementPoints;
-                        return b.totalSpent - a.totalSpent;
-                    }).slice(0, 20);
                 } catch {
                     // ignore client fallback errors
                 }
             }
 
-            // 若本人有最新前端 AP，同步寫入（含未進前 20 時補入重排）以避免首次同步延遲
-            if (currentUser?.id && typeof currentUserAP === 'number') {
-                const existsInAch = achList.some((u) => u.id === currentUser.id);
-                const mergedAch = existsInAch
-                    ? achList.map((u) =>
-                        u.id === currentUser.id
-                            ? {
-                                ...u,
-                                achievementPoints: Math.max(u.achievementPoints, currentUserAP),
-                                claimedAchievementsCount: Math.max(u.claimedAchievementsCount, currentUser.claimedCount),
-                            }
-                            : u
-                    )
-                    : [
-                        ...achList,
-                        {
-                            id: currentUser.id,
-                            username: currentUser.username,
-                            userLevel: currentUser.userLevel,
-                            totalSpent: currentUser.totalSpent,
-                            achievementPoints: currentUserAP,
-                            claimedAchievementsCount: currentUser.claimedCount,
-                        },
-                    ];
-
-                achList = mergedAch
-                    .sort((a, b) => {
-                        if (b.achievementPoints !== a.achievementPoints) return b.achievementPoints - a.achievementPoints;
-                        if (b.claimedAchievementsCount !== a.claimedAchievementsCount) {
-                            return b.claimedAchievementsCount - a.claimedAchievementsCount;
-                        }
-                        return b.totalSpent - a.totalSpent;
-                    })
-                    .slice(0, 20);
-            }
-
             setSpendingRanking(spendList);
-            setAchievementRanking(achList);
 
             const spendRank = currentUser?.id ? (spendList.findIndex((u) => u.id === currentUser.id) + 1 || data?.myRanks?.spending || null) : null;
-            const achRank = currentUser?.id ? (achList.findIndex((u) => u.id === currentUser.id) + 1 || data?.myRanks?.achievement || null) : null;
-            setMyRanks({ spending: spendRank, achievement: achRank });
+            setMySpendingRank(spendRank);
         } catch {
             setLoadError('排行榜暫時無法載入，請稍後重試。');
         } finally {
             setIsLoading(false);
         }
-    }, [currentUser, currentUserAP, firestore, isUserAdmin]);
+    }, [currentUser, firestore, isUserAdmin]);
 
     useEffect(() => {
         if (!open) return;
         fetchLeaderboard(false);
     }, [open, fetchLeaderboard]);
 
-    const currentList = activeBoard === 'spending' ? spendingRanking : achievementRanking;
+    const currentList = spendingRanking;
     const topThree = currentList.slice(0, 3);
     const restList = currentList.slice(3);
     const podiumOrder = [
@@ -278,23 +231,12 @@ function LeaderboardDialog({
         topThree[2] ? { entry: topThree[2], rank: 3 } : null,
     ].filter(Boolean) as Array<{ entry: LeaderboardEntry; rank: 1 | 2 | 3 }>;
 
-    const renderScore = (u: LeaderboardEntry) => {
-        if (activeBoard === 'spending') {
-            return (
-                <span className="inline-flex items-center gap-1 font-mono tabular-nums font-black text-white">
-                    <span>{(u.totalSpent || 0).toLocaleString()}</span>
-                    <DiamondIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                </span>
-            );
-        }
-        return (
-            <span className="inline-flex items-center gap-1 font-mono tabular-nums font-black text-[#FDE68A]">
-                <Star className="w-3.5 h-3.5 fill-amber-300 text-amber-300 shrink-0" />
-                <span>{(u.achievementPoints || 0).toLocaleString()}</span>
-                <span className="text-[10px] font-bold text-amber-200/75">AP</span>
-            </span>
-        );
-    };
+    const renderScore = (u: LeaderboardEntry) => (
+        <span className="inline-flex items-center gap-1 font-mono tabular-nums font-black text-white">
+            <span>{(u.totalSpent || 0).toLocaleString()}</span>
+            <DiamondIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+        </span>
+    );
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
@@ -453,9 +395,7 @@ function LeaderboardDialog({
                     <div className="px-5 py-3.5 bg-black/50 border-t border-amber-300/20 flex items-center justify-between gap-3 shrink-0">
                         <div className="flex items-center gap-3 min-w-0">
                             <span className="px-2.5 py-1 rounded-lg bg-amber-400/15 border border-amber-300/40 text-xs font-mono font-black text-[#FDE68A] tabular-nums shrink-0">
-                                {(activeBoard === 'spending' ? myRanks.spending : myRanks.achievement)
-                                    ? `第 ${activeBoard === 'spending' ? myRanks.spending : myRanks.achievement} 名`
-                                    : '未進前 20'}
+                                {mySpendingRank ? `第 ${mySpendingRank} 名` : '未進前 20'}
                             </span>
                             <div className="min-w-0">
                                 <p className="text-xs font-bold text-white truncate">{currentUser.username}（我的成績）</p>
@@ -463,18 +403,10 @@ function LeaderboardDialog({
                             </div>
                         </div>
                         <div className="text-sm shrink-0">
-                            {activeBoard === 'spending' ? (
-                                <span className="inline-flex items-center gap-1 font-mono tabular-nums font-black text-white">
-                                    <span>{currentUser.totalSpent.toLocaleString()}</span>
-                                    <DiamondIcon className="w-3.5 h-3.5 text-cyan-300" />
-                                </span>
-                            ) : (
-                                <span className="inline-flex items-center gap-1 font-mono tabular-nums font-black text-[#FDE68A]">
-                                    <Star className="w-3.5 h-3.5 fill-amber-300 text-amber-300" />
-                                    <span>{(currentUserAP ?? 0).toLocaleString()}</span>
-                                    <span className="text-[10px] text-amber-200/75">AP</span>
-                                </span>
-                            )}
+                            <span className="inline-flex items-center gap-1 font-mono tabular-nums font-black text-white">
+                                <span>{currentUser.totalSpent.toLocaleString()}</span>
+                                <DiamondIcon className="w-3.5 h-3.5 text-cyan-300" />
+                            </span>
                         </div>
                     </div>
                 )}
@@ -1192,8 +1124,6 @@ export default function UnifiedMemberCenterPage() {
         return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
     }, [userProfile?.createdAt]);
 
-    const currentUnlockedAP = 0;
-
     const leaderboardCurrentUser = useMemo(() => {
         if (!userProfile) return undefined;
         return {
@@ -1280,7 +1210,7 @@ export default function UnifiedMemberCenterPage() {
     );
 
     return (
-        <div className="container px-3 sm:px-6 pt-6 sm:pt-9 pb-24 max-w-7xl relative text-white space-y-4 sm:space-y-6">
+        <div className="container px-3 sm:px-6 pt-6 sm:pt-9 pb-28 lg:pb-14 max-w-7xl relative text-white space-y-4 sm:space-y-6">
             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[360px] bg-amber-400/[0.05] blur-[120px] pointer-events-none" />
 
             {/* 獨立主題標題（與卡展行事曆上下間距一致） */}
@@ -1354,7 +1284,6 @@ export default function UnifiedMemberCenterPage() {
 
                                 <LeaderboardDialog
                                     currentUser={leaderboardCurrentUser}
-                                    currentUserAP={currentUnlockedAP}
                                     isUserAdmin={isUserAdmin}
                                 >
                                     <Button size="sm" variant="ghost" className="w-full md:w-auto h-8 sm:h-9 px-2.5 sm:px-3.5 text-[11px] sm:text-xs font-bold text-slate-200 hover:text-[#FDE68A] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-amber-300/40 rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center" title="消費實力排行榜">
@@ -1438,7 +1367,6 @@ export default function UnifiedMemberCenterPage() {
 
                         <LeaderboardDialog
                             currentUser={leaderboardCurrentUser}
-                            currentUserAP={currentUnlockedAP}
                             isUserAdmin={isUserAdmin}
                         >
                             <Button
@@ -1482,7 +1410,7 @@ export default function UnifiedMemberCenterPage() {
                         </div>
 
                     {/* 分頁 1: VIP 榮耀階級圖譜 */}
-                    <TabsContent value="vip" className="mt-0 p-4 sm:p-6 animate-in fade-in duration-300">
+                    <TabsContent value="vip" className="mt-0 p-4 sm:p-7 animate-in fade-in duration-300">
                         <InteractiveHonorAtlas
                             currentLevel={userProfile.userLevel || '新手收藏家'}
                             totalSpent={userProfile.totalSpent || 0}

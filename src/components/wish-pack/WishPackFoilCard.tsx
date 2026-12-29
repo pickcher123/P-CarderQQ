@@ -3,6 +3,7 @@
 import React from 'react';
 import { Crown, Gem, Sparkles } from 'lucide-react';
 import { SportCategoryIcon } from '@/components/icons';
+import { PLACEHOLDER_CARD_IMAGE } from '@/lib/placeholders';
 import type { SportCategoryKey } from '@/components/icons';
 import type { WishCatalogCard, WishSportCategory } from '@/types/wish-pack';
 
@@ -228,6 +229,14 @@ export function WishPackFoilCard({
                       src={topCard.imageUrl}
                       alt={topCard.title}
                       className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-105"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        const el = e.currentTarget;
+                        if (!el.dataset.fb) {
+                          el.dataset.fb = '1';
+                          el.src = PLACEHOLDER_CARD_IMAGE;
+                        }
+                      }}
                     />
                   ) : (
                     <div className="flex flex-col items-center gap-2 text-center px-2">

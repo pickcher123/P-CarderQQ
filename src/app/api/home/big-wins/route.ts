@@ -68,9 +68,8 @@ function maskDisplayName(raw?: string): string {
 }
 
 function resolveDifficultyLabel(diff?: string): string {
-  if (diff === 'beginner') return '初級場';
-  if (diff === 'advanced') return '高級場';
-  return '中級場';
+  if (diff === 'advanced') return '直球對決';
+  return '以小搏大';
 }
 
 export async function GET() {

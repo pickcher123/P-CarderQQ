@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { useUser, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
 import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, ArrowRight, ShieldCheck, Check, Sparkles, ExternalLink, CreditCard, Trash2, Zap } from 'lucide-react';
@@ -146,11 +147,7 @@ export function PurchasePointsDialog({
   const firestore = useFirestore();
   const { toast } = useToast();
 
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, 'users', user.uid) : null),
-    [firestore, user]
-  );
-  const { data: userProfile } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile } = useUserProfile();
 
   const hasSavedLegalConsent = Boolean(
     user &&

@@ -1,19 +1,26 @@
 'use client';
 
 import { useState,useMemo,useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams,useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { useCollection,useFirestore,useMemoFirebase,useDoc,useUser } from "@/firebase";
-import { collection,doc } from "firebase/firestore";
+import { useRequest,useFirestore,useMemoFirebase,useUser } from "@/firebase";
+import { collection } from "firebase/firestore";
 import { getSafeRemaining,getSafeTotal,isPoolPubliclyVisible,toEpochSec } from "@/lib/draw-utils";
 import { syncLocalPromoClaimsToFirestore } from "@/lib/promo-draw-service";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft,Package,Sparkles,Info,Search,XCircle } from 'lucide-react';
-import { PoolCard } from '@/components/pool-card';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
+import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { usePoolCardsMap } from '@/lib/pool-cards-cache';
 import { usePublicPools } from '@/hooks/use-public-pools';
 import { Input } from '@/components/ui/input';
+
+const PoolCard = dynamic(() => import('@/components/pool-card').then((m) => m.PoolCard), {
+  ssr: false,
+  loading: () => <Skeleton className="h-[460px] w-full rounded-2xl bg-white/[0.04]" />,
+});
 import {
   Dialog,
   DialogContent,
@@ -53,8 +60,8 @@ export default function DrawCategoryPage() {
     const params = useParams();
     const categoryId = params.categoryId as string;
     const { user } = useUser();
-    const { data: userProfile } = useDoc<any>(useMemoFirebase(() => (firestore && user?.uid ? doc(firestore, 'users', user.uid) : null), [user?.uid, firestore]));
-    const { data: systemConfig } = useDoc<any>(useMemoFirebase(() => (firestore ? doc(firestore, 'systemConfig', 'main') : null), [firestore]));
+    const { userProfile } = useUserProfile();
+    const { systemConfig } = useSystemConfig();
     const isDrawMaintenance = systemConfig?.featureFlags?.isDrawEnabled === false;
     
     const [searchTerm, setSearchTerm] = useState('');
@@ -76,9 +83,9 @@ export default function DrawCategoryPage() {
         }
     }, [firestore, user?.uid]);
 
-    // 獲取所有分類（用於下拉切換與取得當前分類名稱，省去重複 useDoc 監聽）
+    // 獲取所有分類（單次讀取取代長連線）
     const allCategoriesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'drawCategories') : null, [firestore]);
-    const { data: allCategories, isLoading: isLoadingCategory } = useCollection<DrawCategory>(allCategoriesQuery);
+    const { data: allCategories, isLoading: isLoadingCategory } = useRequest<DrawCategory[]>(allCategoriesQuery);
     const activeDropdownCategories = useMemo(() => {
         if (!allCategories) return [];
         return allCategories
@@ -163,10 +170,10 @@ export default function DrawCategoryPage() {
         return (
             <div className="container py-20 text-center space-y-4">
                 <h1 className="text-2xl font-black text-[#FDE68A]">抽卡專區維護調整中</h1>
-                <p className="text-sm text-slate-400">目前轉蛋抽卡池暫時關閉維護，請稍後再回來或先逛逛 Wish Pack 許願卡池。</p>
+                <p className="text-sm text-slate-400">目前轉蛋抽卡池暫時關閉維護，請稍後再回來或先逛逛「自選卡池」。</p>
                 <div className="flex items-center justify-center gap-3 pt-2">
                     <Button asChild className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black">
-                        <Link href="/wish-pack">前往許願卡池</Link>
+                        <Link href="/wish-pack">前往自選卡池</Link>
                     </Button>
                     <Button asChild variant="outline" className="rounded-xl border-white/15 bg-white/[0.04] text-slate-200">
                         <Link href="/">返回首頁</Link>

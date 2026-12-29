@@ -36,6 +36,13 @@ function formatRelativeTime(tsMs: number, nowMs: number | null): string {
   return '近期';
 }
 
+function formatModeLabel(raw?: string): string {
+  const s = String(raw || '').trim();
+  if (!s || /初級|中級|狙擊|搏大/.test(s)) return '以小搏大';
+  if (/高級|決戰|必中|對決/.test(s)) return '直球對決';
+  return s;
+}
+
 function HorizontalCardTrack({
   resetKey,
   children,
@@ -79,7 +86,7 @@ function HorizontalCardTrack({
           type="button"
           onClick={() => scrollByStep(-1)}
           aria-label="向左滑動"
-          className="hidden md:flex absolute -left-3 lg:-left-5 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border border-amber-300/40 bg-[#0a0f1c]/95 text-[#FDE68A] shadow-[0_10px_28px_rgba(0,0,0,0.85)] backdrop-blur-md [@media(hover:hover)]:hover:border-amber-300 [@media(hover:hover)]:hover:bg-amber-400/20 active:scale-[0.94] transition-[transform,border-color,background-color] duration-150 cursor-pointer"
+          className="hidden md:flex absolute left-2 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border border-white/[0.14] border-t-white/[0.22] bg-gradient-to-b from-[#172138] to-[#0a0f1c] text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.85)] [@media(hover:hover)]:hover:border-amber-300/70 active:scale-[0.93] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] cursor-pointer"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
@@ -98,7 +105,7 @@ function HorizontalCardTrack({
           type="button"
           onClick={() => scrollByStep(1)}
           aria-label="向右滑動"
-          className="hidden md:flex absolute -right-3 lg:-right-5 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border border-amber-300/40 bg-[#0a0f1c]/95 text-[#FDE68A] shadow-[0_10px_28px_rgba(0,0,0,0.85)] backdrop-blur-md [@media(hover:hover)]:hover:border-amber-300 [@media(hover:hover)]:hover:bg-amber-400/20 active:scale-[0.94] transition-[transform,border-color,background-color] duration-150 cursor-pointer"
+          className="hidden md:flex absolute right-2 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border border-white/[0.14] border-t-white/[0.22] bg-gradient-to-b from-[#172138] to-[#0a0f1c] text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.85)] [@media(hover:hover)]:hover:border-amber-300/70 active:scale-[0.93] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] cursor-pointer"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
@@ -153,21 +160,26 @@ export function HomeBigWinsShowcase() {
 
       <div className="container relative z-10 px-3 sm:px-4 max-w-6xl mx-auto">
         {/* 區塊標題列（呼應首頁其餘區塊置中風格） */}
-        <div className="flex flex-col items-center justify-center text-center gap-4 pb-5 mb-6 sm:mb-8">
-          <h2 className="text-3xl sm:text-5xl font-black font-headline tracking-tight text-white leading-none">
+        <div className="flex flex-col items-center justify-center text-center gap-4 pb-4 mb-6 sm:mb-8">
+          <h2 className="text-3xl sm:text-5xl font-black font-headline tracking-[-0.025em] text-white leading-none">
             實戰<span className="text-[#FDE68A]">大獎榮耀榜</span>
           </h2>
 
-          {/* 雙分頁切換器（曜石深槽 × 香檳金高亮） */}
-          <div className="mt-2 inline-flex items-center rounded-full bg-black/50 p-1 border border-white/[0.1] shadow-inner">
+          {/* 滑動式凹槽曜石 × 髮絲紋 18K 香檳金雙分頁切換器 */}
+          <div className="relative mt-1 inline-grid grid-cols-2 rounded-full bg-[#060912] p-1 border border-white/[0.09] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.05)]">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_14px_rgba(251,191,36,0.3)] transition-transform duration-200 ease-[var(--ease-out)]"
+              style={{ transform: activeTab === 'godpack' ? 'translateX(100%)' : 'translateX(0%)' }}
+            />
             <button
               type="button"
               onClick={() => setActiveTab('wish')}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-full px-4 sm:px-5 py-1.5 text-xs sm:text-sm font-bold transition-[background-color,color,box-shadow,transform] duration-150 ease-out-expo active:scale-[0.97] cursor-pointer',
+                'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-4 sm:px-5 py-1.5 text-xs sm:text-sm font-black transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] cursor-pointer whitespace-nowrap',
                 activeTab === 'wish'
-                  ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_16px_rgba(251,191,36,0.28)]'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'text-[#1a1103]'
+                  : 'text-slate-300 [@media(hover:hover)]:hover:text-white'
               )}
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -175,8 +187,8 @@ export function HomeBigWinsShowcase() {
               {hasWishWins && (
                 <span
                   className={cn(
-                    'rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums leading-none',
-                    activeTab === 'wish' ? 'bg-black/15 text-[#120d02]' : 'bg-white/10 text-amber-200'
+                    'rounded-full px-1.5 py-0.5 text-[10px] font-black font-numbers leading-none',
+                    activeTab === 'wish' ? 'bg-black/15 text-[#1a1103]' : 'bg-white/10 text-amber-200'
                   )}
                 >
                   {wishPackWins.length}
@@ -188,10 +200,10 @@ export function HomeBigWinsShowcase() {
               type="button"
               onClick={() => setActiveTab('godpack')}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-full px-4 sm:px-5 py-1.5 text-xs sm:text-sm font-bold transition-[background-color,color,box-shadow,transform] duration-150 ease-out-expo active:scale-[0.97] cursor-pointer',
+                'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-4 sm:px-5 py-1.5 text-xs sm:text-sm font-black transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] cursor-pointer whitespace-nowrap',
                 activeTab === 'godpack'
-                  ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-[0_4px_16px_rgba(251,191,36,0.28)]'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'text-[#1a1103]'
+                  : 'text-slate-300 [@media(hover:hover)]:hover:text-white'
               )}
             >
               <Trophy className="w-3.5 h-3.5 shrink-0" />
@@ -199,8 +211,8 @@ export function HomeBigWinsShowcase() {
               {hasGodPackWins && (
                 <span
                   className={cn(
-                    'rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums leading-none',
-                    activeTab === 'godpack' ? 'bg-black/15 text-[#120d02]' : 'bg-white/10 text-amber-200'
+                    'rounded-full px-1.5 py-0.5 text-[10px] font-black font-numbers leading-none',
+                    activeTab === 'godpack' ? 'bg-black/15 text-[#1a1103]' : 'bg-white/10 text-amber-200'
                   )}
                 >
                   {godPackWins.length}
@@ -240,50 +252,47 @@ export function HomeBigWinsShowcase() {
                     type="button"
                     onClick={() => setSelectedWish(item)}
                     className={cn(
-                      'group relative flex flex-col text-left w-[244px] sm:w-[260px] lg:w-[272px] shrink-0 snap-start rounded-2xl border bg-[#0a0f1c]/65 backdrop-blur-md p-3 transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.5)]',
+                      'group relative flex flex-col text-left w-[244px] sm:w-[260px] lg:w-[272px] shrink-0 snap-start rounded-2xl border bg-[#0a0f1c]/95 p-3 transition-[transform,border-color,box-shadow] duration-200 ease-[var(--ease-out)] active:scale-[0.98] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.65)]',
                       isUltraHit
                         ? 'border-amber-300/45 [@media(hover:hover)]:hover:border-amber-300/80'
-                        : 'border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/45'
+                        : 'border-white/[0.09] [@media(hover:hover)]:hover:border-amber-300/45'
                     )}
                   >
                     {/* 頂部香檳金微光邊條 */}
-                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300/75 to-transparent pointer-events-none" />
+                    <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-300/75 to-transparent pointer-events-none" />
 
-                    {/* 核心雙戰報標籤：命中機率 % × 價值倍數 */}
-                    <div className="flex items-center justify-between gap-1.5 mb-2.5">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/35 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-black text-[#FDE68A] tabular-nums">
+                    {/* 核心雙戰報標籤：命中機率 % × 倍數（去除重複標示） */}
+                    <div className="flex items-center justify-between gap-1.5 mb-2">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/30 bg-amber-400/[0.09] px-2.5 py-0.5 text-[11px] font-black text-[#FDE68A] font-numbers">
                         <Target className="w-3 h-3 text-amber-300 shrink-0" />
                         {item.hitProbPct}% 命中
                       </span>
 
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-2.5 py-0.5 text-[11px] font-black text-[#120d02] tabular-nums shadow-[0_2px_10px_rgba(251,191,36,0.3)]">
-                        <Flame className="w-3 h-3 fill-[#120d02] stroke-[#120d02] shrink-0" />
-                        {item.multiplier}x 價值倍數
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] px-2.5 py-0.5 text-[11px] font-black text-[#1a1103] font-numbers shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
+                        <Flame className="w-3 h-3 fill-[#1a1103] stroke-[#1a1103] shrink-0" />
+                        {item.multiplier}x
                       </span>
                     </div>
 
-                    {/* 卡片實照區 */}
-                    <div className="relative aspect-[4/5] w-full rounded-xl overflow-hidden border border-white/[0.08] bg-black/50 p-2 mb-2.5 flex items-center justify-center">
-                      {item.prizeImageUrl ? (
-                        <SafeImage
-                          src={item.prizeImageUrl}
-                          alt={item.prize}
-                          fill
-                          sizes="(max-width: 768px) 240px, 280px"
-                          className="object-contain p-1.5 transition-transform duration-300 group-hover:scale-105"
-                        />
-                      ) : (
-                        <Sparkles className="w-8 h-8 text-amber-300/30" />
-                      )}
+                    {/* 去框化博物館展台：拿掉多餘內層黑框，統一 3:4 絕對鎖定比例 */}
+                    <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden mb-2.5 bg-[radial-gradient(ellipse_at_50%_42%,rgba(253,230,138,0.06)_0%,transparent_72%)]">
+                      <div className="absolute inset-2 flex items-center justify-center">
+                        {item.prizeImageUrl ? (
+                          <SafeImage
+                            src={item.prizeImageUrl}
+                            alt={item.prize}
+                            fill
+                            sizes="(max-width: 768px) 240px, 280px"
+                            className="object-contain drop-shadow-[0_14px_22px_rgba(0,0,0,0.82)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:scale-[1.035]"
+                          />
+                        ) : (
+                          <Sparkles className="w-8 h-8 text-amber-300/30" />
+                        )}
+                      </div>
 
-                      {/* 左上賞別標籤 */}
-                      <span className="absolute top-1.5 left-1.5 rounded-md bg-[#0a0f1c]/85 border border-amber-300/40 px-1.5 py-0.5 text-[10px] font-black text-[#FDE68A] backdrop-blur-sm">
-                        {item.tierCode} 賞 · {item.difficultyLabel}
-                      </span>
-
-                      {/* 右下市價標籤 */}
-                      <span className="absolute bottom-1.5 right-1.5 rounded-md bg-black/80 border border-white/15 px-2 py-0.5 text-[11px] font-black text-white tabular-nums backdrop-blur-sm">
-                        NT${item.cardValue.toLocaleString()}
+                      {/* 左上賞別標籤（統一新版模式名稱） */}
+                      <span className="absolute top-0.5 left-0.5 z-10 rounded-md bg-[#0a0f1c]/90 border border-amber-300/40 px-1.5 py-0.5 text-[10px] font-black text-[#FDE68A]">
+                        {item.tierCode}賞 · {formatModeLabel(item.difficultyLabel)}
                       </span>
                     </div>
 
@@ -292,28 +301,25 @@ export function HomeBigWinsShowcase() {
                       {item.prize}
                     </div>
 
-                    {/* 底部：中獎玩家 + 投入成本 vs 獲得市價 */}
-                    <div className="mt-auto pt-2 border-t border-white/[0.08] space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-bold text-amber-200 truncate max-w-[120px]">
-                          {item.username}
+                    {/* 底部單層俐落資訊（去除多餘灰底巢狀盒與重複倍數） */}
+                    <div className="mt-auto pt-2.5 border-t border-white/[0.07] space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 font-numbers">
+                        <span className="text-sm font-black text-[#FDE68A]">
+                          NT${item.cardValue.toLocaleString()}
                         </span>
-                        <span className="inline-flex items-center gap-1 text-slate-400 tabular-nums shrink-0">
-                          <Clock className="w-3 h-3" />
-                          {formatRelativeTime(item.timestampMs, nowMs)}
+                        <span className="inline-flex items-center gap-1 text-[11px] text-slate-300">
+                          <Gem className="w-3 h-3 text-cyan-300 shrink-0" />
+                          <span className="font-bold text-white">{item.singlePrice.toLocaleString()}</span>
+                          <span className="text-[10px] text-slate-400">抽中</span>
                         </span>
                       </div>
-
-                      <div className="flex items-center justify-between rounded-lg bg-white/[0.03] border border-white/[0.06] px-2 py-1 text-[11px] tabular-nums">
-                        <span className="inline-flex items-center gap-1 text-slate-300">
-                          <Gem className="w-3 h-3 text-cyan-300 shrink-0" />
-                          <span className="font-bold text-white">
-                            {item.singlePrice.toLocaleString()}
-                          </span>
-                          <span className="text-[10px] text-slate-400">鑽抽中</span>
+                      <div className="flex items-center justify-between text-[11px] text-slate-400">
+                        <span className="font-bold text-amber-200/90 truncate max-w-[120px]">
+                          {item.username}
                         </span>
-                        <span className="font-black text-[#FDE68A]">
-                          +{item.multiplier}x
+                        <span className="inline-flex items-center gap-1 font-numbers shrink-0">
+                          <Clock className="w-3 h-3" />
+                          {formatRelativeTime(item.timestampMs, nowMs)}
                         </span>
                       </div>
                     </div>
@@ -407,15 +413,15 @@ export function HomeBigWinsShowcase() {
                     type="button"
                     onClick={() => setSelectedGodPack(item)}
                     className={cn(
-                      'group relative flex flex-col text-left w-[244px] sm:w-[260px] lg:w-[272px] shrink-0 snap-start rounded-2xl border bg-[#0a0f1c]/65 backdrop-blur-md p-3 transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.5)]',
+                      'group relative flex flex-col text-left w-[244px] sm:w-[260px] lg:w-[272px] shrink-0 snap-start rounded-2xl border bg-[#0a0f1c]/95 p-3 transition-[transform,border-color,box-shadow] duration-200 ease-[var(--ease-out)] active:scale-[0.98] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.65)]',
                       item.isSealed
                         ? 'border-amber-300/40 [@media(hover:hover)]:hover:border-amber-300/75'
-                        : 'border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/55'
+                        : 'border-white/[0.09] [@media(hover:hover)]:hover:border-amber-300/55'
                     )}
                   >
-                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300/65 to-transparent pointer-events-none" />
+                    <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-300/65 to-transparent pointer-events-none" />
 
-                    <div className="flex items-center justify-between gap-1.5 mb-2.5">
+                    <div className="flex items-center justify-between gap-1.5 mb-2">
                       {item.isSealed ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/45 bg-amber-400/15 px-2.5 py-0.5 text-[10.5px] font-black text-[#FDE68A]">
                           <Lock className="w-3 h-3 text-amber-300" />
@@ -428,7 +434,7 @@ export function HomeBigWinsShowcase() {
                         </span>
                       )}
                       {!item.isSealed && item.multiplier && item.multiplier >= 1.5 && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-2 py-0.5 text-[10.5px] font-black text-[#120d02] tabular-nums">
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] px-2 py-0.5 text-[10.5px] font-black text-[#1a1103] font-numbers">
                           {item.multiplier}x
                         </span>
                       )}
@@ -436,7 +442,7 @@ export function HomeBigWinsShowcase() {
 
                     {item.isSealed ? (
                       /* 進行中卡池：香檳金神秘金包封印視覺（零劇透） */
-                      <div className="relative aspect-[4/5] w-full rounded-xl overflow-hidden border border-amber-300/35 bg-gradient-to-b from-[#1d160a] via-[#100d0b] to-[#070910] p-3 mb-2.5 flex flex-col items-center justify-center text-center">
+                      <div className="relative aspect-[3/4] w-full rounded-xl overflow-hidden border border-amber-300/35 bg-gradient-to-b from-[#1d160a] via-[#100d0b] to-[#070910] p-3 mb-2.5 flex flex-col items-center justify-center text-center">
                         {/* 金屬光暈與斜向掃光 */}
                         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(253,230,138,0.22)_0%,transparent_68%)]" />
                         <div
@@ -454,7 +460,7 @@ export function HomeBigWinsShowcase() {
                           }}
                         />
 
-                        <div className="relative z-10 w-16 h-16 rounded-2xl border border-amber-300/55 bg-gradient-to-b from-amber-300/20 to-amber-500/5 flex items-center justify-center shadow-[0_0_28px_rgba(251,191,36,0.25)] mb-3 group-hover:scale-105 transition-transform duration-300">
+                        <div className="relative z-10 w-16 h-16 rounded-2xl border border-amber-300/55 bg-gradient-to-b from-amber-300/20 to-amber-500/5 flex items-center justify-center shadow-[0_0_28px_rgba(251,191,36,0.25)] mb-3 [@media(hover:hover)]:group-hover:scale-105 transition-transform duration-200">
                           <Lock className="w-7 h-7 text-[#FDE68A]" />
                         </div>
 
@@ -462,7 +468,7 @@ export function HomeBigWinsShowcase() {
                           <div className="text-[10px] font-black tracking-[0.2em] text-amber-200/80 uppercase">
                             GOLD PACK SEALED
                           </div>
-                          <div className="text-sm font-black bg-gradient-to-r from-[#FFFBEB] via-[#FDE68A] to-amber-400 bg-clip-text text-transparent">
+                          <div className="text-sm font-black text-[#FDE68A]">
                             神秘大獎已開出
                           </div>
                           <div className="text-[10.5px] text-slate-400 px-2">
@@ -471,27 +477,29 @@ export function HomeBigWinsShowcase() {
                         </div>
 
                         {typeof item.remainingPacks === 'number' && item.remainingPacks > 0 && (
-                          <span className="relative z-10 mt-3 rounded-full bg-black/70 border border-amber-300/30 px-2.5 py-0.5 text-[10px] font-bold text-amber-200 tabular-nums">
+                          <span className="relative z-10 mt-3 rounded-full bg-black/70 border border-amber-300/30 px-2.5 py-0.5 text-[10px] font-bold text-amber-200 font-numbers">
                             本池剩餘 {item.remainingPacks.toLocaleString()} 抽
                           </span>
                         )}
                       </div>
                     ) : (
-                      /* 已完售卡池：自動解封真實大獎卡面 */
-                      <div className="relative aspect-[4/5] w-full rounded-xl overflow-hidden border border-white/[0.08] bg-black/50 p-2 mb-2.5 flex items-center justify-center">
-                        {item.prizeImageUrl ? (
-                          <SafeImage
-                            src={item.prizeImageUrl}
-                            alt={item.prize}
-                            fill
-                            sizes="(max-width: 768px) 230px, 260px"
-                            className="object-contain p-1.5 transition-transform duration-300 group-hover:scale-105"
-                          />
-                        ) : (
-                          <Trophy className="w-8 h-8 text-amber-300/30" />
-                        )}
+                      /* 已完售卡池：去框化博物館展台 */
+                      <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden mb-2.5 bg-[radial-gradient(ellipse_at_50%_42%,rgba(253,230,138,0.06)_0%,transparent_72%)]">
+                        <div className="absolute inset-2 flex items-center justify-center">
+                          {item.prizeImageUrl ? (
+                            <SafeImage
+                              src={item.prizeImageUrl}
+                              alt={item.prize}
+                              fill
+                              sizes="(max-width: 768px) 230px, 260px"
+                              className="object-contain drop-shadow-[0_14px_22px_rgba(0,0,0,0.82)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:scale-[1.035]"
+                            />
+                          ) : (
+                            <Trophy className="w-8 h-8 text-amber-300/30" />
+                          )}
+                        </div>
                         {item.cardValue && item.cardValue > 0 && (
-                          <span className="absolute bottom-1.5 right-1.5 rounded-md bg-black/80 border border-white/15 px-2 py-0.5 text-[11px] font-black text-white tabular-nums">
+                          <span className="absolute bottom-1 right-1 z-10 rounded-md bg-[#0a0f1c]/90 border border-white/15 px-2 py-0.5 text-[11px] font-black text-[#FDE68A] font-numbers">
                             NT${item.cardValue.toLocaleString()}
                           </span>
                         )}
@@ -538,11 +546,11 @@ export function HomeBigWinsShowcase() {
           )
         )}
 
-        {/* 底部行動導引 */}
+        {/* 底部精工行動導引按鈕 */}
         <div className="mt-6 sm:mt-8 flex items-center justify-center">
           <Link
             href={activeTab === 'wish' ? '/wish-pack' : '/draw?mode=god-pack'}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.04] hover:bg-amber-400/[0.12] border border-white/[0.12] hover:border-amber-300/50 px-5 py-2 text-xs sm:text-sm font-bold text-[#FDE68A] transition-colors"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#172139] to-[#0a0f1c] [@media(hover:hover)]:hover:border-amber-300/60 [@media(hover:hover)]:hover:from-amber-300/[0.14] px-6 text-xs sm:text-sm font-bold text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_18px_rgba(0,0,0,0.5)] active:scale-[0.96] transition-[transform,border-color,background-color] duration-150 ease-[var(--ease-out)]"
           >
             <span>
               {activeTab === 'wish' ? '前往自選卡池・自訂機率拚爆擊' : '前往 GodPack 一番賞試手氣'}
@@ -574,7 +582,7 @@ export function HomeBigWinsShowcase() {
                     {selectedWish.prize}
                   </DialogTitle>
                   <DialogDescription className="text-xs text-slate-400">
-                    藏家 <span className="text-amber-200 font-bold">{selectedWish.username}</span> 於 自選卡池・{selectedWish.difficultyLabel} 開出
+                    藏家 <span className="text-amber-200 font-bold">{selectedWish.username}</span> 於 自選卡池・{formatModeLabel(selectedWish.difficultyLabel)} 開出
                   </DialogDescription>
                 </DialogHeader>
 

@@ -4,8 +4,9 @@ import React,{ useEffect,useMemo,useRef,useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ArrowLeft,ArrowRight,Check,Gem,Loader2,ShieldCheck,Sparkles,X,Zap } from 'lucide-react';
-import { doc } from 'firebase/firestore';
-import { useUser,useFirestore,useDoc,useMemoFirebase } from '@/firebase';
+import { useUser,useFirestore } from '@/firebase';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
+import { PLACEHOLDER_CARD_IMAGE } from '@/lib/placeholders';
 import {
   CURRENT_TERMS_VERSION,
   hasLocalLegalConsent,
@@ -98,11 +99,7 @@ export function WishPackOpeningModal({
 
   const { user } = useUser();
   const firestore = useFirestore();
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user && open ? doc(firestore, 'users', user.uid) : null),
-    [firestore, user, open]
-  );
-  const { data: userProfile } = useDoc<any>(userProfileRef);
+  const { userProfile } = useUserProfile();
   const hasSavedLegalConsent = Boolean(
     user &&
       (userProfile?.termsAcceptedVersion === CURRENT_TERMS_VERSION || hasLocalLegalConsent(user.uid))
@@ -480,6 +477,14 @@ export function WishPackOpeningModal({
                               alt={item.title}
                               className="h-full w-full object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.75)]"
                               loading="lazy"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                const el = e.currentTarget;
+                                if (!el.dataset.fb) {
+                                  el.dataset.fb = '1';
+                                  el.src = PLACEHOLDER_CARD_IMAGE;
+                                }
+                              }}
                             />
                           ) : (
                             <Sparkles className="h-5 w-5 text-amber-300/30" />
@@ -503,7 +508,7 @@ export function WishPackOpeningModal({
             {/* 抽數切換（初／中級：1 / 3 / 10 抽，折扣內嵌不撞框；高級：精簡單抽說明） */}
             {singleDrawOnly ? (
               <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px]">
-                <span className="font-bold text-[#FDE68A]">高級決戰場・單抽限定</span>
+                <span className="font-bold text-[#FDE68A]">直球對決・單抽限定</span>
                 <span className="text-slate-400">全池皆自選實卡（無 D 賞）</span>
               </div>
             ) : (
@@ -1123,7 +1128,19 @@ export function WishPackOpeningModal({
         >
           <div className="max-w-xs w-full rounded-2xl border border-amber-300/40 bg-[#0a0f1c] p-4 text-center space-y-2">
             {previewCard.imageUrl ? (
-              <img src={previewCard.imageUrl} alt={previewCard.name} className="w-full max-h-[55vh] object-contain rounded-xl" />
+              <img
+                src={previewCard.imageUrl}
+                alt={previewCard.name}
+                className="w-full max-h-[55vh] object-contain rounded-xl"
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  const el = e.currentTarget;
+                  if (!el.dataset.fb) {
+                    el.dataset.fb = '1';
+                    el.src = PLACEHOLDER_CARD_IMAGE;
+                  }
+                }}
+              />
             ) : (
               <div className="py-12 text-amber-200 font-bold">{previewCard.name}</div>
             )}

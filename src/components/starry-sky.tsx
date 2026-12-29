@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
-import { useFirestore, useUser } from '@/firebase';
-import { doc, getDoc } from 'firebase/firestore';
+import { useUser } from '@/firebase';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
 import { extractMemberCode, extractMemberNumber, formatMemberHash } from '@/lib/member-number';
 
 interface WelcomeMeteor {
@@ -37,8 +37,10 @@ function resolvePlayerMeteorLabel(data?: Record<string, any> | null): string | u
 }
 
 export function StarrySky() {
-  const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
+  const { userProfile } = useUserProfile();
+  const userProfileRef = useRef(userProfile);
+  userProfileRef.current = userProfile;
   const [welcomeMeteors, setWelcomeMeteors] = useState<WelcomeMeteor[]>([]);
   const [isMobileScreen, setIsMobileScreen] = useState(false);
   const presetCursorRef = useRef(0);
@@ -46,6 +48,15 @@ export function StarrySky() {
   const knownKeysRef = useRef<Set<string>>(new Set());
   const priorityQueueRef = useRef<string[]>([]);
   const cycleIndexRef = useRef(0);
+  const meteorCleanupTimersRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const timers = meteorCleanupTimersRef.current;
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      timers.clear();
+    };
+  }, []);
 
   useEffect(() => {
     const check = () => setIsMobileScreen(window.innerWidth < 768);
@@ -67,9 +78,11 @@ export function StarrySky() {
     const pick = presets[idx];
     const id = `wm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setWelcomeMeteors((prev) => [...prev.slice(-3), { id, ...pick, label }]);
-    window.setTimeout(() => {
+    const cleanupTimer = window.setTimeout(() => {
+      meteorCleanupTimersRef.current.delete(cleanupTimer);
       setWelcomeMeteors((prev) => prev.filter((m) => m.id !== id));
     }, 9200);
+    meteorCleanupTimersRef.current.add(cleanupTimer);
   }, []);
 
   // 近 30 分鐘登入玩家輪流化為背景香檳金流星落下（45 秒伺服器共用快取）
@@ -167,16 +180,8 @@ export function StarrySky() {
     } catch { /* ignore */ }
 
     let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      let label: string | undefined;
-      if (firestore) {
-        try {
-          const snap = await getDoc(doc(firestore, 'users', user.uid));
-          if (snap.exists()) {
-            label = resolvePlayerMeteorLabel(snap.data() as Record<string, any>);
-          }
-        } catch { /* ignore */ }
-      }
+    const timer = window.setTimeout(() => {
+      const label = resolvePlayerMeteorLabel(userProfileRef.current as Record<string, any> | null);
       if (!cancelled) spawnWelcomeMeteor(label);
     }, 900);
 
@@ -184,7 +189,7 @@ export function StarrySky() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isUserLoading, user?.uid, firestore, spawnWelcomeMeteor]);
+  }, [isUserLoading, user?.uid, spawnWelcomeMeteor]);
   // 基礎星點與進階亮星點綴（手機端精簡為 22 顆星點大幅降低老手機 GPU 合成負載，桌機維持 65 顆）
   const stars = useMemo(() => {
     const starCount = isMobileScreen ? 22 : 65;

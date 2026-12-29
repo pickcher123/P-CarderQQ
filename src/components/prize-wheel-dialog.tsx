@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useFirestore, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { doc } from 'firebase/firestore';
+import { useUser } from '@/firebase';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
 import { cn } from '@/lib/utils';
 import { Gift, Truck, Loader2, Package, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -38,14 +38,8 @@ export function ClaimWonPrizeDialog({
 }) {
     const [isOpen, setIsOpen] = useState(false);
     const { user } = useUser();
-    const firestore = useFirestore();
+    const { userProfile } = useUserProfile();
     const { toast } = useToast();
-
-    const userProfileRef = useMemoFirebase(
-        () => (firestore && user && isOpen) ? doc(firestore, 'users', user.uid) : null,
-        [firestore, user, isOpen]
-    );
-    const { data: userProfile } = useDoc<UserProfile>(userProfileRef);
 
     const [shippingMethod, setShippingMethod] = useState<'7-11' | '郵寄' | '面交自取'>('7-11');
     const [realName, setRealName] = useState('');

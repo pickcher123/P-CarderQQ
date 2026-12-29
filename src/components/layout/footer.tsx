@@ -168,18 +168,18 @@ export function Footer() {
               </p>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-1.5 max-w-xs">
-              <div className="flex items-center justify-between gap-2">
+            <div className="pt-1 space-y-1.5 max-w-xs border-t border-white/[0.07]">
+              <div className="flex items-center gap-2 pt-2.5">
                 <span className="text-xs font-semibold text-white">
                   云希國際股份有限公司
                 </span>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-[10px] text-emerald-400 font-medium">
                   <ShieldCheck className="w-3 h-3" />
-                  合法立案登記
+                  合法立案
                 </span>
               </div>
               <div className="text-[11px] text-slate-400">
-                統一編號：<strong className="text-amber-200/90 font-mono tabular-nums">90301251</strong>
+                統一編號：<strong className="text-amber-200/90 font-numbers">90301251</strong>
               </div>
             </div>
           </div>
@@ -251,23 +251,21 @@ export function Footer() {
               <span>官方客服管道</span>
             </h4>
 
-            <div className="space-y-2.5">
+            <div className="rounded-xl border border-white/[0.08] bg-[#070b14]/85 divide-y divide-white/[0.06] overflow-hidden">
               {/* LINE 官方客服 */}
-              <div className="px-3.5 py-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] hover:border-amber-300/35 flex items-center justify-between gap-3 transition-all">
+              <div className="px-3.5 py-3 [@media(hover:hover)]:hover:bg-white/[0.025] flex items-center justify-between gap-3 transition-colors duration-150">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-white/[0.04] border border-white/10 flex items-center justify-center shrink-0">
-                    <MessageCircle className="w-4 h-4 text-emerald-400" />
-                  </div>
+                  <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-[11px] text-slate-400 leading-none mb-1">LINE 官方帳號 · 每日 11:00 - 18:00 回覆</p>
-                    <p className="text-xs font-mono font-semibold text-white truncate">@288qqsyq</p>
+                    <p className="text-[10.5px] text-slate-400 leading-none mb-1">LINE 官方帳號 · 每日 11:00–18:00</p>
+                    <p className="text-xs font-numbers font-semibold text-white truncate">@288qqsyq</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => copyToClipboard('@288qqsyq', 'line')}
-                    className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] hover:border-amber-300/35 text-slate-300 hover:text-[#FDE68A] transition-colors cursor-pointer"
+                    className="p-1.5 rounded-lg bg-white/[0.04] [@media(hover:hover)]:hover:bg-white/[0.08] border border-white/[0.08] [@media(hover:hover)]:hover:border-amber-300/35 text-slate-300 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.94] transition-[transform,color,border-color] duration-150 cursor-pointer"
                     title="複製 LINE ID"
                   >
                     {isCopiedLine ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
@@ -275,7 +273,7 @@ export function Footer() {
                   <Button
                     asChild
                     size="sm"
-                    className="h-7 px-3 text-[11px] font-bold rounded-lg bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-sm"
+                    className="h-7 px-3 text-[11px] font-black rounded-lg border border-[#FFFBEB]/50 bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] [@media(hover:hover)]:hover:brightness-105 text-[#1a1103] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] active:scale-[0.96] transition-[transform,filter] duration-150"
                   >
                     <a href="https://line.me/R/ti/p/@288qqsyq" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1">
                       <span>加入好友</span>
@@ -286,16 +284,14 @@ export function Footer() {
               </div>
 
               {/* Email 客服 */}
-              <div className="px-3.5 py-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.08] hover:border-amber-300/35 flex items-center justify-between gap-3 transition-all">
+              <div className="px-3.5 py-3 [@media(hover:hover)]:hover:bg-white/[0.025] flex items-center justify-between gap-3 transition-colors duration-150">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-white/[0.04] border border-white/10 flex items-center justify-center shrink-0">
-                    <Mail className="w-4 h-4 text-[#FDE68A]" />
-                  </div>
+                  <Mail className="w-4 h-4 text-[#FDE68A] shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-[11px] text-slate-400 leading-none mb-1">客服信箱</p>
+                    <p className="text-[10.5px] text-slate-400 leading-none mb-1">客服信箱</p>
                     <a
                       href="mailto:pickcher1234@gmail.com"
-                      className="text-xs font-mono text-slate-100 hover:text-[#FDE68A] transition-colors truncate block"
+                      className="text-xs font-mono text-slate-100 [@media(hover:hover)]:hover:text-[#FDE68A] transition-colors truncate block"
                     >
                       pickcher1234@gmail.com
                     </a>
@@ -304,7 +300,7 @@ export function Footer() {
                 <button
                   type="button"
                   onClick={() => copyToClipboard('pickcher1234@gmail.com', 'email')}
-                  className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] hover:border-amber-300/35 text-slate-300 hover:text-[#FDE68A] transition-colors shrink-0 cursor-pointer"
+                  className="p-1.5 rounded-lg bg-white/[0.04] [@media(hover:hover)]:hover:bg-white/[0.08] border border-white/[0.08] [@media(hover:hover)]:hover:border-amber-300/35 text-slate-300 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.94] transition-[transform,color,border-color] duration-150 shrink-0 cursor-pointer"
                   title="複製客服信箱"
                 >
                   {isCopiedEmail ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
@@ -314,10 +310,10 @@ export function Footer() {
           </div>
         </div>
 
-        {/* 底部次級版權與版本欄 */}
-        <div className="mt-10 pt-6 border-t border-white/[0.08] flex items-center justify-between text-xs text-slate-500">
-          <div className="flex items-center gap-2">
-            <span className="tabular-nums">© {new Date().getFullYear()} P+Carder</span>
+        {/* 底部次級版權與版本欄（右側保留安全距離，避開浮動客服鈕） */}
+        <div className="mt-10 pt-6 border-t border-white/[0.08] flex items-center justify-between gap-4 text-xs text-slate-500 lg:pr-14">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-numbers">© {new Date().getFullYear()} P+Carder</span>
             <span className="text-slate-700">·</span>
             <span>云希國際股份有限公司 版權所有</span>
             <span className="text-slate-700">·</span>
@@ -327,7 +323,7 @@ export function Footer() {
           <Link
             href="/changelog"
             title="查看版本更新紀錄"
-            className="font-mono tabular-nums px-2.5 py-0.5 rounded-full bg-white/[0.03] border border-white/[0.08] text-amber-200/80 hover:border-amber-300/40 hover:text-[#FDE68A] transition-colors"
+            className="font-numbers px-2.5 py-0.5 rounded-full bg-white/[0.03] border border-white/[0.08] text-amber-200/80 [@media(hover:hover)]:hover:border-amber-300/40 [@media(hover:hover)]:hover:text-[#FDE68A] transition-colors shrink-0"
           >
             Ver {currentVersion}
           </Link>

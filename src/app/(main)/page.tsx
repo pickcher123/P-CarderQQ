@@ -5,9 +5,8 @@ import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui/button';
 import { ChevronRight, Sparkles, Calendar, Megaphone, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useUser, useRequest, useFirestore, useMemoFirebase } from '@/firebase';
+import { useRequest, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy, limit } from 'firebase/firestore';
-import { useUserProfile } from '@/components/providers/user-profile-provider';
 import { sanitizeHtml } from '@/lib/sanitize-html';
 import { format } from 'date-fns';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -18,8 +17,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { SafeImage } from '@/components/safe-image';
 import { HeroStageFloor } from '@/components/hero-stage-floor';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from '@/components/ui/carousel';
-import { useToast } from '@/hooks/use-toast';
-import { claimCommunityFreeDraw } from '@/lib/promo-draw-service';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { OFFICIAL_NEWS_LIST } from '@/lib/default-news';
 
@@ -43,12 +40,9 @@ interface NewsItem {
 }
 
 export default function Home() {
-  const { user } = useUser();
   const firestore = useFirestore();
-  const { toast } = useToast();
   const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
   const [isPackChoiceOpen, setIsPackChoiceOpen] = useState(false);
-  const [isClaimingCommunity, setIsClaimingCommunity] = useState(false);
   const [newsApi, setNewsApi] = useState<CarouselApi>();
   const [newsCurrent, setNewsCurrent] = useState(0);
 
@@ -86,73 +80,13 @@ export default function Home() {
   }, [newsItems]);
 
   const { systemConfig } = useSystemConfig();
-  const { userProfile } = useUserProfile();
-
-  const isCommunityClaimed = Boolean(
-    userProfile?.claimedCommunityTicket || 
-    userProfile?.claimedPromoCodes?.includes('COMMUNITY_JOIN')
-  );
-
-  const handleCommunityJoin = async () => {
-    const targetUrl = systemConfig?.communityUrl || 'https://line.me/ti/g2/';
-
-    if (!user || !firestore) {
-      toast({
-        title: '歡迎加入官方社群！',
-        description: '登入會員後點擊加入官方社群，即可自動領取「免費抽卡券 1 張」！'
-      });
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
-      return;
-    }
-
-    if (isCommunityClaimed) {
-      toast({
-        title: '歡迎前往官方社群！',
-        description: '您已領取過專屬免費抽卡券，每位會員限領 1 次，快來社群與卡友交流戰績！'
-      });
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
-      return;
-    }
-
-    if (isClaimingCommunity) return;
-    setIsClaimingCommunity(true);
-
-    try {
-      const res = await claimCommunityFreeDraw(firestore, user.uid, '官方社群');
-      if (res.success && !res.alreadyClaimed) {
-        import('canvas-confetti')
-          .then(({ default: confetti }) => {
-            confetti({
-              particleCount: 80,
-              spread: 80,
-              origin: { y: 0.6 },
-            });
-          })
-          .catch(() => {});
-        toast({
-          title: '🎉 成功領取免費抽卡券！',
-          description: '已為您的帳號存入 1 張免費抽卡券！即將開啟官方社群，快與卡友們一同交流！'
-        });
-      } else if (res.alreadyClaimed) {
-        toast({
-          title: '歡迎前往官方社群！',
-          description: '您已領取過專屬免費抽卡券，歡迎在官方社群與各路卡友交流心得！'
-        });
-      }
-    } catch (err: any) {
-      console.error('Error claiming community reward:', err);
-    } finally {
-      setIsClaimingCommunity(false);
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
-    }
-  };
 
   return (
     <div className="flex flex-col min-h-screen">
       <NewsPopup prefetchedNews={newsItems} />
       
       {/* 英雄區塊 (Hero Section) */}
-      <section className="relative min-h-[calc(100svh-3.5rem)] md:min-h-[calc(100vh-4.5rem)] flex items-center justify-center overflow-hidden py-10 md:py-16">
+      <section className="relative min-h-[calc(100svh-4rem)] flex items-center justify-center overflow-hidden py-10 md:py-14">
         {(systemConfig?.showFloatingBackground !== false) && <FloatingCardsBackground />}
 
         {/* 立體賽博光學展台底座與透視地坪材質 (Cyber-Luxe Stage Floor Material) */}
@@ -165,14 +99,14 @@ export default function Home() {
         />
         <div
           className="absolute top-1/3 left-1/3 w-[460px] h-[300px] rounded-full pointer-events-none"
-          style={{ background: 'radial-gradient(ellipse at center, rgba(6,182,212,0.09) 0%, transparent 70%)' }}
+          style={{ background: 'radial-gradient(ellipse at center, rgba(6,182,212,0.08) 0%, transparent 70%)' }}
         />
 
         <div className="container relative z-10 text-center space-y-6 sm:space-y-8 px-4 max-w-5xl mx-auto my-auto">
           {systemConfig?.announcement && (
             <div className="max-w-2xl mx-auto mb-4 animate-fade-in-up">
-              <div className="bg-gradient-to-r from-[#0d1424]/95 via-[#090e1a]/95 to-[#0d1424]/95 border border-amber-500/30 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3 text-left shadow-[0_4px_20px_rgba(245,158,11,0.12)] ring-1 ring-white/5">
-                <div className="p-2.5 bg-gradient-to-br from-amber-400 to-amber-600 rounded-xl shrink-0 text-slate-950 shadow-md">
+              <div className="bg-[#0a0f1c]/95 border border-amber-300/30 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3 text-left shadow-[0_8px_24px_rgba(0,0,0,0.55)]">
+                <div className="p-2.5 bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] rounded-xl shrink-0 text-[#1a1103] shadow-sm">
                   <Megaphone className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
@@ -183,21 +117,25 @@ export default function Home() {
           )}
           
           <div className="space-y-4 sm:space-y-5 animate-fade-in-up">
-            <h1 className="font-brand text-[3.1rem] xs:text-[3.5rem] sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl font-black tracking-tight leading-none relative select-none whitespace-nowrap inline-block mx-auto max-w-full">
-                <span className="bg-clip-text text-transparent bg-gradient-to-b from-white via-slate-100 to-amber-200/90 drop-shadow-[0_4px_30px_rgba(245,158,11,0.35)] whitespace-nowrap inline-block">
-                    P+CARDER
-                </span>
-                <span className="absolute inset-0 flex items-center justify-center text-amber-400/20 blur-[28px] sm:blur-[34px] pointer-events-none select-none whitespace-nowrap" aria-hidden="true">
-                    P+CARDER
-                </span>
-            </h1>
+            {/* 裝飾發光層移至 h1 外，避免螢幕閱讀器重複朗讀 P+CARDER */}
+            <div className="relative inline-block mx-auto max-w-full">
+              <span
+                className="font-brand text-[3.1rem] xs:text-[3.5rem] sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl font-black tracking-tight leading-none absolute inset-0 flex items-center justify-center text-amber-400/20 blur-[28px] sm:blur-[34px] pointer-events-none select-none whitespace-nowrap"
+                aria-hidden="true"
+              >
+                P+CARDER
+              </span>
+              <h1 className="font-brand text-[3.1rem] xs:text-[3.5rem] sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl font-black tracking-tight leading-none relative select-none whitespace-nowrap inline-block bg-clip-text text-transparent bg-gradient-to-b from-white via-slate-100 to-[#FDE68A]/95 drop-shadow-[0_4px_30px_rgba(245,158,11,0.32)]">
+                P+CARDER
+              </h1>
+            </div>
 
             {/* 標題底部光學地平飾條 */}
             <div className="flex flex-nowrap items-center justify-center gap-2.5 sm:gap-3.5 my-2.5 sm:my-3 opacity-95 pointer-events-none w-full max-w-lg mx-auto px-2 sm:px-4 overflow-hidden">
               <div className="h-[1px] flex-1 max-w-[40px] sm:max-w-[76px] bg-gradient-to-r from-transparent via-amber-400/60 to-amber-300 shrink" />
               <div className="flex items-center gap-2 text-sm sm:text-base font-bold tracking-[0.2em] whitespace-nowrap shrink-0">
                 <span className="w-1.5 h-1.5 rotate-45 bg-amber-300 shrink-0" />
-                <span className="whitespace-nowrap bg-clip-text text-transparent bg-gradient-to-r from-amber-100 via-[#FDE68A] to-amber-300 drop-shadow-[0_1px_12px_rgba(253,230,138,0.28)]">
+                <span className="whitespace-nowrap text-[#FDE68A] drop-shadow-[0_1px_12px_rgba(253,230,138,0.28)]">
                   抽卡，從來不只是抽卡而已
                 </span>
                 <span className="w-1.5 h-1.5 rotate-45 bg-amber-300 shrink-0" />
@@ -214,32 +152,30 @@ export default function Home() {
             </p>
           </div>
           
-          {/* 快捷操作按鈕組：克制奢華香檳金箔主 CTA */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 animate-fade-in-up pt-3 sm:pt-4 max-w-xl mx-auto">
+          {/* 快捷操作按鈕組：髮絲紋 18K 香檳金主 CTA */}
+          <div className="flex flex-col items-center justify-center animate-fade-in-up pt-3 sm:pt-4 max-w-xl mx-auto">
             <div className="relative inline-flex items-center justify-center">
               {/* 低調外圍香檳柔光暈 */}
               <div
-                className="pointer-events-none absolute -inset-1 rounded-full bg-gradient-to-r from-amber-300/35 via-[#FDE68A]/45 to-amber-400/35 blur-md opacity-70"
+                className="pointer-events-none absolute -inset-1 rounded-full bg-gradient-to-r from-amber-300/30 via-[#FDE68A]/40 to-amber-400/30 blur-md opacity-70"
                 aria-hidden="true"
               />
               <button
                 type="button"
                 onClick={() => setIsPackChoiceOpen(true)}
-                className="group relative overflow-hidden h-11 sm:h-12 px-7 sm:px-8 rounded-full font-black text-sm sm:text-base tracking-wide bg-gradient-to-r from-[#FFF3C4] via-[#FDE68A] to-amber-400 text-[#120d02] ring-1 ring-[#FFFBEB]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.88),0_10px_28px_rgba(245,158,11,0.36),0_2px_8px_rgba(0,0,0,0.45)] [@media(hover:hover)]:hover:brightness-105 [@media(hover:hover)]:hover:-translate-y-0.5 active:scale-[0.97] active:translate-y-0 transition-[transform,filter,box-shadow] duration-200 ease-out-expo flex items-center justify-center gap-2 cursor-pointer"
+                className="group relative overflow-hidden h-12 sm:h-[52px] px-8 sm:px-9 rounded-full font-black text-sm sm:text-base tracking-wide bg-gradient-to-b from-[#FFF7D6] via-[#FDE68A] to-[#DDA027] text-[#1a1103] border border-[#FFFBEB]/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),inset_0_-2px_0_rgba(146,64,14,0.42),0_12px_30px_rgba(245,158,11,0.34),0_2px_8px_rgba(0,0,0,0.5)] [@media(hover:hover)]:hover:brightness-105 [@media(hover:hover)]:hover:-translate-y-0.5 active:scale-[0.96] active:translate-y-[1px] transition-[transform,filter,box-shadow] duration-150 ease-[var(--ease-out)] flex items-center justify-center gap-2 cursor-pointer"
               >
                 {/* 表面斜向流光掃過 */}
                 <span
                   className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-white/55 to-transparent skew-x-[-20deg] animate-[shimmer_2.8s_ease-in-out_infinite]"
                   aria-hidden="true"
                 />
-                <Sparkles className="relative z-10 w-4 h-4 fill-[#120d02] stroke-[#120d02] shrink-0" />
-                <span className="relative z-10">Get Your Pack</span>
-                <ArrowRight className="relative z-10 w-4 h-4 shrink-0 transition-transform duration-200 ease-out-expo [@media(hover:hover)]:group-hover:translate-x-0.5" />
+                <Sparkles className="relative z-10 w-4 h-4 fill-[#1a1103] stroke-[#1a1103] shrink-0" />
+                <span className="relative z-10 drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">Get Your Pack</span>
+                <ArrowRight className="relative z-10 w-4 h-4 shrink-0 transition-transform duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:translate-x-0.5" />
               </button>
             </div>
           </div>
-          {/* 按鈕下方展台投影光暈 */}
-          <div className="w-44 sm:w-56 h-3 mx-auto mt-1 bg-amber-400/30 blur-md rounded-full pointer-events-none" />
         </div>
 
         {/* 底部平滑過渡流光帶 */}
@@ -247,11 +183,7 @@ export default function Home() {
       </section>
 
       {/* 為什麼選擇 P+Carder */}
-      <WhyChooseBentoGrid 
-        onCommunityJoin={handleCommunityJoin}
-        isCommunityClaimed={isCommunityClaimed}
-        isClaimingCommunity={isClaimingCommunity}
-      />
+      <WhyChooseBentoGrid />
 
       {/* 實戰大獎榮耀榜（許願池爆擊機率與賠率專區 × GodPack 一番賞大獎） */}
       <HomeBigWinsShowcase />
@@ -261,15 +193,15 @@ export default function Home() {
         <div className="container relative z-10 px-3 sm:px-4 max-w-6xl mx-auto">
             
             {/* 區塊標題列（置中對齊，呼應上方標題視覺） */}
-            <div className="flex flex-col items-center justify-center text-center gap-3 pb-5 mb-6 sm:mb-8">
-                <h2 className="text-3xl sm:text-5xl font-black font-headline tracking-[-0.02em] text-white leading-none">
+            <div className="flex flex-col items-center justify-center text-center gap-3.5 pb-4 mb-6 sm:mb-8">
+                <h2 className="text-3xl sm:text-5xl font-black font-headline tracking-[-0.025em] text-white leading-none">
                     最新<span className="text-[#FDE68A]">消息</span>
                 </h2>
 
                 <Button
                     variant="ghost"
                     asChild
-                    className="h-9 px-4 rounded-full bg-[#0a0f1c]/60 backdrop-blur-md hover:bg-amber-400/[0.14] border border-white/[0.1] hover:border-amber-300/45 font-bold text-[#FDE68A] hover:text-amber-200 text-xs sm:text-sm shrink-0 transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97]"
+                    className="h-9 px-4 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#172139] to-[#0a0f1c] [@media(hover:hover)]:hover:border-amber-300/60 [@media(hover:hover)]:hover:from-amber-300/[0.14] font-bold text-[#FDE68A] hover:text-[#FDE68A] text-xs sm:text-sm shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_18px_rgba(0,0,0,0.45)] transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96]"
                 >
                     <Link href="/news" className="flex items-center gap-1 whitespace-nowrap">
                         <span>查看全部消息</span>
@@ -318,13 +250,19 @@ export default function Home() {
                                 <CarouselItem key={item.id} className="pl-3 sm:pl-4 basis-[86%] xs:basis-[82%] sm:basis-1/2">
                                     <div 
                                       onClick={() => setSelectedNews(item)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                          e.preventDefault();
+                                          setSelectedNews(item);
+                                        }
+                                      }}
                                       className="group block cursor-pointer select-none text-left"
                                       role="button"
                                       tabIndex={0}
                                       aria-label={cleanTitle}
                                     >
                                         <div className={cn(
-                                          "overflow-hidden bg-[#0a0f1c]/65 backdrop-blur-md border border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/55 transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] rounded-2xl shadow-[0_14px_34px_rgba(0,0,0,0.48)]",
+                                          "overflow-hidden bg-[#0a0f1c]/95 border border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/55 transition-[transform,border-color,box-shadow] duration-200 ease-[var(--ease-out)] active:scale-[0.985] rounded-2xl shadow-[0_14px_34px_rgba(0,0,0,0.58)]",
                                           !hasCoverImage && "border-t-2 border-t-amber-300/55 flex flex-col justify-between"
                                         )}>
                                             
@@ -398,8 +336,8 @@ export default function Home() {
                     )}
                 </CarouselContent>
                 
-                <CarouselPrevious className="hidden md:flex -left-4 h-9 w-9 bg-[#0a0f1c] border-white/[0.12] text-slate-200 hover:bg-amber-400 hover:text-slate-950 shadow-lg" />
-                <CarouselNext className="hidden md:flex -right-4 h-9 w-9 bg-[#0a0f1c] border-white/[0.12] text-slate-200 hover:bg-amber-400 hover:text-slate-950 shadow-lg" />
+                <CarouselPrevious className="hidden md:flex left-2 h-10 w-10 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.14] border-t-white/[0.22] text-[#FDE68A] [@media(hover:hover)]:hover:border-amber-300/70 [@media(hover:hover)]:hover:bg-[#1a243d] [@media(hover:hover)]:hover:text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_8px_22px_rgba(0,0,0,0.75)] active:scale-[0.93]" />
+                <CarouselNext className="hidden md:flex right-2 h-10 w-10 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.14] border-t-white/[0.22] text-[#FDE68A] [@media(hover:hover)]:hover:border-amber-300/70 [@media(hover:hover)]:hover:bg-[#1a243d] [@media(hover:hover)]:hover:text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_8px_22px_rgba(0,0,0,0.75)] active:scale-[0.93]" />
 
                 {/* 手機專用滑動指示圓點 (修正為 effectiveNews 同步數量) */}
                 {effectiveNews.length > 1 && (

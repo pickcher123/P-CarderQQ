@@ -7,16 +7,6 @@ export interface RankEmblemProps {
   className?: string;
 }
 
-export const RANK_EMBLEM_IMAGES = {
-  '新手收藏家': '/ranks/rank_01_novice.jpg',
-  '進階收藏家': '/ranks/rank_02_adept.jpg',
-  '資深收藏家': '/ranks/rank_03_veteran.jpg',
-  '卡牌大師': '/ranks/rank_04_master.jpg',
-  '殿堂級玩家': '/ranks/rank_05_hall_of_fame.jpg',
-  '傳奇收藏家': '/ranks/rank_06_legendary.jpg',
-  'P+卡神': '/ranks/rank_07_god.jpg',
-} as const;
-
 interface SlabBadgeStyle {
   rankNumber: string;
   headerText: string;

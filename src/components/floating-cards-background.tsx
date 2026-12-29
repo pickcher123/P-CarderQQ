@@ -123,8 +123,11 @@ export function FloatingCardsBackground() {
 }
 
 function FloatingCard({ card, springX, springY, shouldReduceMotion }: { card: any, springX: any, springY: any, shouldReduceMotion: boolean }) {
+  const [failed, setFailed] = useState(false);
   const moveX = useTransform(springX, (v: number) => v * 120 * card.depth);
   const moveY = useTransform(springY, (v: number) => v * 120 * card.depth);
+
+  if (failed) return null;
 
   return (
     <motion.div
@@ -158,6 +161,8 @@ function FloatingCard({ card, springX, springY, shouldReduceMotion }: { card: an
         src={card.image}
         alt=""
         fill
+        unoptimized
+        onError={() => setFailed(true)}
         className="object-cover h-full w-full brightness-110 contrast-105"
         sizes="160px"
         referrerPolicy="no-referrer"

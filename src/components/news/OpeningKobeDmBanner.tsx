@@ -30,16 +30,18 @@ export function OpeningKobeDmBanner({
   onNavigate,
   onSelectPool,
   compactOnMobile = false,
+  initialConfig,
 }: {
   className?: string;
   onNavigate?: () => void;
   onSelectPool?: (poolId: string) => void;
   compactOnMobile?: boolean;
+  initialConfig?: NewsHeroBannerConfig | null;
 } = {}) {
   const firestore = useFirestore();
   const { toast } = useToast();
   const [liveData, setLiveData] = useState<LiveKobePoolData | null>(null);
-  const [heroConfig, setHeroConfig] = useState<NewsHeroBannerConfig>(DEFAULT_NEWS_HERO_BANNER);
+  const [heroConfig, setHeroConfig] = useState<NewsHeroBannerConfig>(initialConfig || DEFAULT_NEWS_HERO_BANNER);
   const [mobileExpanded, setMobileExpanded] = useState(false);
 
   const handleShareDm = async () => {
@@ -68,10 +70,15 @@ export function OpeningKobeDmBanner({
 
     const loadKobePool = async () => {
       try {
-        const cfgSnap = await getDoc(doc(firestore, 'systemConfig', 'newsHeroBanner')).catch(() => null);
-        const cfg: NewsHeroBannerConfig = cfgSnap && cfgSnap.exists()
-          ? { ...DEFAULT_NEWS_HERO_BANNER, ...(cfgSnap.data() as Partial<NewsHeroBannerConfig>) }
-          : DEFAULT_NEWS_HERO_BANNER;
+        let cfg: NewsHeroBannerConfig;
+        if (initialConfig) {
+          cfg = initialConfig;
+        } else {
+          const cfgSnap = await getDoc(doc(firestore, 'systemConfig', 'newsHeroBanner')).catch(() => null);
+          cfg = cfgSnap && cfgSnap.exists()
+            ? { ...DEFAULT_NEWS_HERO_BANNER, ...(cfgSnap.data() as Partial<NewsHeroBannerConfig>) }
+            : DEFAULT_NEWS_HERO_BANNER;
+        }
         if (!cancelled) setHeroConfig(cfg);
         if (!cfg.enabled) return;
 
@@ -358,6 +365,7 @@ export function NewsHeroPopupModal() {
   const firestore = useFirestore();
   const [open, setOpen] = useState(false);
   const [dismissToday, setDismissToday] = useState(true);
+  const [popupConfig, setPopupConfig] = useState<NewsHeroBannerConfig | null>(null);
 
   useEffect(() => {
     if (!firestore || typeof window === 'undefined') return;
@@ -374,6 +382,7 @@ export function NewsHeroPopupModal() {
       // ignore
     }
 
+    let popupTimer: number | null = null;
     (async () => {
       try {
         const snap = await getDoc(doc(firestore, 'systemConfig', 'newsHeroBanner')).catch(() => null);
@@ -382,8 +391,9 @@ export function NewsHeroPopupModal() {
           snap && snap.exists()
             ? { ...DEFAULT_NEWS_HERO_BANNER, ...(snap.data() as Partial<NewsHeroBannerConfig>) }
             : DEFAULT_NEWS_HERO_BANNER;
+        setPopupConfig(cfg);
         if (cfg.enabled && cfg.showPopup !== false) {
-          window.setTimeout(() => {
+          popupTimer = window.setTimeout(() => {
             if (!active) return;
             try {
               if (window.sessionStorage.getItem('pcarder_entry_popup_shown') === '1') return;
@@ -401,6 +411,7 @@ export function NewsHeroPopupModal() {
 
     return () => {
       active = false;
+      if (popupTimer !== null) window.clearTimeout(popupTimer);
     };
   }, [firestore]);
 
@@ -432,7 +443,7 @@ export function NewsHeroPopupModal() {
             <X className="w-4 h-4" />
           </button>
 
-          <OpeningKobeDmBanner className="mx-0 mt-0 mb-0" onNavigate={handleClose} />
+          <OpeningKobeDmBanner className="mx-0 mt-0 mb-0" onNavigate={handleClose} initialConfig={popupConfig} />
 
           <div className="mt-2.5 flex items-center justify-between px-2">
             <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">

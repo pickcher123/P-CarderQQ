@@ -30,27 +30,25 @@ export default function ExhibitionsPage() {
   }
 
   const headerContent = (
-    <div className="relative px-1 pt-4 sm:pt-3 pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-      {/* 柔和香檳金與微光氛圍 */}
-      <div className="absolute -top-20 left-8 w-80 h-44 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.14)_0%,transparent_70%)] pointer-events-none" />
-      <div className="absolute -bottom-20 right-8 w-72 h-40 bg-[radial-gradient(ellipse_at_center,rgba(16,185,129,0.08)_0%,transparent_72%)] pointer-events-none" />
+    <div className="relative px-1 pt-2 sm:pt-2 pb-1 flex flex-col items-center justify-center text-center">
+      {/* 柔和香檳金頂部氛圍 */}
+      <div className="absolute -top-16 left-1/2 -translate-x-1/2 w-80 sm:w-[460px] h-36 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.11)_0%,transparent_70%)] pointer-events-none" />
 
-      <div className="relative z-10 flex items-center justify-center w-full text-center pt-1 pb-1 sm:pt-0.5">
-        <div className="min-w-0">
-          <h1 className="text-[28px] sm:text-4xl font-black font-headline tracking-wide leading-tight flex items-center justify-center gap-2">
-            <span className="text-white">卡展</span>
-            <span className="bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent drop-shadow-[0_2px_12px_rgba(253,230,138,0.2)]">
-              行事曆
-            </span>
-          </h1>
-        </div>
+      <div className="relative z-10 flex flex-col items-center gap-1.5">
+        <h1 className="text-[28px] sm:text-4xl font-black font-headline tracking-[-0.02em] leading-none flex items-center justify-center gap-2">
+          <span className="text-white">卡展</span>
+          <span className="text-[#FDE68A]">行事曆</span>
+        </h1>
+        <p className="text-xs sm:text-[13px] text-slate-400 tracking-wide">
+          台灣巡迴焦點 × 全球指標球卡展會即時行程
+        </p>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen relative overflow-x-hidden text-white pb-24 pt-1.5 sm:pt-6">
-      <div className="container mx-auto px-3 sm:px-6 max-w-6xl pt-1 sm:pt-4">
+    <div className="min-h-screen relative overflow-x-hidden text-white pb-28 lg:pb-16 pt-2 sm:pt-6">
+      <div className="container mx-auto px-3 sm:px-6 max-w-6xl pt-1 sm:pt-3">
         <UnifiedEventCalendar headerSlot={headerContent} />
       </div>
     </div>

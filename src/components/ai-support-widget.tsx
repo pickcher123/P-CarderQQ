@@ -50,7 +50,7 @@ const QUICK_TOPIC_CHIPS = [
   { id: 'shipping', label: '出貨日與運費', message: '請問固定出貨日與運費怎麼算？', icon: Truck },
   { id: 'buyback', label: '買回機制', message: '卡片買回折數與回饋怎麼計算？', icon: Coins },
   { id: 'order_lookup', label: '查單引導', message: '我要查詢我的出貨訂單進度', icon: Search },
-  { id: 'rules', label: '玩法規則', message: '請介紹 P+Carder 玩法與許願卡包規則', icon: BookOpen },
+  { id: 'rules', label: '玩法規則', message: '請介紹 P+Carder 玩法與自選卡池規則', icon: BookOpen },
   { id: 'fairness', label: '公平與斷線', message: '抽卡斷線怎麼辦？怎麼驗證公平性？', icon: ShieldCheck },
 ] as const;
 

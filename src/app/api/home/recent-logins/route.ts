@@ -26,11 +26,21 @@ function toMs(val: any): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function maskPhoneOrId(raw: string): string {
+  const digitsOnly = raw.replace(/[\s\-()]/g, '');
+  // 若使用者名稱為手機號碼或長數字帳號，一律做隱私遮罩（例如 0920581023 -> 09**23）
+  if (/^\+?\d{7,15}$/.test(digitsOnly)) {
+    const chars = Array.from(digitsOnly);
+    return `${chars.slice(0, 2).join('')}**${chars.slice(-2).join('')}`;
+  }
+  return raw;
+}
+
 function sanitizeMeteorLabel(data: Record<string, any> | null | undefined): string | null {
   if (!data) return null;
   const rawUsername = String(data.username || data.nickname || '').trim();
   if (rawUsername && !rawUsername.includes('@') && rawUsername.length <= 20) {
-    return rawUsername;
+    return maskPhoneOrId(rawUsername);
   }
   const unifiedCode = extractMemberCode(data);
   if (unifiedCode && unifiedCode.length <= 16) {

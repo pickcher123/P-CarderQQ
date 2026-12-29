@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Gem, Lock, RotateCw, Sparkles, X, Zap, ShieldCheck, Check } from 'lucide-react';
 import type { WishCatalogCard } from '@/types/wish-pack';
 import { computeStandardBuybackDiamonds } from '@/lib/wish-pack-math';
+import { PLACEHOLDER_CARD_IMAGE } from '@/lib/placeholders';
 
 export interface UnifiedWishCard extends WishCatalogCard {
   /** 'A' 來自 wish_catalog，'B' / 'C' 來自 wish_shared_pools */
@@ -90,6 +91,13 @@ export function WishCardDetailModal({
                 alt={card.title}
                 className="h-full w-full object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.8)]"
                 referrerPolicy="no-referrer"
+                onError={(e) => {
+                  const el = e.currentTarget;
+                  if (!el.dataset.fb) {
+                    el.dataset.fb = '1';
+                    el.src = PLACEHOLDER_CARD_IMAGE;
+                  }
+                }}
               />
             ) : (
               <Sparkles className="h-10 w-10 text-amber-300/40" />

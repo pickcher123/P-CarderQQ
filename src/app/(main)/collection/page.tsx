@@ -121,9 +121,8 @@ export default function CollectionPage() {
   const [convertingOverlay, setConvertingOverlay] = useState<{ count: number; label: string } | null>(null);
   const [previewCard, setPreviewCard] = useState<MergedCard | null>(null);
   
-  // View mode & Rarity Filter
+  // View mode
   const [viewMode] = useState<'grid' | 'compact'>('grid');
-  const [filterRarity] = useState<'all' | 'legendary' | 'rare' | 'common'>('all');
 
   // Random Player Card Bulk Management States
   const [randomSellQty, setRandomSellQty] = useState<number>(1);
@@ -162,7 +161,7 @@ export default function CollectionPage() {
   useEffect(() => {
     setVisibleStandardCount(36);
     setVisibleBreakCount(24);
-  }, [activeTab, filterCategory, filterRarity, debouncedSearchQuery, sortOption]);
+  }, [activeTab, filterCategory, debouncedSearchQuery, sortOption]);
 
   const { userProfile } = useUserProfile();
 
@@ -378,9 +377,6 @@ export default function CollectionPage() {
       if (activeTab === 'break' && card.source !== 'group-break') return false;
       if (activeTab === 'random' && !isRandomPlayerCard(card)) return false;
 
-      // Rarity filter
-      if (filterRarity !== 'all' && card.rarity !== filterRarity) return false;
-
       // Category filter
       if (filterCategory && card.category !== filterCategory) return false;
 
@@ -396,7 +392,7 @@ export default function CollectionPage() {
 
       return true;
     });
-  }, [mergedCards, activeTab, filterCategory, filterRarity, debouncedSearchQuery]);
+  }, [mergedCards, activeTab, filterCategory, debouncedSearchQuery]);
 
   const memberLevelInfo = useMemo(() => {
     const levelName = userProfile?.userLevel || '新手收藏家';

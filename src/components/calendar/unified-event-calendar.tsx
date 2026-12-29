@@ -230,7 +230,7 @@ export function UnifiedEventCalendar({
 
         const events: UnifiedCalendarExhibitionEvent[] = [];
 
-        effectiveList.forEach((exh) => {
+        effectiveList.forEach((exh, idx) => {
             if (!exh.date?.seconds && !exh.date) return;
             const startDate = exh.date?.seconds ? new Date(exh.date.seconds * 1000) : new Date(exh.date as any);
             if (Number.isNaN(startDate.getTime())) return;
@@ -243,7 +243,7 @@ export function UnifiedEventCalendar({
             const detectedRegion = detectGlobalRegion(exh);
 
             events.push({
-                id: `exh_${exh.id || Math.random().toString()}`,
+                id: `exh_${exh.id || idx}`,
                 title: exh.title || '卡片特展',
                 startDate,
                 endDate,
@@ -645,243 +645,222 @@ export function UnifiedEventCalendar({
                 </div>
             )}
 
-            {/* 台灣巡迴焦點 × 國際大展 展示艙 */}
+            {/* 台灣巡迴焦點 展示艙（單層精密曜石展櫃，去重疊雙框與角標） */}
             {hasSpotlight && (
-                <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
-                    {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
-                    <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
-                    <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
-                    <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
-                    <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
-                    <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
-                    <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
-                    <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
+                <div className="relative rounded-2xl border border-white/[0.1] border-t-amber-300/55 bg-[#0a0f1c]/[0.96] shadow-[0_24px_60px_rgba(0,0,0,0.75)] overflow-hidden">
+                    {/* 頂部香檳金微高光線 */}
+                    <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/85 to-transparent pointer-events-none z-20" />
+                    <div className="absolute -top-16 right-8 w-64 h-40 bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.09)_0%,transparent_72%)] pointer-events-none" />
 
-                    {/* 台灣焦點內嵌展示艙 */}
-                    <div className="relative z-10 bg-black/25 p-2.5 sm:p-5">
-                            {isInitialLoading ? (
-                                <div className="rounded-xl bg-[#0e1526]/80 border border-white/[0.08] p-3 sm:p-5 animate-pulse">
-                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                                        <div className="md:col-span-5 aspect-[16/9] md:min-h-[195px] rounded-xl bg-white/[0.06]" />
-                                        <div className="md:col-span-7 space-y-3">
-                                            <div className="flex items-center justify-between">
-                                                <div className="h-5 w-28 rounded-full bg-white/[0.07]" />
-                                                <div className="h-5 w-16 rounded-full bg-white/[0.06]" />
-                                            </div>
-                                            <div className="h-6 w-3/4 rounded bg-white/[0.08]" />
-                                            <div className="h-4 w-1/2 rounded bg-white/[0.05]" />
-                                            <div className="pt-3 border-t border-white/[0.06] space-y-2">
-                                                <div className="h-3.5 w-2/3 rounded bg-white/[0.05]" />
-                                                <div className="h-3.5 w-5/6 rounded bg-white/[0.05]" />
-                                            </div>
+                    <div className="relative z-10 p-3.5 sm:p-5 md:p-6">
+                        {isInitialLoading ? (
+                            <div className="animate-pulse">
+                                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-6 items-center">
+                                    <div className="md:col-span-5 aspect-[16/9] md:min-h-[210px] rounded-xl bg-white/[0.05]" />
+                                    <div className="md:col-span-7 space-y-3">
+                                        <div className="flex items-center justify-between">
+                                            <div className="h-4 w-32 rounded-full bg-white/[0.07]" />
+                                            <div className="h-5 w-20 rounded-full bg-white/[0.06]" />
+                                        </div>
+                                        <div className="h-7 w-3/4 rounded bg-white/[0.08]" />
+                                        <div className="h-4 w-1/2 rounded bg-white/[0.05]" />
+                                        <div className="pt-3 border-t border-white/[0.06] space-y-2">
+                                            <div className="h-3.5 w-2/3 rounded bg-white/[0.05]" />
+                                            <div className="h-3.5 w-5/6 rounded bg-white/[0.05]" />
                                         </div>
                                     </div>
                                 </div>
-                            ) : (
-                            <div className="grid grid-cols-1 gap-2.5 sm:gap-4">
-                    
-                    {/* 台灣焦點卡展（暗黑曜石 × 香檳金主體框 × 左側橫向視覺圖） */}
-                    {spotlightTaiwanExhibition && (() => {
-                        const countdown = getCountdownStatus(spotlightTaiwanExhibition.startDate, spotlightTaiwanExhibition.endDate);
-                        const dateMeta = getExhibitionDateMeta(spotlightTaiwanExhibition.startDate, spotlightTaiwanExhibition.endDate);
-                        const hasCustomBanner = Boolean(spotlightTaiwanExhibition.imageUrl && spotlightTaiwanExhibition.imageUrl.trim());
-                        const cityLabel = extractCity(spotlightTaiwanExhibition.location);
+                            </div>
+                        ) : (
+                            spotlightTaiwanExhibition && (() => {
+                                const countdown = getCountdownStatus(spotlightTaiwanExhibition.startDate, spotlightTaiwanExhibition.endDate);
+                                const dateMeta = getExhibitionDateMeta(spotlightTaiwanExhibition.startDate, spotlightTaiwanExhibition.endDate);
+                                const hasCustomBanner = Boolean(spotlightTaiwanExhibition.imageUrl && spotlightTaiwanExhibition.imageUrl.trim());
+                                const cityLabel = extractCity(spotlightTaiwanExhibition.location);
 
-                        return (
-                            <div 
-                                onClick={() => setActiveModalEvent(spotlightTaiwanExhibition)}
-                                className="w-full group relative cursor-pointer overflow-hidden rounded-xl bg-gradient-to-br from-[#131b30]/95 via-[#0c1222]/95 to-[#080d18]/95 border border-amber-300/25 border-t-2 border-t-amber-300/70 hover:border-amber-300/55 hover:-translate-y-0.5 p-3 sm:p-4 md:p-5 transition-[border-color,transform] duration-200 select-none shadow-[inset_0_1px_0_rgba(253,230,138,0.12),0_12px_32px_rgba(0,0,0,0.5)]"
-                            >
-                                <div className="absolute -top-12 -right-10 w-44 h-44 bg-amber-400/10 rounded-full blur-3xl pointer-events-none" />
-
-                                <div className="relative z-10 flex flex-col md:grid md:grid-cols-12 md:items-stretch gap-3.5 sm:gap-5">
-                                    {/* 左側：自適應卡展海報展示窗（橫圖／方圖／直圖皆完整呈現不裁切，無官方圖時顯示城市風景照） */}
-                                    <div className="md:col-span-5 relative aspect-[16/9] md:aspect-auto md:min-h-[210px] w-full rounded-xl overflow-hidden border border-white/[0.1] bg-[#070b14] shrink-0">
-                                        {hasCustomBanner ? (
-                                            <>
-                                                {/* 底層同圖柔焦氛圍補邊（消除黑邊、不疊印城市浮水印避免穿幫） */}
-                                                <div className="absolute inset-0 scale-115 blur-2xl opacity-40 brightness-75 pointer-events-none" aria-hidden="true">
-                                                    <SafeImage
-                                                        src={spotlightTaiwanExhibition.imageUrl}
-                                                        alt=""
-                                                        fill
-                                                        sizes="(max-width: 768px) 100vw, 42vw"
-                                                        className="object-cover"
-                                                    />
-                                                </div>
-                                                <div className="absolute inset-0 bg-[#070b14]/35 pointer-events-none" aria-hidden="true" />
-                                                {/* 前景完整海報（object-contain 自動適應任意比例，絕不切字跑版） */}
-                                                <div className="relative z-[1] w-full h-full p-2 sm:p-2.5">
-                                                    <div className="relative w-full h-full">
-                                                        <SafeImage
-                                                            src={spotlightTaiwanExhibition.imageUrl}
-                                                            alt={spotlightTaiwanExhibition.title}
-                                                            fill
-                                                            sizes="(max-width: 768px) 100vw, 42vw"
-                                                            className="object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)] transition-transform duration-500 [@media(hover:hover)]:group-hover:scale-[1.03]"
-                                                            priority
+                                return (
+                                    <div
+                                        onClick={() => setActiveModalEvent(spotlightTaiwanExhibition)}
+                                        className="w-full group relative cursor-pointer select-none"
+                                    >
+                                        <div className="relative z-10 flex flex-col md:grid md:grid-cols-12 md:items-stretch gap-4 sm:gap-6">
+                                            {/* 左側：博物館級海報展台（完整呈現不裁切） */}
+                                            <div className="md:col-span-5 relative aspect-[16/9] md:aspect-auto md:min-h-[220px] w-full rounded-xl overflow-hidden border border-white/[0.09] bg-[#060a14] shadow-[inset_0_2px_10px_rgba(0,0,0,0.8)] shrink-0">
+                                                {hasCustomBanner ? (
+                                                    <>
+                                                        <div className="absolute inset-0 scale-115 blur-2xl opacity-35 brightness-75 pointer-events-none" aria-hidden="true">
+                                                            <SafeImage
+                                                                src={spotlightTaiwanExhibition.imageUrl}
+                                                                alt=""
+                                                                fill
+                                                                sizes="(max-width: 768px) 100vw, 42vw"
+                                                                className="object-cover"
+                                                            />
+                                                        </div>
+                                                        <div className="absolute inset-0 bg-[#060a14]/35 pointer-events-none" aria-hidden="true" />
+                                                        <div className="relative z-[1] w-full h-full p-2.5 sm:p-3">
+                                                            <div className="relative w-full h-full">
+                                                                <SafeImage
+                                                                    src={spotlightTaiwanExhibition.imageUrl}
+                                                                    alt={spotlightTaiwanExhibition.title}
+                                                                    fill
+                                                                    sizes="(max-width: 768px) 100vw, 42vw"
+                                                                    className="object-contain drop-shadow-[0_8px_20px_rgba(0,0,0,0.7)] transition-transform duration-300 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:scale-[1.03]"
+                                                                    priority
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        {renderCityBackdrop(cityLabel)}
+                                                        <img
+                                                            src={buildCityPhotoUrl(spotlightTaiwanExhibition)}
+                                                            alt={`${cityLabel} 卡展城市印象`}
+                                                            loading="eager"
+                                                            onError={(e) => {
+                                                                e.currentTarget.style.display = 'none';
+                                                            }}
+                                                            className="absolute inset-0 z-[1] w-full h-full object-cover transition-transform duration-500 [@media(hover:hover)]:group-hover:scale-105"
                                                         />
+                                                        <div className="absolute inset-0 z-[2] bg-gradient-to-t from-[#060a14]/90 via-[#060a14]/25 to-black/25 pointer-events-none" />
+                                                        <div className="absolute inset-x-3 bottom-2.5 z-10 flex items-end justify-between gap-2 pointer-events-none">
+                                                            <span className="inline-block text-[10px] font-black tracking-[0.2em] text-[#FDE68A]/95 uppercase drop-shadow">
+                                                                {cityLabel} · CARD SHOW
+                                                            </span>
+                                                            <span className="text-[10px] font-numbers font-bold text-slate-200/90 drop-shadow">
+                                                                {dateMeta.weekdayText} · {dateMeta.durationDays} 天
+                                                            </span>
+                                                        </div>
+                                                        <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
+                                                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0a0f1c]/90 border border-emerald-400/45 text-[10.5px] font-bold text-emerald-200 shadow">
+                                                                <span>🇹🇼</span>
+                                                                <span>台灣焦點</span>
+                                                            </span>
+                                                        </div>
+                                                    </>
+                                                )}
+                                            </div>
+
+                                            {/* 右側：精煉卡展資訊與層級分明的 CTA 操作列 */}
+                                            <div className="md:col-span-7 flex flex-col justify-between gap-4 min-w-0">
+                                                <div className="space-y-3">
+                                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="w-[3px] h-4 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
+                                                            <span className="text-xs font-bold text-[#FDE68A]">
+                                                                {cityLabel} 焦點展訊
+                                                            </span>
+                                                            <span className="text-slate-600">·</span>
+                                                            <span className="text-xs font-numbers font-bold text-slate-300">
+                                                                {format(spotlightTaiwanExhibition.startDate, 'yyyy')} 年
+                                                            </span>
+                                                        </div>
+
+                                                        <span className={cn("text-[11px] font-bold px-2.5 py-0.5 rounded-full border shrink-0 font-numbers", countdown.badgeClass)}>
+                                                            {countdown.text}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="min-w-0">
+                                                        {(() => {
+                                                            const { main, sub } = splitExhibitionTitle(spotlightTaiwanExhibition.title);
+                                                            return (
+                                                                <>
+                                                                    <h3 className="text-xl sm:text-2xl font-black font-headline text-white [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-colors line-clamp-2 leading-snug tracking-tight">
+                                                                        {main}
+                                                                    </h3>
+                                                                    {sub && (
+                                                                        <p className="text-xs sm:text-sm font-semibold text-amber-200/80 line-clamp-1 mt-1 leading-snug">
+                                                                            {sub}
+                                                                        </p>
+                                                                    )}
+                                                                </>
+                                                            );
+                                                        })()}
+                                                    </div>
+
+                                                    <div className="pt-3 border-t border-white/[0.07] space-y-2 text-xs text-slate-300">
+                                                        <div className="flex items-center justify-between gap-3">
+                                                            <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
+                                                                <CalendarIcon className="w-3.5 h-3.5 text-amber-300/80" />
+                                                                展期時間
+                                                            </span>
+                                                            <span className="font-numbers text-slate-100 font-semibold text-right">
+                                                                {spotlightTaiwanExhibition.timeStr}
+                                                                <span className="text-slate-400 font-normal ml-1.5">
+                                                                    ({dateMeta.weekdayText} · {dateMeta.durationDays}天)
+                                                                </span>
+                                                                {spotlightTaiwanExhibition.openHours ? ` · ${spotlightTaiwanExhibition.openHours}` : ''}
+                                                            </span>
+                                                        </div>
+
+                                                        <div className="flex items-center justify-between gap-3">
+                                                            <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
+                                                                <MapPin className="w-3.5 h-3.5 text-amber-300/75" />
+                                                                展覽地點
+                                                            </span>
+                                                            <span className="text-slate-200 truncate text-right">{spotlightTaiwanExhibition.location}</span>
+                                                        </div>
                                                     </div>
                                                 </div>
-                                            </>
-                                        ) : (
-                                            <>
-                                                {renderCityBackdrop(cityLabel)}
-                                                <img
-                                                    src={buildCityPhotoUrl(spotlightTaiwanExhibition)}
-                                                    alt={`${cityLabel} 卡展城市印象`}
-                                                    loading="eager"
-                                                    onError={(e) => {
-                                                        e.currentTarget.style.display = 'none';
-                                                    }}
-                                                    className="absolute inset-0 z-[1] w-full h-full object-cover transition-transform duration-500 [@media(hover:hover)]:group-hover:scale-105"
-                                                />
-                                                <div className="absolute inset-0 z-[2] bg-gradient-to-t from-[#070b14]/88 via-[#070b14]/25 to-black/25 pointer-events-none" />
-                                                <div className="absolute inset-x-3 bottom-2.5 z-10 flex items-end justify-between gap-2 pointer-events-none">
-                                                    <span className="inline-block text-[10px] font-black tracking-[0.2em] text-[#FDE68A]/95 uppercase drop-shadow">
-                                                        {cityLabel} · CARD SHOW
-                                                    </span>
-                                                    <span className="text-[10px] font-mono font-bold text-slate-200/90 tabular-nums drop-shadow">
-                                                        {dateMeta.weekdayText} · {dateMeta.durationDays} 天
-                                                    </span>
-                                                </div>
-                                                <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
-                                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0a0f1c]/85 backdrop-blur-md border border-emerald-400/45 text-[10.5px] font-bold text-emerald-200 shadow">
-                                                        <span>🇹🇼</span>
-                                                        <span>台灣焦點</span>
-                                                    </span>
-                                                </div>
-                                            </>
-                                        )}
-                                    </div>
 
-                                    {/* 右側：精煉卡展資訊與一鍵快捷操作 */}
-                                    <div className="md:col-span-7 flex flex-col justify-between gap-3 min-w-0">
-                                        <div className="space-y-2.5 sm:space-y-3">
-                                            <div className="flex items-center justify-between gap-2 flex-wrap">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="w-[3px] h-4 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
-                                                    <span className="text-xs font-bold text-[#FDE68A]">
-                                                        {cityLabel} 焦點展訊
-                                                    </span>
-                                                    <span className="text-slate-600">·</span>
-                                                    <span className="text-xs font-mono font-bold text-slate-300 tabular-nums">
-                                                        {format(spotlightTaiwanExhibition.startDate, 'yyyy')} 年
-                                                    </span>
-                                                </div>
-
-                                                <div className="flex items-center gap-1.5 shrink-0">
-                                                    {spotlightTaiwanExhibition.officialUrl && (
-                                                        <a
-                                                            href={spotlightTaiwanExhibition.officialUrl}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            onClick={(e) => e.stopPropagation()}
-                                                            className="inline-flex items-center gap-1 text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-amber-400/10 border border-amber-300/30 text-[#FDE68A] hover:bg-amber-400/20 transition-colors"
+                                                {/* 底部操作列：主 CTA（18K 香檳金）＋ 精密曜石副按鈕 */}
+                                                <div className="flex items-center justify-between gap-2 pt-3 border-t border-white/[0.07] flex-wrap">
+                                                    <div className="flex items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleShareExhibition(spotlightTaiwanExhibition);
+                                                            }}
+                                                            className="h-9 px-3.5 rounded-xl text-xs font-bold text-slate-200 bg-[#060a14] border border-white/[0.11] border-t-white/[0.18] shadow-[inset_0_2px_4px_rgba(0,0,0,0.75)] [@media(hover:hover)]:hover:border-amber-300/50 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.96] inline-flex items-center gap-1.5 transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer"
+                                                            title="產生卡展分享圖卡"
                                                         >
-                                                            <ExternalLink className="w-3 h-3" />
-                                                            <span>官網</span>
-                                                        </a>
-                                                    )}
-                                                    <span className={cn("text-[10.5px] sm:text-xs font-bold px-2.5 py-0.5 rounded-full border shrink-0 font-code tabular-nums", countdown.badgeClass)}>
-                                                        {countdown.text}
+                                                            <Share2 className="w-3.5 h-3.5 text-[#FDE68A]" />
+                                                            <span>分享圖卡</span>
+                                                        </button>
+
+                                                        {spotlightTaiwanExhibition.officialUrl && (
+                                                            <a
+                                                                href={spotlightTaiwanExhibition.officialUrl}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                onClick={(e) => e.stopPropagation()}
+                                                                className="h-9 px-3.5 rounded-xl text-xs font-bold text-slate-300 bg-[#060a14] border border-white/[0.1] border-t-white/[0.16] shadow-[inset_0_2px_4px_rgba(0,0,0,0.75)] [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-white active:scale-[0.96] inline-flex items-center gap-1.5 transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)]"
+                                                            >
+                                                                <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                                                                <span>官網</span>
+                                                            </a>
+                                                        )}
+                                                    </div>
+
+                                                    <span className="h-9 px-4 rounded-xl bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#DDA027] text-[#1a1103] text-xs font-black shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_6px_18px_rgba(251,191,36,0.28)] [@media(hover:hover)]:group-hover:brightness-105 group-active:scale-[0.97] inline-flex items-center gap-1.5 transition-[transform,filter] duration-150 ease-[var(--ease-out)] ml-auto">
+                                                        <span>查看展訊</span>
+                                                        <ArrowRight className="w-3.5 h-3.5 stroke-[2.5] transition-transform duration-150 [@media(hover:hover)]:group-hover:translate-x-0.5" />
                                                     </span>
                                                 </div>
                                             </div>
-
-                                            <div className="min-w-0">
-                                                {(() => {
-                                                    const { main, sub } = splitExhibitionTitle(spotlightTaiwanExhibition.title);
-                                                    return (
-                                                        <>
-                                                            <h3 className="text-lg sm:text-2xl font-black font-headline text-white group-hover:text-[#FDE68A] transition-colors line-clamp-2 leading-snug tracking-tight">
-                                                                {main}
-                                                            </h3>
-                                                            {sub && (
-                                                                <p className="text-xs sm:text-sm font-bold text-amber-200/85 line-clamp-1 mt-0.5 leading-snug">
-                                                                    {sub}
-                                                                </p>
-                                                            )}
-                                                        </>
-                                                    );
-                                                })()}
-                                            </div>
-
-                                            <div className="pt-2.5 border-t border-white/[0.08] space-y-1.5 text-xs text-slate-300">
-                                                <div className="flex items-center justify-between gap-3">
-                                                    <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
-                                                        <CalendarIcon className="w-3.5 h-3.5 text-amber-300/80" />
-                                                        展期時間
-                                                    </span>
-                                                    <span className="font-code text-slate-100 font-semibold tabular-nums text-right">
-                                                        {spotlightTaiwanExhibition.timeStr}
-                                                        <span className="text-slate-400 font-normal ml-1.5">
-                                                            ({dateMeta.weekdayText} · {dateMeta.durationDays}天)
-                                                        </span>
-                                                        {spotlightTaiwanExhibition.openHours ? ` · ${spotlightTaiwanExhibition.openHours}` : ''}
-                                                    </span>
-                                                </div>
-
-                                                <div className="flex items-center justify-between gap-3">
-                                                    <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
-                                                        <MapPin className="w-3.5 h-3.5 text-amber-300/70" />
-                                                        展覽地點
-                                                    </span>
-                                                    <span className="text-slate-200 truncate text-right">{spotlightTaiwanExhibition.location}</span>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* 底部極簡操作列：只留分享 ＋ 查看展訊 */}
-                                        <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/[0.06] flex-wrap">
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    handleShareExhibition(spotlightTaiwanExhibition);
-                                                }}
-                                                className="px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-[#FDE68A] bg-amber-400/[0.08] border border-amber-300/35 hover:bg-amber-400/[0.18] hover:border-amber-300/60 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                                                title="產生卡展分享圖卡"
-                                            >
-                                                <Share2 className="w-3.5 h-3.5" />
-                                                <span>分享</span>
-                                            </button>
-
-                                            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#FDE68A] group-hover:text-amber-200 group-hover:translate-x-0.5 transition-transform ml-auto">
-                                                <span>查看展訊</span>
-                                                <ArrowRight className="w-3.5 h-3.5" />
-                                            </span>
                                         </div>
                                     </div>
-                                </div>
-                            </div>
-                        );
-                    })()}
-
-                            </div>
-                            )}
-                        </div>
+                                );
+                            })()
+                        )}
+                    </div>
                 </div>
             )}
 
             {/* ========================================================================= */}
-            {/* 區塊二（一體化）：篩選控制台 × 行程時間軸                                  */}
+            {/* 區塊二（一體化）：凹槽曜石篩選控制台 × 整合行程時間軸                        */}
             {/* ========================================================================= */}
-            <div className="relative rounded-2xl border border-amber-300/25 bg-gradient-to-b from-[#0f1628] via-[#0a0f1c] to-[#070b14] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
-                {/* 頂部與底部香檳金光線邊條 + 內嵌金框角標 */}
-                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FDE68A]/90 to-transparent pointer-events-none z-20" />
-                <div className="absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-20" />
-                <div className="absolute inset-[6px] rounded-[13px] border border-amber-300/[0.06] pointer-events-none z-20" />
-                <span className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t border-l border-amber-300/50 rounded-tl-[4px] pointer-events-none z-20" aria-hidden="true" />
-                <span className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t border-r border-amber-300/50 rounded-tr-[4px] pointer-events-none z-20" aria-hidden="true" />
-                <span className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b border-l border-amber-300/35 rounded-bl-[4px] pointer-events-none z-20" aria-hidden="true" />
-                <span className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b border-r border-amber-300/35 rounded-br-[4px] pointer-events-none z-20" aria-hidden="true" />
+            <div className="relative rounded-2xl border border-white/[0.09] bg-[#0a0f1c]/[0.95] shadow-[0_24px_60px_rgba(0,0,0,0.72)] overflow-hidden">
+                <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/70 to-transparent pointer-events-none z-20" />
 
-                {/* 2A. 內嵌核心控制列（濃縮兩排：第一排區域×狀態、第二排搜尋×年月下拉） */}
-                <div className="relative z-10 bg-black/35 border-b border-amber-300/15 p-3.5 sm:p-5 space-y-3">
-                    {/* 第一排：區域切換（左） × 狀態切換（右） */}
+                {/* 2A. 內嵌核心控制列（全站統一精密凹槽軌道設計） */}
+                <div className="relative z-10 bg-[#070b14]/80 border-b border-white/[0.07] p-3.5 sm:p-5 space-y-3">
+                    {/* 第一排：區域凹槽切換（左） × 狀態凹槽切換（右） */}
                     <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
-                        <div className="grid grid-cols-4 sm:flex sm:items-center gap-1.5 sm:flex-wrap">
+                        <div className="grid grid-cols-4 sm:inline-flex items-center gap-1 rounded-full bg-[#060a14] border border-white/[0.09] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.05)] p-1">
                             {(['all', 'taiwan', 'asia', 'usa'] as CardExhibitionRegion[]).map((regId) => {
                                 const cfg = REGION_CONFIGS[regId];
                                 const isSelected = activeRegion === regId;
@@ -895,16 +874,16 @@ export function UnifiedEventCalendar({
                                             if (regId !== 'taiwan') setTaiwanSubArea('all');
                                         }}
                                         className={cn(
-                                            "flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border shrink-0 whitespace-nowrap",
+                                            "flex items-center justify-center gap-1 sm:gap-1.5 h-8 px-2 sm:px-3.5 rounded-full text-xs transition-[background-color,color,transform,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.96] cursor-pointer shrink-0 whitespace-nowrap",
                                             isSelected
-                                                ? "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200 shadow-[0_4px_14px_rgba(253,230,138,0.28)]"
-                                                : "bg-white/[0.04] text-slate-200 hover:text-white border-white/[0.08] hover:border-amber-300/35 hover:bg-white/[0.08]"
+                                                ? "bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#DDA027] text-[#1a1103] font-black shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_12px_rgba(251,191,36,0.28)]"
+                                                : "text-slate-300 font-semibold [@media(hover:hover)]:hover:text-white [@media(hover:hover)]:hover:bg-white/[0.05]"
                                         )}
                                     >
                                         <span>{cfg.label}</span>
                                         <span className={cn(
-                                            "text-[10px] font-mono tabular-nums px-1 py-0 rounded-full",
-                                            isSelected ? "bg-[#120d02]/15 text-[#120d02]" : "bg-white/[0.06] text-slate-400"
+                                            "text-[10px] font-numbers px-1.5 py-0.5 rounded-full leading-none",
+                                            isSelected ? "bg-[#1a1103]/15 text-[#1a1103] font-black" : "bg-white/[0.06] text-slate-400"
                                         )}>
                                             {regionCounts[regId]}
                                         </span>
@@ -913,8 +892,8 @@ export function UnifiedEventCalendar({
                             })}
                         </div>
 
-                        {/* 精簡展期狀態切換：預設「接下來」，歷史紀錄收在「已閉幕」 */}
-                        <div className="flex items-center gap-1 bg-black/40 p-1 rounded-xl border border-white/[0.08] overflow-x-auto scrollbar-none w-full md:w-auto">
+                        {/* 展期狀態凹槽切換（與區域切換同高度同質感） */}
+                        <div className="inline-flex items-center gap-1 rounded-full bg-[#060a14] border border-white/[0.09] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.05)] p-1 overflow-x-auto scrollbar-none w-full md:w-auto">
                             {([
                                 { id: 'upcoming', label: '接下來', count: statusCounts.upcoming, dot: 'bg-amber-300' },
                                 ...(statusCounts.ongoing > 0
@@ -929,16 +908,16 @@ export function UnifiedEventCalendar({
                                         type="button"
                                         onClick={() => setStatusFilter(tab.id)}
                                         className={cn(
-                                            "flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer border shrink-0",
+                                            "flex-1 md:flex-none flex items-center justify-center gap-1.5 h-8 px-3 rounded-full text-xs transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] cursor-pointer border shrink-0 whitespace-nowrap",
                                             isActive
-                                                ? "bg-white/[0.1] text-[#FDE68A] border-amber-300/35"
-                                                : "bg-transparent text-slate-400 hover:text-slate-200 border-transparent hover:bg-white/[0.04]"
+                                                ? "bg-gradient-to-b from-amber-300/[0.2] via-amber-400/[0.09] to-[#0a0f1c] text-[#FDE68A] font-bold border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.4)]"
+                                                : "bg-transparent text-slate-400 font-medium border-transparent [@media(hover:hover)]:hover:text-slate-200 [@media(hover:hover)]:hover:bg-white/[0.04]"
                                         )}
                                     >
                                         <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", tab.dot)} />
                                         <span>{tab.label}</span>
                                         <span className={cn(
-                                            "text-[11px] font-mono tabular-nums px-1.5 py-0.2 rounded",
+                                            "text-[10.5px] font-numbers px-1.5 py-0.5 rounded-full leading-none",
                                             isActive ? "bg-amber-300/15 text-[#FDE68A]" : "text-slate-500"
                                         )}>
                                             {tab.count}
@@ -951,7 +930,7 @@ export function UnifiedEventCalendar({
 
                     {/* 台灣次級北／中／南／東快篩列 */}
                     {activeRegion === 'taiwan' && (
-                        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pt-1">
+                        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pt-0.5">
                             {([
                                 { id: 'all', label: '全台灣' },
                                 { id: 'north', label: '北部' },
@@ -966,10 +945,10 @@ export function UnifiedEventCalendar({
                                         type="button"
                                         onClick={() => setTaiwanSubArea(sub.id)}
                                         className={cn(
-                                            "px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer shrink-0",
+                                            "h-7 px-3 rounded-full text-[11px] font-bold border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.95] cursor-pointer shrink-0",
                                             isActive
-                                                ? "bg-emerald-400/20 border-emerald-300/50 text-emerald-200"
-                                                : "bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-slate-200"
+                                                ? "bg-emerald-500/15 border-emerald-400/50 text-emerald-300"
+                                                : "bg-[#060a14] border-white/[0.08] text-slate-400 [@media(hover:hover)]:hover:text-slate-200 [@media(hover:hover)]:hover:border-white/[0.16]"
                                         )}
                                     >
                                         {sub.label}
@@ -979,22 +958,22 @@ export function UnifiedEventCalendar({
                         </div>
                     )}
 
-                    {/* 第二排：關鍵字搜尋（左） × 年份／月份下拉選單（右） */}
-                    <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2 pt-2 border-t border-white/[0.08]">
+                    {/* 第二排：關鍵字搜尋（左） × 年份／月份下拉選單（右）— 統一 h-9 凹槽曜石輸入列 */}
+                    <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2 pt-2.5 border-t border-white/[0.06]">
                         <div className="relative w-full md:flex-1">
                             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <Input
                                 placeholder="搜尋卡展名稱、國家城市、場館地址..."
                                 value={keyword}
                                 onChange={(e) => setKeyword(e.target.value)}
-                                className="bg-black/35 border-white/[0.08] text-white pl-8 pr-8 h-8 sm:h-9 rounded-xl text-xs placeholder:text-slate-500 placeholder:text-[11px] focus-visible:ring-amber-300/30 focus-visible:border-amber-300/40 w-full"
+                                className="bg-[#060a14] border-white/[0.09] shadow-[inset_0_2px_5px_rgba(0,0,0,0.75)] text-white pl-9 pr-8 h-9 rounded-xl text-xs placeholder:text-slate-500 focus-visible:ring-0 focus-visible:border-amber-300/50 w-full"
                             />
                             {keyword && (
                                 <button
                                     type="button"
                                     aria-label="清除搜尋關鍵字"
                                     onClick={() => setKeyword('')}
-                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 [@media(hover:hover)]:hover:text-white transition-colors cursor-pointer"
                                 >
                                     <X className="w-3.5 h-3.5" />
                                 </button>
@@ -1012,15 +991,15 @@ export function UnifiedEventCalendar({
                                 >
                                     <SelectTrigger
                                         className={cn(
-                                            "h-9 w-full sm:w-[140px] rounded-xl bg-white/[0.03] border text-xs font-bold tabular-nums focus:ring-0 focus:ring-offset-0 transition-colors",
+                                            "h-9 w-full sm:w-[138px] rounded-xl bg-[#060a14] shadow-[inset_0_2px_5px_rgba(0,0,0,0.75)] border text-xs font-bold font-numbers focus:ring-0 focus:ring-offset-0 transition-colors",
                                             effectiveYear !== 'all'
-                                                ? "border-amber-300/50 text-[#FDE68A] bg-amber-400/[0.08]"
-                                                : "border-white/[0.1] text-slate-200 hover:border-amber-300/35"
+                                                ? "border-amber-300/50 text-[#FDE68A]"
+                                                : "border-white/[0.09] text-slate-200 [@media(hover:hover)]:hover:border-amber-300/35"
                                         )}
                                     >
                                         <SelectValue placeholder="全部年份" />
                                     </SelectTrigger>
-                                    <SelectContent className="bg-[#0a0f1c] border border-white/[0.1] border-t-amber-300/50 text-slate-200 rounded-xl shadow-[0_18px_48px_rgba(0,0,0,0.88)]">
+                                    <SelectContent className="bg-[#0a0f1c] border border-white/[0.11] border-t-2 border-t-amber-300/60 text-slate-200 rounded-xl shadow-[0_18px_48px_rgba(0,0,0,0.9)]">
                                         <SelectItem value="all" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">
                                             全部年份
                                         </SelectItem>
@@ -1028,7 +1007,7 @@ export function UnifiedEventCalendar({
                                             <SelectItem
                                                 key={year}
                                                 value={String(year)}
-                                                className="text-xs font-bold tabular-nums focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer"
+                                                className="text-xs font-bold font-numbers focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer"
                                             >
                                                 {year} 年（{count} 場）
                                             </SelectItem>
@@ -1042,15 +1021,15 @@ export function UnifiedEventCalendar({
                                 >
                                     <SelectTrigger
                                         className={cn(
-                                            "h-9 w-full sm:w-[140px] rounded-xl bg-white/[0.03] border text-xs font-bold tabular-nums focus:ring-0 focus:ring-offset-0 transition-colors",
+                                            "h-9 w-full sm:w-[138px] rounded-xl bg-[#060a14] shadow-[inset_0_2px_5px_rgba(0,0,0,0.75)] border text-xs font-bold font-numbers focus:ring-0 focus:ring-offset-0 transition-colors",
                                             effectiveMonth !== 'all'
-                                                ? "border-amber-300/50 text-[#FDE68A] bg-amber-400/[0.08]"
-                                                : "border-white/[0.1] text-slate-200 hover:border-amber-300/35"
+                                                ? "border-amber-300/50 text-[#FDE68A]"
+                                                : "border-white/[0.09] text-slate-200 [@media(hover:hover)]:hover:border-amber-300/35"
                                         )}
                                     >
                                         <SelectValue placeholder="全部月份" />
                                     </SelectTrigger>
-                                    <SelectContent className="bg-[#0a0f1c] border border-white/[0.1] border-t-amber-300/50 text-slate-200 rounded-xl shadow-[0_18px_48px_rgba(0,0,0,0.88)] max-h-64">
+                                    <SelectContent className="bg-[#0a0f1c] border border-white/[0.11] border-t-2 border-t-amber-300/60 text-slate-200 rounded-xl shadow-[0_18px_48px_rgba(0,0,0,0.9)] max-h-64">
                                         <SelectItem value="all" className="text-xs font-bold focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer">
                                             全部月份
                                         </SelectItem>
@@ -1058,7 +1037,7 @@ export function UnifiedEventCalendar({
                                             <SelectItem
                                                 key={month}
                                                 value={String(month)}
-                                                className="text-xs font-bold tabular-nums focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer"
+                                                className="text-xs font-bold font-numbers focus:bg-amber-400/15 focus:text-[#FDE68A] cursor-pointer"
                                             >
                                                 {month} 月（{count} 場）
                                             </SelectItem>
@@ -1072,7 +1051,7 @@ export function UnifiedEventCalendar({
                             <button
                                 type="button"
                                 onClick={handleResetFilters}
-                                className="h-9 px-3 rounded-xl bg-amber-400/[0.08] hover:bg-amber-400/[0.16] border border-amber-300/35 text-xs font-bold text-[#FDE68A] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                                className="h-9 px-3 rounded-xl bg-amber-400/[0.09] [@media(hover:hover)]:hover:bg-amber-400/[0.16] border border-amber-300/40 text-xs font-bold text-[#FDE68A] active:scale-[0.96] inline-flex items-center justify-center gap-1.5 transition-[background-color,transform] duration-150 cursor-pointer shrink-0"
                                 title="重設所有篩選條件"
                             >
                                 <RotateCcw className="w-3.5 h-3.5" />
@@ -1082,25 +1061,25 @@ export function UnifiedEventCalendar({
                     </div>
                 </div>
 
-            {/* 2B. 行程時間軸清單 (依年份與月份自動分組) */}
-            <div className="relative z-10 p-3 sm:p-6 space-y-6">
+            {/* 2B. 行程時間軸清單（單層分月整合展列，去除重複卡片重框） */}
+            <div className="relative z-10 p-3.5 sm:p-6 space-y-6">
                 {groupedEvents.length > 0 ? (
                     groupedEvents.map((group) => (
-                        <section key={group.key} className="space-y-2.5 sm:space-y-3">
+                        <section key={group.key} className="space-y-2.5">
                             {/* 年份 × 月份分組標頭 */}
-                            <div className="flex items-center justify-between gap-3 pb-2 border-b border-white/[0.08]">
+                            <div className="flex items-center justify-between gap-3 px-0.5">
                                 <div className="flex items-center gap-2.5">
-                                    <span className="w-[3px] h-5 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
-                                    <h3 className="text-sm sm:text-base font-black text-white tracking-wide tabular-nums flex items-center gap-2">
+                                    <span className="w-[3px] h-4 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
+                                    <h3 className="text-sm sm:text-[15px] font-black text-white tracking-wide font-numbers flex items-center gap-2">
                                         <span>{group.year} 年 {group.month} 月</span>
-                                        <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-400/12 border border-amber-300/30 text-[#FDE68A] tabular-nums">
+                                        <span className="text-[10.5px] font-numbers font-bold px-2 py-0.5 rounded-full bg-amber-400/10 border border-amber-300/30 text-[#FDE68A]">
                                             {group.events.length} 場
                                         </span>
                                     </h3>
                                 </div>
                             </div>
 
-                            <div className="space-y-2.5">
+                            <div className="rounded-xl bg-[#070b14]/90 border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
                                 {group.events.map((ev) => {
                                     const reg = REGION_CONFIGS[ev.region] || REGION_CONFIGS.taiwan;
                                     const countdown = getCountdownStatus(ev.startDate, ev.endDate);
@@ -1110,26 +1089,26 @@ export function UnifiedEventCalendar({
                                         <div
                                             key={ev.id}
                                             onClick={() => setActiveModalEvent(ev)}
-                                            className="group relative cursor-pointer overflow-hidden rounded-xl bg-white/[0.03] border border-white/[0.08] hover:border-amber-300/45 hover:bg-white/[0.05] p-3.5 sm:p-4 transition-colors flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4"
+                                            className="group relative cursor-pointer p-3.5 sm:p-4 [@media(hover:hover)]:hover:bg-amber-300/[0.035] active:bg-amber-300/[0.06] transition-colors duration-150 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4"
                                         >
-                                            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
-                                                {/* 左側迷你日期方塊（一目了然星期幾與展期天數） */}
-                                                <div className="w-12 sm:w-16 rounded-xl bg-black/45 border border-amber-300/25 group-hover:border-amber-300/50 overflow-hidden flex flex-col items-center justify-center shrink-0 transition-colors">
-                                                    <span className="w-full text-center text-[9.5px] sm:text-[10px] font-bold bg-amber-400/15 text-[#FDE68A] py-0.5 leading-none tracking-tight">
+                                            <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+                                                {/* 左側精密日期鍵帽 */}
+                                                <div className="w-12 sm:w-15 rounded-xl bg-[#0a0f1c] border border-white/[0.1] border-t-amber-300/40 [@media(hover:hover)]:group-hover:border-amber-300/55 shadow-[inset_0_1px_0_rgba(253,230,138,0.12),0_4px_12px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col items-center justify-center shrink-0 transition-colors">
+                                                    <span className="w-full text-center text-[9.5px] font-bold bg-amber-400/[0.12] text-[#FDE68A] py-0.5 leading-none tracking-tight">
                                                         {dateMeta.weekdayText}
                                                     </span>
-                                                    <span className="text-base sm:text-xl font-black font-mono text-white tabular-nums leading-tight py-1">
+                                                    <span className="text-base sm:text-xl font-black font-numbers text-white leading-tight py-1">
                                                         {format(ev.startDate, 'dd')}
                                                     </span>
                                                     {dateMeta.durationDays > 1 && (
-                                                        <span className="w-full text-center text-[9px] sm:text-[9.5px] font-mono font-semibold text-slate-400 bg-white/[0.03] border-t border-white/[0.06] py-0.5 leading-none tabular-nums">
+                                                        <span className="w-full text-center text-[9px] font-numbers font-semibold text-slate-400 bg-white/[0.03] border-t border-white/[0.06] py-0.5 leading-none">
                                                             {dateMeta.durationDays} 天
                                                         </span>
                                                     )}
                                                 </div>
 
-                                                {/* 全裝置自適應縮圖（有海報圖採柔焦補邊＋完整呈現不裁切；無圖時顯示城市風景照） */}
-                                                <div className="w-16 h-12 sm:w-24 sm:h-14 rounded-lg overflow-hidden bg-[#070b14] border border-white/[0.1] group-hover:border-amber-300/35 shrink-0 relative transition-colors">
+                                                {/* 全裝置自適應縮圖 */}
+                                                <div className="w-16 h-12 sm:w-24 sm:h-14 rounded-lg overflow-hidden bg-[#060a14] border border-white/[0.09] [@media(hover:hover)]:group-hover:border-amber-300/40 shrink-0 relative transition-colors">
                                                     {ev.imageUrl ? (
                                                         <>
                                                             <div className="absolute inset-0 scale-125 blur-md opacity-40 brightness-75 pointer-events-none" aria-hidden="true">
@@ -1171,15 +1150,15 @@ export function UnifiedEventCalendar({
 
                                                 <div className="space-y-1 min-w-0 flex-1">
                                                     <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                                                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-200">
+                                                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
                                                             <span className={cn("w-1.5 h-1.5 rounded-full", reg.dotClass)} />
                                                             {reg.label}
                                                         </span>
-                                                        <span className={cn("text-[10px] font-medium px-2 py-0.5 rounded-full border font-mono tabular-nums", countdown.badgeClass)}>
+                                                        <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full border font-numbers", countdown.badgeClass)}>
                                                             {countdown.text}
                                                         </span>
                                                         {dateMeta.durationDays > 1 && (
-                                                            <span className="text-[11px] font-mono text-slate-400 tabular-nums hidden sm:inline">
+                                                            <span className="text-[11px] font-numbers text-slate-400 hidden sm:inline">
                                                                 {ev.timeStr}
                                                             </span>
                                                         )}
@@ -1189,7 +1168,7 @@ export function UnifiedEventCalendar({
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
                                                                 onClick={(e) => e.stopPropagation()}
-                                                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold text-[#FDE68A]/90 bg-amber-400/[0.08] border border-amber-300/25 hover:border-amber-300/55 hover:bg-amber-400/[0.16] transition-colors"
+                                                                className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold text-[#FDE68A]/90 bg-amber-400/[0.08] border border-amber-300/25 [@media(hover:hover)]:hover:border-amber-300/55 [@media(hover:hover)]:hover:bg-amber-400/[0.16] transition-colors"
                                                                 title="前往官方網站"
                                                             >
                                                                 <ExternalLink className="w-2.5 h-2.5" />
@@ -1202,11 +1181,11 @@ export function UnifiedEventCalendar({
                                                         const { main, sub } = splitExhibitionTitle(ev.title);
                                                         return (
                                                             <div>
-                                                                <h4 className="text-sm sm:text-base font-bold text-white group-hover:text-[#FDE68A] transition-colors line-clamp-1 leading-snug">
+                                                                <h4 className="text-sm sm:text-[15px] font-bold text-white [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-colors line-clamp-1 leading-snug">
                                                                     {main}
                                                                 </h4>
                                                                 {sub && (
-                                                                    <p className="text-xs font-semibold text-amber-200/80 line-clamp-1 mt-0.5 leading-snug">
+                                                                    <p className="text-xs font-medium text-amber-200/80 line-clamp-1 mt-0.5 leading-snug">
                                                                         {sub}
                                                                     </p>
                                                                 )}
@@ -1223,21 +1202,23 @@ export function UnifiedEventCalendar({
                                                 </div>
                                             </div>
 
-                                            {/* 右側極簡操作：只留分享 */}
-                                            <div className="flex items-center justify-end gap-1.5 sm:gap-2 border-t sm:border-t-0 pt-2 sm:pt-0 border-white/[0.06] shrink-0">
+                                            {/* 右側精密操作列 */}
+                                            <div className="flex items-center justify-end gap-2 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-white/[0.06] shrink-0">
                                                 <button
                                                     type="button"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         handleShareExhibition(ev);
                                                     }}
-                                                    className="px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-[#FDE68A] bg-amber-400/[0.08] border border-amber-300/30 hover:bg-amber-400/[0.16] hover:border-amber-300/55 flex items-center gap-1 transition-colors cursor-pointer"
+                                                    className="h-8 px-3 rounded-lg text-[11px] sm:text-xs font-bold text-slate-200 bg-[#0a0f1c] border border-white/[0.1] border-t-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] [@media(hover:hover)]:hover:border-amber-300/50 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.95] inline-flex items-center gap-1.5 transition-[border-color,color,transform] duration-150 cursor-pointer"
                                                     title="產生卡展分享圖卡"
                                                 >
-                                                    <Share2 className="w-3.5 h-3.5" />
+                                                    <Share2 className="w-3.5 h-3.5 text-[#FDE68A]" />
                                                     <span>分享</span>
                                                 </button>
-                                                <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-[#FDE68A] group-hover:translate-x-0.5 transition-all hidden sm:block ml-0.5" />
+                                                <span className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full bg-white/[0.03] border border-white/[0.08] text-slate-400 [@media(hover:hover)]:group-hover:border-amber-300/45 [@media(hover:hover)]:group-hover:text-[#FDE68A] [@media(hover:hover)]:group-hover:translate-x-0.5 transition-[border-color,color,transform] duration-150">
+                                                    <ChevronRight className="w-4 h-4" />
+                                                </span>
                                             </div>
                                         </div>
                                     );
@@ -1246,15 +1227,15 @@ export function UnifiedEventCalendar({
                         </section>
                     ))
                 ) : (
-                    <div className="p-10 rounded-xl bg-black/25 border border-white/[0.06] text-center space-y-3">
-                        <h3 className="text-base font-bold text-slate-300">查無符合條件的卡展行程</h3>
-                        <p className="text-xs text-slate-500">可嘗試切換至「全部區域」或清除關鍵字搜尋以檢視更多卡展。</p>
+                    <div className="p-10 rounded-xl bg-[#070b14] border border-white/[0.07] text-center space-y-3">
+                        <h3 className="text-base font-bold text-slate-200">查無符合條件的卡展行程</h3>
+                        <p className="text-xs text-slate-400">可嘗試切換至「全球」或清除關鍵字搜尋以檢視更多卡展。</p>
                         <Button
                             type="button"
                             size="sm"
                             variant="outline"
                             onClick={handleResetFilters}
-                            className="rounded-xl border-amber-300/40 bg-amber-400/10 text-[#FDE68A] hover:bg-amber-400/20 text-xs font-bold"
+                            className="h-9 px-4 rounded-xl border-amber-300/45 bg-amber-400/10 text-[#FDE68A] hover:bg-amber-400/20 text-xs font-bold"
                         >
                             重設全部篩選
                         </Button>
@@ -1262,11 +1243,11 @@ export function UnifiedEventCalendar({
                 )}
 
                 {!isInitialLoading && filteredEvents.length > INITIAL_VISIBLE_EVENTS && (
-                    <div className="pt-2 flex justify-center">
+                    <div className="pt-1 flex justify-center">
                         <button
                             type="button"
                             onClick={() => setShowAllEvents((prev) => !prev)}
-                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/[0.04] hover:bg-amber-400/[0.12] border border-amber-300/35 hover:border-amber-300/60 text-xs font-bold text-[#FDE68A] transition-all cursor-pointer tabular-nums"
+                            className="inline-flex items-center gap-2 h-10 px-6 rounded-full bg-[#060a14] border border-amber-300/35 border-t-amber-300/55 shadow-[inset_0_1px_0_rgba(253,230,138,0.18),0_6px_18px_rgba(0,0,0,0.5)] [@media(hover:hover)]:hover:border-amber-300/65 [@media(hover:hover)]:hover:bg-amber-400/[0.08] active:scale-[0.97] text-xs font-bold text-[#FDE68A] transition-[background-color,border-color,transform] duration-150 cursor-pointer font-numbers"
                         >
                             <span>
                                 {showAllEvents
@@ -1366,19 +1347,19 @@ export function UnifiedEventCalendar({
                                         </div>
                                     </DialogHeader>
 
-                                    {/* 核心資訊方塊 */}
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-white/[0.03] border border-white/[0.08] text-xs">
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-9 h-9 rounded-xl bg-white/[0.04] border border-amber-300/30 flex items-center justify-center text-[#FDE68A] shrink-0">
+                                    {/* 核心資訊整合槽（單層凹槽＋細分隔線） */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.07] rounded-xl bg-[#060a14] border border-white/[0.09] shadow-[inset_0_2px_6px_rgba(0,0,0,0.75)] text-xs overflow-hidden">
+                                        <div className="flex items-center gap-3 p-3.5 sm:p-4">
+                                            <div className="w-9 h-9 rounded-xl bg-[#0a0f1c] border border-amber-300/30 flex items-center justify-center text-[#FDE68A] shrink-0">
                                                 <CalendarIcon className="w-4 h-4" />
                                             </div>
                                             <div>
                                                 <span className="text-slate-400 block text-[11px]">活動展期（{dateMeta.weekdayText} · {dateMeta.durationDays} 天）</span>
-                                                <span className="font-mono text-[#FDE68A] font-bold text-sm tabular-nums">
+                                                <span className="font-numbers text-[#FDE68A] font-bold text-sm">
                                                     {format(activeModalEvent.startDate, 'yyyy/')}{activeModalEvent.timeStr}
                                                 </span>
                                                 {activeModalEvent.openHours && (
-                                                    <span className="text-[11px] text-slate-300 flex items-center gap-1 mt-0.5 font-mono">
+                                                    <span className="text-[11px] text-slate-300 flex items-center gap-1 mt-0.5 font-numbers">
                                                         <Clock className="w-3 h-3 text-amber-300/80" />
                                                         {activeModalEvent.openHours}
                                                     </span>
@@ -1389,16 +1370,16 @@ export function UnifiedEventCalendar({
                                         <button
                                             type="button"
                                             onClick={() => handleCopyAddress(activeModalEvent.location)}
-                                            className="flex items-center gap-3 text-left rounded-lg hover:bg-white/[0.04] p-1 -m-1 transition-colors cursor-pointer group/addr"
+                                            className="flex items-center gap-3 text-left p-3.5 sm:p-4 [@media(hover:hover)]:hover:bg-white/[0.03] transition-colors cursor-pointer group/addr"
                                             title="點擊一鍵複製地址"
                                         >
-                                            <div className="w-9 h-9 rounded-xl bg-white/[0.04] border border-white/[0.1] flex items-center justify-center text-amber-200 shrink-0">
+                                            <div className="w-9 h-9 rounded-xl bg-[#0a0f1c] border border-white/[0.1] flex items-center justify-center text-amber-200 shrink-0">
                                                 <MapPin className="w-4 h-4" />
                                             </div>
                                             <div className="min-w-0 flex-1">
                                                 <span className="text-slate-400 flex items-center gap-1 text-[11px]">
                                                     展會地點
-                                                    <Copy className="w-3 h-3 opacity-50 group-hover/addr:opacity-100 text-amber-300" />
+                                                    <Copy className="w-3 h-3 opacity-50 [@media(hover:hover)]:group-hover/addr:opacity-100 text-amber-300" />
                                                 </span>
                                                 <span className="text-slate-100 font-medium block truncate" title={activeModalEvent.location}>
                                                     {activeModalEvent.location}
@@ -1414,18 +1395,18 @@ export function UnifiedEventCalendar({
                                                 <Info className="w-3.5 h-3.5 text-[#FDE68A]" />
                                                 <span>展覽特色與亮點說明</span>
                                             </h4>
-                                            <div className="p-4 rounded-xl bg-black/40 border border-white/[0.08] text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-wrap">
+                                            <div className="p-4 rounded-xl bg-[#060a14] border border-white/[0.08] text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-wrap">
                                                 {activeModalEvent.description}
                                             </div>
                                         </div>
                                     )}
 
-                                    {/* 動作按鈕群：只留分享圖卡 ＋ 官網 ＋ 關閉 */}
+                                    {/* 動作按鈕群：18K 拉絲香檳金主鈕 ＋ 精密曜石副鈕 */}
                                     <div className="flex items-center gap-2 pt-3 border-t border-white/[0.08] flex-wrap">
                                         <Button
                                             type="button"
                                             onClick={() => handleShareExhibition(activeModalEvent)}
-                                            className="flex-1 min-w-[150px] bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black rounded-xl h-10 text-xs sm:text-sm cursor-pointer"
+                                            className="flex-1 min-w-[150px] bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#DDA027] hover:brightness-105 text-[#1a1103] font-black rounded-xl h-10 text-xs sm:text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_6px_18px_rgba(251,191,36,0.28)] active:scale-[0.97] cursor-pointer"
                                             title="產生卡展分享圖卡"
                                         >
                                             <Share2 className="w-4 h-4 mr-1.5" />
@@ -1436,7 +1417,7 @@ export function UnifiedEventCalendar({
                                             <Button
                                                 asChild
                                                 variant="outline"
-                                                className="border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 font-bold rounded-xl h-10 text-xs sm:text-sm px-3.5"
+                                                className="border-white/[0.11] border-t-white/[0.18] bg-[#060a14] hover:bg-white/[0.06] hover:border-amber-300/45 text-slate-200 font-bold rounded-xl h-10 text-xs sm:text-sm px-3.5"
                                             >
                                                 <a
                                                     href={activeModalEvent.officialUrl}
@@ -1452,7 +1433,7 @@ export function UnifiedEventCalendar({
                                         <DialogClose asChild>
                                             <Button
                                                 variant="outline"
-                                                className="border-white/[0.08] bg-black/40 hover:bg-white/[0.06] text-slate-400 hover:text-white font-bold rounded-xl h-10 text-xs sm:text-sm px-3.5 shrink-0"
+                                                className="border-white/[0.08] bg-[#060a14] hover:bg-white/[0.06] text-slate-400 hover:text-white font-bold rounded-xl h-10 text-xs sm:text-sm px-3.5 shrink-0"
                                             >
                                                 關閉
                                             </Button>
@@ -1521,7 +1502,7 @@ export function UnifiedEventCalendar({
                                 type="button"
                                 onClick={handleNativeShareCard}
                                 disabled={sharePreview?.isGenerating || !sharePreview?.blob}
-                                className="flex-1 sm:flex-none h-10 px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] text-xs sm:text-sm font-black cursor-pointer"
+                                className="flex-1 sm:flex-none h-10 px-5 rounded-xl bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#DDA027] hover:brightness-105 text-[#1a1103] text-xs sm:text-sm font-black shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_6px_18px_rgba(251,191,36,0.28)] active:scale-[0.97] cursor-pointer"
                             >
                                 <Share2 className="w-3.5 h-3.5 mr-1.5" />
                                 <span>立即分享</span>

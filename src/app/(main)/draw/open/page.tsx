@@ -17,6 +17,7 @@ import { fetchFairCommitment,generateClientSeed,revealMatchesCommitment } from '
 import { useRouter,useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useUser,useDoc,useFirestore,useMemoFirebase } from '@/firebase';
+import { useUserProfile } from '@/components/providers/user-profile-provider';
 import { collection,doc,serverTimestamp,increment,runTransaction,setDoc } from 'firebase/firestore';
 import type { UserProfile } from '@/types/user-profile';
 import type { Card,CardPool,DrawnPrize,Step } from '@/types/draw';
@@ -364,8 +365,7 @@ export default function OpenPackPage() {
         }
     }, [isTrialParam]);
     
-    const userProfileRef = useMemoFirebase(() => (firestore && user) ? doc(firestore, "users", user.uid) : null, [firestore, user]);
-    const { data: userProfile, isLoading: isLoadingUserProfile } = useDoc<UserProfile>(userProfileRef);
+    const { userProfile, isProfileLoading: isLoadingUserProfile } = useUserProfile();
     
     const [isMounted, setIsMounted] = useState(false);
     useEffect(() => { setIsMounted(true); }, []);
