@@ -48,7 +48,7 @@ const PILLAR_ITEMS: PillarCardItem[] = [
     title: '把預算回饋給真正愛卡的人',
     subtitle: '大獎自己挑、機率與單抽預算自己配；省下傳統行銷抽成，把高價值實卡與回饋直接留在卡池裡。',
     href: '/wish-pack',
-    actionLabel: '立即體驗許願卡包',
+    actionLabel: '立即體驗自選卡池',
     surfaceCls:
       'border-amber-300/35 bg-gradient-to-br from-[#271d0c]/72 via-[#12131f]/64 to-[#080c16]/70 [@media(hover:hover)]:hover:border-amber-300/70',
     topLineCls: 'via-[#FDE68A]/90',
@@ -61,7 +61,7 @@ const PILLAR_ITEMS: PillarCardItem[] = [
     metric: '1:1',
     metricUnit: 'P+ 紅利保底・絕不歸零',
     title: '每抽累積等值紅利直接換卡',
-    subtitle: '許願卡包（初／中級回饋 10%）與 VIP 消費同步累積 1:1 等值 P+ 紅利，可直接兌換卡庫實體球星卡或抽雙幣池。',
+    subtitle: '自選卡池（以小搏大回饋 10%）與 VIP 消費同步累積 1:1 等值 P+ 紅利，可直接兌換卡庫實體球星卡或抽雙幣池。',
     href: '/profile',
     actionLabel: '查看會員回饋權益',
     surfaceCls:

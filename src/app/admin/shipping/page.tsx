@@ -126,10 +126,16 @@ function OrderDetailsDialog({ order, cardMap, isOpen, onOpenChange }: {
 }) {
     const firestore = useFirestore();
     const [resolvedCodes, setResolvedCodes] = useState<Record<string, string>>({});
+    const [isResolvingCodes, setIsResolvingCodes] = useState(false);
 
-    // 若卡片來自許願池（cardId 為 wish_catalog / wish_shared_pools 文件 ID 且無 sourceCardId），自動反查 allCards 補齊貨號
+    // 揀貨自動補查庫存編號（inventoryCode）：
+    // 1. 優先直查 allCards（支援一番賞 / 商城 / 直接以 allCards ID 建立的卡片，因前台快取 API 不回傳內部庫存編號）
+    // 2. 若來自許願池（wish_catalog / wish_shared_pools），自動反查 sourceCardId 再讀取 allCards 取得庫存編號
     useEffect(() => {
-        if (!isOpen || !order?.cardIds?.length || !firestore) return;
+        if (!isOpen || !order?.cardIds?.length || !firestore) {
+            setIsResolvingCodes(false);
+            return;
+        }
         let cancelled = false;
 
         const unresolved = order.cardIds.filter((c) => {
@@ -140,47 +146,70 @@ function OrderDetailsDialog({ order, cardMap, isOpen, onOpenChange }: {
             return !directCode && Boolean(c.cardId);
         });
 
-        if (unresolved.length === 0) return;
+        if (unresolved.length === 0) {
+            setIsResolvingCodes(false);
+            return;
+        }
+
+        setIsResolvingCodes(true);
 
         (async () => {
             const nextMap: Record<string, string> = {};
-            for (const c of unresolved) {
-                if (cancelled) return;
-                try {
-                    // 先試 wish_catalog，再試 wish_shared_pools
-                    let srcId = c.sourceCardId || '';
-                    let code = '';
-                    if (!srcId) {
-                        const catSnap = await getDoc(doc(firestore, 'wish_catalog', c.cardId));
-                        if (catSnap.exists()) {
-                            const d = catSnap.data() as any;
-                            code = String(d?.inventoryCode || '').trim();
-                            srcId = String(d?.sourceCardId || '').trim();
+            await Promise.all(
+                unresolved.map(async (c) => {
+                    if (cancelled) return;
+                    try {
+                        let srcId = (c.sourceCardId || '').trim();
+                        let code = '';
+
+                        // Step 1: 優先直查 allCards（依序檢查 sourceCardId 與 cardId）
+                        const directAllCardIds = Array.from(new Set([srcId, c.cardId].filter(Boolean)));
+                        for (const id of directAllCardIds) {
+                            if (code) break;
+                            const allSnap = await getDoc(doc(firestore, 'allCards', id));
+                            if (allSnap.exists()) {
+                                const d = allSnap.data() as any;
+                                code = String(d?.inventoryCode || '').trim();
+                            }
                         }
-                    }
-                    if (!code && !srcId) {
-                        const sharedSnap = await getDoc(doc(firestore, 'wish_shared_pools', c.cardId));
-                        if (sharedSnap.exists()) {
-                            const d = sharedSnap.data() as any;
-                            code = String(d?.inventoryCode || '').trim();
-                            srcId = String(d?.sourceCardId || '').trim();
+
+                        // Step 2: 若非 allCards 直連 ID，再查 wish_catalog 與 wish_shared_pools 反推 sourceCardId
+                        if (!code && !srcId) {
+                            const catSnap = await getDoc(doc(firestore, 'wish_catalog', c.cardId));
+                            if (catSnap.exists()) {
+                                const d = catSnap.data() as any;
+                                code = String(d?.inventoryCode || '').trim();
+                                srcId = String(d?.sourceCardId || '').trim();
+                            }
                         }
-                    }
-                    if (!code && srcId) {
-                        const allSnap = await getDoc(doc(firestore, 'allCards', srcId));
-                        if (allSnap.exists()) {
-                            code = String((allSnap.data() as any)?.inventoryCode || '').trim();
+                        if (!code && !srcId) {
+                            const sharedSnap = await getDoc(doc(firestore, 'wish_shared_pools', c.cardId));
+                            if (sharedSnap.exists()) {
+                                const d = sharedSnap.data() as any;
+                                code = String(d?.inventoryCode || '').trim();
+                                srcId = String(d?.sourceCardId || '').trim();
+                            }
                         }
+                        if (!code && srcId) {
+                            const allSnap = await getDoc(doc(firestore, 'allCards', srcId));
+                            if (allSnap.exists()) {
+                                code = String((allSnap.data() as any)?.inventoryCode || '').trim();
+                            }
+                        }
+
+                        if (code) {
+                            nextMap[c.cardId] = code;
+                        }
+                    } catch {
+                        // ignore single card lookup error
                     }
-                    if (code) {
-                        nextMap[c.cardId] = code;
-                    }
-                } catch {
-                    // ignore
+                })
+            );
+            if (!cancelled) {
+                if (Object.keys(nextMap).length > 0) {
+                    setResolvedCodes((prev) => ({ ...prev, ...nextMap }));
                 }
-            }
-            if (!cancelled && Object.keys(nextMap).length > 0) {
-                setResolvedCodes((prev) => ({ ...prev, ...nextMap }));
+                setIsResolvingCodes(false);
             }
         })();
 
@@ -228,12 +257,17 @@ function OrderDetailsDialog({ order, cardMap, isOpen, onOpenChange }: {
                                         <p className="text-xs font-bold text-slate-900 truncate" title={displayName}>{displayName}</p>
                                         <div className="flex items-center gap-1.5 flex-wrap">
                                             {inventoryCode ? (
-                                                <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-xs font-mono font-black text-indigo-900 select-all">
-                                                    貨號：{inventoryCode}
+                                                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 border border-amber-300 px-2.5 py-1 text-xs font-mono font-black text-amber-950 select-all shadow-xs">
+                                                    庫存編號：{inventoryCode}
+                                                </span>
+                                            ) : isResolvingCodes ? (
+                                                <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                                    讀取庫存編號...
                                                 </span>
                                             ) : (
                                                 <span className="inline-flex items-center rounded-lg bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
-                                                    未設定貨號
+                                                    未設定庫存編號
                                                 </span>
                                             )}
                                         </div>

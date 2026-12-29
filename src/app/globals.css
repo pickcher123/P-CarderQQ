@@ -392,3 +392,80 @@
     backdrop-filter: blur(8px) !important;
   }
 }
+
+/* 自選卡池：香檳金精密數值拉桿（取代瀏覽器原生樣式，滑動回饋 1:1 貼手） */
+.wish-gold-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  outline: none;
+  background: linear-gradient(
+    to right,
+    #FDE68A 0%,
+    #F59E0B var(--slider-pct, 0%),
+    rgba(255, 255, 255, 0.1) var(--slider-pct, 0%),
+    rgba(255, 255, 255, 0.1) 100%
+  );
+  transition: filter 150ms var(--ease-out);
+}
+
+.wish-gold-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #FFFBEB 0%, #FDE68A 45%, #D97706 100%);
+  border: 2px solid #0a0f1c;
+  box-shadow: 0 0 0 1px rgba(253, 230, 138, 0.65), 0 4px 12px rgba(0, 0, 0, 0.65);
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+}
+
+.wish-gold-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 1.5px rgba(253, 230, 138, 0.9), 0 4px 14px rgba(251, 191, 36, 0.35);
+}
+
+.wish-gold-slider:active::-webkit-slider-thumb {
+  transform: scale(0.95);
+  box-shadow: 0 0 0 4px rgba(253, 230, 138, 0.22), 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+
+.wish-gold-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #FFFBEB 0%, #FDE68A 45%, #D97706 100%);
+  border: 2px solid #0a0f1c;
+  box-shadow: 0 0 0 1px rgba(253, 230, 138, 0.65), 0 4px 12px rgba(0, 0, 0, 0.65);
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+}
+
+.wish-gold-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgba(253, 230, 138, 0.4), 0 4px 12px rgba(0, 0, 0, 0.7);
+}
+
+/* iOS 抽屜滑出節奏（Apple --ease-drawer） */
+@keyframes sheet-slide-up {
+  from {
+    opacity: 0.7;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-sheet-up {
+  animation: sheet-slide-up 260ms var(--ease-drawer, cubic-bezier(0.32, 0.72, 0, 1)) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-up {
+    animation: none !important;
+  }
+}

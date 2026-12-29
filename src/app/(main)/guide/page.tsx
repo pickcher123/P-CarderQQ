@@ -36,20 +36,20 @@ interface FaqCategory {
 const FAQ_CATEGORIES: FaqCategory[] = [
   {
     id: 'wish-pack',
-    label: '許願池（Wish Pack）',
-    shortLabel: '許願池玩法',
+    label: '自選卡池（Wish Pack）',
+    shortLabel: '自選卡池玩法',
     icon: Sparkles,
     badge: '創新主打',
     items: [
       {
         id: 'wish-1',
-        q: '什麼是許願池？跟傳統抽卡有什麼不同？',
-        a: '許願池讓您直接從平台實體卡庫中自由挑選 1～10 張心儀的目標卡片裝入專屬卡包，並自訂單抽鑽石金額（每 50 鑽一階）或整數目標機率。\n每一抽皆為獨立機率計算、24 小時隨時想抽就抽，不再受限於固定卡池內容。',
+        q: '什麼是自選卡池？跟傳統抽卡有什麼不同？',
+        a: '自選卡池讓您直接從平台實體卡庫中自由挑選 1～10 張心儀的目標卡片裝入專屬卡池，並自訂單抽鑽石金額（每 50 鑽一階）或整數目標機率。\n每一抽皆為獨立機率計算、24 小時隨時想抽就抽，不再受限於固定卡池內容。',
       },
       {
         id: 'wish-2',
-        q: '初級・小資場、中級・經典場、高級・決戰場有什麼差別？',
-        a: '• 初級・小資場：自選 1～10 張 B+C 賞卡片（總值上限 NT$50,000），目標機率最高可調 50%，搭配 D 賞實體保底，每抽回饋 10% P+ 紅利。\n• 中級・經典場：自選 1～10 張 A 賞大獎（總值上限 NT$150,000），搭配 B／C／D 全賞副獎，兼顧追夢與回血，每抽回饋 10% P+ 紅利。\n• 高級・決戰場：自由混搭 2～10 張 A+B 賞實卡（總值上限 NT$300,000），全池皆為自選實卡（無 D 賞），單張最高可配比至 90%（合計 100%，僅限單抽，本場不另發 P+ 紅利）。',
+        q: '「以小搏大」與「直球對決」有什麼差別？',
+        a: '• 以小搏大（自由調機率）：自選 1～10 張 A / B / C 賞卡片（總值上限 NT$150,000），可一鍵選「試手氣 / 穩健火力 / 全力直衝」或自訂金額與命中率，未中除副獎／保底外每抽回饋 10% P+ 紅利。\n• 直球對決（只出你選的卡）：自由混搭 2～10 張實體球卡（總值上限 NT$150,000），自訂每張機率 1%～90%（合計 100%），一抽直接從自選卡片中抽出 1 張實體卡（僅限單抽，本模式不另發 P+ 紅利）。',
       },
       {
         id: 'wish-3',
@@ -64,7 +64,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
       {
         id: 'wish-5',
         q: 'P+ 紅利點數有什麼功用？為什麼說 1:1 紅利保底？',
-        a: '透過抽卡回饋與 VIP 返點累積的 P+ 紅利點數全站通用，1 點 P+ 紅利即等值 NT$1 兌換額度。\n當您的 P+ 紅利達到許願池任一張卡片的參考市值時，卡片左上角會出現「可兌換」標誌，點擊即可消耗 P+ 紅利免費直接帶走實體卡片！',
+        a: '透過抽卡回饋與 VIP 返點累積的 P+ 紅利點數全站通用，1 點 P+ 紅利即等值 NT$1 兌換額度。\n當您的 P+ 紅利達到自選卡池任一張卡片的參考市值時，卡片會顯示「可兌換」標誌，點擊即可消耗 P+ 紅利免費直接帶走實體卡片！',
       },
     ],
   },
@@ -83,7 +83,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
       {
         id: 'god-2',
         q: '開卡時可以體驗撕包與咪牌嗎？',
-        a: '可以！無論是許願池或 GodPack 一番賞，開獎後皆可體驗撕開鋁箔封口、全方位滑動咪牌以及翻轉檢視卡片背面細節；連抽時也可點擊右上角「跳過」快速檢視完整戰利品總結。',
+        a: '可以！無論是自選卡池或 GodPack 一番賞，開獎後皆可體驗撕開鋁箔封口、全方位滑動咪牌以及翻轉檢視卡片背面細節；連抽時也可點擊右上角「跳過」快速檢視完整戰利品總結。',
       },
     ],
   },
@@ -273,7 +273,7 @@ export default function GuideFaqPage() {
           </div>
 
           <p className="text-xs sm:text-sm text-slate-400 max-w-xl mx-auto leading-relaxed">
-            一次掌握許願池、GodPack 一番賞、SHA-256 × Base 公鏈驗證、每日 Bingo 與實體寄送服務
+            一次掌握自選卡池、GodPack 一番賞、SHA-256 × Base 公鏈驗證、每日抽獎與實體寄送服務
           </p>
 
           {/* 即時跨分類關鍵字搜尋框 */}
@@ -284,7 +284,7 @@ export default function GuideFaqPage() {
                 type="text"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
-                placeholder="搜尋問題關鍵字，例如：許願池、保底、每日 Bingo、公鏈、出貨..."
+                placeholder="搜尋問題關鍵字，例如：自選卡池、保底、每日抽獎、公鏈、出貨..."
                 className="w-full h-11 rounded-xl bg-[#0a0f1c]/90 border border-white/[0.1] focus:border-amber-300/55 pl-10 pr-10 text-xs sm:text-sm text-white placeholder:text-slate-500 outline-none shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-colors"
               />
               {keyword && (
@@ -518,7 +518,7 @@ export default function GuideFaqPage() {
                 <Sparkles className="h-5 w-5" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm sm:text-base font-black text-[#FDE68A]">立即體驗許願池</div>
+                <div className="text-sm sm:text-base font-black text-[#FDE68A]">立即體驗自選卡池</div>
                 <div className="text-xs text-slate-400 mt-0.5 truncate">
                   自選心儀大獎，自由配置單抽金額與機率
                 </div>

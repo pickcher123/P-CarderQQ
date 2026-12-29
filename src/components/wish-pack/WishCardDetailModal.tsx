@@ -158,7 +158,7 @@ export function WishCardDetailModal({
             ) : (
               <>
                 <Sparkles className="h-4 w-4" />
-                <span>{isDuelMode ? '加入 100% 必中對決' : '就決定是這張・開始狙擊'}</span>
+                <span>{isDuelMode ? '加入直球對決（100% 池內出卡）' : '加入卡包・以小搏大'}</span>
               </>
             )}
           </button>

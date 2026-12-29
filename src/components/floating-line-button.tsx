@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { cn } from '@/lib/utils';
 import { X, MessageCircleCode, Radio, Users, Bell, Headphones, Gift, Sparkles } from 'lucide-react';
@@ -22,6 +23,8 @@ const AiSupportWidget = dynamic(
  * 將「AI 一線客服 / 站內公告 / LIVE 直播 / LINE 客服 / 官方社群」統一收進單一按鈕，避免多個浮動圓球遮擋畫面。
  */
 export function FloatingLineButton({ systemConfig }: { systemConfig: SystemConfig | null }) {
+  const pathname = usePathname();
+  const isWishPackPage = Boolean(pathname?.startsWith('/wish-pack'));
   const [isExpanded, setIsExpanded] = useState(false);
   const [isAiChatOpen, setIsAiChatOpen] = useState(false);
   const [isClaiming, setIsClaiming] = useState(false);
@@ -100,8 +103,10 @@ export function FloatingLineButton({ systemConfig }: { systemConfig: SystemConfi
       />
       <div
         className={cn(
-          'fixed right-[calc(0.75rem+env(safe-area-inset-right))] sm:right-5 md:right-7 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-7 z-40',
-          'flex flex-col items-end gap-2 pointer-events-auto select-none'
+          'fixed z-40 flex flex-col items-end gap-2 pointer-events-auto select-none',
+          isWishPackPage
+            ? 'right-[calc(0.75rem+env(safe-area-inset-right))] sm:right-4 lg:right-3 bottom-[calc(9.75rem+env(safe-area-inset-bottom))] lg:bottom-3'
+            : 'right-[calc(0.75rem+env(safe-area-inset-right))] sm:right-5 md:right-7 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-7'
         )}
       >
         {/* 展開後的快捷選單 */}

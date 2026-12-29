@@ -70,11 +70,11 @@ function StepModeOddsIllustration() {
       <div className="relative z-10 inline-flex items-center gap-1 rounded-full border border-white/10 bg-black/60 p-0.5">
         <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 px-2.5 py-0.5 text-[9px] font-black text-[#120d02]">
           <Crosshair className="w-2.5 h-2.5" />
-          狙擊
+          以小搏大
         </span>
         <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[9px] font-bold text-slate-300">
           <Swords className="w-2.5 h-2.5 text-amber-300" />
-          必中 100%
+          直球對決
         </span>
       </div>
 
@@ -133,20 +133,20 @@ function StepOpenRewardIllustration() {
 const GUIDE_STEPS = [
   {
     key: 'pick',
-    title: '挑卡自由混搭',
-    subtitle: 'A / B / C 賞任選 1～10 張',
+    title: '挑卡或 1 秒劇本',
+    subtitle: '自選 1～10 張，或一鍵幫你配',
     Visual: StepPickCardsIllustration,
   },
   {
     key: 'mode',
-    title: '自訂玩法＆機率',
-    subtitle: '狙擊以小搏大・對決 100% 必中',
+    title: '選玩法＆調火力',
+    subtitle: '以小搏大調機率・對決只出你選的卡',
     Visual: StepModeOddsIllustration,
   },
   {
     key: 'reward',
-    title: '撕包入庫＋賺 P+',
-    subtitle: '實體寄出／換鑽・滿 P+ 免費換卡',
+    title: '撕包開獎＋賺 P+',
+    subtitle: '實體寄出／9 折換鑽・集滿 P+ 免費換卡',
     Visual: StepOpenRewardIllustration,
   },
 ] as const;
@@ -180,7 +180,7 @@ export function WishPackGuideModal({ open, onClose }: WishPackGuideModalProps) {
         <div className="relative px-5 pt-6 pb-4 text-center space-y-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-amber-400/10 px-3 py-0.5 text-[11px] font-black tracking-wider text-[#FDE68A]">
             <Sparkles className="w-3 h-3" />
-            許願卡包・3 步上手
+            自選卡池・3 步上手
           </span>
           <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight">
             自己配卡，<span className="text-[#FDE68A]">自己定機率</span>

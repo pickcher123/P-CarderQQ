@@ -80,6 +80,32 @@ export async function POST(req: Request) {
       const cardRefs = uniqueUserCardIds.map((docId) => userRef.collection('userCards').doc(docId));
       const cardSnaps = await tx.getAll(...cardRefs);
 
+      // 若部分卡片尚未寫入 inventoryCode，出貨建單時自動批次從 allCards 補齊庫存編號，方便後台直接揀貨
+      const missingMasterIds = Array.from(
+        new Set(
+          cardSnaps
+            .map((s) => (s.exists ? (s.data() as any) : null))
+            .filter((c) => c && !String(c.inventoryCode || '').trim())
+            .map((c) =>
+              typeof c.sourceCardId === 'string' && c.sourceCardId.trim()
+                ? c.sourceCardId.trim()
+                : String(c.cardId || '').trim()
+            )
+            .filter((id) => Boolean(id) && !id.startsWith('random-') && !id.startsWith('random_'))
+        )
+      );
+      const masterCodeMap = new Map<string, string>();
+      if (missingMasterIds.length > 0) {
+        const masterRefs = missingMasterIds.map((id) => db.collection('allCards').doc(id));
+        const masterSnaps = await tx.getAll(...masterRefs);
+        masterSnaps.forEach((ms) => {
+          if (ms.exists) {
+            const code = String((ms.data() as any)?.inventoryCode || '').trim();
+            if (code) masterCodeMap.set(ms.id, code);
+          }
+        });
+      }
+
       const verifiedCards: any[] = [];
       for (const snap of cardSnaps) {
         if (!snap.exists) {
@@ -93,10 +119,12 @@ export async function POST(req: Request) {
           typeof c.sourceCardId === 'string' && c.sourceCardId.trim()
             ? c.sourceCardId.trim()
             : String(c.cardId || '').trim();
+        const resolvedInventoryCode =
+          String(c.inventoryCode || '').trim() || masterCodeMap.get(resolvedImageMasterId) || '';
         verifiedCards.push({
           cardId: c.cardId || snap.id,
           ...(c.sourceCardId ? { sourceCardId: c.sourceCardId } : {}),
-          ...(c.inventoryCode ? { inventoryCode: c.inventoryCode } : {}),
+          ...(resolvedInventoryCode ? { inventoryCode: resolvedInventoryCode } : {}),
           name: c.name || '典藏球員卡',
           imageUrl: sanitizeOrderImageUrl(c.imageUrl, resolvedImageMasterId, 'front'),
           backImageUrl: sanitizeOrderImageUrl(c.backImageUrl, resolvedImageMasterId, 'back'),

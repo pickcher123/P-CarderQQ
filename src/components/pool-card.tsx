@@ -1390,17 +1390,17 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             : "bg-gradient-to-r from-transparent via-amber-400/70 to-transparent"
                     )}></div>
 
-                {/* 內部核心內容 (提升至 z-10 確保文字與互動按鈕清晰；電腦版橫向模式改為左右雙欄一屏顯示) */}
+                {/* 內部核心內容 (提升至 z-10 確保文字與互動按鈕清晰；電腦版橫向模式改為頂部全寬置中標題 + 左右雙欄無框展台) */}
                 <div className={cn(
                     "relative z-10 flex flex-col justify-between flex-1 w-full",
-                    desktopHorizontal && "lg:grid lg:grid-cols-12 lg:gap-5 lg:items-center lg:px-3 lg:py-1.5"
+                    desktopHorizontal && "lg:grid lg:grid-cols-12 lg:gap-x-6 lg:gap-y-3 lg:items-center lg:px-4 lg:py-2"
                 )}>
+                {/* 📌 卡池主題標題與即時狀態（桌機版橫跨左右兩欄、置頂正中央） */}
                 <div className={cn(
-                    desktopHorizontal && "lg:col-span-6 lg:flex lg:flex-col lg:justify-center lg:rounded-2xl lg:py-2 lg:px-2 lg:bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.08)_0%,transparent_70%)]"
+                    "mb-2.5 sm:mb-3 text-center",
+                    desktopHorizontal && "lg:col-span-12 lg:mb-1"
                 )}>
-                {/* 📌 卡池標題與完整即時狀態 (讓客人第一時間清楚掌握卡池目前狀態) */}
-                <div className="mb-2.5 sm:mb-3 text-center">
-                    {/* 頂部關鍵狀態指示徽章（精簡瘦身：尾盤提示改整合至下方抽數列，避免重複擠壓） */}
+                    {/* 頂部關鍵狀態指示徽章 */}
                     <div className="flex items-center justify-center gap-1.5 mb-1.5 empty:mb-0 flex-wrap px-1">
                         {/* 1. 核心營運與保護鎖定狀態 */}
                         {poolStatus.status === 'sold-out' ? (
@@ -1429,7 +1429,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             </Badge>
                         ) : null}
 
-                        {/* 2. 頭獎在席即時狀況（盲盒與 GodPack 一番賞不透露個別卡片是否已開出） */}
+                        {/* 2. 頭獎在席即時狀況 */}
                         {pool.isHybridBlindSpMode ? null : pool.isBlindBoxMode ? (
                             <Badge className="bg-amber-400/15 text-[#FDE68A] border border-amber-300/40 font-bold text-[10px] px-2.5 py-0.5 rounded-full flex items-center gap-1">
                                 <Sparkles className="w-3 h-3 text-[#FDE68A]" />
@@ -1467,11 +1467,19 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         )}
                     </div>
 
-                    {/* 卡池名稱 (清晰居中，移除冗贅說明段落) */}
-                    <h2 className="text-base sm:text-lg md:text-xl font-black text-white tracking-tight break-words leading-tight px-1 text-center drop-shadow-md">
-                        {pool.name}
-                    </h2>
+                    {/* 卡池名稱（全寬正中大氣展示，兩側點綴香檳金極細光線） */}
+                    <div className="flex items-center justify-center gap-3 px-2">
+                        <span className="hidden sm:block h-px w-10 bg-gradient-to-r from-transparent to-amber-300/50 shrink-0" aria-hidden="true" />
+                        <h2 className="text-lg sm:text-xl md:text-2xl font-black text-white tracking-tight break-words leading-tight text-center drop-shadow-md">
+                            {pool.name}
+                        </h2>
+                        <span className="hidden sm:block h-px w-10 bg-gradient-to-l from-transparent to-amber-300/50 shrink-0" aria-hidden="true" />
+                    </div>
                 </div>
+
+                <div className={cn(
+                    desktopHorizontal && "lg:col-span-6 lg:flex lg:flex-col lg:justify-center lg:py-2 lg:px-2 lg:bg-[radial-gradient(ellipse_at_center,rgba(253,230,138,0.06)_0%,transparent_72%)]"
+                )}>
 
                 {/* 🏆 主卡面展示區：GodPack 一番賞採用「包色切換展台（金包／銀包／銅包／星光包）」，點展台直開該賞完整卡表 */}
                 {(() => {
@@ -1639,15 +1647,13 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         }}
                                         style={showcaseDragX !== 0 ? { transform: `translateX(${showcaseDragX}px)` } : undefined}
                                         className={cn(
-                                            "group/showcase relative flex-1 max-w-[330px] rounded-2xl border bg-gradient-to-b p-3 sm:p-3.5 cursor-pointer shadow-[0_16px_42px_rgba(0,0,0,0.68)] hover:-translate-y-0.5 select-none overflow-hidden touch-pan-y",
-                                            showcaseDragX === 0 ? "transition-all duration-200" : "transition-none",
-                                            tierTheme.border,
-                                            tierTheme.bg
+                                            "group/showcase relative flex-1 max-w-[360px] px-1 py-1.5 sm:px-2 cursor-pointer hover:-translate-y-0.5 select-none touch-pan-y",
+                                            showcaseDragX === 0 ? "transition-all duration-200" : "transition-none"
                                         )}
                                     >
                                         {/* 🔒 保護鎖／預定倒數遮罩 */}
                                         {poolStatus.status === 'locked' && (
-                                            <div className="absolute inset-0 z-[25] pointer-events-none bg-[#0a0f1c]/55 backdrop-blur-[2px] flex items-center justify-center px-4">
+                                            <div className="absolute inset-0 z-[25] pointer-events-none flex items-center justify-center px-4">
                                                 <div className="w-full max-w-[215px] rounded-2xl bg-[#0a0f1c]/95 border border-amber-300/55 shadow-xl px-3.5 py-2.5 text-center space-y-1.5">
                                                     <div className="flex items-center justify-center gap-1.5">
                                                         <Lock className="w-3.5 h-3.5 text-[#FDE68A]" />
@@ -1660,7 +1666,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             </div>
                                         )}
                                         {poolStatus.status === 'not-started' && (
-                                            <div className="absolute inset-0 z-[25] pointer-events-none bg-[#0a0f1c]/50 backdrop-blur-[2px] flex items-center justify-center px-4">
+                                            <div className="absolute inset-0 z-[25] pointer-events-none flex items-center justify-center px-4">
                                                 <div className="w-full max-w-[225px] rounded-2xl bg-[#0a0f1c]/95 border border-amber-300/55 shadow-xl px-3.5 py-3 text-center space-y-1">
                                                     <div className="text-[11px] font-black text-amber-200">預定開賣倒數</div>
                                                     <p className="text-base font-mono font-black text-[#FDE68A] tabular-nums">
@@ -1670,8 +1676,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             </div>
                                         )}
 
-                                        {/* 圖片智慧排列（1 張大圖 / 2 張並排 / 3 張置中對稱 / 4+ 張 2×2 精品展櫃） */}
-                                        <div className="min-h-[215px] sm:min-h-[245px] flex items-center justify-center">
+                                        {/* 無邊框無黑底懸浮展台（1 張大圖 / 2 張並排 / 3 張置中對稱 / 4+ 張 2×2 懸浮陳列） */}
+                                        <div className="min-h-[225px] sm:min-h-[260px] flex items-center justify-center">
                                             {(hasPendingShowcaseCards || (isLastShowcase && !lastPrizeCard)) && previewCards.length === 0 ? (
                                                 <div className="flex flex-col items-center gap-2 text-[#FDE68A]">
                                                     <Loader2 className="w-6 h-6 animate-spin" />
@@ -1682,38 +1688,42 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                     const single = previewCards[0];
                                                     if (!single) return null;
                                                     return (
-                                                        <div className="w-full flex flex-col items-center justify-center gap-2 py-1">
-                                                            <div className="relative w-[155px] sm:w-[172px] aspect-[3/4] rounded-xl bg-black/45 border border-white/10 p-1.5 flex items-center justify-center overflow-hidden shadow-[0_12px_28px_rgba(0,0,0,0.75)]">
+                                                        <div className="w-full flex flex-col items-center justify-center gap-2.5 py-1">
+                                                            <div className="relative w-[170px] sm:w-[192px] aspect-[3/4] flex items-center justify-center">
                                                                 {single.isPoints ? (
                                                                     <RandomPlayerCard
                                                                         rarity={single.rarity}
                                                                         points={single.points}
                                                                         title={single.name}
                                                                         showBuybackHint={true}
-                                                                        className="!w-auto h-full aspect-[3/5] mx-auto !rounded-lg"
+                                                                        className="!w-auto h-full aspect-[3/5] mx-auto !rounded-lg drop-shadow-[0_18px_34px_rgba(0,0,0,0.85)]"
                                                                     />
                                                                 ) : (
                                                                     <SafeImage
                                                                         src={single.isHiddenSpPlaceholder ? '/secret_sp_card.jpg?v=2' : single.imageUrl}
                                                                         alt={single.name}
-                                                                        sizes="180px"
+                                                                        sizes="200px"
                                                                         fill
-                                                                        className={single.isHiddenSpPlaceholder ? 'object-cover' : 'object-contain p-1'}
+                                                                        className={
+                                                                            single.isHiddenSpPlaceholder
+                                                                                ? 'object-cover rounded-xl drop-shadow-[0_18px_34px_rgba(0,0,0,0.85)]'
+                                                                                : 'object-contain drop-shadow-[0_18px_34px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover/showcase:scale-[1.03]'
+                                                                        }
                                                                     />
                                                                 )}
                                                             </div>
-                                                            <p className="text-xs font-bold text-slate-200 line-clamp-1 max-w-[240px] text-center">
+                                                            <p className="text-xs font-bold text-slate-200 line-clamp-1 max-w-[260px] text-center">
                                                                 {single.name}
                                                             </p>
                                                         </div>
                                                     );
                                                 })()
                                             ) : previewCards.length === 2 ? (
-                                                <div className="w-full grid grid-cols-2 gap-2.5">
+                                                <div className="w-full grid grid-cols-2 gap-3.5 sm:gap-4">
                                                     {previewCards.map((c: any) => (
                                                         <div
                                                             key={c.id}
-                                                            className="relative aspect-[3/4] rounded-xl bg-black/50 border border-white/10 p-1.5 overflow-hidden shadow-lg"
+                                                            className="relative aspect-[3/4] flex items-center justify-center"
                                                         >
                                                             {c.isPoints ? (
                                                                 <RandomPlayerCard
@@ -1721,27 +1731,31 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                     points={c.points}
                                                                     title={c.name}
                                                                     showBuybackHint={false}
-                                                                    className="!w-auto h-full aspect-[3/5] mx-auto !rounded-md"
+                                                                    className="!w-auto h-full aspect-[3/5] mx-auto !rounded-md drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]"
                                                                 />
                                                             ) : (
                                                                 <SafeImage
                                                                     src={c.isHiddenSpPlaceholder ? '/secret_sp_card.jpg?v=2' : c.imageUrl}
                                                                     alt={c.name}
-                                                                    sizes="140px"
+                                                                    sizes="165px"
                                                                     fill
-                                                                    className={c.isHiddenSpPlaceholder ? 'object-cover' : 'object-contain p-1'}
+                                                                    className={
+                                                                        c.isHiddenSpPlaceholder
+                                                                            ? 'object-cover rounded-xl drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]'
+                                                                            : 'object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover/showcase:scale-[1.03]'
+                                                                    }
                                                                 />
                                                             )}
                                                         </div>
                                                     ))}
                                                 </div>
                                             ) : (
-                                                <div className="w-full grid grid-cols-2 gap-2">
+                                                <div className="w-full grid grid-cols-2 gap-3 sm:gap-3.5">
                                                     {previewCards.map((c: any, idx: number) => (
                                                         <div
                                                             key={c.id}
                                                             className={cn(
-                                                                "relative aspect-[3/3.6] rounded-xl bg-black/50 border border-white/10 p-1 overflow-hidden shadow-md group-hover/showcase:border-white/20 transition",
+                                                                "relative aspect-[3/3.75] flex items-center justify-center",
                                                                 previewCards.length === 3 && idx === 2 && "col-span-2 w-1/2 mx-auto"
                                                             )}
                                                         >
@@ -1751,19 +1765,23 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                     points={c.points}
                                                                     title={c.name}
                                                                     showBuybackHint={false}
-                                                                    className="!w-auto h-full aspect-[3/5] mx-auto !rounded-md"
+                                                                    className="!w-auto h-full aspect-[3/5] mx-auto !rounded-md drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]"
                                                                 />
                                                             ) : (
                                                                 <SafeImage
                                                                     src={c.isHiddenSpPlaceholder ? '/secret_sp_card.jpg?v=2' : c.imageUrl}
                                                                     alt={c.name}
-                                                                    sizes="130px"
+                                                                    sizes="155px"
                                                                     fill
-                                                                    className={c.isHiddenSpPlaceholder ? 'object-cover' : 'object-contain p-0.5'}
+                                                                    className={
+                                                                        c.isHiddenSpPlaceholder
+                                                                            ? 'object-cover rounded-xl drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]'
+                                                                            : 'object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover/showcase:scale-[1.03]'
+                                                                    }
                                                                 />
                                                             )}
                                                             {idx === 3 && extraCount > 0 && (
-                                                                <div className="absolute inset-0 bg-black/65 backdrop-blur-[1px] flex flex-col items-center justify-center z-20">
+                                                                <div className="absolute inset-0 rounded-xl bg-black/55 backdrop-blur-[1px] flex flex-col items-center justify-center z-20">
                                                                     <span className="text-base font-black text-[#FDE68A] tabular-nums">
                                                                         +{extraCount}
                                                                     </span>
@@ -1778,8 +1796,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             )}
                                         </div>
 
-                                        {/* 底部：該賞價值區間 ＋ 點擊查看該賞完整卡表／預覽提示 */}
-                                        <div className="mt-2.5 pt-2 border-t border-white/[0.08] flex flex-col items-center gap-1.5">
+                                        {/* 底部：該賞價值區間 ＋ 點擊查看該賞完整卡表／預覽提示（無邊線俐落呈現） */}
+                                        <div className="mt-3 flex flex-col items-center gap-1.5">
                                             <span className={cn("inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-mono font-black tabular-nums", tierTheme.pill)}>
                                                 {priceRangeLabel}
                                             </span>
@@ -2110,13 +2128,13 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 </div>
 
                 <div className={cn(
-                    desktopHorizontal && "lg:col-span-6 lg:flex lg:flex-col lg:justify-center lg:rounded-2xl lg:bg-[#070b15]/80 lg:backdrop-blur-md lg:border lg:border-white/[0.09] lg:p-5 lg:shadow-[0_16px_40px_rgba(0,0,0,0.55)] lg:space-y-3.5"
+                    desktopHorizontal && "lg:col-span-6 lg:flex lg:flex-col lg:justify-center lg:pl-7 lg:border-l lg:border-white/[0.07] lg:py-2 lg:space-y-4"
                 )}>
                         {desktopHorizontal && (
-                            <div className="hidden lg:flex items-center justify-between pb-3 border-b border-white/[0.07]">
+                            <div className="hidden lg:flex items-center justify-between pb-2.5 border-b border-white/[0.07]">
                                 <div className="flex items-center gap-2.5">
                                     <span className="w-[3px] h-5 rounded-full bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-600" />
-                                    <span className="text-base font-black text-white tracking-wide">
+                                    <span className="text-sm font-black text-slate-100 tracking-[0.06em]">
                                         即時配率與開抽
                                     </span>
                                 </div>
@@ -2126,19 +2144,19 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         setInventoryFilterTier('all');
                                         setIsInventoryOpen(true);
                                     }}
-                                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white/[0.04] [@media(hover:hover)]:hover:bg-amber-400/15 border border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/45 text-xs font-bold text-[#FDE68A] transition-colors cursor-pointer"
+                                    className="inline-flex items-center gap-0.5 text-xs font-bold text-[#FDE68A]/85 hover:text-[#FDE68A] transition-colors cursor-pointer"
                                 >
                                     <span>查看完整卡表</span>
                                     <ChevronRight className="w-3.5 h-3.5" />
                                 </button>
                             </div>
                         )}
-                        {/* 📊 賞別即時配率表（金包 / 銀包 / 銅包 / 星光包：剩 X/Y 包 ＋ 機率 %，與左側包色展台聯動） */}
+                        {/* 📊 賞別即時配率表（去框化精品目錄風：極細底線分隔＋左側發光定位條，零多餘外框） */}
                         {pool.isHybridBlindSpMode ? (
                             <div className={cn(
                                 desktopHorizontal
-                                    ? "space-y-3"
-                                    : "mb-2.5 bg-white/[0.04] rounded-xl border border-amber-300/35 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] space-y-2"
+                                    ? "space-y-4"
+                                    : "mb-2.5 space-y-2.5"
                             )}>
                                 {(() => {
                                     const displayTiers = hybridTierGroups.activePullTiers.length > 0
@@ -2150,45 +2168,49 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         if (t === 'A' || t === 'SP') {
                                             return {
                                                 dot: 'bg-gradient-to-br from-[#FDE68A] to-amber-500 shadow-[0_0_8px_rgba(253,230,138,0.55)]',
+                                                bar: 'bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-500 shadow-[0_0_12px_rgba(253,230,138,0.65)]',
                                                 name: 'text-[#FDE68A]',
                                                 pct: 'text-[#FDE68A]',
                                                 row: isFocused
-                                                    ? 'border-amber-300/65 bg-amber-400/[0.12] shadow-[0_0_18px_rgba(253,230,138,0.1)]'
-                                                    : 'border-white/[0.07] bg-white/[0.025] hover:border-amber-300/40 hover:bg-amber-400/[0.06]',
+                                                    ? 'bg-gradient-to-r from-amber-400/[0.14] via-amber-400/[0.04] to-transparent'
+                                                    : 'hover:bg-white/[0.03]',
                                             };
                                         }
                                         if (t === 'B') {
                                             return {
                                                 dot: 'bg-gradient-to-br from-white to-slate-400',
+                                                bar: 'bg-gradient-to-b from-white via-slate-200 to-slate-400 shadow-[0_0_10px_rgba(226,232,240,0.45)]',
                                                 name: 'text-slate-100',
                                                 pct: 'text-slate-100',
                                                 row: isFocused
-                                                    ? 'border-slate-300/55 bg-slate-200/[0.1]'
-                                                    : 'border-white/[0.07] bg-white/[0.025] hover:border-slate-300/35 hover:bg-white/[0.05]',
+                                                    ? 'bg-gradient-to-r from-slate-200/[0.12] via-slate-200/[0.03] to-transparent'
+                                                    : 'hover:bg-white/[0.03]',
                                             };
                                         }
                                         if (t === 'C') {
                                             return {
                                                 dot: 'bg-gradient-to-br from-emerald-300 to-emerald-500 shadow-[0_0_8px_rgba(52,211,153,0.45)]',
+                                                bar: 'bg-gradient-to-b from-emerald-200 via-emerald-400 to-emerald-600 shadow-[0_0_10px_rgba(52,211,153,0.5)]',
                                                 name: 'text-emerald-300',
                                                 pct: 'text-emerald-300',
                                                 row: isFocused
-                                                    ? 'border-emerald-400/55 bg-emerald-500/[0.12]'
-                                                    : 'border-white/[0.07] bg-white/[0.025] hover:border-emerald-400/40 hover:bg-emerald-500/[0.06]',
+                                                    ? 'bg-gradient-to-r from-emerald-500/[0.14] via-emerald-500/[0.04] to-transparent'
+                                                    : 'hover:bg-white/[0.03]',
                                             };
                                         }
                                         return {
                                             dot: 'bg-gradient-to-br from-cyan-200 to-sky-400',
+                                            bar: 'bg-gradient-to-b from-cyan-200 via-sky-300 to-cyan-500 shadow-[0_0_10px_rgba(56,189,248,0.45)]',
                                             name: 'text-cyan-200',
                                             pct: 'text-slate-200',
                                             row: isFocused
-                                                ? 'border-cyan-300/50 bg-cyan-400/[0.1]'
-                                                : 'border-white/[0.07] bg-white/[0.025] hover:border-cyan-300/35 hover:bg-white/[0.05]',
+                                                ? 'bg-gradient-to-r from-cyan-400/[0.12] via-cyan-400/[0.03] to-transparent'
+                                                : 'hover:bg-white/[0.03]',
                                         };
                                     };
 
                                     return (
-                                        <div className="space-y-1.5">
+                                        <div className="divide-y divide-white/[0.06]">
                                             {displayTiers.map((t) => {
                                                 const count = hybridStats.counts[t];
                                                 const initTotal = Math.max(count, hybridStats.totals[t] || count);
@@ -2218,13 +2240,18 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                         }}
                                                         title={`點一下預覽${HYBRID_TIER_META[t].boxName}，再點一次查看完整卡表`}
                                                         className={cn(
-                                                            'w-full rounded-xl border px-3 py-2 sm:px-3.5 sm:py-2.5 grid grid-cols-[minmax(76px,1fr)_auto_minmax(64px,auto)_auto] items-center gap-2 sm:gap-3 transition-all duration-150 cursor-pointer select-none',
+                                                            'group/row relative w-full px-3 py-2.5 sm:px-3.5 sm:py-3 grid grid-cols-[minmax(76px,1fr)_auto_minmax(64px,auto)_auto] items-center gap-2 sm:gap-3 transition-colors duration-150 cursor-pointer select-none rounded-lg',
                                                             st.row
                                                         )}
                                                     >
-                                                        {/* 欄 1：包色名稱 */}
-                                                        <div className="flex items-center gap-2 min-w-0">
-                                                            <span className={cn('w-2.5 h-2.5 rounded-full shrink-0', st.dot)} />
+                                                        {/* 選中時左側極細發光定位線 */}
+                                                        {isFocused && (
+                                                            <span className={cn('absolute left-0 top-2 bottom-2 w-[3px] rounded-full', st.bar)} aria-hidden="true" />
+                                                        )}
+
+                                                        {/* 欄 1：賞別名稱 */}
+                                                        <div className="flex items-center gap-2.5 min-w-0">
+                                                            <span className={cn('w-2 h-2 rounded-full shrink-0', st.dot)} />
                                                             <span className={cn('font-black text-sm sm:text-[15px] tracking-wide whitespace-nowrap', st.name)}>
                                                                 {HYBRID_TIER_META[t].boxName}
                                                             </span>
@@ -2244,7 +2271,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                             {pctLabel}
                                                         </div>
 
-                                                        {/* 欄 4：快速開啟該賞卡表按鈕 */}
+                                                        {/* 欄 4：極簡箭頭 */}
                                                         <button
                                                             type="button"
                                                             aria-label={`查看${HYBRID_TIER_META[t].boxName}完整卡表`}
@@ -2254,7 +2281,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                 setInventoryFilterTier(t);
                                                                 setIsInventoryOpen(true);
                                                             }}
-                                                            className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/[0.04] hover:bg-amber-400/20 text-slate-400 hover:text-[#FDE68A] transition cursor-pointer shrink-0"
+                                                            className="flex h-6 w-6 items-center justify-center rounded-full text-slate-500 group-hover/row:text-[#FDE68A] hover:bg-amber-400/15 transition cursor-pointer shrink-0"
                                                         >
                                                             <ChevronRight className="w-3.5 h-3.5" />
                                                         </button>
@@ -2262,7 +2289,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                 );
                                             })}
 
-                                            {/* ★ 最後賞專屬列（緊接於星光包下方，點選立刻於左側預覽最後賞卡片） */}
+                                            {/* ★ 最後賞專屬列（無框香檳金柔光帶） */}
                                             {hybridTierGroups.hasLastPrize && (
                                                 <div
                                                     role="button"
@@ -2282,12 +2309,16 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                     }}
                                                     title="點一下預覽最後賞大獎，再點一次放大檢視"
                                                     className={cn(
-                                                        'w-full rounded-xl border px-3 py-2 sm:px-3.5 sm:py-2.5 grid grid-cols-[minmax(76px,1fr)_auto_minmax(64px,auto)_auto] items-center gap-2 sm:gap-3 transition-all duration-150 cursor-pointer select-none',
+                                                        'group/row relative w-full px-3 py-2.5 sm:px-3.5 sm:py-3 grid grid-cols-[minmax(76px,1fr)_auto_minmax(64px,auto)_auto] items-center gap-2 sm:gap-3 transition-colors duration-150 cursor-pointer select-none rounded-lg',
                                                         safeShowcaseTier === 'LAST'
-                                                            ? 'border-amber-300/75 bg-gradient-to-r from-amber-400/[0.16] via-purple-500/[0.08] to-amber-400/[0.08] shadow-[0_0_20px_rgba(253,230,138,0.16)]'
-                                                            : 'border-amber-300/30 bg-gradient-to-r from-amber-400/[0.07] via-purple-500/[0.04] to-transparent hover:border-amber-300/60 hover:bg-amber-400/[0.11]'
+                                                            ? 'bg-gradient-to-r from-amber-400/[0.16] via-amber-400/[0.05] to-transparent'
+                                                            : 'bg-gradient-to-r from-amber-400/[0.05] via-transparent to-transparent hover:from-amber-400/[0.1]'
                                                     )}
                                                 >
+                                                    {safeShowcaseTier === 'LAST' && (
+                                                        <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-500 shadow-[0_0_12px_rgba(253,230,138,0.7)]" aria-hidden="true" />
+                                                    )}
+
                                                     <div className="flex items-center gap-2 min-w-0">
                                                         <Star className="w-3.5 h-3.5 text-[#FDE68A] fill-[#FDE68A] shrink-0" />
                                                         <span className="font-black text-sm sm:text-[15px] tracking-wide text-[#FDE68A] whitespace-nowrap">
@@ -2295,7 +2326,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                         </span>
                                                     </div>
 
-                                                    <div className="text-right font-mono text-xs sm:text-[13px] tabular-nums whitespace-nowrap text-amber-200/85">
+                                                    <div className="text-right font-mono text-xs sm:text-[13px] tabular-nums whitespace-nowrap text-amber-200/80">
                                                         {(pool as any).lastPrizeClaimed ? '已領取' : '抽完最後 1 包即送'}
                                                     </div>
 
@@ -2316,7 +2347,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                 setIsInventoryOpen(true);
                                                             }
                                                         }}
-                                                        className="flex h-6 w-6 items-center justify-center rounded-lg bg-amber-400/15 hover:bg-amber-400/30 text-[#FDE68A] transition cursor-pointer shrink-0"
+                                                        className="flex h-6 w-6 items-center justify-center rounded-full text-[#FDE68A]/70 group-hover/row:text-[#FDE68A] hover:bg-amber-400/15 transition cursor-pointer shrink-0"
                                                     >
                                                         <ChevronRight className="w-3.5 h-3.5" />
                                                     </button>
@@ -2325,7 +2356,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         </div>
                                     );
                                 })()}
-                                <div className="pt-2.5 border-t border-white/[0.06] space-y-1.5">
+                                <div className="pt-2 space-y-1.5">
                                     <div className="flex justify-between items-center text-[11px] lg:text-xs font-mono gap-2">
                                         <span className="text-slate-400 font-semibold">剩餘總抽數</span>
                                         <span className="font-black text-[#FDE68A] tabular-nums shrink-0">

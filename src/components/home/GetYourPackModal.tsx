@@ -28,9 +28,9 @@ interface PackDestination {
 const DESTINATIONS: Record<PackDestinationId, PackDestination> = {
   'wish-pack': {
     id: 'wish-pack',
-    badge: '自選許願池',
-    title: '許願卡包',
-    enTitle: 'WISH PACK',
+    badge: '大獎自己挑',
+    title: '自選卡池',
+    enTitle: 'CUSTOM POOL',
     tagline: '自選心儀大獎 · 自訂機率與預算',
     href: '/wish-pack',
     icon: 'wish',
@@ -158,7 +158,7 @@ export function GetYourPackModal({ open, onOpenChange }: GetYourPackModalProps) 
             選擇你的神秘卡包
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-400 text-center">
-            {phase === 'idle' && '兩包隨機封存「許願卡包」與「一番賞池」，點選一包立即打開'}
+            {phase === 'idle' && '兩包隨機封存「自選卡池」與「一番賞池」，點選一包立即打開'}
             {phase === 'tearing' && '正在打開密封卡包，揭曉你的戰場...'}
             {phase === 'revealed' && pickedDest && `已開啟【${pickedDest.title}】，即將自動帶你前往！`}
           </DialogDescription>
@@ -445,7 +445,7 @@ export function GetYourPackModal({ open, onOpenChange }: GetYourPackModalProps) 
                 className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-bold text-slate-300 hover:text-[#FDE68A] hover:bg-amber-400/[0.1] transition-colors cursor-pointer"
               >
                 <Sparkles className="w-3 h-3 text-[#FDE68A]" />
-                <span>許願卡包</span>
+                <span>自選卡池</span>
               </button>
               <span className="text-slate-700">·</span>
               <button

@@ -1959,13 +1959,13 @@ export default function CollectionPage() {
                   典藏庫目前尚無藏品
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-md mx-auto mb-7 leading-relaxed">
-                  立即前往【許願池】或【GodPack 一番賞】，將您的首張限量評級球星卡納入專屬收藏庫！
+                  立即前往【自選卡池】或【GodPack 一番賞】，將您的首張限量評級球星卡納入專屬收藏庫！
                 </p>
 
                 <div className="flex flex-wrap items-center justify-center gap-3">
                   <Button asChild className="h-11 px-6 rounded-xl font-black text-xs bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] shadow-[0_10px_28px_rgba(245,158,11,0.28)] transition-[filter,transform] active:scale-[0.98]">
                     <Link href="/wish-pack">
-                      前往許願池 <ChevronRight className="w-4 h-4 ml-1" />
+                      前往自選卡池 <ChevronRight className="w-4 h-4 ml-1" />
                     </Link>
                   </Button>
                   <Button asChild variant="outline" className="h-11 px-6 rounded-xl font-bold text-xs bg-white/[0.04] border-amber-300/25 hover:bg-amber-400/10 hover:border-amber-300/50 text-amber-100">

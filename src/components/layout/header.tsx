@@ -39,7 +39,7 @@ import { extractMemberCode } from '@/lib/member-number';
 import { isSuperAdminEmail, useIsAdmin } from '@/hooks/use-is-admin';
 
 const navLinks = [
-  { href: '/wish-pack', label: '許願卡包', icon: Sparkles, color: "text-[#FDE68A]", flag: 'isWishPackEnabled' },
+  { href: '/wish-pack', label: '自選卡池', icon: Sparkles, color: "text-[#FDE68A]", flag: 'isWishPackEnabled' },
   { href: '/draw?mode=god-pack', label: '一番賞池', icon: Package, color: "text-[#FDE68A]", flag: 'isDrawEnabled' },
   { href: '/exhibitions', label: '卡展日曆', icon: Calendar, color: "text-slate-100", flag: 'isExhibitionsEnabled' },
   { href: '/collection', label: '我的卡庫', icon: Library, color: "text-[#FDE68A]" },

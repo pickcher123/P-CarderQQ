@@ -435,7 +435,7 @@ export function WishPackOpeningModal({
                     </span>
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/35 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-black text-[#FDE68A] tabular-nums">
-                    {singleDrawOnly ? '全池必中 100%' : `總命中率 ${probAPct.toFixed(2)}%`}
+                    {singleDrawOnly ? '100% 池內出卡' : `總命中率 ${probAPct.toFixed(2)}%`}
                   </span>
                 </div>
 
@@ -703,7 +703,7 @@ export function WishPackOpeningModal({
             >
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-2.5">
                 <h3 className="text-sm font-bold text-[#FDE68A]">
-                  許願卡包服務條款與機率免責聲明
+                  自選卡池服務條款與機率免責聲明
                 </h3>
                 <button
                   type="button"
@@ -817,7 +817,7 @@ export function WishPackOpeningModal({
           <CloveSummoningAnimation
             highestRarity="common"
             drawCount={result.outcomes.length}
-            poolName="許願自組卡包"
+            poolName="自選卡池"
             hybridTier="D"
             forceStarlightPack
             packTitleOverride="WISH PACK"
@@ -999,12 +999,12 @@ export function WishPackOpeningModal({
                     className="w-full h-9"
                     label="📸 儲存 9:16 大獎炫耀戰績圖"
                     options={{
-                      cardName: bestWishShareHit.title || '許願池典藏神卡',
+                      cardName: bestWishShareHit.title || '自選卡池典藏神卡',
                       imageUrl: bestWishShareHit.imageUrl,
-                      tierLabel: bestWishShareHit.tier === 'A' ? '許願 A 賞爆擊' : '許願 B 賞大獎',
+                      tierLabel: bestWishShareHit.tier === 'A' ? '自選 A 賞爆擊' : '自選 B 賞大獎',
                       cardValue: Number(bestWishShareHit.value || 0),
                       singleDrawCost: Number(singlePrice || 0),
-                      poolName: 'Wish Pack 許願卡包',
+                      poolName: '自選卡池',
                       playerName: userProfile?.username || user?.displayName || 'P+ 藏家',
                       memberNo: extractMemberCode(userProfile),
                       inviteCode: userProfile?.inviteCode,
@@ -1023,7 +1023,7 @@ export function WishPackOpeningModal({
                         : 'border border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]'
                     }`}
                   >
-                    {disableRedraw ? '返回重新組包' : '返回許願池'}
+                    {disableRedraw ? '返回重新組包' : '返回自選卡池'}
                   </button>
                   {stage === 'reveal' ? (
                     <button
@@ -1067,7 +1067,7 @@ export function WishPackOpeningModal({
             >
               <div className="space-y-1">
                 <div className="text-sm font-black text-[#FDE68A]">確認再次開抽？</div>
-                <div className="text-xs text-slate-400">許願自組卡包</div>
+                <div className="text-xs text-slate-400">自選卡池</div>
               </div>
               <div className="rounded-xl border border-white/[0.08] bg-black/45 p-3 space-y-1.5 text-xs tabular-nums">
                 <div className="flex items-center justify-between text-slate-300">

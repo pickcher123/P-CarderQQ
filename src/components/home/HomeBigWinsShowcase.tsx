@@ -171,7 +171,7 @@ export function HomeBigWinsShowcase() {
               )}
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>許願池爆擊榜</span>
+              <span>自選卡池爆擊榜</span>
               {hasWishWins && (
                 <span
                   className={cn(
@@ -327,7 +327,7 @@ export function HomeBigWinsShowcase() {
               <div className="rounded-2xl border border-amber-300/25 bg-gradient-to-r from-amber-400/[0.08] via-[#0a0f1c] to-amber-400/[0.05] px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
                 <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#FDE68A]">
                   <Sparkles className="w-4 h-4 shrink-0" />
-                  <span>首位許願池爆擊王席位虛位以待！以下為目前在庫熱門神卡的爆擊倍率試算：</span>
+                  <span>首位自選卡池爆擊王席位虛位以待！以下為目前在庫熱門神卡的爆擊倍率試算：</span>
                 </div>
                 <Link
                   href="/wish-pack"
@@ -545,7 +545,7 @@ export function HomeBigWinsShowcase() {
             className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.04] hover:bg-amber-400/[0.12] border border-white/[0.12] hover:border-amber-300/50 px-5 py-2 text-xs sm:text-sm font-bold text-[#FDE68A] transition-colors"
           >
             <span>
-              {activeTab === 'wish' ? '前往許願池・自訂機率拚爆擊' : '前往 GodPack 一番賞試手氣'}
+              {activeTab === 'wish' ? '前往自選卡池・自訂機率拚爆擊' : '前往 GodPack 一番賞試手氣'}
             </span>
             <ChevronRight className="w-4 h-4" />
           </Link>
@@ -574,7 +574,7 @@ export function HomeBigWinsShowcase() {
                     {selectedWish.prize}
                   </DialogTitle>
                   <DialogDescription className="text-xs text-slate-400">
-                    藏家 <span className="text-amber-200 font-bold">{selectedWish.username}</span> 於 許願池・{selectedWish.difficultyLabel} 開出
+                    藏家 <span className="text-amber-200 font-bold">{selectedWish.username}</span> 於 自選卡池・{selectedWish.difficultyLabel} 開出
                   </DialogDescription>
                 </DialogHeader>
 
@@ -637,7 +637,7 @@ export function HomeBigWinsShowcase() {
                   className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-3 text-sm font-black text-[#120d02] shadow-[0_6px_20px_rgba(251,191,36,0.3)] hover:brightness-105 transition"
                 >
                   <Sparkles className="w-4 h-4" />
-                  <span>我也要來許願池試手氣</span>
+                  <span>我也要來自選卡池試手氣</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </div>
