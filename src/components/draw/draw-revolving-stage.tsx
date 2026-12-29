@@ -298,7 +298,7 @@ export function DrawRevolvingStage({
 
       {/* 3D 旋轉門舞台（精準收斂高度，桌機 1280×800 首屏完整容納不超出一屏） */}
       <div
-        className="relative w-full max-w-[840px] h-[320px] sm:h-[420px] flex items-center justify-center overflow-x-clip overflow-y-visible"
+        className="relative w-full max-w-[920px] h-[320px] sm:h-[420px] flex items-center justify-center overflow-x-clip overflow-y-visible"
         style={{ perspective: '1300px' }}
         onTouchStart={(e) => {
           touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -325,7 +325,7 @@ export function DrawRevolvingStage({
               type="button"
               onClick={handlePrev}
               aria-label="上一個卡池"
-              className="absolute left-1.5 sm:left-4 z-40 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:hover:border-amber-300/70 text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.92] flex items-center justify-center transition-[border-color,color,transform,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.75)]"
+              className="absolute left-3 sm:left-4 z-40 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:hover:border-amber-300/70 text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.92] flex items-center justify-center transition-[border-color,color,transform,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.75)]"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -333,15 +333,19 @@ export function DrawRevolvingStage({
               type="button"
               onClick={handleNext}
               aria-label="下一個卡池"
-              className="absolute right-1.5 sm:right-4 z-40 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:hover:border-amber-300/70 text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.92] flex items-center justify-center transition-[border-color,color,transform,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.75)]"
+              className="absolute right-3 sm:right-4 z-40 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:hover:border-amber-300/70 text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.92] flex items-center justify-center transition-[border-color,color,transform,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.75)]"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
           </>
         )}
 
-        {/* 旋轉門實體鋁箔卡包列（少於 5 個卡池時僅渲染左右各 1 張，確保舞台 100% 左右對稱） */}
-        <div className="relative w-full h-full flex items-center justify-center" style={{ transformStyle: 'preserve-3d' }}>
+        {/* 旋轉門實體鋁箔卡包列（外層羽化淡出、內層維持完整 3D 透視，與星空背景無縫融合零邊界感） */}
+        <div className="relative w-full h-full [mask-image:linear-gradient(to_right,transparent_0%,black_14%,black_86%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_14%,black_86%,transparent_100%)]">
+        <div
+          className="relative w-full h-full flex items-center justify-center"
+          style={{ perspective: '1300px', transformStyle: 'preserve-3d' }}
+        >
           {pools.map((pool, idx) => {
             const offset = getRelativeOffset(idx);
             const absOffset = Math.abs(offset);
@@ -676,6 +680,7 @@ export function DrawRevolvingStage({
               </div>
             );
           })}
+        </div>
         </div>
       </div>
 

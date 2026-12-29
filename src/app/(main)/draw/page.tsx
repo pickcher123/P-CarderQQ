@@ -593,8 +593,8 @@ function DrawPageContent() {
                     )}
                 </div>
 
-                {/* 內嵌卡池展示艙 */}
-                <div className="relative z-10 px-2 pt-0 pb-2 sm:px-2.5 sm:pt-0 sm:pb-2.5 space-y-2 bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(253,230,138,0.04),transparent_70%)]">
+                {/* 無邊界卡池展示區（大廳旋轉門滿版延伸至螢幕兩側，無左右裁切邊界感） */}
+                <div className={cn("relative z-10 pt-0 pb-2 space-y-2", focusedPoolId ? "px-0.5 sm:px-2" : "-mx-3 sm:-mx-4 md:mx-0")}>
                 {displayPools.length > 0 || focusedPoolId ? (
                     (() => {
                         const focusedPool = focusedPoolId ? (displayPools.find((p) => p.id === focusedPoolId) || allPools.find((p) => p.id === focusedPoolId)) : null;
