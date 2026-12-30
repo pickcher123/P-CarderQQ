@@ -66,6 +66,25 @@ export async function POST(req: NextRequest) {
       process.env.PAYUNI_TRADE_INVOICE !== '0' &&
       process.env.PAYUNI_TRADE_INVOICE?.toLowerCase() !== 'false';
 
+    // 預先取得會員名稱以自動帶入 PAYUNi 電子發票「買方名稱」，避免結帳頁空白紅字卡關
+    let invBuyerName = 'P+Carder會員';
+    if (enableTradeInvoice) {
+      try {
+        const userSnap = await db.collection('users').doc(userId).get();
+        const uData = userSnap.data() as Record<string, any> | undefined;
+        const candidate = String(
+          uData?.realName || uData?.username || uData?.displayName || auth.user.token?.name || ''
+        )
+          .trim()
+          .slice(0, 30);
+        if (candidate && !/^0+$/.test(candidate)) {
+          invBuyerName = candidate;
+        }
+      } catch {
+        // 讀取失敗時退回預設買方名稱，不影響結帳
+      }
+    }
+
     // Create a pending transaction record
     const transactionRef = db.collection('transactions').doc(merTradeNo);
     await transactionRef.set({
@@ -90,7 +109,13 @@ export async function POST(req: NextRequest) {
         NotifyURL: notifyUrl,
         UsrMail: orderDetails.email,
         ProdDesc: orderDetails.prodDesc,
-        ...(enableTradeInvoice ? { TradeInvoice: 1 } : {}),
+        ...(enableTradeInvoice
+          ? {
+              TradeInvoice: 1,
+              CarrierType: 'amego',
+              InvBuyerName: invBuyerName,
+            }
+          : {}),
         ...(rememberCard
           ? {
               CreditToken: getPayUniCreditTokenForUser(userId),
