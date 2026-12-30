@@ -3,7 +3,7 @@ import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
 import { getTaiwanDateString } from '@/lib/daily-wheel';
 import { computeDisplayCardValue, computeStandardBuybackDiamonds, getDailyFreeLockQuota, normalizeWishPackRtp } from '@/lib/wish-pack-math';
 import { getServerCache, setServerCache } from '@/lib/server-cache';
-import { fetchActiveDrawPoolCardIds, fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
+import { fetchActiveDrawPoolCardIds, fetchLiveAllCardsMap, mapAllCardSport } from '@/lib/wish-pack-sync';
 import type { WishCatalogCard, WishDifficulty, WishSharedPoolItem, WishUserEnergyState } from '@/types/wish-pack';
 
 interface PopularWishComboRecord {
@@ -190,6 +190,7 @@ export async function GET(req: Request) {
     });
     const liveAllCardsMap = await fetchLiveAllCardsMap(db, allSourceIds);
 
+    const seenSourceCardIds = new Set<string>();
     const catalog: WishCatalogCard[] = catalogSnap.docs
       .map((doc) => {
         const d = doc.data() || {};
@@ -208,7 +209,7 @@ export async function GET(req: Request) {
           id: doc.id,
           sourceCardId,
           title: live && live.exists ? live.title : String(d.title || '未命名卡片'),
-          sport: (live && live.exists ? live.sport : (d.sport || 'basketball')) as WishCatalogCard['sport'],
+          sport: (live && live.exists ? live.sport : mapAllCardSport(d.sport, 'other')) as WishCatalogCard['sport'],
           imageUrl: sourceCardId
             ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=front`
             : `/api/wish-pack/card-image?col=wish_catalog&id=${encodeURIComponent(doc.id)}&side=front`,
@@ -230,6 +231,11 @@ export async function GET(req: Request) {
         // 排除已上架於活躍一番賞卡池中的卡片，防止同一張卡出現在兩個抽獎池
         if (activeDrawPoolCardIds.has(c.id)) return false;
         if (c.sourceCardId && activeDrawPoolCardIds.has(c.sourceCardId)) return false;
+        // 依 sourceCardId 嚴格去重，確保同一張實體卡絕不在前台重複出現
+        if (c.sourceCardId) {
+          if (seenSourceCardIds.has(c.sourceCardId)) return false;
+          seenSourceCardIds.add(c.sourceCardId);
+        }
         return true;
       })
       .sort((a, b) => b.value - a.value);
@@ -252,7 +258,7 @@ export async function GET(req: Request) {
           sourceCardId,
           priceTier: (['light', 'mid', 'high'].includes(d.priceTier) ? d.priceTier : 'mid') as WishSharedPoolItem['priceTier'],
           rewardTier: (['B', 'C', 'D'].includes(d.rewardTier) ? d.rewardTier : 'D') as WishSharedPoolItem['rewardTier'],
-          sport: (live && live.exists ? live.sport : (d.sport || 'basketball')) as WishSharedPoolItem['sport'],
+          sport: (live && live.exists ? live.sport : mapAllCardSport(d.sport, 'other')) as WishSharedPoolItem['sport'],
           title: live && live.exists ? live.title : String(d.title || '未命名獎項'),
           imageUrl: sourceCardId
             ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=front`
@@ -277,6 +283,10 @@ export async function GET(req: Request) {
         if (!s.isPoints) {
           if (activeDrawPoolCardIds.has(s.id)) return false;
           if (s.sourceCardId && activeDrawPoolCardIds.has(s.sourceCardId)) return false;
+          if (s.sourceCardId) {
+            if (seenSourceCardIds.has(s.sourceCardId)) return false;
+            seenSourceCardIds.add(s.sourceCardId);
+          }
         }
         return true;
       })

@@ -52,12 +52,14 @@ import type { UnifiedWishCard } from '@/components/wish-pack/WishCardDetailModal
 import type { WishDrawResponseData } from '@/components/wish-pack/WishPackOpeningModal';
 import { useUserProfile } from '@/components/providers/user-profile-provider';
 import { PLACEHOLDER_CARD_IMAGE } from '@/lib/placeholders';
-import type {
-  WishCatalogCard,
-  WishDifficulty,
-  WishSharedPoolItem,
-  WishSportCategory,
-  WishUserEnergyState,
+import {
+  WISH_CATEGORY_LIST,
+  normalizeWishSportCategory,
+  type WishCatalogCard,
+  type WishDifficulty,
+  type WishSharedPoolItem,
+  type WishSportCategory,
+  type WishUserEnergyState,
 } from '@/types/wish-pack';
 
 const WISHPACK_GUIDE_DISMISSED_KEY = 'pcarder_wishpack_guide_dismissed_v2';
@@ -103,13 +105,7 @@ interface SavedWishPreset {
 
 const MAX_SAVED_WISH_PRESETS = 12;
 
-const SPORT_FILTERS: { id: WishSportCategory; label: string }[] = [
-  { id: 'basketball', label: '籃球' },
-  { id: 'baseball', label: '棒球' },
-  { id: 'soccer', label: '足球' },
-  { id: 'pokemon', label: '寶可夢' },
-  { id: 'other', label: '其他' },
-];
+const SPORT_FILTERS: ReadonlyArray<{ id: WishSportCategory; label: string }> = WISH_CATEGORY_LIST;
 
 const MAX_SNIPER_MULTI_CARDS = 10;
 const MAX_DUEL_CARDS = 10;
@@ -340,13 +336,19 @@ function WishPackSniperPageContent() {
     loadCatalog();
   }, [loadCatalog, user?.uid]);
 
-  // === 整合所有可選現貨實體卡（A 賞來自 wish_catalog；B/C 賞來自 wish_shared_pools）===
+  // === 整合所有可選現貨實體卡（A 賞來自 wish_catalog；B/C 賞來自 wish_shared_pools，並依 sourceCardId 去重）===
   const allUnifiedCards = useMemo<UnifiedWishCard[]>(() => {
     const map = new Map<string, UnifiedWishCard>();
+    const seenSourceIds = new Set<string>();
     for (const c of catalog) {
       if (!c?.id || c.stock < 1 || c.value <= 0) continue;
+      if (c.sourceCardId) {
+        if (seenSourceIds.has(c.sourceCardId)) continue;
+        seenSourceIds.add(c.sourceCardId);
+      }
       map.set(c.id, {
         ...c,
+        sport: normalizeWishSportCategory(c.sport, 'other'),
         rewardTier: 'A',
         sourceCol: 'catalog',
       });
@@ -356,6 +358,10 @@ function WishPackSniperPageContent() {
       if (s.rewardTier !== 'B' && s.rewardTier !== 'C') continue;
       if (s.stock !== -1 && s.stock < 1) continue;
       if (map.has(s.id)) continue;
+      if (s.sourceCardId) {
+        if (seenSourceIds.has(s.sourceCardId)) continue;
+        seenSourceIds.add(s.sourceCardId);
+      }
       map.set(s.id, {
         id: s.id,
         sourceCardId: s.sourceCardId,
@@ -363,7 +369,7 @@ function WishPackSniperPageContent() {
         rewardTier: s.rewardTier,
         sourceCol: 'shared',
         title: s.title,
-        sport: s.sport || 'basketball',
+        sport: normalizeWishSportCategory(s.sport, 'other'),
         imageUrl: s.imageUrl,
         backImageUrl: s.backImageUrl,
         value: s.value,

@@ -1,7 +1,67 @@
 export type WishPriceTier = 'light' | 'mid' | 'high';
 export type WishRewardTier = 'A' | 'B' | 'C' | 'D';
-export type WishSportCategory = 'basketball' | 'baseball' | 'soccer' | 'pokemon' | 'other';
+export type WishSportCategory =
+  | 'basketball'
+  | 'baseball'
+  | 'soccer'
+  | 'girls'
+  | 'actress'
+  | 'tcg'
+  | 'other';
 export type WishDifficulty = 'beginner' | 'intermediate' | 'advanced';
+
+/** 與卡片總管（allCards）完全一致的 7 大標準分類 */
+export const WISH_CATEGORY_LIST: ReadonlyArray<{ id: WishSportCategory; label: string }> = [
+  { id: 'basketball', label: '籃球' },
+  { id: 'baseball', label: '棒球' },
+  { id: 'soccer', label: '足球' },
+  { id: 'girls', label: '女孩卡' },
+  { id: 'actress', label: '女優' },
+  { id: 'tcg', label: 'TCG' },
+  { id: 'other', label: '其他' },
+];
+
+export const WISH_CATEGORY_LABELS: Record<WishSportCategory, string> = {
+  basketball: '籃球',
+  baseball: '棒球',
+  soccer: '足球',
+  girls: '女孩卡',
+  actress: '女優',
+  tcg: 'TCG',
+  other: '其他',
+};
+
+/** 統一將卡片總管分類字串（或舊版 pokemon 等值）對應至標準 7 大分類 */
+export function normalizeWishSportCategory(
+  rawCategory: unknown,
+  fallback: WishSportCategory = 'other'
+): WishSportCategory {
+  const s = String(rawCategory || '').trim().toLowerCase();
+  if (!s) return fallback;
+  if (s === 'basketball' || s.includes('籃') || s.includes('basket') || s.includes('nba')) return 'basketball';
+  if (s === 'baseball' || s.includes('棒') || s.includes('base') || s.includes('mlb') || s.includes('cpbl')) return 'baseball';
+  if (s === 'soccer' || s.includes('足') || s.includes('soc') || s.includes('foot') || s.includes('fifa')) return 'soccer';
+  if (s === 'girls' || s === 'girl' || s.includes('女孩') || s.includes('啦啦') || s.includes('cheer')) return 'girls';
+  if (s === 'actress' || s.includes('女優') || s.includes('寫真') || s.includes('idol')) return 'actress';
+  if (
+    s === 'tcg' ||
+    s === 'pokemon' ||
+    s.includes('tcg') ||
+    s.includes('寶') ||
+    s.includes('poke') ||
+    s.includes('ptcg') ||
+    s.includes('遊戲王') ||
+    s.includes('海賊') ||
+    s.includes('航海王') ||
+    s.includes('one piece') ||
+    s.includes('magic') ||
+    s.includes('mtg')
+  ) {
+    return 'tcg';
+  }
+  if (s === 'other' || s.includes('其')) return 'other';
+  return fallback;
+}
 
 export interface WishCatalogCard {
   id: string;

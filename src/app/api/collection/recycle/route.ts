@@ -4,6 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { verifyUserRequest } from '@/lib/server-auth';
 import { getBonusMultiplier } from '@/lib/bonus-event';
 import { computeStandardBuybackDiamonds } from '@/lib/wish-pack-math';
+import { mapAllCardSport } from '@/lib/wish-pack-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -477,14 +478,6 @@ export async function POST(req: Request) {
           (cid) => !occupiedInOtherPools.has(cid) && !handledSourceIds.has(cid)
         );
         if (uniqueReleased.length > 0) {
-          const mapSport = (cat: string) => {
-            const s = cat.toLowerCase();
-            if (s.includes('籃') || s.includes('basket') || s.includes('nba')) return 'basketball';
-            if (s.includes('棒') || s.includes('base') || s.includes('mlb')) return 'baseball';
-            if (s.includes('足') || s.includes('soc') || s.includes('foot')) return 'soccer';
-            if (s.includes('寶') || s.includes('poke') || s.includes('ptcg')) return 'pokemon';
-            return 'other';
-          };
           const sanitizeImg = (val: unknown) => {
             const s = typeof val === 'string' ? val.trim() : '';
             if (!s) return '';
@@ -518,10 +511,11 @@ export async function POST(req: Request) {
               const rawNum = Number(String(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0).replace(/[^0-9.]/g, ''));
               const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 0;
               if (value <= 0 || value > 300000) return;
-              const sport = mapSport(String(d.category || d.sport || ''));
+              const sport = mapAllCardSport(d.category || d.sport, 'other');
               const tier: 'A' | 'B' | 'C' | 'D' = value >= 8000 ? 'A' : value >= 3000 ? 'B' : value >= 600 ? 'C' : 'D';
+              const deterministicDocId = `src_${cid}`;
               if (tier === 'A') {
-                rtx.set(db.collection('wish_catalog').doc(), {
+                rtx.set(db.collection('wish_catalog').doc(deterministicDocId), {
                   sourceCardId: cid,
                   title: String(d.name || d.title || '未命名卡片'),
                   sport,
@@ -535,7 +529,7 @@ export async function POST(req: Request) {
                   updatedAt: FieldValue.serverTimestamp(),
                 });
               } else {
-                rtx.set(db.collection('wish_shared_pools').doc(), {
+                rtx.set(db.collection('wish_shared_pools').doc(deterministicDocId), {
                   sourceCardId: cid,
                   priceTier: 'mid',
                   rewardTier: tier,

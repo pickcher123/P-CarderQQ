@@ -26,11 +26,14 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { computeStandardBuybackDiamonds, DEFAULT_WISH_PACK_RTP, type WishPackRtpConfig } from '@/lib/wish-pack-math';
-import type {
-  WishCatalogCard,
-  WishPriceTier,
-  WishSharedPoolItem,
-  WishSportCategory,
+import {
+  WISH_CATEGORY_LIST,
+  WISH_CATEGORY_LABELS,
+  normalizeWishSportCategory,
+  type WishCatalogCard,
+  type WishPriceTier,
+  type WishSharedPoolItem,
+  type WishSportCategory,
 } from '@/types/wish-pack';
 
 interface AdminStats {
@@ -64,13 +67,11 @@ interface AllCardCandidate {
   alreadyImported: boolean;
 }
 
-const SPORT_LABELS: Record<WishSportCategory, string> = {
-  basketball: '籃球',
-  baseball: '棒球',
-  soccer: '足球',
-  pokemon: '寶可夢',
-  other: '其他',
-};
+const SPORT_LABELS: Record<WishSportCategory, string> = WISH_CATEGORY_LABELS;
+const SPORT_FILTER_KEYS: ReadonlyArray<'all' | WishSportCategory> = [
+  'all',
+  ...WISH_CATEGORY_LIST.map((c) => c.id),
+];
 
 const TIER_LABELS: Record<WishPriceTier, string> = {
   light: '輕量檔 (99~499)',
@@ -522,7 +523,7 @@ export default function AdminWishPackPage() {
   const sportFilteredShared =
     sharedSportFilter === 'all'
       ? sharedPools
-      : sharedPools.filter((s) => (s.sport || 'basketball') === sharedSportFilter);
+      : sharedPools.filter((s) => normalizeWishSportCategory(s.sport, 'other') === sharedSportFilter);
 
   const filteredShared =
     sharedRewardFilter === 'ALL'
@@ -660,12 +661,12 @@ export default function AdminWishPackPage() {
         })}
       </div>
 
-      {/* Tab 1: A 賞卡庫（運動分類 + 均價統計 + 分頁） */}
+      {/* Tab 1: A 賞卡庫（分類篩選 + 均價統計 + 分頁） */}
       {tab === 'catalog' && (() => {
         const filteredCatalog =
           catalogSportFilter === 'all'
             ? catalog
-            : catalog.filter((c) => (c.sport || 'basketball') === catalogSportFilter);
+            : catalog.filter((c) => normalizeWishSportCategory(c.sport, 'other') === catalogSportFilter);
         const activeCatalog = filteredCatalog.filter((c) => c.isActive && c.stock > 0);
         const totalCatalogVal = activeCatalog.reduce((acc, c) => acc + c.value, 0);
         const avgCatalogVal = activeCatalog.length > 0 ? Math.round(totalCatalogVal / activeCatalog.length) : 0;
@@ -680,14 +681,14 @@ export default function AdminWishPackPage() {
 
         return (
         <div className="space-y-4">
-          {/* 高對比運動分類控制艙 + A 賞統計 */}
+          {/* 高對比分類控制艙 + A 賞統計 */}
           <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
-              {(['all', 'basketball', 'baseball', 'soccer', 'pokemon', 'other'] as const).map((sp) => {
+              {SPORT_FILTER_KEYS.map((sp) => {
                 const cnt =
                   sp === 'all'
                     ? catalog.length
-                    : catalog.filter((c) => (c.sport || 'basketball') === sp).length;
+                    : catalog.filter((c) => normalizeWishSportCategory(c.sport, 'other') === sp).length;
                 return (
                   <button
                     key={sp}
@@ -699,7 +700,7 @@ export default function AdminWishPackPage() {
                         : 'border-white/15 bg-white/[0.05] text-slate-200 hover:bg-white/[0.1] hover:text-white'
                     }`}
                   >
-                    {sp === 'all' ? '全部運動' : SPORT_LABELS[sp]} ({cnt})
+                    {sp === 'all' ? '全部分類' : SPORT_LABELS[sp]} ({cnt})
                   </button>
                 );
               })}
@@ -855,28 +856,28 @@ export default function AdminWishPackPage() {
           safeSharedPage * SHARED_PAGE_SIZE
         );
 
-        // 檢查所有「已有上架 A 賞」的運動，是否有 B 賞 < 3 張 或 C 賞 < 5 張
+        // 檢查所有「已有上架 A 賞」的分類，是否有 B 賞 < 3 張 或 C 賞 < 5 張
         const activeASports = Array.from(
-          new Set(catalog.filter((c) => c.isActive && c.stock > 0).map((c) => c.sport))
+          new Set(catalog.filter((c) => c.isActive && c.stock > 0).map((c) => normalizeWishSportCategory(c.sport, 'other')))
         );
         const lowCountWarnings = activeASports
           .map((sp) => {
-            const bCnt = sharedPools.filter((s) => s.isActive && (s.sport || 'basketball') === sp && s.rewardTier === 'B' && (s.stock === -1 || s.stock > 0)).length;
-            const cCnt = sharedPools.filter((s) => s.isActive && (s.sport || 'basketball') === sp && s.rewardTier === 'C' && (s.stock === -1 || s.stock > 0)).length;
+            const bCnt = sharedPools.filter((s) => s.isActive && normalizeWishSportCategory(s.sport, 'other') === sp && s.rewardTier === 'B' && (s.stock === -1 || s.stock > 0)).length;
+            const cCnt = sharedPools.filter((s) => s.isActive && normalizeWishSportCategory(s.sport, 'other') === sp && s.rewardTier === 'C' && (s.stock === -1 || s.stock > 0)).length;
             return { sport: sp, bCnt, cCnt, lowB: bCnt < 3, lowC: cCnt < 5 };
           })
           .filter((w) => w.lowB || w.lowC);
 
         return (
         <div className="space-y-4">
-          {/* 高對比篩選控制艙：運動分類 × 獨立 B / C / D 賞別 */}
+          {/* 高對比篩選控制艙：分類 × 獨立 B / C / D 賞別 */}
           <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
-              {(['all', 'basketball', 'baseball', 'soccer', 'pokemon', 'other'] as const).map((sp) => {
+              {SPORT_FILTER_KEYS.map((sp) => {
                 const cnt =
                   sp === 'all'
                     ? sharedPools.length
-                    : sharedPools.filter((s) => (s.sport || 'basketball') === sp).length;
+                    : sharedPools.filter((s) => normalizeWishSportCategory(s.sport, 'other') === sp).length;
                 return (
                   <button
                     key={sp}
@@ -888,7 +889,7 @@ export default function AdminWishPackPage() {
                         : 'border-white/15 bg-white/[0.05] text-slate-200 hover:bg-white/[0.1] hover:text-white'
                     }`}
                   >
-                    {sp === 'all' ? '全部運動' : SPORT_LABELS[sp]} ({cnt})
+                    {sp === 'all' ? '全部分類' : SPORT_LABELS[sp]} ({cnt})
                   </button>
                 );
               })}
@@ -1321,12 +1322,7 @@ export default function AdminWishPackPage() {
         const PAGE_SIZE = 12;
         const matchCategory = (cat: string) => {
           if (importCategoryFilter === 'ALL') return true;
-          const s = cat.toLowerCase();
-          if (importCategoryFilter === 'basketball') return s.includes('籃') || s.includes('basket') || s.includes('nba');
-          if (importCategoryFilter === 'baseball') return s.includes('棒') || s.includes('base') || s.includes('mlb');
-          if (importCategoryFilter === 'soccer') return s.includes('足') || s.includes('soc') || s.includes('foot');
-          if (importCategoryFilter === 'pokemon') return s.includes('寶') || s.includes('poke') || s.includes('ptcg');
-          return !s.includes('籃') && !s.includes('basket') && !s.includes('nba') && !s.includes('棒') && !s.includes('base') && !s.includes('mlb') && !s.includes('足') && !s.includes('soc') && !s.includes('foot') && !s.includes('寶') && !s.includes('poke') && !s.includes('ptcg');
+          return normalizeWishSportCategory(cat, 'other') === importCategoryFilter;
         };
         const matchPrice = (v: number) => {
           if (importPriceFilter === 'ALL') return true;
@@ -1380,11 +1376,9 @@ export default function AdminWishPackPage() {
                   className="rounded-xl border border-white/10 bg-[#0d1424] px-3 py-2 text-xs text-white outline-none"
                 >
                   <option value="ALL">全部分類</option>
-                  <option value="basketball">籃球</option>
-                  <option value="baseball">棒球</option>
-                  <option value="soccer">足球</option>
-                  <option value="pokemon">寶可夢</option>
-                  <option value="other">其他</option>
+                  {WISH_CATEGORY_LIST.map((cat) => (
+                    <option key={cat.id} value={cat.id}>{cat.label}</option>
+                  ))}
                 </select>
                 <select
                   value={importPriceFilter}
@@ -1657,27 +1651,23 @@ export default function AdminWishPackPage() {
                     onChange={(e) => setFormSport(e.target.value as WishSportCategory)}
                     className="w-full rounded-xl border border-white/10 bg-[#0d1424] px-3 py-2 text-white outline-none"
                   >
-                    <option value="basketball">籃球</option>
-                    <option value="baseball">棒球</option>
-                    <option value="soccer">足球</option>
-                    <option value="pokemon">寶可夢</option>
-                    <option value="other">其他</option>
+                    {WISH_CATEGORY_LIST.map((cat) => (
+                      <option key={cat.id} value={cat.id}>{cat.label}</option>
+                    ))}
                   </select>
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1">運動分類</label>
+                    <label className="block text-xs text-slate-400 mb-1">卡片分類</label>
                     <select
                       value={formSport}
                       onChange={(e) => setFormSport(e.target.value as WishSportCategory)}
                       className="w-full rounded-xl border border-white/10 bg-[#0d1424] px-3 py-2 text-white outline-none"
                     >
-                      <option value="basketball">籃球</option>
-                      <option value="baseball">棒球</option>
-                      <option value="soccer">足球</option>
-                      <option value="pokemon">寶可夢</option>
-                      <option value="other">其他</option>
+                      {WISH_CATEGORY_LIST.map((cat) => (
+                        <option key={cat.id} value={cat.id}>{cat.label}</option>
+                      ))}
                     </select>
                   </div>
                   <div>

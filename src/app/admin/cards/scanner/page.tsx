@@ -71,7 +71,7 @@ import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { useFirestore, useStorage, useCollection, useDoc, useMemoFirebase } from '@/firebase';
-import { collection, addDoc, doc, setDoc, deleteDoc, arrayUnion, serverTimestamp, writeBatch, runTransaction } from '@/lib/audited-firestore';
+import { collection, addDoc, doc, setDoc, deleteDoc, arrayUnion, serverTimestamp, writeBatch, runTransaction, cancelAutoSyncCardsToWishPack } from '@/lib/audited-firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { compressImageToWebP } from '@/lib/image-compress';
 import { v4 as uuidv4 } from 'uuid';
@@ -2603,9 +2603,10 @@ export default function CardScannerProPage() {
       const savedCount = preparedPayloads.length;
       let shelfMessage = '';
 
-      // 4. 若管理員在「AI 上架建檔助手」設定了入庫同步上架，自動執行安全上架同步
+      // 4. 若管理員在「AI 上架建檔助手」設定了入庫同步上架，先取消背景自動同步（杜絕雙重寫入重複卡片），再依指定模式同步
       if (!isPrivateVault && createdEntries.length > 0 && postSaveShelf.mode !== 'inventory_only') {
         const createdIds = createdEntries.map((e) => e.docId);
+        cancelAutoSyncCardsToWishPack(createdIds);
         try {
           if (
             postSaveShelf.mode === 'wish_pack_auto' ||

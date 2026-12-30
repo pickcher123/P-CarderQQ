@@ -6,7 +6,7 @@ import { verifyUserRequest } from '@/lib/server-auth';
 import { prepareFairRound, commitFairRound } from '@/lib/fair-server';
 import { cleanFirestoreData } from '@/lib/utils';
 import { calculateMemberCashbackPPoints } from '@/lib/member-cashback';
-import { extractAllCardFields, fetchActiveDrawPoolCardIds, fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
+import { extractAllCardFields, fetchActiveDrawPoolCardIds, fetchLiveAllCardsMap, mapAllCardSport } from '@/lib/wish-pack-sync';
 import {
   WISH_PACK_CONFIG,
   WISH_PRICE_STEP,
@@ -113,9 +113,7 @@ export async function POST(req: Request) {
         ? Array.from(new Set(body.cardIds.map((x: any) => String(x || '').trim()).filter(Boolean)))
         : [];
     const isBudgetBcdMode = false;
-    const budgetSport = ['basketball', 'baseball', 'soccer', 'pokemon', 'other'].includes(body.budgetSport)
-      ? body.budgetSport
-      : 'basketball';
+    const budgetSport = mapAllCardSport(body.budgetSport, 'basketball');
     const drawCount = Number(body.drawCount ?? 1);
     const requestedPrice = Math.round(Number(body.singlePrice ?? 0));
 

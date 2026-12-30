@@ -130,6 +130,21 @@ function enqueueAutoDelistFromWishPack(cardIds: string[]) {
   }, 600);
 }
 
+/**
+ * 若呼叫端（例如掃描工作台）將自行明確處理同步至許願卡包或抽卡池，
+ * 立即取消這些卡片的背景自動同步，杜絕雙重發送導致重複建檔。
+ */
+export function cancelAutoSyncCardsToWishPack(cardIds: string[]) {
+  for (const id of cardIds) {
+    const clean = String(id || '').trim();
+    if (clean) pendingWishPackCardIds.delete(clean);
+  }
+  if (pendingWishPackCardIds.size === 0 && wishPackSyncTimer) {
+    clearTimeout(wishPackSyncTimer);
+    wishPackSyncTimer = null;
+  }
+}
+
 function enqueueAutoSyncCardsToWishPack(cardIds: string[]) {
   if (typeof window === 'undefined') return;
   if (!window.location.pathname.startsWith('/admin')) return;

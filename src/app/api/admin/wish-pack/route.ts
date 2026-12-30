@@ -4,8 +4,11 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyAdminRequest } from '@/lib/server-auth';
 import { cleanFirestoreData } from '@/lib/utils';
-import { fetchLiveAllCardsMap } from '@/lib/wish-pack-sync';
+import { fetchLiveAllCardsMap, mapAllCardSport } from '@/lib/wish-pack-sync';
 import { computeStandardBuybackDiamonds, normalizeWishPackRtp } from '@/lib/wish-pack-math';
+
+/** 同進程併發防重鎖：杜絕 2 個並發同步請求同時為同一 sourceCardId 建兩筆文件 */
+const inFlightImportSourceIds = new Set<string>();
 
 function verifyRtpPassword(input: unknown): boolean {
   const raw = typeof input === 'string' ? input.trim() : '';
@@ -167,6 +170,7 @@ export async function GET(req: Request) {
     });
     const liveAllCardsMap = await fetchLiveAllCardsMap(db, adminSourceIds);
 
+    const seenAdminSourceIds = new Set<string>();
     const catalog = catalogSnap.docs
       .map((doc) => {
         const d = doc.data() || {};
@@ -179,7 +183,7 @@ export async function GET(req: Request) {
           id: doc.id,
           sourceCardId: sid,
           title: live && live.exists ? live.title : String(d.title || ''),
-          sport: String(live && live.exists ? live.sport : (d.sport || 'basketball')),
+          sport: live && live.exists ? live.sport : mapAllCardSport(d.sport, 'other'),
           imageUrl: sanitizeListImageUrl(live && live.exists ? live.imageUrl : d.imageUrl) || (sid ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=front` : ''),
           backImageUrl: sanitizeListImageUrl(live && live.exists ? live.backImageUrl : d.backImageUrl),
           value: resolvedValue,
@@ -189,6 +193,19 @@ export async function GET(req: Request) {
           createdAt: toIso(d.createdAt),
           updatedAt: toIso(d.updatedAt),
         };
+      })
+      .sort((a, b) => {
+        // 排序讓有效且有庫存的排前面，去重時優先保留有效文件
+        const aScore = a.isActive && a.stock > 0 ? 1 : 0;
+        const bScore = b.isActive && b.stock > 0 ? 1 : 0;
+        if (bScore !== aScore) return bScore - aScore;
+        return b.value - a.value;
+      })
+      .filter((c) => {
+        if (!c.sourceCardId) return true;
+        if (seenAdminSourceIds.has(c.sourceCardId)) return false;
+        seenAdminSourceIds.add(c.sourceCardId);
+        return true;
       })
       .sort((a, b) => b.value - a.value);
 
@@ -204,7 +221,7 @@ export async function GET(req: Request) {
           sourceCardId: sid,
           priceTier: String(d.priceTier || 'mid'),
           rewardTier: String(d.rewardTier || 'D'),
-          sport: String(live && live.exists ? live.sport : (d.sport || 'basketball')),
+          sport: live && live.exists ? live.sport : mapAllCardSport(d.sport, 'other'),
           title: live && live.exists ? live.title : String(d.title || ''),
           imageUrl: sanitizeListImageUrl(live && live.exists ? live.imageUrl : d.imageUrl) || (sid ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=front` : ''),
           backImageUrl: sanitizeListImageUrl(live && live.exists ? live.backImageUrl : d.backImageUrl),
@@ -217,6 +234,18 @@ export async function GET(req: Request) {
           createdAt: toIso(d.createdAt),
           updatedAt: toIso(d.updatedAt),
         };
+      })
+      .sort((a, b) => {
+        const aScore = a.isActive && (a.stock === -1 || a.stock > 0) ? 1 : 0;
+        const bScore = b.isActive && (b.stock === -1 || b.stock > 0) ? 1 : 0;
+        if (bScore !== aScore) return bScore - aScore;
+        return b.value - a.value;
+      })
+      .filter((s) => {
+        if (!s.sourceCardId || s.isPoints) return true;
+        if (seenAdminSourceIds.has(s.sourceCardId)) return false;
+        seenAdminSourceIds.add(s.sourceCardId);
+        return true;
       })
       .sort((a, b) => b.value - a.value);
 
@@ -480,15 +509,6 @@ export async function POST(req: Request) {
         if (Array.isArray(b.allCardIds)) b.allCardIds.forEach((cid: any) => { const s = String(cid || ''); if (s && !soldSet.has(s)) usedIds.add(s); });
       });
 
-      const mapSport = (cat: string) => {
-        const s = cat.toLowerCase();
-        if (s.includes('籃') || s.includes('basket') || s.includes('nba')) return 'basketball';
-        if (s.includes('棒') || s.includes('base') || s.includes('mlb')) return 'baseball';
-        if (s.includes('足') || s.includes('soc') || s.includes('foot')) return 'soccer';
-        if (s.includes('寶') || s.includes('poke') || s.includes('ptcg')) return 'pokemon';
-        return 'other';
-      };
-
       const classifyAutoTier = (val: number): 'A' | 'B' | 'C' | 'D' => {
         if (val >= 8000) return 'A';
         if (val >= 3000) return 'B';
@@ -500,73 +520,83 @@ export async function POST(req: Request) {
       let importedCount = 0;
       let batch = db.batch();
       let opsInBatch = 0;
+      const lockedIds: string[] = [];
 
-      for (const doc of allCardsSnap.docs) {
-        if (usedIds.has(doc.id)) continue;
-        const d = doc.data() || {};
-        const isSold = Boolean(d.isSold) || String(d.status || '').toLowerCase() === 'sold';
-        if (isSold) continue;
+      try {
+        for (const doc of allCardsSnap.docs) {
+          if (usedIds.has(doc.id) || inFlightImportSourceIds.has(doc.id)) continue;
+          const d = doc.data() || {};
+          const isSold = Boolean(d.isSold) || String(d.status || '').toLowerCase() === 'sold';
+          if (isSold) continue;
 
-        const rawNum = Number(String(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0).replace(/[^0-9.]/g, ''));
-        const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 0;
-        if (value <= 0 || value > 300000) continue;
+          const rawNum = Number(String(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0).replace(/[^0-9.]/g, ''));
+          const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 0;
+          if (value <= 0 || value > 300000) continue;
 
-        const sport = mapSport(String(d.category || d.sport || ''));
-        const tier = classifyAutoTier(value);
+          inFlightImportSourceIds.add(doc.id);
+          lockedIds.push(doc.id);
 
-        if (tier === 'A') {
-          batch.set(
-            db.collection('wish_catalog').doc(),
-            cleanFirestoreData({
-              sourceCardId: doc.id,
-              title: String(d.name || d.title || '未命名卡片'),
-              sport,
-              imageUrl: sanitizeListImageUrl(d.imageUrl),
-              backImageUrl: sanitizeListImageUrl(d.backImageUrl),
-              value,
-              stock: 1,
-              buybackDiamonds: computeStandardBuybackDiamonds(value, 'A'),
-              isActive: true,
-              createdAt: FieldValue.serverTimestamp(),
-              updatedAt: FieldValue.serverTimestamp(),
-            })
-          );
-        } else {
-          batch.set(
-            db.collection('wish_shared_pools').doc(),
-            cleanFirestoreData({
-              sourceCardId: doc.id,
-              priceTier: 'mid',
-              rewardTier: tier,
-              sport,
-              title: String(d.name || d.title || '未命名卡片'),
-              imageUrl: sanitizeListImageUrl(d.imageUrl),
-              backImageUrl: sanitizeListImageUrl(d.backImageUrl),
-              value,
-              stock: 1,
-              buybackDiamonds: computeStandardBuybackDiamonds(value, tier),
-              isActive: true,
-              isPoints: false,
-              points: 0,
-              createdAt: FieldValue.serverTimestamp(),
-              updatedAt: FieldValue.serverTimestamp(),
-            })
-          );
+          const sport = mapAllCardSport(d.category || d.sport, 'other');
+          const tier = classifyAutoTier(value);
+          const deterministicDocId = `src_${doc.id}`;
+
+          if (tier === 'A') {
+            batch.set(
+              db.collection('wish_catalog').doc(deterministicDocId),
+              cleanFirestoreData({
+                sourceCardId: doc.id,
+                title: String(d.name || d.title || '未命名卡片'),
+                sport,
+                imageUrl: sanitizeListImageUrl(d.imageUrl),
+                backImageUrl: sanitizeListImageUrl(d.backImageUrl),
+                value,
+                stock: 1,
+                buybackDiamonds: computeStandardBuybackDiamonds(value, 'A'),
+                isActive: true,
+                createdAt: FieldValue.serverTimestamp(),
+                updatedAt: FieldValue.serverTimestamp(),
+              })
+            );
+          } else {
+            batch.set(
+              db.collection('wish_shared_pools').doc(deterministicDocId),
+              cleanFirestoreData({
+                sourceCardId: doc.id,
+                priceTier: 'mid',
+                rewardTier: tier,
+                sport,
+                title: String(d.name || d.title || '未命名卡片'),
+                imageUrl: sanitizeListImageUrl(d.imageUrl),
+                backImageUrl: sanitizeListImageUrl(d.backImageUrl),
+                value,
+                stock: 1,
+                buybackDiamonds: computeStandardBuybackDiamonds(value, tier),
+                isActive: true,
+                isPoints: false,
+                points: 0,
+                createdAt: FieldValue.serverTimestamp(),
+                updatedAt: FieldValue.serverTimestamp(),
+              })
+            );
+          }
+
+          usedIds.add(doc.id);
+          breakdown[tier] += 1;
+          importedCount += 1;
+          opsInBatch += 1;
+
+          if (opsInBatch >= 400) {
+            await batch.commit();
+            batch = db.batch();
+            opsInBatch = 0;
+          }
         }
 
-        breakdown[tier] += 1;
-        importedCount += 1;
-        opsInBatch += 1;
-
-        if (opsInBatch >= 400) {
+        if (opsInBatch > 0) {
           await batch.commit();
-          batch = db.batch();
-          opsInBatch = 0;
         }
-      }
-
-      if (opsInBatch > 0) {
-        await batch.commit();
+      } finally {
+        lockedIds.forEach((cid) => inFlightImportSourceIds.delete(cid));
       }
 
       return NextResponse.json({ success: true, importedCount, breakdown });
@@ -633,15 +663,6 @@ export async function POST(req: Request) {
         });
       }
 
-      const mapSport = (cat: string) => {
-        const s = cat.toLowerCase();
-        if (s.includes('籃') || s.includes('basket') || s.includes('nba')) return 'basketball';
-        if (s.includes('棒') || s.includes('base') || s.includes('mlb')) return 'baseball';
-        if (s.includes('足') || s.includes('soc') || s.includes('foot')) return 'soccer';
-        if (s.includes('寶') || s.includes('poke') || s.includes('ptcg')) return 'pokemon';
-        return 'other';
-      };
-
       const classifyAutoTier = (val: number): 'A' | 'B' | 'C' | 'D' => {
         if (val >= 8000) return 'A';
         if (val >= 3000) return 'B';
@@ -649,108 +670,117 @@ export async function POST(req: Request) {
         return 'D';
       };
 
-      // 批次讀取 allCards（取代迴圈內 N+1 逐筆查詢）
-      const candidateIds = cardIds.filter((cid) => !existingSourceIds.has(cid));
-      const fetchedSnaps: FirebaseFirestore.DocumentSnapshot[] = [];
-      for (let i = 0; i < candidateIds.length; i += 200) {
-        const chunkRefs = candidateIds.slice(i, i + 200).map((cid) => db.collection('allCards').doc(cid));
-        if (chunkRefs.length > 0) {
-          const chunkSnaps = await db.getAll(...chunkRefs);
-          fetchedSnaps.push(...chunkSnaps);
-        }
-      }
+      // 批次讀取 allCards（取代迴圈內 N+1 逐筆查詢）＋ 併發鎖定避免重複建立
+      const candidateIds = cardIds.filter((cid) => !existingSourceIds.has(cid) && !inFlightImportSourceIds.has(cid));
+      candidateIds.forEach((cid) => inFlightImportSourceIds.add(cid));
 
-      let batch = db.batch();
-      let opsInBatch = 0;
-      let importedCount = 0;
-      const breakdown = { A: 0, B: 0, C: 0, D: 0 };
-
-      for (const snap of fetchedSnaps) {
-        if (!snap.exists) continue;
-        const cid = snap.id;
-        const d = snap.data() || {};
-        const isSold = Boolean(d.isSold) || String(d.status || '').toLowerCase() === 'sold';
-        if (isSold) continue;
-
-        const rawNum = Number(String(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0).replace(/[^0-9.]/g, ''));
-        const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 0;
-        if (value <= 0 || value > 300000) continue;
-
-        const targetTier: 'A' | 'B' | 'C' | 'D' =
-          dest === 'auto'
-            ? classifyAutoTier(value)
-            : dest === 'shared'
-            ? fixedRewardTier
-            : 'A';
-
-        if (targetTier !== 'A') {
-          const docRef = db.collection('wish_shared_pools').doc();
-          batch.set(
-            docRef,
-            cleanFirestoreData({
-              sourceCardId: cid,
-              priceTier: 'mid',
-              rewardTier: targetTier,
-              sport: mapSport(String(d.category || d.sport || '')),
-              title: String(d.name || d.title || '未命名卡片'),
-              imageUrl: sanitizeListImageUrl(d.imageUrl),
-              backImageUrl: sanitizeListImageUrl(d.backImageUrl),
-              value,
-              stock: 1,
-              buybackDiamonds: computeStandardBuybackDiamonds(value, targetTier),
-              isActive: true,
-              isPoints: false,
-              points: 0,
-              createdAt: FieldValue.serverTimestamp(),
-              updatedAt: FieldValue.serverTimestamp(),
-            })
-          );
-        } else {
-          const docRef = db.collection('wish_catalog').doc();
-          batch.set(
-            docRef,
-            cleanFirestoreData({
-              sourceCardId: cid,
-              title: String(d.name || d.title || '未命名卡片'),
-              sport: mapSport(String(d.category || d.sport || '')),
-              imageUrl: sanitizeListImageUrl(d.imageUrl),
-              backImageUrl: sanitizeListImageUrl(d.backImageUrl),
-              value,
-              stock: 1,
-              buybackDiamonds: computeStandardBuybackDiamonds(value, 'A'),
-              isActive: true,
-              createdAt: FieldValue.serverTimestamp(),
-              updatedAt: FieldValue.serverTimestamp(),
-            })
-          );
+      try {
+        const fetchedSnaps: FirebaseFirestore.DocumentSnapshot[] = [];
+        for (let i = 0; i < candidateIds.length; i += 200) {
+          const chunkRefs = candidateIds.slice(i, i + 200).map((cid) => db.collection('allCards').doc(cid));
+          if (chunkRefs.length > 0) {
+            const chunkSnaps = await db.getAll(...chunkRefs);
+            fetchedSnaps.push(...chunkSnaps);
+          }
         }
 
-        existingSourceIds.add(cid);
-        breakdown[targetTier] += 1;
-        importedCount++;
-        opsInBatch++;
+        let batch = db.batch();
+        let opsInBatch = 0;
+        let importedCount = 0;
+        const breakdown = { A: 0, B: 0, C: 0, D: 0 };
 
-        if (opsInBatch >= 400) {
+        for (const snap of fetchedSnaps) {
+          if (!snap.exists) continue;
+          const cid = snap.id;
+          if (existingSourceIds.has(cid)) continue;
+          const d = snap.data() || {};
+          const isSold = Boolean(d.isSold) || String(d.status || '').toLowerCase() === 'sold';
+          if (isSold) continue;
+
+          const rawNum = Number(String(d.sellPrice ?? d.price ?? d.value ?? d.marketValue ?? 0).replace(/[^0-9.]/g, ''));
+          const value = Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum) : 0;
+          if (value <= 0 || value > 300000) continue;
+
+          const targetTier: 'A' | 'B' | 'C' | 'D' =
+            dest === 'auto'
+              ? classifyAutoTier(value)
+              : dest === 'shared'
+              ? fixedRewardTier
+              : 'A';
+          const deterministicDocId = `src_${cid}`;
+          const resolvedSport = mapAllCardSport(d.category || d.sport, 'other');
+
+          if (targetTier !== 'A') {
+            const docRef = db.collection('wish_shared_pools').doc(deterministicDocId);
+            batch.set(
+              docRef,
+              cleanFirestoreData({
+                sourceCardId: cid,
+                priceTier: 'mid',
+                rewardTier: targetTier,
+                sport: resolvedSport,
+                title: String(d.name || d.title || '未命名卡片'),
+                imageUrl: sanitizeListImageUrl(d.imageUrl),
+                backImageUrl: sanitizeListImageUrl(d.backImageUrl),
+                value,
+                stock: 1,
+                buybackDiamonds: computeStandardBuybackDiamonds(value, targetTier),
+                isActive: true,
+                isPoints: false,
+                points: 0,
+                createdAt: FieldValue.serverTimestamp(),
+                updatedAt: FieldValue.serverTimestamp(),
+              })
+            );
+          } else {
+            const docRef = db.collection('wish_catalog').doc(deterministicDocId);
+            batch.set(
+              docRef,
+              cleanFirestoreData({
+                sourceCardId: cid,
+                title: String(d.name || d.title || '未命名卡片'),
+                sport: resolvedSport,
+                imageUrl: sanitizeListImageUrl(d.imageUrl),
+                backImageUrl: sanitizeListImageUrl(d.backImageUrl),
+                value,
+                stock: 1,
+                buybackDiamonds: computeStandardBuybackDiamonds(value, 'A'),
+                isActive: true,
+                createdAt: FieldValue.serverTimestamp(),
+                updatedAt: FieldValue.serverTimestamp(),
+              })
+            );
+          }
+
+          existingSourceIds.add(cid);
+          breakdown[targetTier] += 1;
+          importedCount++;
+          opsInBatch++;
+
+          if (opsInBatch >= 400) {
+            await batch.commit();
+            batch = db.batch();
+            opsInBatch = 0;
+          }
+        }
+
+        if (importedCount === 0) {
+          if (isAutoSync) {
+            return NextResponse.json({ success: true, importedCount: 0, breakdown });
+          }
+          return NextResponse.json(
+            { success: false, error: '所選卡片已存在許願池或無有效估值（須介於 1 ～ 300,000）' },
+            { status: 400 }
+          );
+        }
+
+        if (opsInBatch > 0) {
           await batch.commit();
-          batch = db.batch();
-          opsInBatch = 0;
         }
+        return NextResponse.json({ success: true, importedCount, breakdown });
+      } finally {
+        candidateIds.forEach((cid) => inFlightImportSourceIds.delete(cid));
       }
-
-      if (importedCount === 0) {
-        if (isAutoSync) {
-          return NextResponse.json({ success: true, importedCount: 0, breakdown });
-        }
-        return NextResponse.json(
-          { success: false, error: '所選卡片已存在許願池或無有效估值（須介於 1 ～ 300,000）' },
-          { status: 400 }
-        );
-      }
-
-      if (opsInBatch > 0) {
-        await batch.commit();
-      }
-      return NextResponse.json({ success: true, importedCount, breakdown });
     }
 
     const target = body.target === 'shared' ? 'shared' : 'catalog';
@@ -772,7 +802,7 @@ export async function POST(req: Request) {
 
       const payload = cleanFirestoreData({
         title,
-        sport: String(body.sport || 'basketball'),
+        sport: mapAllCardSport(body.sport, 'other'),
         ...(shouldWriteImg ? { imageUrl: incomingImg } : {}),
         ...(shouldWriteBackImg ? { backImageUrl: incomingBackImg } : {}),
         value,
@@ -809,7 +839,7 @@ export async function POST(req: Request) {
         title,
         priceTier,
         rewardTier,
-        sport: String(body.sport || 'basketball'),
+        sport: mapAllCardSport(body.sport, 'other'),
         ...(shouldWriteImg ? { imageUrl: incomingImg } : {}),
         ...(shouldWriteBackImg ? { backImageUrl: incomingBackImg } : {}),
         value,

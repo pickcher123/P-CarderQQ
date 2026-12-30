@@ -1,15 +1,8 @@
 import type { Firestore } from 'firebase-admin/firestore';
-import type { WishSportCategory } from '@/types/wish-pack';
+import { normalizeWishSportCategory, type WishSportCategory } from '@/types/wish-pack';
 
-export function mapAllCardSport(rawCategory: unknown, fallback: WishSportCategory = 'basketball'): WishSportCategory {
-  const s = String(rawCategory || '').toLowerCase();
-  if (!s) return fallback;
-  if (s.includes('籃') || s.includes('basket') || s.includes('nba')) return 'basketball';
-  if (s.includes('棒') || s.includes('base') || s.includes('mlb')) return 'baseball';
-  if (s.includes('足') || s.includes('soc') || s.includes('foot')) return 'soccer';
-  if (s.includes('寶') || s.includes('poke') || s.includes('ptcg')) return 'pokemon';
-  if (s.includes('其') || s.includes('other')) return 'other';
-  return fallback;
+export function mapAllCardSport(rawCategory: unknown, fallback: WishSportCategory = 'other'): WishSportCategory {
+  return normalizeWishSportCategory(rawCategory, fallback);
 }
 
 export interface LiveAllCardFields {
@@ -24,7 +17,7 @@ export interface LiveAllCardFields {
 
 export function extractAllCardFields(
   data: Record<string, any> | undefined,
-  fallbackSport: WishSportCategory = 'basketball'
+  fallbackSport: WishSportCategory = 'other'
 ): LiveAllCardFields {
   if (!data) {
     return {
