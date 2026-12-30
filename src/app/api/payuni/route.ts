@@ -62,6 +62,10 @@ export async function POST(req: NextRequest) {
     const randomSuffix = crypto.randomBytes(4).toString('hex');
     const merTradeNo = `pcarder_${timestamp}_${randomSuffix}`;
 
+    const enableTradeInvoice =
+      process.env.PAYUNI_TRADE_INVOICE !== '0' &&
+      process.env.PAYUNI_TRADE_INVOICE?.toLowerCase() !== 'false';
+
     // Create a pending transaction record
     const transactionRef = db.collection('transactions').doc(merTradeNo);
     await transactionRef.set({
@@ -86,6 +90,7 @@ export async function POST(req: NextRequest) {
         NotifyURL: notifyUrl,
         UsrMail: orderDetails.email,
         ProdDesc: orderDetails.prodDesc,
+        ...(enableTradeInvoice ? { TradeInvoice: 1 } : {}),
         ...(rememberCard
           ? {
               CreditToken: getPayUniCreditTokenForUser(userId),

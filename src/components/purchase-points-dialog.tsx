@@ -439,7 +439,8 @@ export function PurchasePointsDialog({
         // ignore
       }
       popupRef.current = null;
-      toast({ variant: 'destructive', title: '儲值失敗', description: '無法連接支付閘道，請稍後再試。' });
+      const errMsg = error instanceof Error && error.message ? error.message : '無法連接支付閘道，請稍後再試。';
+      toast({ variant: 'destructive', title: '儲值失敗', description: errMsg });
     } finally {
       setIsProcessing(false);
     }
@@ -634,9 +635,15 @@ export function PurchasePointsDialog({
               <div className="flex items-center gap-2 min-w-0">
                 <Loader2 className="w-4 h-4 text-[#FDE68A] animate-spin shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#FDE68A] truncate">等待付款入帳中…</p>
+                  <p className="text-xs font-bold text-[#FDE68A] truncate">
+                    {pendingTxDoc?.paymentStatus === 'awaiting_payment'
+                      ? '已取號，等待 ATM 轉帳入帳…'
+                      : '等待付款入帳中…'}
+                  </p>
                   <p className="text-[10px] text-slate-300 truncate tabular-nums">
-                    NT$ {pendingOrder.price.toLocaleString()} → {pendingOrder.expectedPoints.toLocaleString()} 鑽
+                    {pendingTxDoc?.atmPayNo
+                      ? `${pendingTxDoc.atmBankType ? `(${pendingTxDoc.atmBankType}) ` : ''}${pendingTxDoc.atmPayNo} · 轉帳後自動入帳`
+                      : `NT$ ${pendingOrder.price.toLocaleString()} → ${pendingOrder.expectedPoints.toLocaleString()} 鑽`}
                   </p>
                 </div>
               </div>

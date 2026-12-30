@@ -23,14 +23,30 @@ function decrypt(encryptStr: string, key: string, iv: Buffer): string {
   }
 }
 
+function parseDecryptedPayload(decryptedString: string): Record<string, any> {
+  const trimmed = decryptedString.trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch {
+      // fall through to querystring
+    }
+  }
+  return querystring.parse(trimmed);
+}
+
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
-    const status = formData.get('Status');
-    const encryptInfo = formData.get('EncryptInfo') as string;
+    const status = String(formData.get('Status') || '').trim().toUpperCase();
+    const encryptInfo = String(formData.get('EncryptInfo') || '').trim();
     const hashInfo = String(formData.get('HashInfo') || '').trim().toUpperCase();
 
-    if (status !== 'SUCCESS' || !encryptInfo) return NextResponse.json({ status: 'success' });
+    if (status !== 'SUCCESS' || !encryptInfo) {
+      console.warn('PAYUNi Notify: Ignored non-SUCCESS outer status or empty EncryptInfo', { status });
+      return NextResponse.json({ status: 'success' });
+    }
 
     const hashKey = process.env.PAYUNI_HASH_KEY;
     const hashIV = process.env.PAYUNI_HASH_IV;
@@ -59,37 +75,89 @@ export async function POST(req: NextRequest) {
 
     const ivBuffer = Buffer.from(hashIV, 'utf8');
     const decryptedString = decrypt(encryptInfo, hashKey, ivBuffer);
-    const result = querystring.parse(decryptedString);
+    const result = parseDecryptedPayload(decryptedString);
 
     const { TradeAmt, MerTradeNo, TradeNo, MerID } = result;
     const expectedMerchantId = process.env.PAYUNI_MERCHANT_ID?.trim();
-    if (expectedMerchantId && MerID && String(MerID) !== expectedMerchantId) {
+    if (expectedMerchantId && MerID && String(MerID).trim() !== expectedMerchantId) {
       console.error('PAYUNi Notify: MerID mismatch');
       return NextResponse.json({ status: 'error', message: 'Invalid merchant' }, { status: 403 });
     }
+
     const amount = Number(TradeAmt);
-    const ourTradeId = MerTradeNo as string;
-    const payuniTradeId = TradeNo as string;
-    
-    if (result.TradeStatus !== '1' || !Number.isFinite(amount) || amount <= 0 || !ourTradeId) {
-      if (ourTradeId && result.TradeStatus && result.TradeStatus !== '1') {
+    const ourTradeId = String(MerTradeNo || '').trim();
+    const payuniTradeId = String(TradeNo || '').trim();
+    const tradeStatus = String(result.TradeStatus ?? '').trim();
+    const paymentType = String(result.PaymentType ?? '').trim();
+    const payuniMessage = String(result.Message || '').trim();
+    const atmBankType = String(result.BankType || '').trim();
+    const atmPayNo = String(result.PayNo || '').trim();
+    const atmExpireDate = String(result.ExpireDate || '').trim();
+
+    if (!ourTradeId) {
+      console.warn('PAYUNi Notify: Missing MerTradeNo in decrypted payload');
+      return NextResponse.json({ status: 'success' });
+    }
+
+    // TradeStatus === '0'（ATM 虛擬帳號 / 超商代碼取號成功，尚未付款）或 '8'（待確認）
+    // 絕對不可將訂單標記為 failed，否則玩家實際轉帳入帳（TradeStatus === '1'）時會無法入帳！
+    if (tradeStatus === '0' || tradeStatus === '8') {
+      try {
+        await db.runTransaction(async (t: any) => {
+          const txRef = db.collection('transactions').doc(ourTradeId);
+          const txDoc = await t.get(txRef);
+          if (!txDoc.exists) return;
+          const txData = txDoc.data();
+          if (txData?.transactionType !== 'Deposit') return;
+          if (txData?.status === 'completed' || txData?.creditedAt) return;
+
+          t.update(txRef, {
+            status: 'pending',
+            paymentStatus: 'awaiting_payment',
+            payuniTradeStatus: tradeStatus,
+            ...(payuniTradeId ? { payuniTradeNo: payuniTradeId } : {}),
+            ...(paymentType ? { paymentType } : {}),
+            ...(atmBankType ? { atmBankType } : {}),
+            ...(atmPayNo ? { atmPayNo } : {}),
+            ...(atmExpireDate ? { atmExpireDate } : {}),
+            ...(payuniMessage ? { payuniMessage } : {}),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        });
+      } catch (err) {
+        console.error(`PAYUNi Notify: Failed to update awaiting_payment state for ${ourTradeId}:`, err);
+      }
+      return NextResponse.json({ status: 'success' });
+    }
+
+    // 僅明確收到付款失敗（'2'）或付款取消／逾期（'3'）時，才將尚未完成入帳的訂單標記為 failed / cancelled
+    if (tradeStatus !== '1' || !Number.isFinite(amount) || amount <= 0) {
+      if (tradeStatus === '2' || tradeStatus === '3') {
         try {
-          const failStatus = result.TradeStatus === '3' ? 'cancelled' : 'failed';
+          const failStatus = tradeStatus === '3' ? 'cancelled' : 'failed';
           await db.runTransaction(async (t: any) => {
             const txRef = db.collection('transactions').doc(ourTradeId);
             const txDoc = await t.get(txRef);
             if (!txDoc.exists) return;
-            if (txDoc.data()?.status === 'pending' && txDoc.data()?.transactionType === 'Deposit') {
-              t.update(txRef, {
-                status: failStatus,
-                payuniTradeId: payuniTradeId || null,
-                updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-              });
-            }
+            const txData = txDoc.data();
+            if (txData?.transactionType !== 'Deposit') return;
+            if (txData?.status === 'completed' || txData?.creditedAt) return;
+
+            t.update(txRef, {
+              status: failStatus,
+              paymentStatus: failStatus,
+              payuniTradeStatus: tradeStatus,
+              ...(payuniTradeId ? { payuniTradeNo: payuniTradeId } : {}),
+              ...(paymentType ? { paymentType } : {}),
+              ...(payuniMessage ? { payuniMessage } : {}),
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            });
           });
         } catch (err) {
-          console.error(`PAYUNi Notify: Failed to mark ${ourTradeId} as failed:`, err);
+          console.error(`PAYUNi Notify: Failed to mark ${ourTradeId} as ${tradeStatus}:`, err);
         }
+      } else {
+        console.warn(`PAYUNi Notify: Unhandled TradeStatus=${tradeStatus} or invalid amount=${amount} for ${ourTradeId}`);
       }
       return NextResponse.json({ status: 'success' });
     }
@@ -100,7 +168,10 @@ export async function POST(req: NextRequest) {
 
         if (!transactionDoc.exists) return;
         const txData = transactionDoc.data();
-        if (txData?.status !== 'pending' || txData?.transactionType !== 'Deposit') return;
+        if (txData?.transactionType !== 'Deposit') return;
+        // 雙重防重複入帳（已完成或已入帳者直接略過）；同時允許尚未入帳的 pending 或曾因舊版 ATM 取號 bug 誤標為 failed 的訂單在收到合法 TradeStatus=1 時自動補入帳
+        if (txData?.status === 'completed' || txData?.creditedAt) return;
+        if (txData?.status !== 'pending' && txData?.status !== 'failed') return;
 
         // 嚴格核對通知金額與原訂單金額一致（禁止金額 <= 0 繞過）
         const expectedAmount = Number(txData?.amount || 0);
@@ -237,8 +308,12 @@ export async function POST(req: NextRequest) {
 
         t.update(transactionRef, {
             status: 'completed',
+            paymentStatus: 'paid',
+            payuniTradeStatus: '1',
             payuniTradeNo: payuniTradeId,
+            ...(paymentType ? { paymentType } : {}),
             ...(card4No ? { card4No } : {}),
+            creditedAt: admin.firestore.FieldValue.serverTimestamp(),
             details: `線上儲值 ${amount} 點${bonusParts.length > 0 ? ` (含${bonusParts.join(' + ')})` : ''}`,
             transactionDate: admin.firestore.FieldValue.serverTimestamp(),
         });
