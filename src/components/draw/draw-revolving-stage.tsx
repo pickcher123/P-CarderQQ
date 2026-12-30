@@ -279,9 +279,9 @@ export function DrawRevolvingStage({
         className="relative z-30 w-full max-w-2xl px-4 pt-0.5 pb-2 sm:pb-2.5 flex flex-col items-center text-center cursor-pointer group animate-in fade-in duration-300"
       >
         {/* 頂部細緻系列標籤 */}
-        <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#0a0f1c]/90 border border-white/[0.1] mb-1">
+        <div className="inline-flex items-center gap-1.5 px-3.5 py-0.5 rounded-full bg-[#0a0f1c]/90 border border-white/[0.1] mb-1.5">
           <SportCategoryIcon category={activeSportKey} className="w-3.5 h-3.5 shrink-0" />
-          <span className="text-[10.5px] sm:text-[11px] font-bold tracking-wider text-slate-200">
+          <span className="text-[11px] sm:text-xs font-bold tracking-wider text-slate-200">
             {activeTheme.badgeText}
           </span>
         </div>
@@ -289,7 +289,7 @@ export function DrawRevolvingStage({
         {/* 卡池主標題（高對比實色香檳金 + 兩側細金線裝飾） */}
         <div className="flex items-center justify-center gap-3 sm:gap-4 w-full">
           <span className="hidden sm:block h-px w-10 md:w-14 bg-gradient-to-r from-transparent to-amber-300/45 shrink-0" aria-hidden="true" />
-          <h2 className="text-xl sm:text-[26px] font-black tracking-[-0.02em] leading-tight text-[#FDE68A] drop-shadow-[0_2px_16px_rgba(253,230,138,0.2)] [@media(hover:hover)]:group-hover:brightness-110 transition-[filter] duration-150 line-clamp-1">
+          <h2 className="text-2xl sm:text-[30px] font-black tracking-[-0.02em] leading-tight text-[#FDE68A] drop-shadow-[0_2px_16px_rgba(253,230,138,0.2)] [@media(hover:hover)]:group-hover:brightness-110 transition-[filter] duration-150 line-clamp-1">
             {activePool.name}
           </h2>
           <span className="hidden sm:block h-px w-10 md:w-14 bg-gradient-to-l from-transparent to-amber-300/45 shrink-0" aria-hidden="true" />
@@ -298,7 +298,7 @@ export function DrawRevolvingStage({
 
       {/* 3D 旋轉門舞台（精準收斂高度，桌機 1280×800 首屏完整容納不超出一屏） */}
       <div
-        className="relative w-full max-w-[920px] h-[320px] sm:h-[420px] flex items-center justify-center overflow-x-clip overflow-y-visible"
+        className="relative w-full max-w-[900px] h-[300px] sm:h-[388px] flex items-center justify-center overflow-x-clip overflow-y-visible"
         style={{ perspective: '1300px' }}
         onTouchStart={(e) => {
           touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -410,7 +410,7 @@ export function DrawRevolvingStage({
                 }}
                 className={cn(
                   'absolute transition-[transform,opacity] duration-300 ease-out-expo will-change-transform cursor-pointer focus:outline-none group',
-                  isCenter ? 'w-[192px] sm:w-[248px]' : 'w-[180px] sm:w-[234px] brightness-[0.78] [@media(hover:hover)]:hover:brightness-95'
+                  isCenter ? 'w-[168px] sm:w-[204px]' : 'w-[158px] sm:w-[192px] brightness-[0.78] [@media(hover:hover)]:hover:brightness-95'
                 )}
               >
                 {/* 焦點／精選卡包背後柔和光暈（往外擴散 -inset-6/-inset-8，讓卡包四週透出淡淡金光） */}
@@ -509,23 +509,28 @@ export function DrawRevolvingStage({
                       </div>
                     )}
 
-                    {/* 卡包頂部燙金品牌頭標（焦點卡包顯示系列印記，側邊卡包顯示卡池名稱方便辨識） */}
-                    <div className="relative z-10 px-2.5 pt-2 pb-1.5 flex items-center justify-between gap-1.5">
-                      <div className="flex flex-col items-start min-w-0">
-                        <span className="text-[9.5px] font-black tracking-[0.18em] bg-gradient-to-r from-[#FFFBEB] via-[#FDE68A] to-[#D97706] bg-clip-text text-transparent leading-none">
-                          P+ CARDER
+                    {/* 卡包頂部：單抽價格置於左上（一眼直覺），右側球種與追蹤愛心 */}
+                    <div className="relative z-10 px-3 pt-2.5 pb-1.5 flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1 min-w-0">
+                        {poolIsPPoint ? (
+                          <PPlusIcon className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-[#FDE68A] shrink-0" />
+                        ) : (
+                          <DiamondIcon className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-cyan-300 shrink-0" />
+                        )}
+                        <span className="text-base sm:text-[21px] font-black text-[#FDE68A] font-numbers tracking-tight leading-none">
+                          {Number(pool.price || 0).toLocaleString()}
                         </span>
-                        <span
-                          className={cn(
-                            'mt-0.5 truncate max-w-full',
-                            isCenter
-                              ? 'text-[8.5px] font-mono font-bold tracking-[0.14em] text-amber-200/75 uppercase'
-                              : 'text-[9.5px] font-black tracking-wide text-white'
-                          )}
-                          title={pool.name}
-                        >
-                          {isCenter ? theme.editionLabel : pool.name}
+                        <span className="text-[10px] sm:text-[11px] font-bold text-slate-300 self-end leading-none pb-[1px]">
+                          /抽
                         </span>
+                        {poolIsBoth && (
+                          <span
+                            title="亦支援 P+ 紅利 1:1 折抵"
+                            className="hidden sm:inline-flex items-center rounded bg-amber-400/15 border border-amber-300/35 px-1 py-0 text-[8.5px] font-black text-[#FDE68A] leading-tight"
+                          >
+                            +P
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <span
@@ -564,9 +569,9 @@ export function DrawRevolvingStage({
                       </div>
                     </div>
 
-                    {/* 中央「大獎卡片透明展示窗」— 內含自適應氛圍模糊底圖，橫卡/直卡皆無死黑空洞 */}
-                    <div className="relative z-10 px-2.5 pb-2">
-                      <div className="relative aspect-[3/4] w-full rounded-xl overflow-hidden border border-amber-300/40 bg-[#050811] shadow-[inset_0_2px_18px_rgba(0,0,0,0.85),0_6px_20px_rgba(0,0,0,0.6)]">
+                    {/* 中央「大獎卡片透明展示窗」— 窄版修長卡包比例 */}
+                    <div className="relative z-10 px-3 pb-2">
+                      <div className="relative aspect-[3/3.95] w-full rounded-xl overflow-hidden border border-amber-300/40 bg-[#050811] shadow-[inset_0_2px_18px_rgba(0,0,0,0.85),0_6px_20px_rgba(0,0,0,0.6)]">
                         {/* 底層：大獎卡自身放大模糊作為環境氛圍光（僅桌機焦點卡啟用，確保手機旋轉門 60fps 順滑） */}
                         {isCenter && prize?.imageUrl && (
                           <div className="hidden sm:block absolute inset-0 scale-125 blur-xl opacity-45 saturate-150 pointer-events-none">
@@ -575,7 +580,7 @@ export function DrawRevolvingStage({
                               alt=""
                               fill
                               className="object-cover"
-                              sizes="240px"
+                              sizes="220px"
                             />
                           </div>
                         )}
@@ -584,14 +589,14 @@ export function DrawRevolvingStage({
 
                         {/* 前景：清晰銳利的大獎實體卡片本體（載入中顯示 Loading... 絕不顯示充數佔位圖） */}
                         {prize?.imageUrl ? (
-                          <div className="relative w-full h-full p-2 flex items-center justify-center">
+                          <div className="relative w-full h-full px-3 pt-2.5 pb-7 flex items-center justify-center">
                             <div className="relative w-full h-full sm:drop-shadow-[0_10px_22px_rgba(0,0,0,0.9)]">
                               <SafeImage
                                 src={prize.imageUrl}
                                 alt={prize.cardName || pool.name}
                                 fill
                                 className="object-contain transition-transform duration-300 sm:group-hover:scale-[1.04]"
-                                sizes="(max-width: 640px) 210px, 250px"
+                                sizes="(max-width: 640px) 180px, 210px"
                               />
                             </div>
                           </div>
@@ -610,21 +615,21 @@ export function DrawRevolvingStage({
                         {/* 已完售／已結束專屬印章 */}
                         {poolIsEnded && (
                           <div className="absolute top-2 right-2 z-20 pointer-events-none">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-950/95 border border-rose-400/60 text-rose-200 text-[10px] font-black tracking-wider shadow-[0_4px_14px_rgba(0,0,0,0.85)]">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-950/95 border border-rose-400/60 text-rose-200 text-[10.5px] font-black tracking-wider shadow-[0_4px_14px_rgba(0,0,0,0.85)]">
                               <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
                               {poolEndedLabel}
                             </span>
                           </div>
                         )}
 
-                        {/* 底部壓印最大賞角標 */}
+                        {/* 底部壓印最大賞角標（加大清晰字級、位於卡圖下方不遮擋卡磚） */}
                         <div className="absolute bottom-1.5 inset-x-1.5 flex items-center justify-between gap-1 pointer-events-none">
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-black/80 border border-amber-300/55 text-[#FDE68A] text-[8.5px] font-black shadow whitespace-nowrap shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/85 border border-amber-300/55 text-[#FDE68A] text-[9.5px] sm:text-[10px] font-black shadow whitespace-nowrap shrink-0">
                             <Crown className="w-2.5 h-2.5 text-amber-300 shrink-0" />
                             最大賞
                           </span>
                           {prize && prize.price > 0 && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-black/80 border border-white/15 text-[8.5px] font-black text-white tabular-nums whitespace-nowrap shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-black/85 border border-white/20 text-[9.5px] sm:text-[10.5px] font-black text-white tabular-nums whitespace-nowrap shrink-0">
                               NT${prize.price.toLocaleString()}
                             </span>
                           )}
@@ -632,47 +637,27 @@ export function DrawRevolvingStage({
                       </div>
                     </div>
 
-                    {/* 卡包底部：單抽金額（左，修正雙幣別斜線與數字重疊）＋ 剩餘抽數與進度條（右） */}
-                    <div className="relative z-10 px-2.5 sm:px-3 pb-3 sm:pb-3.5 pt-1 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1 shrink-0">
-                        {poolIsPPoint ? (
-                          <PPlusIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FDE68A] shrink-0" />
-                        ) : (
-                          <DiamondIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300 shrink-0" />
-                        )}
-                        <span className="text-sm sm:text-xl font-black text-[#FDE68A] font-numbers tracking-tight leading-none">
-                          {Number(pool.price || 0).toLocaleString()}
-                        </span>
-                        <span className="text-[9px] sm:text-[10px] font-bold text-slate-400 self-end leading-none pb-[1px]">
-                          /抽
-                        </span>
-                        {poolIsBoth && (
-                          <span
-                            title="亦支援 P+ 紅利 1:1 折抵"
-                            className="hidden sm:inline-flex items-center rounded bg-amber-400/15 border border-amber-300/35 px-1 py-0 text-[8.5px] font-black text-[#FDE68A] leading-tight"
-                          >
-                            +P
-                          </span>
-                        )}
-                      </div>
-
+                    {/* 卡包底部：全寬剩餘抽數與香檳金進度條（單抽價已移至頂部，底部更乾淨俐落） */}
+                    <div className="relative z-10 px-3 pb-3 pt-0.5">
                       {poolIsEnded ? (
-                        <div className="flex flex-col items-end min-w-0 flex-1 max-w-[118px] sm:max-w-[138px]">
-                          <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/50 bg-rose-950/85 px-2.5 py-0.5 text-[10px] sm:text-[11px] font-black text-rose-200 whitespace-nowrap">
-                            {poolEndedLabel} · 看得主
+                        <div className="flex items-center justify-center">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/50 bg-rose-950/85 px-3 py-0.5 text-[10.5px] sm:text-xs font-black text-rose-200 whitespace-nowrap">
+                            {poolEndedLabel} · 查看得主
                           </span>
                         </div>
                       ) : (
-                        <div className="flex flex-col items-end min-w-0 flex-1 max-w-[100px] sm:max-w-[126px]">
-                          <div className="flex items-center gap-0.5 sm:gap-1 text-[9px] sm:text-[11px] font-bold text-slate-200 font-numbers whitespace-nowrap">
-                            <span className="text-slate-400">剩</span>
-                            <span className={cn('font-black', poolLowStock ? 'text-rose-400' : 'text-white')}>
-                              {poolRemaining.toLocaleString()}
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[10.5px] sm:text-xs font-bold font-numbers">
+                            <span className="text-slate-400 font-sans font-bold">剩餘張數</span>
+                            <span className="whitespace-nowrap">
+                              <span className={cn('font-black', poolLowStock ? 'text-rose-400' : 'text-white')}>
+                                {poolRemaining.toLocaleString()}
+                              </span>
+                              <span className="text-slate-500 mx-0.5">/</span>
+                              <span className="text-slate-300">{poolTotal.toLocaleString()}</span>
                             </span>
-                            <span className="text-slate-500">/</span>
-                            <span className="text-slate-300">{poolTotal.toLocaleString()}</span>
                           </div>
-                          <div className="w-full h-1.5 rounded-full bg-white/[0.1] overflow-hidden mt-1">
+                          <div className="w-full h-1.5 rounded-full bg-white/[0.1] overflow-hidden">
                             <div
                               className={cn(
                                 'h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]',

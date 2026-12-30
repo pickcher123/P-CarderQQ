@@ -1898,12 +1898,12 @@ export default function UsersAdminPage() {
         </div>
       </div>
 
-      <Card className="border-slate-200 shadow-lg overflow-hidden rounded-3xl bg-white">
+      <Card className="border-slate-200/90 shadow-xs overflow-hidden rounded-2xl bg-white">
         <div className="overflow-x-auto custom-scrollbar">
-            <Table className="min-w-[1160px]">
+            <Table className="w-full min-w-[880px]">
             <TableHeader className="bg-slate-50">
                 <TableRow className="border-b-slate-200">
-                    <TableHead className="pl-6 text-[10px] font-black uppercase text-slate-900 tracking-widest py-5 whitespace-nowrap min-w-[115px]">
+                    <TableHead className="pl-4 pr-2 text-[11px] font-bold text-slate-600 py-3.5 whitespace-nowrap w-[108px]">
                         <button
                           type="button"
                           onClick={() => handleHeaderSort('memberNo')}
@@ -1914,7 +1914,7 @@ export default function UsersAdminPage() {
                           {renderSortIcon('memberNo')}
                         </button>
                     </TableHead>
-                    <TableHead className="text-[10px] font-black uppercase text-slate-900 tracking-widest py-5 min-w-[210px]">
+                    <TableHead className="px-3 text-[11px] font-bold text-slate-600 py-3.5 min-w-[190px]">
                         <button
                           type="button"
                           onClick={() => handleHeaderSort('name')}
@@ -1925,18 +1925,30 @@ export default function UsersAdminPage() {
                           {renderSortIcon('name')}
                         </button>
                     </TableHead>
-                    <TableHead className="text-[10px] font-black uppercase text-slate-900 tracking-widest whitespace-nowrap min-w-[130px]">
-                        <button
-                          type="button"
-                          onClick={() => handleHeaderSort('level')}
-                          className="inline-flex items-center gap-1 hover:text-amber-700 transition-colors cursor-pointer select-none"
-                          title="按會員等級高低排序"
-                        >
-                          <span>等級稱號</span>
-                          {renderSortIcon('level')}
-                        </button>
+                    <TableHead className="px-3 text-[11px] font-bold text-slate-600 whitespace-nowrap w-[132px]">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleHeaderSort('level')}
+                            className="inline-flex items-center gap-0.5 hover:text-amber-700 transition-colors cursor-pointer select-none"
+                            title="按會員等級高低排序"
+                          >
+                            <span>等級</span>
+                            {renderSortIcon('level')}
+                          </button>
+                          <span className="text-slate-300">/</span>
+                          <button
+                            type="button"
+                            onClick={() => handleHeaderSort('role')}
+                            className="inline-flex items-center gap-0.5 hover:text-amber-700 transition-colors cursor-pointer select-none"
+                            title="按系統角色排序"
+                          >
+                            <span>角色</span>
+                            {renderSortIcon('role')}
+                          </button>
+                        </div>
                     </TableHead>
-                    <TableHead className="text-[10px] font-black uppercase text-slate-900 tracking-widest whitespace-nowrap min-w-[140px]">
+                    <TableHead className="px-3 text-[11px] font-bold text-slate-600 whitespace-nowrap w-[145px]">
                         <button
                           type="button"
                           onClick={() => handleHeaderSort('points')}
@@ -1947,23 +1959,12 @@ export default function UsersAdminPage() {
                           {renderSortIcon('points')}
                         </button>
                     </TableHead>
-                    <TableHead className="text-[10px] font-black uppercase text-slate-900 tracking-widest whitespace-nowrap min-w-[100px]">
-                        <button
-                          type="button"
-                          onClick={() => handleHeaderSort('role')}
-                          className="inline-flex items-center gap-1 hover:text-amber-700 transition-colors cursor-pointer select-none"
-                          title="按系統角色排序"
-                        >
-                          <span>系統角色</span>
-                          {renderSortIcon('role')}
-                        </button>
-                    </TableHead>
-                    <TableHead className="text-right pr-8 text-[10px] font-black uppercase text-slate-900 tracking-widest whitespace-nowrap min-w-[340px]">管理操作</TableHead>
+                    <TableHead className="text-right pl-3 pr-4 text-[11px] font-bold text-slate-600 whitespace-nowrap">管理操作</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
                 {isLoading ? Array.from({ length: 5 }).map((_, i) => (
-                    <TableRow key={i}><TableCell colSpan={6} className="p-6"><Skeleton className="h-12 w-full rounded-2xl" /></TableCell></TableRow>
+                    <TableRow key={i}><TableCell colSpan={5} className="p-5"><Skeleton className="h-12 w-full rounded-xl" /></TableCell></TableRow>
                 )) : filteredUsers.length > 0 ? filteredUsers.map((user) => {
                     const memberInfo = memberNumberMap.get(user.id);
                     const memberNo = memberInfo?.num;
@@ -1972,7 +1973,7 @@ export default function UsersAdminPage() {
                     const joinedDate = toSafeDate(user.createdAt);
                     return (
                     <TableRow key={user.id} className={cn("hover:bg-slate-50/80 transition-colors border-b-slate-100", isSuperAdminEmail(user.email) && "bg-blue-50/40")}>
-                    <TableCell className="pl-6 py-5 whitespace-nowrap">
+                    <TableCell className="pl-4 pr-2 py-3.5 whitespace-nowrap">
                         <div className="flex flex-col gap-0.5">
                             <span
                               className={cn(
@@ -1990,39 +1991,40 @@ export default function UsersAdminPage() {
                             </span>
                         </div>
                     </TableCell>
-                    <TableCell className="py-5 min-w-[210px]"><UserDetailsDialog user={user} /></TableCell>
-                    <TableCell className="whitespace-nowrap min-w-[130px]">
-                      <Badge variant="outline" className="font-black text-[10px] border-slate-300 text-slate-700 uppercase h-6 px-3 bg-white shadow-xs whitespace-nowrap inline-flex items-center justify-center shrink-0">
-                        {user.userLevel || '新手收藏家'}
-                      </Badge>
+                    <TableCell className="px-3 py-3.5 max-w-[240px]"><UserDetailsDialog user={user} /></TableCell>
+                    <TableCell className="px-3 py-3.5 whitespace-nowrap">
+                      <div className="flex flex-col gap-1 items-start">
+                        <Badge variant="outline" className="font-bold text-[10px] border-slate-200 text-slate-700 h-5 px-2 bg-white whitespace-nowrap inline-flex items-center justify-center shrink-0">
+                          {user.userLevel || '新手收藏家'}
+                        </Badge>
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <Badge variant={user.role === 'admin' ? 'destructive' : 'secondary'} className={cn("text-[9px] uppercase font-black h-5 px-1.5 border-none", user.role === 'admin' ? "bg-red-600 text-white" : "bg-slate-100 text-slate-600")}>{user.role}</Badge>
+                          {user.agentName && (
+                            <Badge variant="outline" className="text-[9px] font-bold h-5 px-1.5 bg-sky-50 text-sky-700 border-sky-200 inline-flex items-center gap-0.5">
+                              <Briefcase className="w-2.5 h-2.5 text-sky-600" />
+                              {user.agentName}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
                     </TableCell>
-                    <TableCell className="font-code">
-                        <div className="flex flex-col gap-1">
+                    <TableCell className="px-3 py-3.5 font-code whitespace-nowrap">
+                        <div className="flex flex-col gap-0.5 tabular-nums">
                             <span className="flex items-center gap-1.5 text-sm font-black text-slate-900">{user.points?.toLocaleString() || 0} <Gem className="w-3.5 h-3.5 text-cyan-600" /></span>
-                            <span className="flex items-center gap-1.5 text-[11px] font-black text-amber-700">{user.bonusPoints?.toLocaleString() || 0} <PPlusIcon className="w-3.5 h-3.5" /></span>
-                            <span className="flex items-center gap-1.5 text-[11px] font-black text-emerald-700">
-                                {user.freeDrawTickets || 0} <Ticket className="w-3.5 h-3.5 text-emerald-600" />
-                                <span className="text-[9px] text-emerald-600/80 font-bold">張免費券</span>
+                            <span className="flex items-center gap-1.5 text-[11px] font-bold text-amber-700">{user.bonusPoints?.toLocaleString() || 0} <PPlusIcon className="w-3.5 h-3.5" /></span>
+                            <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                                {user.freeDrawTickets || 0} <Ticket className="w-3 h-3 text-emerald-600" />
+                                <span className="text-[10px] text-emerald-600/80 font-semibold">免費券</span>
                             </span>
                             {user.eventPoolTickets && Object.values(user.eventPoolTickets).some(v => v > 0) && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                                    🎪 活動券: {Object.values(user.eventPoolTickets).reduce((a, b) => a + b, 0)} 張
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 w-fit">
+                                    活動券 {Object.values(user.eventPoolTickets).reduce((a, b) => a + b, 0)}
                                 </span>
                             )}
                         </div>
                     </TableCell>
-                    <TableCell>
-                        <div className="flex flex-col gap-1 items-start">
-                            <Badge variant={user.role === 'admin' ? 'destructive' : 'secondary'} className={cn("text-[9px] uppercase font-black h-5 px-2 border-none shadow-sm", user.role === 'admin' ? "bg-red-600 text-white" : "bg-slate-200 text-slate-700")}>{user.role}</Badge>
-                            {user.agentName && (
-                                <Badge variant="outline" className="text-[9px] font-bold h-5 px-2 bg-sky-50 text-sky-700 border-sky-200 flex items-center gap-1">
-                                    <Briefcase className="w-2.5 h-2.5 text-sky-600" />
-                                    {user.agentName}
-                                </Badge>
-                            )}
-                        </div>
-                    </TableCell>
-                    <TableCell className="text-right pr-8 py-5"><div className="flex justify-end gap-2 flex-wrap items-center">
+                    <TableCell className="text-right pl-2 pr-4 py-3.5">
+                      <div className="flex justify-end gap-1.5 flex-wrap items-center max-w-[360px] ml-auto">
                         {isSuperAdmin && !isSuperAdminEmail(user.email) && (
                             <>
                                 <ToggleRoleDialog user={user} onUpdate={() => forceRefetch?.()} />
@@ -2032,32 +2034,33 @@ export default function UsersAdminPage() {
                         )}
                         <GrantFreeTicketDialog user={user} onUpdate={() => forceRefetch?.()} />
                         <Link href={`/admin/marketing-emails?targetUser=${user.id}`}>
-                            <Button variant="outline" size="sm" className="h-8 text-[10px] rounded-lg font-black bg-white border-indigo-200 text-indigo-600 hover:bg-indigo-50 hover:border-indigo-300 shadow-sm flex items-center gap-1">
+                            <Button variant="outline" size="sm" className="h-8 text-[10px] rounded-lg font-black bg-white border-indigo-200 text-indigo-600 hover:bg-indigo-50 hover:border-indigo-300 shadow-2xs flex items-center gap-1 cursor-pointer">
                                 <Mail className="w-3 h-3" />
                                 寄信
                             </Button>
                         </Link>
                         {(user.role === 'admin' || isSuperAdminEmail(user.email)) && (
                             <Link href={`/admin/activity-logs?admin=${encodeURIComponent(user.email || user.id)}`}>
-                                <Button variant="outline" size="sm" className="h-8 text-[10px] rounded-lg font-black bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100 shadow-sm flex items-center gap-1" title="查看此管理員的所有後台操作紀錄">
+                                <Button variant="outline" size="sm" className="h-8 text-[10px] rounded-lg font-black bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100 shadow-2xs flex items-center gap-1 cursor-pointer" title="查看此管理員的所有後台操作紀錄">
                                     <FileText className="w-3 h-3 text-amber-600" />
                                     操作紀錄
                                 </Button>
                             </Link>
                         )}
                         <Link href={`/admin/login-logs?search=${encodeURIComponent(user.id)}`}>
-                            <Button variant="outline" size="sm" className="h-8 text-[10px] rounded-lg font-black bg-white border-cyan-200 text-cyan-600 hover:bg-cyan-50 hover:border-cyan-300 shadow-sm flex items-center gap-1" title="查看該玩家登入歷史紀錄">
+                            <Button variant="outline" size="sm" className="h-8 text-[10px] rounded-lg font-black bg-white border-cyan-200 text-cyan-600 hover:bg-cyan-50 hover:border-cyan-300 shadow-2xs flex items-center gap-1 cursor-pointer" title="查看該玩家登入歷史紀錄">
                                 <LogIn className="w-3 h-3" />
                                 登入紀錄
                             </Button>
                         </Link>
                         <ModifyPointsDialog user={user} onUpdate={() => forceRefetch?.()} />
-                    </div></TableCell>
+                      </div>
+                    </TableCell>
                     </TableRow>
                     );
                 }) : (
                     <TableRow>
-                        <TableCell colSpan={6} className="py-20 text-center text-slate-400 font-black tracking-widest uppercase">
+                        <TableCell colSpan={5} className="py-20 text-center text-slate-400 font-bold text-sm">
                             查無符合條件的會員
                         </TableCell>
                     </TableRow>

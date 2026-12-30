@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth, useFirestore, useUser } from '@/firebase';
 import { useAdminCardsDataset } from '@/lib/admin-cards-cache';
+import { getActiveDrawPoolCardIds, getCardDisplayValue, isCardUnsold } from '@/lib/admin-inventory-utils';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,21 +29,21 @@ const AREAS = [
         id: 'all', 
         name: '全部卡片資產庫', 
         icon: Layers, 
-        desc: '查看與管理全站所有卡片，支援全庫存搜尋與批次上傳', 
-        color: 'text-slate-900', 
+        desc: '查看與管理全站所有實體卡片，支援庫存編號搜尋與批次編輯', 
+        color: 'text-slate-800', 
         bg: 'bg-slate-100',
         badge: '全庫總覽',
         badgeColor: 'bg-slate-900 text-white'
     },
     { 
         id: 'draw', 
-        name: '抽卡區域資產', 
+        name: '一番賞卡池資產', 
         icon: Package, 
-        desc: '出現在轉蛋與抽卡卡池中的專屬卡片配置', 
-        color: 'text-cyan-700', 
-        bg: 'bg-cyan-50',
-        badge: '轉蛋玩法',
-        badgeColor: 'bg-cyan-100 text-cyan-800'
+        desc: '配置於 GodPack 一番賞卡池中的專屬實體卡片庫存', 
+        color: 'text-amber-700', 
+        bg: 'bg-amber-50',
+        badge: '一番賞',
+        badgeColor: 'bg-amber-100 text-amber-800'
     },
 ];
 
@@ -57,16 +58,15 @@ export default function CardsAdminAreaListPage() {
     const [isPrivatePinDialogOpen, setIsPrivatePinDialogOpen] = useState(false);
     const [privatePinInput, setPrivatePinInput] = useState('');
     const [privatePinError, setPrivatePinError] = useState('');
-    const [wishPackSummary, setWishPackSummary] = useState<{ count: number; value: number; loading: boolean }>({
-        count: 0,
-        value: 0,
-        loading: true,
-    });
+    const [wishPackSourceIds, setWishPackSourceIds] = useState<Set<string> | null>(null);
+    const [wishPackLoading, setWishPackLoading] = useState(true);
+    const [wishRefreshTick, setWishRefreshTick] = useState(0);
 
     useEffect(() => {
         const u = user || auth?.currentUser;
         if (!u) return;
         let cancelled = false;
+        setWishPackLoading(true);
         (async () => {
             try {
                 const token = await u.getIdToken();
@@ -75,25 +75,34 @@ export default function CardsAdminAreaListPage() {
                 });
                 const json = await res.json();
                 if (cancelled || !json?.success) return;
-                const activeCatalog = (Array.isArray(json.catalog) ? json.catalog : []).filter(
-                    (c: any) => c.isActive && Number(c.stock || 0) > 0
-                );
-                const activeShared = (Array.isArray(json.sharedPools) ? json.sharedPools : []).filter(
-                    (s: any) => s.isActive && (Number(s.stock ?? 0) === -1 || Number(s.stock || 0) > 0) && !s.isPoints
-                );
-                const totalCount = activeCatalog.length + activeShared.length;
-                const totalValue =
-                    activeCatalog.reduce((sum: number, c: any) => sum + (Number(c.value) || 0), 0) +
-                    activeShared.reduce((sum: number, s: any) => sum + (Number(s.value) || 0), 0);
-                setWishPackSummary({ count: totalCount, value: totalValue, loading: false });
+                const ids = new Set<string>();
+                (Array.isArray(json.catalog) ? json.catalog : []).forEach((c: any) => {
+                    if (c?.sourceCardId && c.isActive && Number(c.stock || 0) > 0 && !c.occupiedByDrawPool) {
+                        ids.add(String(c.sourceCardId));
+                    }
+                });
+                (Array.isArray(json.sharedPools) ? json.sharedPools : []).forEach((s: any) => {
+                    if (
+                        s?.sourceCardId &&
+                        s.isActive &&
+                        !s.isPoints &&
+                        !s.occupiedByDrawPool &&
+                        (Number(s.stock ?? 0) === -1 || Number(s.stock || 0) > 0)
+                    ) {
+                        ids.add(String(s.sourceCardId));
+                    }
+                });
+                setWishPackSourceIds(ids);
             } catch {
-                if (!cancelled) setWishPackSummary((prev) => ({ ...prev, loading: false }));
+                if (!cancelled) setWishPackSourceIds(new Set());
+            } finally {
+                if (!cancelled) setWishPackLoading(false);
             }
         })();
         return () => {
             cancelled = true;
         };
-    }, [user?.uid, auth]);
+    }, [user?.uid, auth, wishRefreshTick]);
 
     const handleOpenPrivateVault = () => {
         try {
@@ -123,209 +132,173 @@ export default function CardsAdminAreaListPage() {
 
     const { allCards, cardPools, bettingItems, luckBags, isLoading: isLoadingCards, isRefreshing, forceRefetch } = useAdminCardsDataset(firestore);
 
-    const { counts, unsoldStats } = useMemo(() => {
+    const { unsoldStats, wishPackSummary, unassignedStats } = useMemo(() => {
+        const emptyBucket = { count: 0, value: 0 };
         const emptyStats = {
-            draw: { count: 0, value: 0 },
-            betting: { count: 0, value: 0 },
-            'lucky-bag': { count: 0, value: 0 },
-            'group-break': { count: 0, value: 0 },
-            all: { count: 0, value: 0 },
+            draw: { ...emptyBucket },
+            all: { ...emptyBucket },
         };
         if (!allCards) {
             return {
-                counts: { draw: 0, betting: 0, 'lucky-bag': 0, 'group-break': 0, all: 0 },
                 unsoldStats: emptyStats,
+                wishPackSummary: { count: 0, value: 0, loading: true },
+                unassignedStats: { ...emptyBucket },
             };
         }
+
         const cardById = new Map<string, CardData>();
-        allCards.forEach(c => cardById.set(c.id, c));
-        const isUnsold = (c: CardData) => !c.isSold && c.status !== 'sold';
-        const safePrice = (c: CardData) => {
-            const p = Number(c.sellPrice || 0);
-            return Number.isFinite(p) && p > 0 ? p : 0;
-        };
+        allCards.forEach((c) => cardById.set(c.id, c));
 
+        // 1. 僅統計「進行中、未結束、未售罄」之一番賞卡池佔用卡
+        const rawActiveDrawIds = getActiveDrawPoolCardIds(cardPools);
         const drawIds = new Set<string>();
-        cardPools?.forEach(p => {
-            p.cards?.forEach(c => {
-                if (cardById.has(c.cardId)) drawIds.add(c.cardId);
-            });
-            (p as any).kujiTickets?.forEach((t: any) => {
-                if (t?.cardId && cardById.has(t.cardId)) drawIds.add(t.cardId);
-            });
-            if (p.lastPrizeCardId && cardById.has(p.lastPrizeCardId)) {
-                drawIds.add(p.lastPrizeCardId);
-            }
+        rawActiveDrawIds.forEach((id) => {
+            if (cardById.has(id)) drawIds.add(id);
         });
 
-        const bettingIds = new Set<string>();
-        bettingItems?.forEach(i => i.allCardIds?.forEach(id => {
-            if (cardById.has(id)) bettingIds.add(id);
-        }));
-
-        const luckyBagIds = new Set<string>();
-        luckBags?.forEach(b => {
-            if(b.prizes?.first && cardById.has(b.prizes.first)) luckyBagIds.add(b.prizes.first);
-            if(b.prizes?.second && cardById.has(b.prizes.second)) luckyBagIds.add(b.prizes.second);
-            if(b.prizes?.third && cardById.has(b.prizes.third)) luckyBagIds.add(b.prizes.third);
-            b.otherPrizes?.forEach(p => {
-                if (cardById.has(p.cardId)) luckyBagIds.add(p.cardId);
+        // 2. 自選卡池在架卡嚴格排除「進行中一番賞佔用卡」，並以同一份 allCards 價格與售出狀態計算，確保零重疊
+        const wishIds = new Set<string>();
+        if (wishPackSourceIds) {
+            wishPackSourceIds.forEach((id) => {
+                if (cardById.has(id) && !drawIds.has(id)) {
+                    wishIds.add(id);
+                }
             });
-        });
+        }
 
         const calcUnsoldFromIds = (ids: Set<string>) => {
             let count = 0;
             let value = 0;
-            ids.forEach(id => {
+            ids.forEach((id) => {
                 const c = cardById.get(id);
-                if (c && isUnsold(c)) {
+                if (c && isCardUnsold(c)) {
                     count++;
-                    value += safePrice(c);
+                    value += getCardDisplayValue(c);
                 }
             });
             return { count, value };
         };
 
-        const groupBreakCards = allCards.filter(c => c.source === 'group-break');
-        let groupBreakUnsoldCount = 0;
-        let groupBreakUnsoldValue = 0;
-        groupBreakCards.forEach(c => {
-            if (isUnsold(c)) {
-                groupBreakUnsoldCount++;
-                groupBreakUnsoldValue += safePrice(c);
-            }
-        });
-
         let allUnsoldCount = 0;
         let allUnsoldValue = 0;
-        allCards.forEach(c => {
-            if (isUnsold(c)) {
-                allUnsoldCount++;
-                allUnsoldValue += safePrice(c);
+        let unassignedCount = 0;
+        let unassignedValue = 0;
+
+        allCards.forEach((c) => {
+            if (!isCardUnsold(c)) return;
+            const val = getCardDisplayValue(c);
+            allUnsoldCount++;
+            allUnsoldValue += val;
+            if (wishPackSourceIds && !drawIds.has(c.id) && !wishIds.has(c.id)) {
+                unassignedCount++;
+                unassignedValue += val;
             }
         });
 
+        const wishStats = calcUnsoldFromIds(wishIds);
+
         return {
-            counts: {
-                draw: drawIds.size,
-                betting: bettingIds.size,
-                'lucky-bag': luckyBagIds.size,
-                'group-break': groupBreakCards.length,
-                all: allCards.length
-            },
             unsoldStats: {
                 draw: calcUnsoldFromIds(drawIds),
-                betting: calcUnsoldFromIds(bettingIds),
-                'lucky-bag': calcUnsoldFromIds(luckyBagIds),
-                'group-break': { count: groupBreakUnsoldCount, value: groupBreakUnsoldValue },
                 all: { count: allUnsoldCount, value: allUnsoldValue },
             },
+            wishPackSummary: {
+                count: wishStats.count,
+                value: wishStats.value,
+                loading: wishPackLoading || isLoadingCards,
+            },
+            unassignedStats: {
+                count: unassignedCount,
+                value: unassignedValue,
+            },
         };
-    }, [allCards, cardPools, bettingItems, luckBags]);
+    }, [allCards, cardPools, wishPackSourceIds, wishPackLoading, isLoadingCards]);
 
     return (
-        <div className="space-y-8">
+        <div className="space-y-6">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-                        <CreditCard className="h-7 w-7 text-primary" /> 卡片資產管理
+                    <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
+                        <CreditCard className="h-6 w-6 text-slate-700" /> 卡片總管
                     </h1>
-                    <p className="mt-1 text-sm text-slate-500 font-medium">
-                        統一管理各遊戲模組的卡牌庫存、分配狀況與批次圖片上傳。
+                    <p className="mt-1 text-xs text-slate-500">
+                        集中管理全站實體卡牌、一番賞卡池與自選卡池庫存。
                     </p>
                 </div>
                 
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
                     <Button
                         type="button"
-                        onClick={() => forceRefetch()}
-                        disabled={isRefreshing}
+                        size="sm"
+                        onClick={() => {
+                            forceRefetch();
+                            setWishRefreshTick((v) => v + 1);
+                        }}
+                        disabled={isRefreshing || wishPackLoading}
                         variant="outline"
-                        className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-bold rounded-xl shadow-xs"
+                        className="h-9 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-semibold rounded-xl text-xs cursor-pointer"
                     >
-                        <RefreshCw className={cn("mr-2 h-4 w-4", isRefreshing && "animate-spin")} />
-                        {isRefreshing ? '同步中...' : '重新整理'}
+                        <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", (isRefreshing || wishPackLoading) && "animate-spin")} />
+                        {isRefreshing || wishPackLoading ? '同步中...' : '重新整理'}
                     </Button>
                     <Button 
                         asChild
-                        className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black rounded-xl shadow-xs"
+                        size="sm"
+                        className="h-9 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-xs"
                     >
                         <Link href="/admin/cards/scanner">
-                            <UploadCloud className="mr-2 h-4 w-4" /> 上傳卡片 · AI 上架建檔助手
+                            <UploadCloud className="mr-1.5 h-3.5 w-3.5 text-amber-400" /> AI 上架建檔
                         </Link>
-                    </Button>
-                    <Button 
-                        onClick={() => router.push('/admin/cards/area/all')}
-                        variant="outline"
-                        className="border-slate-200 bg-white text-slate-800 hover:bg-slate-50 font-bold rounded-xl shadow-xs"
-                    >
-                        <Plus className="mr-2 h-4 w-4" /> 進入全部資產庫
                     </Button>
                 </div>
             </div>
 
             {/* Unsold Total Value Summary */}
-            <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-slate-800 border border-amber-300/35 p-5 sm:p-6 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="rounded-2xl bg-white border border-slate-200/90 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-2xl bg-amber-400/15 border border-amber-300/40 flex items-center justify-center shrink-0">
-                        <Wallet className="h-6 w-6 text-amber-300" />
+                    <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0">
+                        <Wallet className="h-5 w-5 text-amber-600" />
                     </div>
                     <div>
-                        <p className="text-xs font-bold text-amber-200/90 tracking-wider">未售出（在庫）卡片總價值</p>
+                        <p className="text-xs font-semibold text-slate-500">未售出（在庫）卡片總價值</p>
                         <div className="mt-1 flex items-baseline gap-2.5 flex-wrap">
                             {isLoadingCards ? (
-                                <Skeleton className="h-8 w-40 bg-white/10" />
+                                <Skeleton className="h-7 w-40" />
                             ) : (
                                 <>
-                                    <span className="text-2xl sm:text-3xl font-black font-code text-amber-300 tabular-nums">
+                                    <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
                                         NT$ {unsoldStats.all.value.toLocaleString()}
                                     </span>
-                                    <span className="text-xs font-bold text-slate-300 tabular-nums">
-                                        （共 {unsoldStats.all.count.toLocaleString()} 張未售出在庫）
+                                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                                        共 {unsoldStats.all.count.toLocaleString()} 張在庫未售
                                     </span>
                                 </>
                             )}
                         </div>
+                        {!isLoadingCards && !wishPackSummary.loading && (
+                            <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
+                                結構對帳：一番賞 <strong className="text-slate-800">{unsoldStats.draw.count}</strong> 張 ＋ 自選卡池 <strong className="text-slate-800">{wishPackSummary.count}</strong> 張
+                                {unassignedStats.count > 0 ? (
+                                    <> ＋ 未分配 <strong className="text-amber-700">{unassignedStats.count}</strong> 張（NT$ {unassignedStats.value.toLocaleString()}）</>
+                                ) : null}
+                            </p>
+                        )}
                     </div>
                 </div>
                 <Button
+                    size="sm"
+                    variant="outline"
                     onClick={() => router.push('/admin/cards/area/all')}
-                    className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-xl text-xs h-10 px-4 shrink-0"
+                    className="h-9 border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 font-semibold rounded-xl text-xs px-4 shrink-0 cursor-pointer"
                 >
-                    查看全部在庫明細
+                    查看全部在庫明細 →
                 </Button>
             </div>
 
-            {/* Quick KPI stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                {AREAS.map((a) => {
-                    const count = counts[a.id as keyof typeof counts];
-                    const areaUnsold = unsoldStats[a.id as keyof typeof unsoldStats];
-                    return (
-                        <div 
-                            key={a.id} 
-                            onClick={() => router.push(`/admin/cards/area/${a.id}`)}
-                            className="p-4 rounded-2xl bg-white border border-slate-200/80 hover:border-slate-300 hover:shadow-md transition-all cursor-pointer group"
-                        >
-                            <div className="flex items-center justify-between mb-2">
-                                <span className="text-[11px] font-black text-slate-400 uppercase tracking-wider">{a.badge}</span>
-                                <a.icon className={cn("h-4 w-4", a.color)} />
-                            </div>
-                            <div className="text-2xl font-black text-slate-900 font-code tabular-nums">
-                                {isLoadingCards ? <Skeleton className="h-7 w-12" /> : count.toLocaleString()}
-                            </div>
-                            <p className="text-[10px] font-bold text-slate-500 mt-0.5 tabular-nums">
-                                未售出 {areaUnsold.count.toLocaleString()} 張 · NT$ {areaUnsold.value.toLocaleString()}
-                            </p>
-                        </div>
-                    );
-                })}
-            </div>
-
             {/* Area Grid Cards */}
-            <div className="space-y-4">
-                <h2 className="text-sm font-black text-slate-900 uppercase tracking-wider">選擇管理區域</h2>
+            <div className="space-y-3">
+                <h2 className="text-xs font-bold text-slate-500 tracking-wider">依區域管理庫存</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {AREAS.map((area) => (
                         <Card 
@@ -381,27 +354,27 @@ export default function CardsAdminAreaListPage() {
                         </Card>
                     ))}
 
-                    {/* 許願卡包區域資產（Wish Pack：與卡片總管共用編輯介面並即時同步） */}
+                    {/* 自選卡池區域資產（與卡片總管共用編輯介面並即時同步） */}
                     <Card
                         onClick={() => router.push('/admin/cards/area/wish-pack')}
-                        className="border-amber-300/60 hover:border-amber-400 bg-white hover:shadow-md transition-all cursor-pointer group rounded-2xl overflow-hidden"
+                        className="border-slate-200/90 hover:border-amber-400 bg-white hover:shadow-sm transition-all cursor-pointer group rounded-2xl overflow-hidden"
                     >
                         <CardContent className="p-6 flex items-center justify-between gap-4">
                             <div className="flex items-start gap-4">
-                                <div className="p-3.5 rounded-2xl shrink-0 transition-transform group-hover:scale-105 bg-amber-50 text-amber-600 border border-amber-200">
+                                <div className="p-3.5 rounded-2xl shrink-0 transition-transform group-hover:scale-105 bg-amber-50 text-amber-600 border border-amber-200/70">
                                     <Sparkles className="h-6 w-6" />
                                 </div>
                                 <div className="space-y-1">
                                     <div className="flex items-center gap-2 flex-wrap">
                                         <h3 className="text-base font-black text-slate-900 group-hover:text-amber-600 transition-colors">
-                                            許願卡包資產（Wish Pack）
+                                            自選卡池資產
                                         </h3>
-                                        <Badge className="text-[10px] font-black border-none bg-amber-100 text-amber-800">
-                                            主打玩法
+                                        <Badge className="text-[10px] font-bold border-none bg-amber-100 text-amber-800">
+                                            自選卡池
                                         </Badge>
                                     </div>
                                     <p className="text-xs text-slate-500 font-medium line-clamp-2">
-                                        新卡上傳自動依運動與價格分類至 A / B / C / D 賞，管理許願池卡庫與 RTP 設定。
+                                        新卡上傳自動依類別與金額分流至 A / B / C / D 賞，與自選卡池卡庫即時同步。
                                     </p>
                                     <div className="pt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-slate-700">
                                         <span>

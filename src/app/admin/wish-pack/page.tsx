@@ -74,9 +74,9 @@ const SPORT_FILTER_KEYS: ReadonlyArray<'all' | WishSportCategory> = [
 ];
 
 const TIER_LABELS: Record<WishPriceTier, string> = {
-  light: '輕量檔 (99~499)',
-  mid: '進階檔 (500~2,999)',
-  high: '頂級檔 (3,000~10,000)',
+  light: '輕量檔 (100~499)',
+  mid: '進階檔 (500~1,999)',
+  high: '頂級檔 (2,000~3,000)',
 };
 
 export default function AdminWishPackPage() {
@@ -531,18 +531,19 @@ export default function AdminWishPackPage() {
       : sportFilteredShared.filter((s) => s.rewardTier === sharedRewardFilter);
 
   return (
-    <div className="space-y-6 text-slate-100">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-5">
+    <div className="space-y-5 text-slate-900">
+      {/* Header（統一清爽白底風格＋最新規則說明） */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-5">
         <div className="flex items-center gap-3">
-          <div className="h-8 w-[3px] rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
+          <div className="h-9 w-9 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0">
+            <Sparkles className="h-5 w-5 text-amber-600" />
+          </div>
           <div>
-            <h1 className="text-xl font-bold text-white flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-amber-300" />
-              許願自組卡包管理（Wish Pack v2）
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+              自選卡池管理
             </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
-              初級上限 5 萬・中級上限 15 萬・高級上限 30 萬・<span className="text-emerald-300 font-semibold">新卡上傳自動依運動與金額分類進池</span>
+            <p className="text-xs text-slate-500 mt-0.5">
+              選卡抽大獎單抽上限 3,000 鑽・池值上限 15 萬・雙卡 PK 上限 15 萬・<span className="text-emerald-700 font-semibold">新卡上傳自動依類別與金額分流進池</span>
             </p>
           </div>
         </div>
@@ -553,8 +554,8 @@ export default function AdminWishPackPage() {
             disabled={togglingFeature}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
               isWishPackEnabled
-                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                : 'border-rose-400/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/80'
+                : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/80'
             }`}
           >
             {isWishPackEnabled ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
@@ -566,8 +567,8 @@ export default function AdminWishPackPage() {
             title="關閉後 D 賞將 100% 只出實體卡片，並自動依實體 D 賞平均價值動態墊高最低單抽金額"
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
               enableRandomFillerCards
-                ? 'border-amber-300/40 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25'
-                : 'border-cyan-300/45 bg-cyan-400/15 text-cyan-200 hover:bg-cyan-400/25'
+                ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/80'
+                : 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100/80'
             }`}
           >
             {enableRandomFillerCards ? '隨機小卡(10/40鑽)：開啟' : '全實體 D 賞（已關隨機小卡）'}
@@ -575,7 +576,7 @@ export default function AdminWishPackPage() {
           <button
             onClick={handleSyncAllAvailable}
             disabled={syncingAll}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.1] disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
             title="新卡上傳已自動分類進池；此按鈕僅供補同步舊卡或特殊漏網卡片"
           >
             {syncingAll ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
@@ -584,37 +585,37 @@ export default function AdminWishPackPage() {
         </div>
       </div>
 
-      {/* 即時池況總覽 KPI 列（不切分頁也能一眼掌握全池健康度） */}
+      {/* 即時池況總覽 KPI 列（統一白底高對比） */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-4">
-          <div className="text-[11px] text-slate-400">A 賞在架卡片</div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-xl font-black text-[#FDE68A] tabular-nums">
-              {catalog.filter((c) => c.isActive && c.stock >= 1).length}
+        <div className="rounded-xl border border-slate-200/90 bg-white p-4">
+          <div className="text-xs font-semibold text-slate-500">A 賞實際在架（排除一番賞佔用）</div>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+              {catalog.filter((c: any) => c.isActive && c.stock >= 1 && !c.occupiedByDrawPool).length}
             </span>
-            <span className="text-[11px] text-slate-500 tabular-nums">/ 共 {catalog.length} 張</span>
+            <span className="text-xs text-slate-400 tabular-nums">/ 共 {catalog.length} 張</span>
           </div>
         </div>
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-4">
-          <div className="text-[11px] text-slate-400">B / C / D 共用池在架</div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-xl font-black text-cyan-300 tabular-nums">
-              {sharedPools.filter((s) => s.isActive && (s.stock === -1 || s.stock >= 1)).length}
+        <div className="rounded-xl border border-slate-200/90 bg-white p-4">
+          <div className="text-xs font-semibold text-slate-500">B / C / D 保底池在架</div>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+              {sharedPools.filter((s: any) => s.isActive && !s.isPoints && !s.occupiedByDrawPool && (s.stock === -1 || s.stock >= 1)).length}
             </span>
-            <span className="text-[11px] text-slate-500 tabular-nums">/ 共 {sharedPools.length} 張</span>
+            <span className="text-xs text-slate-400 tabular-nums">/ 共 {sharedPools.length} 張</span>
           </div>
         </div>
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-4">
-          <div className="text-[11px] text-slate-400">實測毛利率（近 100 筆）</div>
-          <div className="mt-1 text-xl font-black text-emerald-400 tabular-nums">
+        <div className="rounded-xl border border-slate-200/90 bg-white p-4">
+          <div className="text-xs font-semibold text-slate-500">實測毛利率（近 100 筆）</div>
+          <div className="mt-1.5 text-2xl font-bold font-mono text-emerald-600 tabular-nums">
             {stats ? `${stats.realizedMarginPct.toFixed(1)}%` : '--'}
           </div>
         </div>
-        <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.05] p-4 flex flex-col justify-between">
-          <div className="text-[11px] text-emerald-300 font-semibold">🔗 卡片總管即時連動</div>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 flex flex-col justify-between">
+          <div className="text-xs text-emerald-700 font-bold">卡片總管即時連動</div>
           <a
             href="/admin/cards"
-            className="mt-1 text-xs font-bold text-white hover:text-[#FDE68A] underline underline-offset-2"
+            className="mt-1.5 text-xs font-bold text-emerald-900 hover:text-emerald-700 underline underline-offset-2"
           >
             前往卡片總管改名／改價 →
           </a>
@@ -622,25 +623,25 @@ export default function AdminWishPackPage() {
       </div>
 
       {successMsg && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 font-medium">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
           <span>{successMsg}</span>
         </div>
       )}
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300 flex items-center gap-2">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 font-medium flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
           <span>{error}</span>
         </div>
       )}
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 rounded-xl bg-[#0a0f1c] p-1.5 border border-white/[0.1] w-fit shadow-lg">
+      <div className="flex flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1 border border-slate-200/80 w-fit">
         {[
           { id: 'catalog', label: `A 賞卡庫 (${catalog.length})`, icon: Sparkles },
-          { id: 'shared', label: `B/C/D 分檔共用池 (${sharedPools.length})`, icon: Layers },
-          { id: 'stats', label: '營運數據與能量負債', icon: BarChart3 },
+          { id: 'shared', label: `B/C/D 保底共用池 (${sharedPools.length})`, icon: Layers },
+          { id: 'stats', label: '營運數據與 P+ 紅利', icon: BarChart3 },
         ].map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -648,13 +649,13 @@ export default function AdminWishPackPage() {
             <button
               key={t.id}
               onClick={() => setTab(t.id as any)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
                 active
-                  ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <Icon className={`h-3.5 w-3.5 ${active ? 'text-amber-400' : 'text-slate-400'}`} />
               {t.label}
             </button>
           );
@@ -680,9 +681,9 @@ export default function AdminWishPackPage() {
         );
 
         return (
-        <div className="space-y-4">
-          {/* 高對比分類控制艙 + A 賞統計 */}
-          <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-3.5">
+          {/* 分類篩選列 + A 賞統計 */}
+          <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {SPORT_FILTER_KEYS.map((sp) => {
                 const cnt =
@@ -694,10 +695,10 @@ export default function AdminWishPackPage() {
                     key={sp}
                     type="button"
                     onClick={() => { setCatalogSportFilter(sp); setCatalogPage(1); }}
-                    className={`rounded-full px-3 py-1.5 text-xs font-bold border transition cursor-pointer tabular-nums ${
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition cursor-pointer tabular-nums ${
                       catalogSportFilter === sp
-                        ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200'
-                        : 'border-white/15 bg-white/[0.05] text-slate-200 hover:bg-white/[0.1] hover:text-white'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                     }`}
                   >
                     {sp === 'all' ? '全部分類' : SPORT_LABELS[sp]} ({cnt})
@@ -707,41 +708,41 @@ export default function AdminWishPackPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-4 text-xs tabular-nums">
-              <div className="text-slate-400">
-                上架中 <span className="font-bold text-emerald-300">{activeCatalog.length}</span> 張
+              <div className="text-slate-500">
+                上架中 <span className="font-bold text-emerald-700">{activeCatalog.length}</span> 張
               </div>
-              <div className="text-slate-400">
-                A 賞均價 <span className="font-bold text-amber-200">NT${avgCatalogVal.toLocaleString()}</span>
+              <div className="text-slate-500">
+                A 賞均價 <span className="font-bold text-amber-700">NT${avgCatalogVal.toLocaleString()}</span>
               </div>
-              <div className="text-slate-400">
-                總估值 <span className="font-bold text-white">NT${totalCatalogVal.toLocaleString()}</span>
+              <div className="text-slate-500">
+                總估值 <span className="font-bold text-slate-900">NT${totalCatalogVal.toLocaleString()}</span>
               </div>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] overflow-hidden">
+          <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-white/[0.08] bg-white/[0.02] text-xs text-slate-400">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
                   <tr>
-                    <th className="px-4 py-3">卡片</th>
-                    <th className="px-4 py-3">分類</th>
-                    <th className="px-4 py-3 text-right">估值（NT$）</th>
-                    <th className="px-4 py-3 text-right">庫存</th>
-                    <th className="px-4 py-3 text-center">狀態</th>
-                    <th className="px-4 py-3 text-right">操作</th>
+                    <th className="px-4 py-3 font-semibold">卡片</th>
+                    <th className="px-4 py-3 font-semibold">分類</th>
+                    <th className="px-4 py-3 font-semibold text-right">估值（NT$）</th>
+                    <th className="px-4 py-3 font-semibold text-right">庫存</th>
+                    <th className="px-4 py-3 font-semibold text-center">狀態</th>
+                    <th className="px-4 py-3 font-semibold text-right">操作</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06]">
+                <tbody className="divide-y divide-slate-100">
                   {pagedCatalog.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
-                        此運動分類尚無 A 賞卡片（卡片總管上傳估值 ≥ NT$8,000 的卡片將自動歸類至此）。
+                      <td colSpan={6} className="px-4 py-10 text-center text-slate-400 text-xs">
+                        此分類尚無 A 賞卡片（卡片總管上傳估值 ≥ NT$8,000 的卡片將自動歸類至此）。
                       </td>
                     </tr>
                   ) : (
                     pagedCatalog.map((c) => (
-                      <tr key={c.id} className="hover:bg-white/[0.03]">
+                      <tr key={c.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
                             {resolveCardImage(c.imageUrl, c.sourceCardId) ? (
@@ -749,32 +750,36 @@ export default function AdminWishPackPage() {
                                 src={resolveCardImage(c.imageUrl, c.sourceCardId)}
                                 alt={c.title}
                                 loading="lazy"
-                                className="h-12 w-9 rounded object-cover border border-white/10"
+                                className="h-12 w-9 rounded object-cover border border-slate-200 bg-slate-50"
                               />
                             ) : (
-                              <div className="h-12 w-9 rounded bg-white/5 border border-white/10" />
+                              <div className="h-12 w-9 rounded bg-slate-100 border border-slate-200" />
                             )}
-                            <div className="font-medium text-white">{c.title}</div>
+                            <div className="font-semibold text-slate-900 text-xs sm:text-sm">{c.title}</div>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-300 whitespace-nowrap">
+                        <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
                           {SPORT_LABELS[c.sport] || c.sport}
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold text-amber-200 tabular-nums whitespace-nowrap">
+                        <td className="px-4 py-3 text-right font-bold font-mono text-slate-900 tabular-nums whitespace-nowrap">
                           NT${c.value.toLocaleString()}
                         </td>
-                        <td className="px-4 py-3 text-right tabular-nums">
-                          <span className={c.stock < 1 ? 'text-rose-400 font-bold' : 'text-slate-200'}>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums">
+                          <span className={c.stock < 1 ? 'text-rose-600 font-bold' : 'text-slate-700 font-semibold'}>
                             {c.stock}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-center whitespace-nowrap">
-                          {c.isActive && c.stock >= 1 ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs text-emerald-300">
+                          {(c as any).occupiedByDrawPool ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-800" title="此卡正於進行中一番賞卡池內，前台自選池已自動暫時隱藏以防重複抽中">
+                              一番賞佔用
+                            </span>
+                          ) : c.isActive && c.stock >= 1 ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                               <CheckCircle2 className="h-3 w-3" /> 上架中
                             </span>
                           ) : (
-                            <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-slate-400">
+                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-500">
                               {c.stock < 1 ? '無庫存' : '已下架'}
                             </span>
                           )}
@@ -783,13 +788,15 @@ export default function AdminWishPackPage() {
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               onClick={() => openCatalogModal(c)}
-                              className="rounded-lg border border-white/10 bg-white/[0.04] p-1.5 text-slate-300 hover:text-amber-200"
+                              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-50 cursor-pointer"
+                              title="編輯"
                             >
                               <Edit3 className="h-3.5 w-3.5" />
                             </button>
                             <button
                               onClick={() => handleDelete('catalog', c.id, c.title)}
-                              className="rounded-lg border border-white/10 bg-white/[0.04] p-1.5 text-slate-300 hover:text-rose-400"
+                              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 cursor-pointer"
+                              title="刪除"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -802,7 +809,7 @@ export default function AdminWishPackPage() {
               </table>
             </div>
             {catalogTotalPages > 1 && (
-              <div className="flex items-center justify-between border-t border-white/[0.08] px-4 py-3 text-xs text-slate-300 tabular-nums">
+              <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-500 tabular-nums">
                 <span>
                   共 {filteredCatalog.length} 張・第 {safeCatalogPage} / {catalogTotalPages} 頁
                 </span>
@@ -811,7 +818,7 @@ export default function AdminWishPackPage() {
                     type="button"
                     disabled={safeCatalogPage <= 1}
                     onClick={() => setCatalogPage((p) => Math.max(1, p - 1))}
-                    className="rounded-lg border border-white/15 bg-white/[0.05] px-3 py-1.5 text-slate-200 hover:bg-white/[0.1] disabled:opacity-40 cursor-pointer"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
                   >
                     上一頁
                   </button>
@@ -819,7 +826,7 @@ export default function AdminWishPackPage() {
                     type="button"
                     disabled={safeCatalogPage >= catalogTotalPages}
                     onClick={() => setCatalogPage((p) => Math.min(catalogTotalPages, p + 1))}
-                    className="rounded-lg border border-white/15 bg-white/[0.05] px-3 py-1.5 text-slate-200 hover:bg-white/[0.1] disabled:opacity-40 cursor-pointer"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
                   >
                     下一頁
                   </button>
@@ -831,7 +838,7 @@ export default function AdminWishPackPage() {
         );
       })()}
 
-      {/* Tab 2: 統一 B/C/D 共用池（運動分類 + 獨立 B/C/D 賞篩選 + B/C/D 均價統計 + 分頁） */}
+      {/* Tab 2: 統一 B/C/D 保底共用池（分類 + B/C/D 賞篩選 + 均價統計 + 分頁） */}
       {tab === 'shared' && (() => {
         const activeB = sportFilteredShared.filter((s) => s.isActive && s.rewardTier === 'B' && s.value > 0 && (s.stock === -1 || s.stock > 0));
         const activeC = sportFilteredShared.filter((s) => s.isActive && s.rewardTier === 'C' && s.value > 0 && (s.stock === -1 || s.stock > 0));
@@ -841,10 +848,10 @@ export default function AdminWishPackPage() {
         const avgD = activeD.length > 0 ? Math.round(activeD.reduce((a, b) => a + b.value, 0) / activeD.length) : 0;
         const effB = avgB || 5000;
         const effC = avgC || 1500;
-        const bProbMin = Math.min(25, (0.12 * 99 * 100) / effB);
-        const bProbMax = Math.min(25, (0.12 * 30000 * 100) / effB);
-        const cProbMin = Math.min(35, (0.10 * 99 * 100) / effC);
-        const cProbMax = Math.min(35, (0.10 * 30000 * 100) / effC);
+        const bProbMin = Math.min(25, (0.12 * 100 * 100) / effB);
+        const bProbMax = Math.min(25, (0.12 * 3000 * 100) / effB);
+        const cProbMin = Math.min(35, (0.10 * 100 * 100) / effC);
+        const cProbMax = Math.min(35, (0.10 * 3000 * 100) / effC);
         const bHealthy = avgB >= 3500 && avgB <= 6000;
         const cHealthy = avgC >= 1000 && avgC <= 2500;
 
@@ -856,7 +863,6 @@ export default function AdminWishPackPage() {
           safeSharedPage * SHARED_PAGE_SIZE
         );
 
-        // 檢查所有「已有上架 A 賞」的分類，是否有 B 賞 < 3 張 或 C 賞 < 5 張
         const activeASports = Array.from(
           new Set(catalog.filter((c) => c.isActive && c.stock > 0).map((c) => normalizeWishSportCategory(c.sport, 'other')))
         );
@@ -869,9 +875,9 @@ export default function AdminWishPackPage() {
           .filter((w) => w.lowB || w.lowC);
 
         return (
-        <div className="space-y-4">
-          {/* 高對比篩選控制艙：分類 × 獨立 B / C / D 賞別 */}
-          <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-3.5">
+          {/* 篩選列：分類 × 獨立 B / C / D 賞別 */}
+          <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {SPORT_FILTER_KEYS.map((sp) => {
                 const cnt =
@@ -883,10 +889,10 @@ export default function AdminWishPackPage() {
                     key={sp}
                     type="button"
                     onClick={() => { setSharedSportFilter(sp); setSharedPage(1); }}
-                    className={`rounded-full px-3 py-1.5 text-xs font-bold border transition cursor-pointer tabular-nums ${
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition cursor-pointer tabular-nums ${
                       sharedSportFilter === sp
-                        ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-amber-200'
-                        : 'border-white/15 bg-white/[0.05] text-slate-200 hover:bg-white/[0.1] hover:text-white'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                     }`}
                   >
                     {sp === 'all' ? '全部分類' : SPORT_LABELS[sp]} ({cnt})
@@ -896,7 +902,7 @@ export default function AdminWishPackPage() {
             </div>
 
             {/* 獨立 B / C / D 賞切換 */}
-            <div className="inline-flex rounded-xl bg-black/50 p-1 border border-white/10">
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/80">
               {(['ALL', 'B', 'C', 'D'] as const).map((rw) => {
                 const rwCnt =
                   rw === 'ALL'
@@ -907,10 +913,10 @@ export default function AdminWishPackPage() {
                     key={rw}
                     type="button"
                     onClick={() => { setSharedRewardFilter(rw); setSharedPage(1); }}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer tabular-nums ${
+                    className={`rounded-lg px-3 py-1 text-xs font-bold transition cursor-pointer tabular-nums ${
                       sharedRewardFilter === rw
-                        ? 'bg-amber-400 text-[#120d02]'
-                        : 'text-slate-300 hover:text-white'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-500 hover:text-slate-900'
                     }`}
                   >
                     {rw === 'ALL' ? '全部賞別' : `${rw} 賞`} ({rwCnt})
@@ -920,146 +926,146 @@ export default function AdminWishPackPage() {
             </div>
           </div>
 
-          {/* B / C 賞低於建議張數提醒器（B < 3 張、C < 5 張） */}
+          {/* B / C 賞低於建議張數提醒器 */}
           {lowCountWarnings.length > 0 && (
-            <div className="rounded-2xl border border-rose-400/40 bg-[#1a0b12] px-4 py-3 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-bold text-rose-200">
-                <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
-                <span>B / C 賞備貨張數不足提醒（建議每種已開 A 賞的運動：B 賞 ≥ 3 張、C 賞 ≥ 5 張）</span>
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-bold text-rose-800">
+                <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                <span>B / C 賞備貨張數不足提醒（建議每種已開 A 賞的分類：B 賞 ≥ 3 張、C 賞 ≥ 5 張）</span>
               </div>
               <div className="flex flex-wrap gap-2 pt-0.5">
                 {lowCountWarnings.map((w) => (
                   <span
                     key={w.sport}
-                    className="rounded-lg border border-rose-400/30 bg-black/45 px-2.5 py-1 text-[11px] text-rose-200 tabular-nums"
+                    className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] text-rose-800 tabular-nums"
                   >
                     <strong>{SPORT_LABELS[w.sport]}</strong>：
-                    {w.lowB && <span className="text-amber-300"> B 賞僅 {w.bCnt}/3 張</span>}
+                    {w.lowB && <span className="text-amber-700 font-semibold"> B 賞僅 {w.bCnt}/3 張</span>}
                     {w.lowB && w.lowC && '、'}
-                    {w.lowC && <span className="text-cyan-300"> C 賞僅 {w.cCnt}/5 張</span>}
+                    {w.lowC && <span className="text-sky-700 font-semibold"> C 賞僅 {w.cCnt}/5 張</span>}
                   </span>
                 ))}
               </div>
             </div>
           )}
 
-          {/* B / C / D 賞均價統計紀錄器（三欄，隨運動分類即時統計） */}
+          {/* B / C / D 賞均價統計紀錄器 */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="rounded-2xl border border-amber-300/30 bg-[#0a0f1c] p-4 space-y-2">
+            <div className="rounded-xl border border-slate-200/90 bg-white p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-bold text-amber-200">B 賞均價（{activeB.length} 張）</div>
+                <div className="text-xs font-bold text-slate-700">B 賞均價（{activeB.length} 張）</div>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                   avgB === 0
-                    ? 'bg-slate-700/60 text-slate-300'
+                    ? 'bg-slate-100 text-slate-500'
                     : bHealthy
-                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
-                    : 'bg-amber-500/20 text-amber-200 border border-amber-400/35'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200'
                 }`}>
                   {avgB === 0 ? '預設 NT$5,000' : bHealthy ? '健康區間' : avgB < 3500 ? '偏低' : '偏高'}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2 tabular-nums">
-                <div className="text-xl font-black text-[#FDE68A]">
+                <div className="text-xl font-bold font-mono text-slate-900">
                   NT${(avgB || 5000).toLocaleString()}
                 </div>
-                <div className="text-[10.5px] text-slate-400">建議 3,500~6,000</div>
+                <div className="text-[11px] text-slate-400">建議 3,500~6,000</div>
               </div>
-              <div className="text-[11px] text-slate-400 flex items-center justify-between pt-1 border-t border-white/[0.06] tabular-nums">
-                <span>99 鑽：<strong className="text-slate-200">{bProbMin.toFixed(2)}%</strong></span>
-                <span>3萬鑽：<strong className="text-amber-200">{bProbMax.toFixed(1)}%</strong></span>
+              <div className="text-[11px] text-slate-500 flex items-center justify-between pt-1.5 border-t border-slate-100 tabular-nums">
+                <span>100 鑽：<strong className="text-slate-800">{bProbMin.toFixed(2)}%</strong></span>
+                <span>3,000 鑽：<strong className="text-amber-700">{bProbMax.toFixed(1)}%</strong></span>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-cyan-300/25 bg-[#0a0f1c] p-4 space-y-2">
+            <div className="rounded-xl border border-slate-200/90 bg-white p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-bold text-cyan-200">C 賞均價（{activeC.length} 張）</div>
+                <div className="text-xs font-bold text-slate-700">C 賞均價（{activeC.length} 張）</div>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                   avgC === 0
-                    ? 'bg-slate-700/60 text-slate-300'
+                    ? 'bg-slate-100 text-slate-500'
                     : cHealthy
-                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
-                    : 'bg-amber-500/20 text-amber-200 border border-amber-400/35'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200'
                 }`}>
                   {avgC === 0 ? '預設 NT$1,500' : cHealthy ? '健康區間' : avgC < 1000 ? '偏低' : '偏高'}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2 tabular-nums">
-                <div className="text-xl font-black text-cyan-300">
+                <div className="text-xl font-bold font-mono text-slate-900">
                   NT${(avgC || 1500).toLocaleString()}
                 </div>
-                <div className="text-[10.5px] text-slate-400">建議 1,000~2,500</div>
+                <div className="text-[11px] text-slate-400">建議 1,000~2,500</div>
               </div>
-              <div className="text-[11px] text-slate-400 flex items-center justify-between pt-1 border-t border-white/[0.06] tabular-nums">
-                <span>99 鑽：<strong className="text-slate-200">{cProbMin.toFixed(2)}%</strong></span>
-                <span>3萬鑽：<strong className="text-cyan-300">{cProbMax.toFixed(1)}%</strong></span>
+              <div className="text-[11px] text-slate-500 flex items-center justify-between pt-1.5 border-t border-slate-100 tabular-nums">
+                <span>100 鑽：<strong className="text-slate-800">{cProbMin.toFixed(2)}%</strong></span>
+                <span>3,000 鑽：<strong className="text-sky-700">{cProbMax.toFixed(1)}%</strong></span>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-white/15 bg-[#0a0f1c] p-4 space-y-2">
+            <div className="rounded-xl border border-slate-200/90 bg-white p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-bold text-slate-200">D 賞均價（{activeD.length} 張）</div>
-                <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-white/10 text-slate-300">
+                <div className="text-xs font-bold text-slate-700">D 賞均價（{activeD.length} 張）</div>
+                <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-600">
                   反比動態權重
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2 tabular-nums">
-                <div className="text-xl font-black text-white">
+                <div className="text-xl font-bold font-mono text-slate-900">
                   NT${avgD.toLocaleString()}
                 </div>
-                <div className="text-[10.5px] text-slate-400">建議 ≤ 599</div>
+                <div className="text-[11px] text-slate-400">建議 ≤ 599</div>
               </div>
-              <div className="text-[11px] text-slate-400 flex items-center justify-between pt-1 border-t border-white/[0.06]">
-                <span>低價抽：10/40 鑽普特卡為主</span>
-                <span className="text-emerald-400 font-bold">毛利鎖定</span>
+              <div className="text-[11px] text-slate-500 flex items-center justify-between pt-1.5 border-t border-slate-100">
+                <span>{enableRandomFillerCards ? '低價抽含普特卡保底' : '100% 實體 D 賞卡片'}</span>
+                <span className="text-emerald-700 font-bold">毛利鎖定</span>
               </div>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] overflow-hidden">
+          <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-white/[0.08] bg-white/[0.02] text-xs text-slate-400">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">層級</th>
-                  <th className="px-4 py-3">獎項名稱</th>
-                  <th className="px-4 py-3 text-right">估值</th>
-                  <th className="px-4 py-3 text-right">庫存（-1=無限）</th>
-                  <th className="px-4 py-3 text-right">操作</th>
+                  <th className="px-4 py-3 font-semibold">賞別</th>
+                  <th className="px-4 py-3 font-semibold">獎項名稱</th>
+                  <th className="px-4 py-3 font-semibold text-right">估值</th>
+                  <th className="px-4 py-3 font-semibold text-right">庫存（-1=無限）</th>
+                  <th className="px-4 py-3 font-semibold text-right">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.06]">
+              <tbody className="divide-y divide-slate-100">
                 {filteredShared.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
-                      此檔次尚未設定共用池獎項（未設定時系統將自動使用內建保底獎項）。
+                    <td colSpan={5} className="px-4 py-10 text-center text-slate-400 text-xs">
+                      此分類尚未設定保底獎項（未設定時系統將自動使用內建保底獎項）。
                     </td>
                   </tr>
                 ) : (
                   pagedShared.map((item) => {
                     const lowStock = item.stock >= 0 && item.stock < 5;
                     return (
-                      <tr key={item.id} className="hover:bg-white/[0.03]">
+                      <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="px-4 py-3">
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                               item.rewardTier === 'B'
-                                ? 'bg-amber-400/20 text-amber-200'
+                                ? 'bg-amber-100 text-amber-800'
                                 : item.rewardTier === 'C'
-                                  ? 'bg-cyan-400/15 text-cyan-300'
-                                  : 'bg-white/10 text-slate-300'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-slate-100 text-slate-700'
                             }`}
                           >
                             {item.rewardTier} 賞
                           </span>
                         </td>
-                        <td className="px-4 py-3 font-medium text-white">{item.title}</td>
-                        <td className="px-4 py-3 text-right text-amber-200 tabular-nums">
+                        <td className="px-4 py-3 font-semibold text-slate-900 text-xs sm:text-sm">{item.title}</td>
+                        <td className="px-4 py-3 text-right font-bold font-mono text-slate-900 tabular-nums">
                           NT${item.value.toLocaleString()}
                         </td>
-                        <td className="px-4 py-3 text-right tabular-nums">
+                        <td className="px-4 py-3 text-right font-mono tabular-nums">
                           {item.stock === -1 ? (
-                            <span className="text-emerald-400 text-xs">無限供應</span>
+                            <span className="text-emerald-700 text-xs font-semibold">無限供應</span>
                           ) : (
-                            <span className={lowStock ? 'text-rose-400 font-bold' : 'text-slate-200'}>
+                            <span className={lowStock ? 'text-rose-600 font-bold' : 'text-slate-700 font-semibold'}>
                               {item.stock} {lowStock ? '(低庫存)' : ''}
                             </span>
                           )}
@@ -1068,13 +1074,15 @@ export default function AdminWishPackPage() {
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               onClick={() => openSharedModal(item)}
-                              className="rounded-lg border border-white/10 bg-white/[0.04] p-1.5 text-slate-300 hover:text-amber-200"
+                              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-50 cursor-pointer"
+                              title="編輯"
                             >
                               <Edit3 className="h-3.5 w-3.5" />
                             </button>
                             <button
                               onClick={() => handleDelete('shared', item.id, item.title)}
-                              className="rounded-lg border border-white/10 bg-white/[0.04] p-1.5 text-slate-300 hover:text-rose-400"
+                              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 cursor-pointer"
+                              title="刪除"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1087,14 +1095,14 @@ export default function AdminWishPackPage() {
               </tbody>
             </table>
             {sharedTotalPages > 1 && (
-              <div className="border-t border-white/[0.08] px-4 py-3 flex items-center justify-between text-xs text-slate-300 tabular-nums">
+              <div className="border-t border-slate-100 px-4 py-3 flex items-center justify-between text-xs text-slate-500 tabular-nums">
                 <span>顯示第 {(safeSharedPage - 1) * SHARED_PAGE_SIZE + 1} ～ {Math.min(safeSharedPage * SHARED_PAGE_SIZE, filteredShared.length)} 筆，共 {filteredShared.length} 筆</span>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     disabled={safeSharedPage <= 1}
                     onClick={() => setSharedPage((p) => Math.max(1, p - 1))}
-                    className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 hover:bg-white/[0.08] disabled:opacity-40 cursor-pointer"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
                   >
                     上一頁
                   </button>
@@ -1103,7 +1111,7 @@ export default function AdminWishPackPage() {
                     type="button"
                     disabled={safeSharedPage >= sharedTotalPages}
                     onClick={() => setSharedPage((p) => Math.min(sharedTotalPages, p + 1))}
-                    className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 hover:bg-white/[0.08] disabled:opacity-40 cursor-pointer"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
                   >
                     下一頁
                   </button>
@@ -1115,9 +1123,9 @@ export default function AdminWishPackPage() {
         );
       })()}
 
-      {/* Tab 3: 營運數據、能量負債與 RTP 安全控制面板 */}
+      {/* Tab 3: 營運數據、P+ 紅利負債與 RTP 安全控制面板 */}
       {tab === 'stats' && stats && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* RTP 密碼保護設定面板 */}
           {(() => {
             const currentTotal =
@@ -1126,28 +1134,28 @@ export default function AdminWishPackPage() {
               (rtpDraft.lambdaA + rtpDraft.lambdaB + rtpDraft.lambdaC + rtpDraft.lambdaD + rtpDraft.energyRate) * 100;
             const draftMargin = 100 - draftTotal;
             return (
-              <div className="rounded-2xl border border-amber-300/35 bg-[#0a0f1c] p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
+              <div className="rounded-2xl border border-slate-200/90 bg-white p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
                   <div className="flex items-center gap-2.5">
                     <div className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
                       rtpUnlocked
-                        ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300'
-                        : 'border-amber-300/40 bg-amber-400/10 text-amber-300'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : 'border-amber-200 bg-amber-50 text-amber-700'
                     }`}>
                       {rtpUnlocked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
                     </div>
                     <div>
-                      <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                        許願池 RTP 返獎率控制面板
+                      <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                        自選卡池 RTP 返獎率控制面板
                         <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                           rtpUnlocked
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : 'bg-rose-500/20 text-rose-300'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-rose-50 text-rose-700 border border-rose-200'
                         }`}>
                           {rtpUnlocked ? '已解鎖（修改後自動上鎖）' : '密碼鎖定中'}
                         </span>
                       </h2>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-xs text-slate-500">
                         後端伺服器雙重密碼驗證，修改即時同步至全站公開機率與抽卡引擎
                       </p>
                     </div>
@@ -1161,9 +1169,9 @@ export default function AdminWishPackPage() {
                         setRtpPasswordInput('');
                         setShowRtpUnlockModal(true);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-4 py-2 text-xs font-bold text-[#120d02]"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 px-4 py-2 text-xs font-bold text-white cursor-pointer"
                     >
-                      <Lock className="h-3.5 w-3.5" />
+                      <Lock className="h-3.5 w-3.5 text-amber-400" />
                       輸入密碼解鎖修改
                     </button>
                   ) : (
@@ -1175,14 +1183,14 @@ export default function AdminWishPackPage() {
                           setRtpUnlocked(false);
                           setVerifiedRtpPassword('');
                         }}
-                        className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-slate-300 hover:bg-white/[0.08]"
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
                       >
                         取消並上鎖
                       </button>
                       <button
                         type="button"
                         onClick={() => setShowRtpConfirmModal(true)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-4 py-2 text-xs font-bold text-[#120d02]"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 px-4 py-2 text-xs font-bold text-slate-950 cursor-pointer"
                       >
                         <ShieldCheck className="h-3.5 w-3.5" />
                         儲存並再次確認
@@ -1198,11 +1206,11 @@ export default function AdminWishPackPage() {
                       { key: 'lambdaB' as const, label: 'B 賞預算 (%)', max: 40 },
                       { key: 'lambdaC' as const, label: 'C 賞預算 (%)', max: 40 },
                       { key: 'lambdaD' as const, label: 'D 賞預算 (%)', max: 30 },
-                      { key: 'energyRate' as const, label: '許願能量 (%)', max: 50 },
+                      { key: 'energyRate' as const, label: '保底 P+ 紅利 (%)', max: 50 },
                     ] as const
                   ).map((field) => (
-                    <div key={field.key} className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
-                      <label className="block text-[11px] text-slate-400 mb-1.5">{field.label}</label>
+                    <div key={field.key} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                      <label className="block text-[11px] font-semibold text-slate-500 mb-1.5">{field.label}</label>
                       <input
                         type="number"
                         step="0.5"
@@ -1214,18 +1222,18 @@ export default function AdminWishPackPage() {
                           const pct = Math.max(0, Math.min(field.max, Number(e.target.value) || 0));
                           setRtpDraft((prev) => ({ ...prev, [field.key]: Math.round(pct * 100) / 10000 }));
                         }}
-                        className="w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-sm font-bold text-amber-200 tabular-nums outline-none disabled:opacity-60 focus:border-amber-300/60"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-bold font-mono text-slate-900 tabular-nums outline-none disabled:opacity-60 focus:border-amber-500"
                       />
                     </div>
                   ))}
 
-                  <div className="rounded-xl border border-amber-300/35 bg-amber-400/[0.08] p-3 flex flex-col justify-between">
-                    <div className="text-[11px] text-amber-200/80">總 RTP / 毛利</div>
-                    <div className="tabular-nums">
-                      <div className="text-base font-black text-[#FDE68A]">
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 flex flex-col justify-between">
+                    <div className="text-[11px] font-semibold text-amber-800">總 RTP / 毛利</div>
+                    <div className="tabular-nums font-mono">
+                      <div className="text-base font-black text-slate-900">
                         {(rtpUnlocked ? draftTotal : currentTotal).toFixed(1)}%
                       </div>
-                      <div className={`text-[11px] font-bold ${draftMargin < 20 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                      <div className={`text-[11px] font-bold ${draftMargin < 20 ? 'text-rose-600' : 'text-emerald-700'}`}>
                         毛利 {(rtpUnlocked ? draftMargin : 100 - currentTotal).toFixed(1)}%
                       </div>
                     </div>
@@ -1235,76 +1243,76 @@ export default function AdminWishPackPage() {
             );
           })()}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-5">
-              <div className="text-xs text-slate-400">累計總抽數（近 300 筆）</div>
-              <div className="mt-2 text-2xl font-bold text-white tabular-nums">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="rounded-xl border border-slate-200/90 bg-white p-4">
+              <div className="text-xs font-semibold text-slate-500">累計總抽數（近 300 筆）</div>
+              <div className="mt-1.5 text-2xl font-bold font-mono text-slate-900 tabular-nums">
                 {stats.totalDraws.toLocaleString()} 抽
               </div>
             </div>
-            <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-5">
-              <div className="text-xs text-slate-400">累計抽卡營收</div>
-              <div className="mt-2 text-2xl font-bold text-amber-200 tabular-nums">
+            <div className="rounded-xl border border-slate-200/90 bg-white p-4">
+              <div className="text-xs font-semibold text-slate-500">累計抽卡營收</div>
+              <div className="mt-1.5 text-2xl font-bold font-mono text-slate-900 tabular-nums">
                 NT${stats.totalRevenue.toLocaleString()}
               </div>
             </div>
-            <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] p-5">
-              <div className="text-xs text-slate-400">實測毛利率（不含未兌換能量）</div>
-              <div className="mt-2 text-2xl font-bold text-emerald-400 tabular-nums">
+            <div className="rounded-xl border border-slate-200/90 bg-white p-4">
+              <div className="text-xs font-semibold text-slate-500">實測毛利率（不含未兌紅利）</div>
+              <div className="mt-1.5 text-2xl font-bold font-mono text-emerald-600 tabular-nums">
                 {stats.realizedMarginPct.toFixed(2)}%
               </div>
             </div>
-            <div className="rounded-2xl border border-amber-300/45 bg-[#0a0f1c] p-5 shadow-[inset_0_0_24px_rgba(251,191,36,0.08)]">
-              <div className="text-xs text-amber-200/90 font-semibold">全站未兌換許願能量（遞延負債）</div>
-              <div className="mt-2 text-2xl font-bold text-[#FDE68A] tabular-nums">
+            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+              <div className="text-xs text-amber-800 font-bold">全站未兌換 P+ 紅利（遞延負債）</div>
+              <div className="mt-1.5 text-2xl font-bold font-mono text-slate-900 tabular-nums">
                 NT${stats.activeEnergyLiability.toLocaleString()}
               </div>
-              <div className="mt-1 text-xs text-slate-300">
+              <div className="mt-1 text-xs text-slate-500">
                 持有會員數：{stats.activeEnergyHolders} 人
               </div>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/[0.08] bg-[#0a0f1c] overflow-hidden">
-            <div className="border-b border-white/[0.08] px-4 py-3 text-sm font-semibold text-white">
-              近期抽卡紀錄
+          <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+            <div className="border-b border-slate-100 px-4 py-3 text-sm font-bold text-slate-900">
+              近期自選卡池抽卡紀錄
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-white/[0.02] text-slate-400">
+                <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
                   <tr>
-                    <th className="px-4 py-2.5">會員 UID</th>
-                    <th className="px-4 py-2.5 text-right">單抽價</th>
-                    <th className="px-4 py-2.5 text-right">抽數</th>
-                    <th className="px-4 py-2.5 text-right">消費總額</th>
-                    <th className="px-4 py-2.5 text-right">中 A 賞</th>
-                    <th className="px-4 py-2.5 text-right">累積能量</th>
+                    <th className="px-4 py-2.5 font-semibold">會員 UID</th>
+                    <th className="px-4 py-2.5 font-semibold text-right">單抽價</th>
+                    <th className="px-4 py-2.5 font-semibold text-right">抽數</th>
+                    <th className="px-4 py-2.5 font-semibold text-right">消費總額</th>
+                    <th className="px-4 py-2.5 font-semibold text-right">中 A 賞</th>
+                    <th className="px-4 py-2.5 font-semibold text-right">回饋 P+</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06]">
+                <tbody className="divide-y divide-slate-100">
                   {recentDraws.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                        尚無許願卡包抽卡紀錄
+                        尚無自選卡池抽卡紀錄
                       </td>
                     </tr>
                   ) : (
                     recentDraws.map((row) => (
-                      <tr key={row.id} className="hover:bg-white/[0.02]">
-                        <td className="px-4 py-2.5 font-mono text-slate-300">{row.uid.slice(0, 12)}...</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums">{row.singlePrice.toLocaleString()}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums">{row.drawCount}</td>
-                        <td className="px-4 py-2.5 text-right text-amber-200 tabular-nums">
+                      <tr key={row.id} className="hover:bg-slate-50/80">
+                        <td className="px-4 py-2.5 font-mono text-slate-600">{row.uid.slice(0, 12)}...</td>
+                        <td className="px-4 py-2.5 text-right font-mono text-slate-700 tabular-nums">{row.singlePrice.toLocaleString()}</td>
+                        <td className="px-4 py-2.5 text-right font-mono text-slate-700 tabular-nums">{row.drawCount}</td>
+                        <td className="px-4 py-2.5 text-right font-mono font-bold text-slate-900 tabular-nums">
                           {row.totalCost.toLocaleString()}
                         </td>
-                        <td className="px-4 py-2.5 text-right tabular-nums">
+                        <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                           {row.aHits > 0 ? (
-                            <span className="text-emerald-400 font-bold">{row.aHits}</span>
+                            <span className="text-emerald-700 font-bold">{row.aHits}</span>
                           ) : (
-                            '0'
+                            <span className="text-slate-400">0</span>
                           )}
                         </td>
-                        <td className="px-4 py-2.5 text-right text-cyan-300 tabular-nums">
+                        <td className="px-4 py-2.5 text-right font-mono font-semibold text-amber-700 tabular-nums">
                           +{row.totalEnergyGained.toLocaleString()}
                         </td>
                       </tr>

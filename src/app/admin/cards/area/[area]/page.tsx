@@ -16,6 +16,7 @@ import {
   removeAdminCardsFromCache,
   invalidateAdminCardsCache,
 } from '@/lib/admin-cards-cache';
+import { getActiveDrawPoolCardIds } from '@/lib/admin-inventory-utils';
 import {
   computeNextSequentialInventoryCode,
   findDuplicateInMemory,
@@ -160,12 +161,12 @@ function formatCardDateBadge(createdAt: any) {
 const SPORT_CATEGORIES = ["全部", "籃球", "棒球", "足球", "美足", "Marvel", "Disney", "女孩卡", "女優", "TCG", "其他"];
 
 const AREA_NAMES: Record<string, string> = {
-    'draw': '抽卡區域',
-    'wish-pack': '許願卡包區域',
+    'draw': '一番賞卡池資產',
+    'wish-pack': '自選卡池資產',
     'betting': '拼卡區域',
     'lucky-bag': '福袋區域',
     'group-break': '團拆區域',
-    'all': '全部卡片',
+    'all': '全部卡片資產庫',
 };
 
 function BulkUploadDialog({ area, onComplete }: { area: string, onComplete: (count: number) => void }) {
@@ -621,10 +622,20 @@ export default function CardAreaManagementPage() {
         if (cancelled || !json?.success) return;
         const ids = new Set<string>();
         (Array.isArray(json.catalog) ? json.catalog : []).forEach((c: any) => {
-          if (c?.sourceCardId) ids.add(String(c.sourceCardId));
+          if (c?.sourceCardId && c.isActive && Number(c.stock || 0) > 0 && !c.occupiedByDrawPool) {
+            ids.add(String(c.sourceCardId));
+          }
         });
         (Array.isArray(json.sharedPools) ? json.sharedPools : []).forEach((s: any) => {
-          if (s?.sourceCardId) ids.add(String(s.sourceCardId));
+          if (
+            s?.sourceCardId &&
+            s.isActive &&
+            !s.isPoints &&
+            !s.occupiedByDrawPool &&
+            (Number(s.stock ?? 0) === -1 || Number(s.stock || 0) > 0)
+          ) {
+            ids.add(String(s.sourceCardId));
+          }
         });
         setWishPackSourceIds(ids);
       } catch {
@@ -656,19 +667,8 @@ export default function CardAreaManagementPage() {
     const allCardIdSet = new Set(allCards.map(c => c.id));
 
     if (area === 'draw') {
-        const ids = new Set<string>();
-        cardPools?.forEach((p: any) => {
-            p.cards?.forEach((c: any) => {
-                if (c?.cardId && allCardIdSet.has(c.cardId)) ids.add(c.cardId);
-            });
-            p.kujiTickets?.forEach((t: any) => {
-                if (t?.cardId && allCardIdSet.has(t.cardId)) ids.add(t.cardId);
-            });
-            if (p.lastPrizeCardId && allCardIdSet.has(p.lastPrizeCardId)) {
-                ids.add(p.lastPrizeCardId);
-            }
-        });
-        cards = cards.filter(c => ids.has(c.id!));
+        const activeDrawIds = getActiveDrawPoolCardIds(cardPools);
+        cards = cards.filter(c => c.id && activeDrawIds.has(c.id));
     } else if (area === 'betting') {
         const ids = new Set<string>();
         bettingItems?.forEach(i => i.allCardIds?.forEach(id => {
@@ -690,7 +690,8 @@ export default function CardAreaManagementPage() {
         cards = cards.filter(c => c.source === 'group-break');
     } else if (area === 'wish-pack') {
         if (wishPackSourceIds) {
-            cards = cards.filter(c => c.id && wishPackSourceIds.has(c.id));
+            const activeDrawIds = getActiveDrawPoolCardIds(cardPools);
+            cards = cards.filter(c => c.id && wishPackSourceIds.has(c.id) && !activeDrawIds.has(c.id));
         } else {
             cards = [];
         }

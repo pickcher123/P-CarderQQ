@@ -65,64 +65,30 @@ import { isSuperAdminEmail } from "@/hooks/use-is-admin";
 const WIPE_CONFIRM_PHRASE = 'CONFIRM-WIPE';
 
 const QUICK_ACTIONS = [
-  { 
-    label: '新增卡片資產', 
-    desc: '單張或批量上傳卡牌', 
-    href: '/admin/cards/area/all', 
-    icon: Plus, 
-    accent: 'border-blue-200 text-blue-600 bg-blue-50/50 hover:bg-blue-50' 
-  },
-  { 
-    label: '出貨訂單審核', 
-    desc: '檢視待發貨與物流單', 
-    href: '/admin/shipping', 
-    icon: Truck, 
-    accent: 'border-amber-200 text-amber-600 bg-amber-50/50 hover:bg-amber-50' 
-  },
-  { 
-    label: '雙向站內信箱', 
-    desc: '查看玩家回報與派發通知', 
-    href: '/admin/announcements', 
-    icon: Megaphone, 
-    accent: 'border-purple-200 text-purple-600 bg-purple-50/50 hover:bg-purple-50' 
-  },
-  { 
-    label: '營業報表分析', 
-    desc: '營收流水與毛利統計', 
-    href: '/admin/reports', 
-    icon: BarChartHorizontal, 
-    accent: 'border-emerald-200 text-emerald-600 bg-emerald-50/50 hover:bg-emerald-50' 
-  },
-];
-
-const CORE_MODULES = [
   {
-    category: '遊戲與卡池',
-    items: [
-      { label: '上傳卡片', desc: '卡片上傳與正反面裁切', href: '/admin/cards/scanner', icon: Plus },
-      { label: '卡片總管', desc: '全站卡牌資產管理', href: '/admin/cards', icon: Archive },
-      { label: '抽卡管理', desc: '轉蛋卡池機率配置', href: '/admin/card-pools', icon: Package },
-      { label: '許願卡包', desc: 'Wish Pack A 賞與共用池管理', href: '/admin/wish-pack', icon: Sparkles },
-    ]
+    label: 'AI 上架建檔',
+    desc: '掃描裁切與自動入庫',
+    href: '/admin/cards/scanner',
+    icon: Plus,
   },
   {
-    category: '數據與財務',
-    items: [
-      { label: '風險控管', desc: '全站 RTP、毛利率與玩家盈虧排行', href: '/admin/risk-control', icon: ShieldAlert },
-      { label: '業務專區', desc: '業務業績、寄售分潤與電子合約', href: '/admin/agents', icon: Handshake },
-      { label: '交易流水', desc: '點數消費與轉點紀錄', href: '/admin/orders', icon: FileText },
-      { label: '儲值審核', desc: '金流儲值審核管理', href: '/admin/deposits', icon: Archive },
-    ]
+    label: '出貨審核',
+    desc: '填寫物流單號與發貨',
+    href: '/admin/shipping',
+    icon: Truck,
   },
   {
-    category: '行銷與運營',
-    items: [
-      { label: '卡展行事曆', desc: '線下卡展活動日程與區域', href: '/admin/card-exhibitions', icon: Calendar },
-      { label: '消息管理', desc: '最新消息與版本公告', href: '/admin/news', icon: FileText },
-      { label: '站內信管理', desc: '雙向站內信與會員來信', href: '/admin/announcements', icon: Megaphone },
-      { label: '出貨管理', desc: '實體卡片寄送與物流追蹤', href: '/admin/shipping', icon: Truck },
-    ]
-  }
+    label: '玩家來信',
+    desc: '檢視來信與派發通知',
+    href: '/admin/announcements',
+    icon: Megaphone,
+  },
+  {
+    label: '營收與風控',
+    desc: '毛利、RTP 與盈虧監控',
+    href: '/admin/risk-control',
+    icon: BarChartHorizontal,
+  },
 ];
 
 function BetaWipeDialog() {
@@ -615,383 +581,259 @@ export default function AdminDashboardPage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Executive Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">營運總覽控制台</h1>
-            <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-              {getAppVersionFromSystem(systemConfig)}
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-500">
-            全站會員、卡牌庫存、玩法模組與核心操作集中監控。
-          </p>
+    <div className="space-y-5">
+      {/* 1. 極簡頂部標題列 */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">營運總覽</h1>
+          <span className="text-[11px] font-mono font-semibold text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
+            {getAppVersionFromSystem(systemConfig)}
+          </span>
+          <span className="hidden sm:inline text-xs text-slate-400">
+            台灣時間 00:00 起即時統計
+          </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={isLoadingCounts}
-            onClick={() => setRefreshTick((v) => v + 1)}
-            className="h-8 text-xs font-medium rounded-lg border-slate-200 cursor-pointer"
-            title="重新整理今日即時戰情與 KPI"
-          >
-            <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5 text-slate-500", isLoadingCounts && "animate-spin")} />
-            {lastRefreshedAt ? `更新 (${lastRefreshedAt})` : '重新整理'}
-          </Button>
-          <Button asChild variant="outline" size="sm" className="h-8 text-xs font-medium rounded-lg border-slate-200">
-            <Link href="/admin/reports">
-              <BarChartHorizontal className="mr-1.5 h-3.5 w-3.5 text-slate-500" />
-              營運報表
-            </Link>
-          </Button>
-          <Button asChild size="sm" className="h-8 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 shadow-sm">
-            <Link href="/">
-              <Home className="mr-1.5 h-3.5 w-3.5" />
-              返回前台首頁
-            </Link>
-          </Button>
-        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isLoadingCounts}
+          onClick={() => setRefreshTick((v) => v + 1)}
+          className="h-8 text-xs font-medium rounded-lg border-slate-200 bg-white hover:bg-slate-50 cursor-pointer"
+          title="重新整理今日即時數據"
+        >
+          <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5 text-slate-500", isLoadingCounts && "animate-spin")} />
+          {lastRefreshedAt ? `已更新 ${lastRefreshedAt}` : '重新整理'}
+        </Button>
       </div>
 
-      {/* 🚧 Maintenance Warning Banner (當維護中開啟時置頂高亮警示) */}
+      {/* 全站維護中警示條（僅於開啟維護時出現） */}
       {systemConfig?.maintenance?.enabled && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl bg-amber-500/15 border-2 border-amber-500/80 text-amber-950 text-xs shadow-md gap-3 animate-pulse">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center shrink-0 shadow-sm">
-              <ShieldAlert className="h-5 w-5 fill-slate-950 text-amber-400" />
+            <div className="h-8 w-8 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0">
+              <ShieldAlert className="h-4 w-4" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="font-black text-amber-950 text-sm">【全站維護中】目前前台已全面對外封鎖</span>
-                <span className="bg-amber-500 text-slate-950 font-black text-[10px] px-2 py-0.5 rounded-full">
-                  一般訪客僅能看見維護畫面
-                </span>
-              </div>
-              <p className="text-amber-900 text-xs mt-0.5 font-medium">
-                標題：「{systemConfig.maintenance.title || '系統例行維護升級中'}」
-                {systemConfig.maintenance.estimatedEndTime && ` · 預計恢復時間：${systemConfig.maintenance.estimatedEndTime}`}
+              <span className="font-bold text-sm text-amber-950">全站維護模式開啟中（前台已對外封鎖）</span>
+              <p className="text-amber-800 text-xs mt-0.5">
+                {systemConfig.maintenance.title || '系統例行維護升級中'}
+                {systemConfig.maintenance.estimatedEndTime && ` · 預計恢復：${systemConfig.maintenance.estimatedEndTime}`}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Button
-              size="sm"
-              onClick={() => handleToggleMaintenance(false)}
-              className="bg-amber-600 hover:bg-amber-700 text-white font-black text-xs h-8 px-4 rounded-lg shadow-sm cursor-pointer"
-            >
-              一鍵解除維護，開放前台訪問
-            </Button>
-          </div>
+          <Button
+            size="sm"
+            onClick={() => handleToggleMaintenance(false)}
+            className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs h-8 px-3.5 rounded-lg shrink-0 cursor-pointer"
+          >
+            解除維護
+          </Button>
         </div>
       )}
 
-      {/* 今日即時戰情中心 (Today Live Snapshot) */}
-      <div className="rounded-2xl bg-slate-950 text-white p-4 sm:p-5 border border-slate-800 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            <h2 className="text-xs sm:text-sm font-black tracking-wide text-white">今日營運即時快報</h2>
-            <span className="text-[10px] font-semibold text-slate-400 bg-white/5 border border-white/10 px-2 py-0.5 rounded-full">
-              台灣時間 00:00 起
-            </span>
-          </div>
-          <Link
-            href="/admin/risk-control"
-            className="text-[11px] font-bold text-amber-300 hover:text-amber-200 flex items-center gap-1 transition-colors"
-          >
-            <span>查看即時風控與毛利</span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </Link>
+      {/* 單一統一「待辦事項」橫條（有待處理才顯示，零重複橫幅） */}
+      {(pendingCount > 0 || unreadMessages > 0 || unresolvedAlerts > 0 || lowStockPools.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white border border-amber-200/90 px-4 py-2.5">
+          <span className="text-xs font-bold text-amber-800 mr-1 flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-amber-500" />
+            待辦提醒
+          </span>
+          {pendingCount > 0 && (
+            <Link
+              href="/admin/shipping"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-semibold transition-colors tabular-nums"
+            >
+              <Truck className="h-3.5 w-3.5 text-amber-600" />
+              <span>待出貨 {pendingCount} 筆</span>
+            </Link>
+          )}
+          {unreadMessages > 0 && (
+            <Link
+              href="/admin/announcements"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 text-xs font-semibold transition-colors tabular-nums"
+            >
+              <Mail className="h-3.5 w-3.5 text-rose-600" />
+              <span>未讀來信 {unreadMessages} 封</span>
+            </Link>
+          )}
+          {unresolvedAlerts > 0 && (
+            <Link
+              href="/admin/alerts"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 text-xs font-semibold transition-colors tabular-nums"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
+              <span>異常預警 {unresolvedAlerts} 則</span>
+            </Link>
+          )}
+          {lowStockPools.slice(0, 2).map((pool) => (
+            <Link
+              key={pool.id}
+              href="/admin/card-pools"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors tabular-nums"
+            >
+              <Flame className="h-3.5 w-3.5 text-amber-600" />
+              <span>{pool.name} 剩 {pool.remaining}/{pool.total}</span>
+            </Link>
+          ))}
         </div>
+      )}
 
+      {/* 2. 核心數據區：4 張統一白底即時卡片 + 1 條全站資產摘要列（告別黑底跳痛與重複卡片） */}
+      <div className="space-y-3">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <Link
             href="/admin/deposits"
-            className="rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 p-3.5 transition-colors group"
+            className="rounded-xl bg-white border border-slate-200/90 hover:border-slate-300 p-4 transition-colors group"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-400">今日已入帳儲值</span>
-              <Gem className="h-4 w-4 text-emerald-400" />
+              <span className="text-xs font-semibold text-slate-500">今日入帳儲值</span>
+              <Gem className="h-4 w-4 text-emerald-600" />
             </div>
             {isLoadingCounts ? (
-              <Skeleton className="h-7 w-24 mt-1.5 bg-white/10" />
+              <Skeleton className="h-7 w-24 mt-2" />
             ) : (
-              <p className="text-xl sm:text-2xl font-black font-mono text-emerald-300 tabular-nums mt-1">
+              <p className="text-2xl font-bold font-mono text-slate-900 tabular-nums mt-1.5">
                 +{todayStats.depositAmount.toLocaleString()}
               </p>
             )}
-            <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
+            <p className="text-xs text-slate-500 mt-1 tabular-nums">
               今日 {todayStats.depositCount} 筆完成入帳
             </p>
           </Link>
 
           <Link
             href="/admin/orders"
-            className="rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 p-3.5 transition-colors group"
+            className="rounded-xl bg-white border border-slate-200/90 hover:border-slate-300 p-4 transition-colors group"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-400">今日抽卡流水</span>
-              <Activity className="h-4 w-4 text-amber-300" />
+              <span className="text-xs font-semibold text-slate-500">今日抽卡流水</span>
+              <Activity className="h-4 w-4 text-amber-600" />
             </div>
             {isLoadingCounts ? (
-              <Skeleton className="h-7 w-24 mt-1.5 bg-white/10" />
+              <Skeleton className="h-7 w-24 mt-2" />
             ) : (
-              <p className="text-xl sm:text-2xl font-black font-mono text-amber-200 tabular-nums mt-1">
+              <p className="text-2xl font-bold font-mono text-slate-900 tabular-nums mt-1.5">
                 {todayStats.gameRevenue.toLocaleString()}
               </p>
             )}
-            <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
-              今日共 {todayStats.drawCount} 筆遊戲消費
+            <p className="text-xs text-slate-500 mt-1 tabular-nums">
+              今日 {todayStats.drawCount} 筆消費
             </p>
           </Link>
 
           <Link
             href="/admin/users"
-            className="rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 p-3.5 transition-colors group"
+            className="rounded-xl bg-white border border-slate-200/90 hover:border-slate-300 p-4 transition-colors group"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-400">今日新增會員</span>
-              <UserPlus className="h-4 w-4 text-sky-400" />
+              <span className="text-xs font-semibold text-slate-500">今日新增會員</span>
+              <UserPlus className="h-4 w-4 text-slate-500" />
             </div>
             {isLoadingCounts ? (
-              <Skeleton className="h-7 w-16 mt-1.5 bg-white/10" />
+              <Skeleton className="h-7 w-16 mt-2" />
             ) : (
-              <p className="text-xl sm:text-2xl font-black font-mono text-white tabular-nums mt-1">
+              <p className="text-2xl font-bold font-mono text-slate-900 tabular-nums mt-1.5">
                 +{todayStats.newUsersCount}
               </p>
             )}
-            <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
-              全站累積 {totalUsers.toLocaleString()} 位會員
+            <p className="text-xs text-slate-500 mt-1 tabular-nums">
+              總計 {totalUsers.toLocaleString()} 位會員
             </p>
           </Link>
 
           <Link
-            href="/admin/announcements"
+            href="/admin/shipping"
             className={cn(
-              "rounded-xl border p-3.5 transition-colors group",
-              unreadMessages > 0
-                ? "bg-rose-500/15 hover:bg-rose-500/20 border-rose-400/40"
-                : "bg-white/[0.05] hover:bg-white/[0.09] border-white/10"
+              "rounded-xl border p-4 transition-colors group",
+              pendingCount > 0
+                ? "bg-amber-50/40 border-amber-300/90 hover:border-amber-400"
+                : "bg-white border-slate-200/90 hover:border-slate-300"
             )}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-300">未讀玩家來信</span>
-              <Mail className={cn("h-4 w-4", unreadMessages > 0 ? "text-rose-400" : "text-slate-400")} />
+              <span className="text-xs font-semibold text-slate-500">待出貨訂單</span>
+              <Truck className={cn("h-4 w-4", pendingCount > 0 ? "text-amber-600" : "text-slate-400")} />
             </div>
-            {isLoadingCounts ? (
-              <Skeleton className="h-7 w-16 mt-1.5 bg-white/10" />
+            {isLoadingOrders ? (
+              <Skeleton className="h-7 w-16 mt-2" />
             ) : (
-              <p className={cn("text-xl sm:text-2xl font-black font-mono tabular-nums mt-1", unreadMessages > 0 ? "text-rose-300" : "text-white")}>
-                {unreadMessages}
+              <p className={cn("text-2xl font-bold font-mono tabular-nums mt-1.5", pendingCount > 0 ? "text-amber-700" : "text-slate-900")}>
+                {pendingCount}
               </p>
             )}
-            <p className="text-[11px] text-slate-400 mt-1">
-              {unreadMessages > 0 ? '點擊立即前往回覆 →' : '目前皆已回覆完成'}
+            <p className={cn("text-xs mt-1", pendingCount > 0 ? "text-amber-700 font-semibold" : "text-slate-500")}>
+              {pendingCount > 0 ? '點擊立即審核發貨 →' : '目前皆已完成出貨'}
             </p>
           </Link>
         </div>
 
-        {/* 今日待辦提醒條（待出貨／未讀信／異常／快完售卡池） */}
-        {(pendingCount > 0 || unreadMessages > 0 || unresolvedAlerts > 0 || lowStockPools.length > 0) && (
-          <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-bold text-slate-400 mr-1">今日待辦：</span>
-            {pendingCount > 0 && (
-              <Link
-                href="/admin/shipping"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/35 text-amber-200 text-[11px] font-bold transition-colors tabular-nums"
-              >
-                <Truck className="h-3 w-3" />
-                <span>{pendingCount} 筆待出貨</span>
-              </Link>
+        {/* 精簡全站狀態摘要列（1 條整合在庫卡牌、卡池數、自選 A 賞與未讀來信） */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 rounded-xl bg-white border border-slate-200/90 overflow-hidden">
+          <Link href="/admin/cards" className="px-4 py-3 hover:bg-slate-50/80 transition-colors flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-500 font-medium">在庫卡牌</span>
+            {isLoadingCards ? (
+              <Skeleton className="h-4 w-16" />
+            ) : (
+              <span className="text-xs font-bold font-mono text-slate-900 tabular-nums">
+                {cardsInStock.toLocaleString()} / {totalCards.toLocaleString()}
+              </span>
             )}
-            {unreadMessages > 0 && (
-              <Link
-                href="/admin/announcements"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-[11px] font-bold transition-colors tabular-nums"
-              >
-                <Mail className="h-3 w-3" />
-                <span>{unreadMessages} 封玩家未讀信</span>
-              </Link>
-            )}
-            {unresolvedAlerts > 0 && (
-              <Link
-                href="/admin/alerts"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-[11px] font-bold transition-colors tabular-nums"
-              >
-                <AlertTriangle className="h-3 w-3" />
-                <span>{unresolvedAlerts} 則未處理異常</span>
-              </Link>
-            )}
-            {lowStockPools.slice(0, 3).map((pool) => (
-              <Link
-                key={pool.id}
-                href="/admin/card-pools"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 border border-orange-400/35 text-orange-200 text-[11px] font-bold transition-colors tabular-nums"
-              >
-                <Flame className="h-3 w-3" />
-                <span>{pool.name} 剩 {pool.remaining}/{pool.total} ({pool.pct}%)</span>
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
+          </Link>
 
-      {/* Action Notice (Pending Shipping Orders) */}
-      {pendingCount > 0 && (
-        <div className="flex items-center justify-between p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 text-xs">
-          <div className="flex items-center gap-2.5">
-            <div className="h-6 w-6 rounded-md bg-amber-200/60 flex items-center justify-center shrink-0">
-              <Truck className="h-3.5 w-3.5 text-amber-700" />
-            </div>
-            <div>
-              <span className="font-bold">待處理提醒：</span>
-              <span>目前有 <strong className="font-bold text-amber-950 underline">{pendingCount}</strong> 筆實體出貨訂單等待填寫物流單號與發貨。</span>
-            </div>
-          </div>
-          <Button asChild size="sm" variant="outline" className="h-7 text-xs font-semibold bg-white border-amber-300 text-amber-900 hover:bg-amber-100/60 rounded-md shrink-0 ml-3">
-            <Link href="/admin/shipping">
-              即刻審核出貨 →
-            </Link>
-          </Button>
+          <Link href="/admin/card-pools" className="px-4 py-3 hover:bg-slate-50/80 transition-colors flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-500 font-medium">一番賞卡池</span>
+            {isLoadingCardPools ? (
+              <Skeleton className="h-4 w-12" />
+            ) : (
+              <span className="text-xs font-bold font-mono text-slate-900 tabular-nums">
+                {activePoolsCount} 個在線
+              </span>
+            )}
+          </Link>
+
+          <Link href="/admin/wish-pack" className="px-4 py-3 hover:bg-slate-50/80 transition-colors flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-500 font-medium">自選 A 賞卡</span>
+            {isLoadingWishCards ? (
+              <Skeleton className="h-4 w-12" />
+            ) : (
+              <span className="text-xs font-bold font-mono text-slate-900 tabular-nums">
+                {wishCardsCount} 張
+              </span>
+            )}
+          </Link>
+
+          <Link href="/admin/announcements" className="px-4 py-3 hover:bg-slate-50/80 transition-colors flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-500 font-medium">未讀玩家來信</span>
+            {isLoadingCounts ? (
+              <Skeleton className="h-4 w-10" />
+            ) : (
+              <span className={cn("text-xs font-bold font-mono tabular-nums", unreadMessages > 0 ? "text-rose-600" : "text-slate-900")}>
+                {unreadMessages} 封
+              </span>
+            )}
+          </Link>
         </div>
-      )}
-
-      {/* 4 Core KPI Highlights */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <Link href="/admin/users" className="block group">
-          <Card className="border-slate-200/90 shadow-xs bg-white rounded-xl hover:border-slate-300 hover:shadow-sm transition-all h-full">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-2">
-              <span className="text-xs font-bold text-slate-500">會員規模</span>
-              <div className="h-8 w-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-                <Users className="h-4 w-4" />
-              </div>
-            </CardHeader>
-            <CardContent className="p-4 pt-0">
-              {isLoadingUsers ? (
-                <Skeleton className="h-7 w-20 my-1" />
-              ) : (
-                <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
-                  {totalUsers.toLocaleString()}
-                </div>
-              )}
-              <div className="text-xs text-slate-500 mt-1 flex items-center gap-1.5 tabular-nums">
-                <span>{adminUsers} 位管理人員</span>
-                <span aria-hidden="true">·</span>
-                <span className="text-emerald-600 font-semibold">持續成長</span>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/admin/cards" className="block group">
-          <Card className="border-slate-200/90 shadow-xs bg-white rounded-xl hover:border-slate-300 hover:shadow-sm transition-all h-full">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-2">
-              <span className="text-xs font-bold text-slate-500">在庫卡牌</span>
-              <div className="h-8 w-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                <Archive className="h-4 w-4" />
-              </div>
-            </CardHeader>
-            <CardContent className="p-4 pt-0">
-              {isLoadingCards ? (
-                <Skeleton className="h-7 w-20 my-1" />
-              ) : (
-                <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
-                  {cardsInStock.toLocaleString()}
-                </div>
-              )}
-              <div className="text-xs text-slate-500 mt-1 flex items-center gap-1.5 tabular-nums">
-                <span>總建檔 {totalCards} 張</span>
-                <span aria-hidden="true">·</span>
-                <span>在庫率 {totalCards > 0 ? Math.round((cardsInStock / totalCards) * 100) : 0}%</span>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/admin/shipping" className="block group">
-          <Card className={cn(
-            "border-slate-200/90 shadow-xs bg-white rounded-xl hover:shadow-sm transition-all h-full",
-            pendingCount > 0 ? "border-amber-300/90 bg-amber-50/25 hover:border-amber-400" : "hover:border-slate-300"
-          )}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-2">
-              <span className="text-xs font-bold text-slate-500">待出貨訂單</span>
-              <div className={cn(
-                "h-8 w-8 rounded-lg flex items-center justify-center",
-                pendingCount > 0 ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-500"
-              )}>
-                <Truck className="h-4 w-4" />
-              </div>
-            </CardHeader>
-            <CardContent className="p-4 pt-0">
-              {isLoadingOrders ? (
-                <Skeleton className="h-7 w-16 my-1" />
-              ) : (
-                <div className={cn("text-2xl font-bold font-mono tabular-nums", pendingCount > 0 ? "text-amber-700" : "text-slate-900")}>
-                  {pendingCount}
-                </div>
-              )}
-              <div className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
-                {pendingCount > 0 ? (
-                  <span className="text-amber-700 font-semibold">點擊立即審核出貨</span>
-                ) : (
-                  <span className="text-slate-500">已全數完成發貨審核</span>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/admin/card-pools" className="block group">
-          <Card className="border-slate-200/90 shadow-xs bg-white rounded-xl hover:border-slate-300 hover:shadow-sm transition-all h-full">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-2">
-              <span className="text-xs font-bold text-slate-500">在線玩法專案</span>
-              <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <Package className="h-4 w-4" />
-              </div>
-            </CardHeader>
-            <CardContent className="p-4 pt-0">
-              {isLoadingCardPools || isLoadingWishCards ? (
-                <Skeleton className="h-7 w-20 my-1" />
-              ) : (
-                <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
-                  {activePoolsCount}
-                </div>
-              )}
-              <div className="text-xs text-slate-500 mt-1 flex items-center gap-1.5 tabular-nums">
-                <span>{activePoolsCount} 個抽卡池</span>
-                <span aria-hidden="true">·</span>
-                <span>{wishCardsCount} 張許願 A 賞</span>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
       </div>
 
-      {/* Quick Action Bar */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      {/* 3. 常用快捷入口（4 張統一中性白底卡片，零花俏漸層） */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {QUICK_ACTIONS.map((action) => {
           const Icon = action.icon;
           return (
             <Link
               key={action.label}
               href={action.href}
-              className={cn(
-                "p-3.5 rounded-xl border bg-white shadow-2xs hover:shadow-sm transition-all flex items-center gap-3 group",
-                action.accent
-              )}
+              className="p-3.5 rounded-xl border border-slate-200/90 bg-white hover:border-slate-300 hover:bg-slate-50/50 transition-colors flex items-center gap-3 group"
             >
-              <div className="h-9 w-9 rounded-xl bg-white shadow-2xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <div className="h-9 w-9 rounded-lg bg-slate-100 group-hover:bg-slate-900 text-slate-600 group-hover:text-amber-400 flex items-center justify-center shrink-0 transition-colors">
                 <Icon className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-1">
                   <h3 className="text-[13px] font-bold text-slate-900 truncate">{action.label}</h3>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity shrink-0" />
+                  <ArrowUpRight className="h-3.5 w-3.5 text-slate-300 group-hover:text-slate-600 transition-colors shrink-0" />
                 </div>
                 <p className="text-[11px] text-slate-500 truncate mt-0.5">{action.desc}</p>
               </div>
@@ -1000,37 +842,31 @@ export default function AdminDashboardPage() {
         })}
       </div>
 
-      {/* Main Tabbed Management Center */}
-      <Tabs defaultValue="modules" className="space-y-4">
-        <TabsList className="bg-slate-100/90 p-1 rounded-lg border border-slate-200/80 flex-wrap">
-          <TabsTrigger value="modules" className="rounded-md text-xs font-semibold data-[state=active]:bg-white data-[state=active]:shadow-xs px-3.5 py-1.5">
-            功能模組導覽
+      {/* 4. 站台快速設定（精簡為 3 頁籤，移除與左側選單重複的「功能模組導覽」） */}
+      <Tabs defaultValue="controls" className="space-y-4">
+        <TabsList className="bg-slate-100 p-1 rounded-xl border border-slate-200/80 flex-wrap h-auto">
+          <TabsTrigger value="controls" className="rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:shadow-xs px-3.5 py-1.5 cursor-pointer">
+            前台開關與公告
           </TabsTrigger>
           <TabsTrigger 
             value="maintenance" 
             className={cn(
-              "rounded-md text-xs font-bold data-[state=active]:bg-white data-[state=active]:shadow-xs px-3.5 py-1.5 flex items-center gap-1.5",
-              maintenanceEnabled ? "text-amber-700 bg-amber-50/80 data-[state=active]:text-amber-800" : "text-slate-700"
+              "rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:shadow-xs px-3.5 py-1.5 flex items-center gap-1.5 cursor-pointer",
+              maintenanceEnabled ? "text-amber-800 bg-amber-50 data-[state=active]:text-amber-900" : "text-slate-700"
             )}
           >
             <Wrench className="w-3.5 h-3.5 text-amber-600" />
             <span>全站維護模式</span>
             {maintenanceEnabled && (
-              <span className="h-2 w-2 rounded-full bg-amber-500 animate-ping ml-0.5" />
+              <span className="h-2 w-2 rounded-full bg-amber-500 ml-0.5" />
             )}
           </TabsTrigger>
-          <TabsTrigger value="flags" className="rounded-md text-xs font-semibold data-[state=active]:bg-white data-[state=active]:shadow-xs px-3.5 py-1.5">
-            前台模組開關
-          </TabsTrigger>
-          <TabsTrigger value="announcement" className="rounded-md text-xs font-semibold data-[state=active]:bg-white data-[state=active]:shadow-xs px-3.5 py-1.5">
-            首頁公告維護
-          </TabsTrigger>
-          <TabsTrigger value="system" className="rounded-md text-xs font-semibold data-[state=active]:bg-white data-[state=active]:shadow-xs px-3.5 py-1.5">
-            系統資訊與安全
+          <TabsTrigger value="system" className="rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:shadow-xs px-3.5 py-1.5 cursor-pointer">
+            版本與系統安全
           </TabsTrigger>
         </TabsList>
 
-        {/* Tab 0: Maintenance Mode (全站維護模式專屬管理) */}
+        {/* Tab 2: Maintenance Mode (全站維護模式專屬管理) */}
         <TabsContent value="maintenance" className="space-y-4">
           <Card className="border-amber-200/90 shadow-xs bg-white rounded-xl overflow-hidden">
             <CardHeader className="p-5 pb-3 border-b border-amber-100 bg-amber-50/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1211,107 +1047,32 @@ export default function AdminDashboardPage() {
           </Card>
         </TabsContent>
 
-        {/* Tab 1: Module Jump Grid */}
-        <TabsContent value="modules" className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {CORE_MODULES.map((group) => (
-              <Card key={group.category} className="border-slate-200/90 shadow-xs bg-white rounded-xl">
-                <CardHeader className="p-4 pb-2.5 border-b border-slate-100">
-                  <CardTitle className="text-xs font-bold tracking-wider text-slate-600">
-                    {group.category}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-3 space-y-1">
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 text-slate-700 hover:text-slate-950 transition-colors group"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="h-8 w-8 rounded-lg bg-slate-100 group-hover:bg-white border border-transparent group-hover:border-slate-200 flex items-center justify-center shrink-0 transition-colors">
-                            <Icon className="h-4 w-4 text-slate-600 group-hover:text-slate-900" />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-[13px] font-bold truncate leading-tight">{item.label}</p>
-                            <p className="text-[11px] text-slate-500 truncate mt-0.5">{item.desc}</p>
-                          </div>
-                        </div>
-                        <ArrowUpRight className="h-3.5 w-3.5 text-slate-300 group-hover:text-slate-700 shrink-0 ml-2" />
-                      </Link>
-                    );
-                  })}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </TabsContent>
-
-        {/* Tab 2: Feature Flags */}
-        <TabsContent value="flags" className="space-y-4">
-          {/* 置頂全站維護模式快捷條 */}
-          <div className={cn(
-            "p-4 rounded-xl border flex items-center justify-between gap-4 transition-colors shadow-2xs",
-            maintenanceEnabled ? "bg-amber-50 border-amber-300 text-amber-950" : "bg-white border-slate-200"
-          )}>
-            <div className="flex items-center gap-3">
-              <div className={cn(
-                "h-9 w-9 rounded-lg flex items-center justify-center shrink-0 shadow-2xs",
-                maintenanceEnabled ? "bg-amber-500 text-slate-950 font-bold" : "bg-slate-100 text-slate-600"
-              )}>
-                <Wrench className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-xs font-black text-slate-900">【全站最高層級】網頁正在維護中模式</h3>
-                  <span className={cn(
-                    "text-[10px] px-2 py-0.5 rounded-full font-black",
-                    maintenanceEnabled ? "bg-amber-500 text-slate-950 animate-pulse" : "bg-slate-100 text-slate-500"
-                  )}>
-                    {maintenanceEnabled ? "維護中 (全站對外封鎖)" : "正常營運中"}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  開啟後，外部訪客造訪任何網址均只會看到維護中頁面，無法瀏覽卡池或使用功能。
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <Switch
-                checked={maintenanceEnabled}
-                onCheckedChange={handleToggleMaintenance}
-                className="data-[state=checked]:bg-amber-500"
-              />
-            </div>
-          </div>
+        {/* Tab 1: 前台玩法模組開關 ＋ 首頁跑馬燈公告（整合於同一頁，免來回切頁籤） */}
+        <TabsContent value="controls" className="space-y-4">
           <Card className="border-slate-200/90 shadow-xs bg-white rounded-xl">
-            <CardHeader className="p-5 pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-emerald-600"/> 前台各玩法模組運行開關
-                </CardTitle>
-                <CardDescription className="text-xs text-slate-500 mt-0.5">
-                  即時啟用或暫停前台個別玩法與活動入口，變更即刻同步全站。
-                </CardDescription>
-              </div>
+            <CardHeader className="p-4 pb-3 border-b border-slate-100">
+              <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-emerald-600" /> 前台玩法模組開關
+              </CardTitle>
+              <CardDescription className="text-xs text-slate-500 mt-0.5">
+                即時啟用或暫停前台各玩法與活動入口，變更立即生效。
+              </CardDescription>
             </CardHeader>
-            <CardContent className="p-5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <CardContent className="p-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {[
-                  { label: '抽卡轉蛋池', flag: 'isDrawEnabled', desc: '控制全站轉蛋抽卡', defaultVal: true },
-                  { label: 'Wish Pack 許願包', flag: 'isWishPackEnabled', desc: '自選大獎許願卡包專區', defaultVal: true },
+                  { label: '一番賞抽卡池', flag: 'isDrawEnabled', desc: '控制全站一番賞開抽', defaultVal: true },
+                  { label: '自選卡池', flag: 'isWishPackEnabled', desc: '自選目標卡與雙卡 PK', defaultVal: true },
                   { label: '卡展行事曆', flag: 'isExhibitionsEnabled', desc: '線下卡展行程資訊', defaultVal: true },
                   { label: '中獎跑馬燈廣播', flag: 'isMarqueeEnabled', desc: '首頁中獎輪播通知', defaultVal: true },
-                  { label: '活動代碼公開展示', flag: 'showPromoHints', desc: '前台顯示優惠碼提示', defaultVal: false },
+                  { label: '活動代碼提示', flag: 'showPromoHints', desc: '前台顯示優惠碼提示', defaultVal: false },
                 ].map((feat) => {
                   const isChecked = systemConfig?.featureFlags?.[feat.flag as keyof NonNullable<SystemConfig['featureFlags']>] ?? feat.defaultVal;
                   return (
                     <div 
                       key={feat.flag} 
                       className={cn(
-                        "p-3.5 rounded-xl border transition-colors flex items-center justify-between gap-3",
+                        "p-3 rounded-xl border transition-colors flex items-center justify-between gap-3",
                         isChecked ? "bg-white border-slate-200" : "bg-slate-50/70 border-slate-200/60 opacity-80"
                       )}
                     >
@@ -1323,7 +1084,7 @@ export default function AdminDashboardPage() {
                           )}/>
                           <p className="font-semibold text-xs text-slate-900 truncate">{feat.label}</p>
                         </div>
-                        <p className="text-[10px] text-slate-400 mt-0.5 truncate">{feat.desc}</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5 truncate">{feat.desc}</p>
                       </div>
                       <Switch
                         checked={isChecked}
@@ -1335,20 +1096,17 @@ export default function AdminDashboardPage() {
               </div>
             </CardContent>
           </Card>
-        </TabsContent>
 
-        {/* Tab 3: Announcements */}
-        <TabsContent value="announcement">
           <Card className="border-slate-200/90 shadow-xs bg-white rounded-xl">
-            <CardHeader className="p-5 pb-3 border-b border-slate-100">
+            <CardHeader className="p-4 pb-3 border-b border-slate-100">
               <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Megaphone className="h-4 w-4 text-primary"/> 首頁跑馬燈系統即時公告
+                <Megaphone className="h-4 w-4 text-amber-600" /> 首頁跑馬燈即時公告
               </CardTitle>
               <CardDescription className="text-xs text-slate-500 mt-0.5">
-                此公告將會置頂顯示在首頁跑馬燈與快訊欄位中，內容空白則自動隱藏。
+                置頂顯示於首頁跑馬燈，留空即自動隱藏。
               </CardDescription>
             </CardHeader>
-            <CardContent className="p-5 space-y-4">
+            <CardContent className="p-4 space-y-3.5">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-slate-500">
                   <span className="font-medium">公告內容編輯</span>

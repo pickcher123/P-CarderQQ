@@ -4,7 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyAdminRequest } from '@/lib/server-auth';
 import { cleanFirestoreData } from '@/lib/utils';
-import { fetchLiveAllCardsMap, mapAllCardSport } from '@/lib/wish-pack-sync';
+import { fetchActiveDrawPoolCardIds, fetchLiveAllCardsMap, mapAllCardSport } from '@/lib/wish-pack-sync';
 import { computeStandardBuybackDiamonds, normalizeWishPackRtp } from '@/lib/wish-pack-math';
 
 /** 同進程併發防重鎖：杜絕 2 個並發同步請求同時為同一 sourceCardId 建兩筆文件 */
@@ -168,7 +168,10 @@ export async function GET(req: Request) {
       const sid = String((doc.data() as any)?.sourceCardId || '').trim();
       if (sid) adminSourceIds.push(sid);
     });
-    const liveAllCardsMap = await fetchLiveAllCardsMap(db, adminSourceIds);
+    const [liveAllCardsMap, activeDrawPoolCardIds] = await Promise.all([
+      fetchLiveAllCardsMap(db, adminSourceIds),
+      fetchActiveDrawPoolCardIds(db),
+    ]);
 
     const seenAdminSourceIds = new Set<string>();
     const catalog = catalogSnap.docs
@@ -179,6 +182,7 @@ export async function GET(req: Request) {
         const resolvedValue = live && live.exists ? live.value : Number(d.value || 0);
         const rawDocStock = d.stock === undefined || d.stock === null ? 1 : Number(d.stock);
         const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Math.max(0, rawDocStock)) : Math.max(0, rawDocStock);
+        const occupiedByDrawPool = Boolean(sid && activeDrawPoolCardIds.has(sid));
         return {
           id: doc.id,
           sourceCardId: sid,
@@ -190,6 +194,7 @@ export async function GET(req: Request) {
           stock: resolvedStock,
           buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(resolvedValue, 'A') : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(resolvedValue, 'A')),
           isActive: Boolean(d.isActive),
+          occupiedByDrawPool,
           createdAt: toIso(d.createdAt),
           updatedAt: toIso(d.updatedAt),
         };
@@ -216,6 +221,7 @@ export async function GET(req: Request) {
         const live = sid ? liveAllCardsMap.get(sid) : undefined;
         const resolvedValue = live && live.exists ? live.value : Number(d.value || 0);
         const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Number(d.stock ?? 1)) : Number(d.stock ?? -1);
+        const occupiedByDrawPool = Boolean(sid && activeDrawPoolCardIds.has(sid));
         return {
           id: doc.id,
           sourceCardId: sid,
@@ -229,6 +235,7 @@ export async function GET(req: Request) {
           buybackDiamonds: live && live.exists ? computeStandardBuybackDiamonds(resolvedValue, d.rewardTier) : Number(d.buybackDiamonds || computeStandardBuybackDiamonds(resolvedValue, d.rewardTier)),
           stock: resolvedStock,
           isActive: Boolean(d.isActive),
+          occupiedByDrawPool,
           isPoints: Boolean(d.isPoints),
           points: Number(d.points || 0),
           createdAt: toIso(d.createdAt),

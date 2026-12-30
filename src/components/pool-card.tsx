@@ -1255,11 +1255,11 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         "relative w-full px-3.5 sm:px-4 py-2.5 bg-gradient-to-b from-white/[0.05] via-[#0d1322]/90 to-[#0a0f1c] grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-white/[0.08]",
                         isLastChance && "from-amber-400/[0.14] via-[#131726]/95 to-[#0a0f1c] border-amber-300/25"
                     )}>
-                        {/* 左上角：純圖示主題圓章（籃球／棒球／足球／寶可夢／其他，不留文字） */}
-                        <div className="relative z-10 justify-self-start flex items-center">
+                        {/* 左上角：純圖示主題圓章＋限定階級／限抽狀態 */}
+                        <div className="relative z-10 justify-self-start flex items-center gap-1.5 min-w-0">
                             <div
                                 className={cn(
-                                    "w-6 h-6 rounded-full bg-[#0a0f1c]/95 border flex items-center justify-center",
+                                    "w-6 h-6 rounded-full bg-[#0a0f1c]/95 border flex items-center justify-center shrink-0",
                                     poolCategoryBadge.badgeClass
                                 )}
                                 title={poolCategoryBadge.label}
@@ -1267,6 +1267,16 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             >
                                 <SportCategoryIcon category={poolCategoryBadge.key} className="w-3.5 h-3.5" />
                             </div>
+                            {pool.minLevel && pool.minLevel !== '新手收藏家' && (
+                                <span className="hidden sm:inline-flex items-center bg-white/[0.05] text-[#FDE68A] border border-amber-300/35 font-bold text-[10px] px-2 py-0.5 rounded-full whitespace-nowrap">
+                                    {pool.minLevel}限定
+                                </span>
+                            )}
+                            {Number(pool.dailyLimit) > 0 && (
+                                <span className="hidden sm:inline-flex items-center bg-white/[0.05] text-slate-200 border border-white/[0.12] font-mono font-bold text-[10px] px-2 py-0.5 rounded-full tabular-nums whitespace-nowrap">
+                                    每日限 {pool.dailyLimit} 抽
+                                </span>
+                            )}
                         </div>
 
                         <div className="relative z-10 justify-self-center text-center whitespace-nowrap">
@@ -1279,7 +1289,27 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                             </span>
                         </div>
 
-                        <div className="relative z-10 justify-self-end flex items-center gap-1.5 pointer-events-auto">
+                        <div className="relative z-10 justify-self-end flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+                            {pool.expiresAt && (() => {
+                                try {
+                                    const secs = typeof (pool.expiresAt as any).seconds === 'number'
+                                        ? (pool.expiresAt as any).seconds
+                                        : (typeof (pool.expiresAt as any).toMillis === 'function'
+                                            ? Math.floor((pool.expiresAt as any).toMillis() / 1000)
+                                            : null);
+                                    if (!secs) return null;
+                                    const expDate = new Date(secs * 1000);
+                                    if (isNaN(expDate.getTime())) return null;
+                                    return (
+                                        <span className="inline-flex items-center gap-1 bg-white/[0.04] text-slate-300 border border-white/[0.1] font-mono font-bold text-[10px] px-2 sm:px-2.5 py-0.5 rounded-full tabular-nums whitespace-nowrap shrink-0">
+                                            <Clock className="w-2.5 h-2.5 text-[#FDE68A]" />
+                                            {format(expDate, 'M/d')} 下架
+                                        </span>
+                                    );
+                                } catch {
+                                    return null;
+                                }
+                            })()}
                             <button
                                 type="button"
                                 title={isPoolTracked ? '已追蹤此卡池（點擊取消）' : '追蹤此卡池'}
@@ -1295,7 +1325,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     });
                                 }}
                                 className={cn(
-                                    "w-6 h-6 rounded-full flex items-center justify-center border transition-[background-color,border-color,color,transform] duration-150 active:scale-95 cursor-pointer",
+                                    "w-6 h-6 rounded-full flex items-center justify-center border transition-[background-color,border-color,color,transform] duration-150 active:scale-95 cursor-pointer shrink-0",
                                     isPoolTracked
                                         ? "bg-rose-500/25 border-rose-400/60 text-rose-300 shadow-[0_0_10px_rgba(244,63,94,0.35)]"
                                         : "bg-[#0a0f1c]/95 hover:bg-rose-500/15 border-white/15 hover:border-rose-400/45 text-slate-300 hover:text-rose-200"
@@ -2208,7 +2238,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                 <div className="flex items-center gap-2.5">
                                     <span className="w-[3px] h-5 rounded-full bg-gradient-to-b from-[#FFFBEB] via-[#FDE68A] to-amber-600" />
                                     <span className="text-sm font-black text-slate-100 tracking-[0.06em]">
-                                        即時配率與開抽
+                                        即時配率
                                     </span>
                                 </div>
                                 <button
@@ -2855,51 +2885,6 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 )}
                 </div>
                 </div>
-                </div>
-
-                {/* ================= 3. 底部資訊列（左下狀態 · 右下日期） ================= */}
-                <div className="relative w-full shrink-0 z-20 pointer-events-none mt-auto">
-                    <div className={cn(
-                        "relative w-full min-h-[34px] px-3.5 py-2 bg-black/45 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2",
-                        isLastChance && "border-amber-300/25 bg-amber-950/25"
-                    )}>
-                        {/* 左下：限定階級、每日限抽等其他狀態 */}
-                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                            {pool.minLevel && pool.minLevel !== '新手收藏家' && (
-                                <span className="relative z-10 bg-white/[0.05] text-[#FDE68A] border border-amber-300/35 font-bold text-[10px] px-2.5 py-0.5 rounded-full whitespace-nowrap">
-                                    {pool.minLevel}限定
-                                </span>
-                            )}
-
-                            {Number(pool.dailyLimit) > 0 && (
-                                <span className="relative z-10 bg-white/[0.05] text-slate-200 border border-white/[0.12] font-mono font-bold text-[10px] px-2.5 py-0.5 rounded-full tabular-nums whitespace-nowrap">
-                                    每日限 {pool.dailyLimit} 抽
-                                </span>
-                            )}
-                        </div>
-
-                        {/* 右下：下架日期 */}
-                        {pool.expiresAt && (() => {
-                            try {
-                                const secs = typeof (pool.expiresAt as any).seconds === 'number'
-                                    ? (pool.expiresAt as any).seconds
-                                    : (typeof (pool.expiresAt as any).toMillis === 'function'
-                                        ? Math.floor((pool.expiresAt as any).toMillis() / 1000)
-                                        : null);
-                                if (!secs) return null;
-                                const expDate = new Date(secs * 1000);
-                                if (isNaN(expDate.getTime())) return null;
-                                return (
-                                    <span className="relative z-10 ml-auto inline-flex items-center gap-1 bg-white/[0.04] text-slate-300 border border-white/[0.1] font-mono font-bold text-[10px] px-2.5 py-0.5 rounded-full tabular-nums whitespace-nowrap shrink-0">
-                                        <Clock className="w-2.5 h-2.5 text-[#FDE68A]" />
-                                        {format(expDate, 'M/d')} 下架
-                                    </span>
-                                );
-                            } catch {
-                                return null;
-                            }
-                        })()}
-                    </div>
                 </div>
             </div>
             

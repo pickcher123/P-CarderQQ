@@ -95,13 +95,13 @@ export function AiListingAssistantBar({
   const shelfLabel = useMemo(() => {
     switch (postSaveShelf.mode) {
       case 'wish_pack_auto':
-        return '入庫同步：許願卡包（自動分流 A/B/C/D 賞）';
+        return '入庫同步：自選卡池（自動分流 A/B/C/D 賞）';
       case 'wish_pack_catalog':
-        return '入庫同步：許願卡包 A 賞目錄';
+        return '入庫同步：自選卡池 A 賞目錄';
       case 'wish_pack_shared':
-        return `入庫同步：許願共用池 ${postSaveShelf.wishSharedTier || 'B'} 賞`;
+        return `入庫同步：自選保底共用池 ${postSaveShelf.wishSharedTier || 'B'} 賞`;
       case 'draw_pool':
-        return `入庫同步：抽卡池「${postSaveShelf.targetPoolName || '已選卡池'}」`;
+        return `入庫同步：一番賞卡池「${postSaveShelf.targetPoolName || '已選卡池'}」`;
       default:
         return '入庫去向：卡片總管（一般資產庫）';
     }
@@ -952,23 +952,23 @@ export function AiListingAssistantPanel({
                     },
                     {
                       mode: 'wish_pack_auto' as const,
-                      title: '入庫並自動分流至「許願卡包」',
-                      desc: '依單卡價值自動分流：≥8,000 入 A 賞目錄，其餘自動歸入 B/C/D 共用池。',
+                      title: '入庫並自動分流至「自選卡池」',
+                      desc: '依單卡價值自動分流：≥8,000 入 A 賞目錄，其餘自動歸入 B/C/D 保底共用池。',
                     },
                     {
                       mode: 'wish_pack_catalog' as const,
-                      title: '入庫並全部上架至「許願 A 賞目錄」',
-                      desc: '適合高單價精選批次，直接加入許願卡包 A 賞大獎池。',
+                      title: '入庫並全部上架至「自選 A 賞目錄」',
+                      desc: '適合高單價精選批次，直接加入自選卡池 A 賞大獎池。',
                     },
                     {
                       mode: 'wish_pack_shared' as const,
-                      title: '入庫並指定上架「許願共用池」',
-                      desc: '統一匯入許願共用池並可指定固定賞別（B / C / D 賞）。',
+                      title: '入庫並指定上架「自選保底共用池」',
+                      desc: '統一匯入自選卡池保底共用池並可指定固定賞別（B / C / D 賞）。',
                     },
                     {
                       mode: 'draw_pool' as const,
-                      title: '入庫並同步加入指定「抽卡池」',
-                      desc: '透過交易安全寫入所選抽卡池的 cards 與賞別設定（自動避開已結束卡池）。',
+                      title: '入庫並同步加入指定「一番賞卡池」',
+                      desc: '透過交易安全寫入所選一番賞卡池的卡片與賞別設定（自動避開已結束卡池）。',
                     },
                   ].map((opt) => {
                     const selected = postSaveShelf.mode === opt.mode;

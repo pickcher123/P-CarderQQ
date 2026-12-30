@@ -242,13 +242,15 @@ export default function DrawCategoriesAdminPage() {
     const isLoading = isLoadingCategories || isLoadingPools;
 
     return (
-        <div className="container mx-auto p-6 md:p-8 space-y-8 text-slate-900">
-            <div className="flex items-center justify-between">
+        <div className="space-y-6 text-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-black font-headline text-slate-900 tracking-tight">抽卡分類管理</h1>
-                    <p className="mt-2 text-slate-700 font-bold">管理抽卡專區的主題分類，您可以設定專屬封面圖片與排序。</p>
+                    <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">一番賞卡池管理</h1>
+                    <p className="mt-1 text-xs text-slate-500">依球種／主題分類管理 GodPack 一番賞卡池，點擊「管理卡池」進入編輯配率與卡片。</p>
                 </div>
-                <Button onClick={handleOpenAddDialog} className="font-black bg-slate-900 text-white rounded-xl h-12 px-8 shadow-xl"><PlusCircle className="mr-2 h-4 w-4" /> 新增分類</Button>
+                <Button onClick={handleOpenAddDialog} size="sm" className="font-semibold bg-slate-900 hover:bg-slate-800 text-white rounded-xl h-9 px-4 text-xs cursor-pointer">
+                    <PlusCircle className="mr-1.5 h-3.5 w-3.5 text-amber-400" /> 新增分類
+                </Button>
             </div>
             
             {/* 合併新增與編輯分類為單一彈窗，減少重複 JSX */}
@@ -256,11 +258,11 @@ export default function DrawCategoriesAdminPage() {
                 <DialogContent className="sm:max-w-md bg-white border-none shadow-2xl rounded-2xl p-8">
                     <DialogHeader>
                         <DialogTitle className="text-xl font-black text-slate-900">
-                            {isEditDialogOpen ? '編輯分類詳情' : '新增抽卡分類'}
+                            {isEditDialogOpen ? '編輯分類詳情' : '新增一番賞分類'}
                         </DialogTitle>
                         {!isEditDialogOpen && (
                             <DialogDescription className="font-medium text-slate-500">
-                                輸入分類名稱並上傳專屬封面圖片。
+                                輸入分類名稱（如籃球、足球、棒球）並可選填封面圖片。
                             </DialogDescription>
                         )}
                     </DialogHeader>
@@ -353,33 +355,44 @@ export default function DrawCategoriesAdminPage() {
                                         onBlur={(e) => handleOrderChange(category.id!, parseInt(e.target.value))}
                                     />
                                 </TableCell>
-                                <TableCell className="pl-6 font-black text-lg text-slate-900">
+                                <TableCell className="pl-6 font-bold text-[15px] text-slate-900">
                                     <button 
                                         onClick={() => router.push(`/admin/card-pools/c/${category.id}`)}
-                                        className="hover:text-primary transition-colors flex items-center gap-2"
+                                        className="hover:text-amber-700 transition-colors flex items-center gap-2 cursor-pointer"
                                     >
-                                        <List className="h-4 w-4 text-slate-400 group-hover:text-primary" />
+                                        <List className="h-4 w-4 text-slate-400 group-hover:text-amber-600" />
                                         {category.name}
                                     </button>
                                 </TableCell>
                                 <TableCell>
-                                    <Badge variant="secondary" className="bg-slate-900 text-white font-code px-3 border-none h-6">
-                                        {category.poolCount} POOLS
+                                    <Badge
+                                        variant="secondary"
+                                        className={category.poolCount > 0
+                                            ? "bg-slate-900 text-white font-mono font-bold px-2.5 border-none h-6 tabular-nums"
+                                            : "bg-slate-100 text-slate-500 font-mono font-semibold px-2.5 border-none h-6 tabular-nums"
+                                        }
+                                    >
+                                        {category.poolCount} 個卡池
                                     </Badge>
                                 </TableCell>
                                 <TableCell className="text-center">
                                     <Switch checked={category.isActive !== false} onCheckedChange={(checked) => handleToggleActive(category.id!, checked)} />
                                 </TableCell>
-                                <TableCell className="text-right pr-8 space-x-1">
-                                    <Button size="sm" variant="ghost" onClick={() => router.push(`/admin/card-pools/c/${category.id}`)} className="rounded-xl font-bold h-9 px-4 hover:bg-slate-100">
-                                        管理卡池
+                                <TableCell className="text-right pr-6 space-x-1.5">
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => router.push(`/admin/card-pools/c/${category.id}`)}
+                                        className="rounded-lg font-semibold text-xs h-8 px-3 border-slate-200 bg-white hover:bg-slate-900 hover:text-white hover:border-slate-900 transition-colors cursor-pointer"
+                                    >
+                                        管理卡池 →
                                     </Button>
-                                    <Button size="sm" variant="ghost" className="h-9 w-9 rounded-xl hover:bg-slate-100" onClick={() => handleOpenEditDialog(category)}>
+                                    <Button size="sm" variant="ghost" className="h-8 w-8 rounded-lg hover:bg-slate-100 cursor-pointer" onClick={() => handleOpenEditDialog(category)} title="編輯分類">
                                         <Edit className="h-4 w-4 text-slate-600" />
                                     </Button>
                                     <AlertDialog>
                                         <AlertDialogTrigger asChild>
-                                            <Button size="sm" variant="ghost" className="h-9 w-9 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50">
+                                            <Button size="sm" variant="ghost" className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer" title="刪除分類">
                                                 <Trash2 className="h-4 w-4" />
                                             </Button>
                                         </AlertDialogTrigger>
@@ -402,9 +415,9 @@ export default function DrawCategoriesAdminPage() {
                     </TableBody>
                 </Table>
                 {!isLoading && categoriesWithData.length === 0 && (
-                    <div className="text-center py-32 text-slate-400 font-bold italic flex flex-col items-center gap-4">
-                        <ImageIcon className="h-12 w-12 opacity-10" />
-                        目前尚未建立任何抽卡分類
+                    <div className="text-center py-24 text-slate-400 font-semibold text-sm flex flex-col items-center gap-3">
+                        <ImageIcon className="h-10 w-10 opacity-20" />
+                        目前尚未建立任何一番賞分類
                     </div>
                 )}
             </Card>

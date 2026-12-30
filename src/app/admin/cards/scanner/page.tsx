@@ -45,7 +45,10 @@ import {
   CheckSquare,
   HelpCircle,
   Info,
-  Lock
+  Lock,
+  Rocket,
+  Wand2,
+  PackageCheck
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -2813,479 +2816,532 @@ export default function CardScannerProPage() {
   const activeFrontBox = frontBoxes.find(b => b.id === selectedFrontBoxId);
   const activeBackBox = backBoxes.find(b => b.id === selectedBackBoxId);
 
+  const shelfSummaryLabel = useMemo(() => {
+    switch (postSaveShelf.mode) {
+      case 'wish_pack_auto':
+        return '自選卡池（自動分流）';
+      case 'wish_pack_catalog':
+        return '自選卡池 A 賞';
+      case 'wish_pack_shared':
+        return `自選保底池 ${postSaveShelf.wishSharedTier || 'B'} 賞`;
+      case 'draw_pool':
+        return `一番賞「${postSaveShelf.targetPoolName || '未選擇'}」`;
+      default:
+        return '僅入庫至卡片總管';
+    }
+  }, [postSaveShelf]);
+
+  const autoPilotStages: Array<{ key: AutoPilotProgressState['stage']; label: string }> = [
+    { key: 'detect', label: '1.邊框偵測' },
+    { key: 'recognize', label: '2.AI 辨識' },
+    { key: 'price', label: '3.聯網查價' },
+    { key: 'listing', label: '4.上架精算' },
+  ];
+  const currentAutoStageIdx = autoPilotStages.findIndex((s) => s.key === autoPilot.stage);
+
   return (
-    <div className="space-y-6 pb-20 text-slate-900">
+    <div className="space-y-5 pb-20 text-slate-900">
       
-      {/* 🌟 頂部 Header & 簡潔明亮 7 步 SOP 流程指揮台 */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 sm:p-6 space-y-5 text-slate-900">
-        {/* 頂部標題與核心輔助功能 */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div className="flex items-start gap-3">
-            <div className="w-[3px] h-11 rounded-full bg-gradient-to-b from-amber-400 to-amber-600 shrink-0 mt-1" />
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <Button variant="ghost" size="sm" asChild className="h-7 px-2 -ml-2 text-slate-500 hover:text-slate-900">
-                  <Link href="/admin/cards">
-                    <ArrowLeft className="w-3.5 h-3.5 mr-1" />
-                    返回卡片庫
-                  </Link>
-                </Button>
-                <Badge className="bg-amber-100 text-amber-800 border border-amber-200 font-black text-[10px] px-2.5 rounded-full">
-                  PRO AI 旗艦版
-                </Badge>
+      {/* 🌟 統一精簡指揮台（整合 6 步 SOP ＋ AI 全自動建檔 ＋ 入庫去向，告別雙重黑框與重複按鈕） */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 sm:p-5 space-y-4 text-slate-900">
+        {/* 第一列：標題 ＋ 一鍵 AI 主操作 ＋ 入庫去向 */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link
+              href="/admin/cards"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors shrink-0"
+              title="返回卡片總管"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+                  <ScanLine className="w-5 h-5 text-amber-600 shrink-0" />
+                  <span>AI 上架建檔</span>
+                </h1>
+                <span className="text-[11px] font-mono font-bold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full tabular-nums">
+                  {cards.length} 張卡片
+                </span>
+                {aiListingAnalysis?.summary && (
+                  <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full tabular-nums">
+                    完整度 {aiListingAnalysis.summary.averageCompleteness} 分 · NT${aiListingAnalysis.summary.totalEstimatedValue.toLocaleString()}
+                  </span>
+                )}
               </div>
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 flex items-center gap-2">
-                <ScanLine className="w-6 h-6 text-amber-500" />
-                <span>球員卡掃描自動分割工具</span>
-              </h1>
+              <p className="text-xs text-slate-500 mt-0.5 truncate">
+                上傳掃描圖後可點「一鍵 AI 全自動建檔」，或依下方步驟逐項微調入庫。
+              </p>
             </div>
           </div>
 
-          {/* 右上角極簡狀態指示 */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-mono font-bold text-slate-600 bg-slate-100 px-3.5 py-1.5 rounded-full border border-slate-200 tabular-nums">
-              步驟 {currentSopStep} / 6 · {cards.length} 張卡片
-            </span>
+          {/* 右側統一操作鈕 */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setAiAssistantTab('shelf');
+                setIsAiAssistantOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+              title="設定一鍵入庫後的同步上架目標"
+            >
+              <PackageCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span className="max-w-[160px] truncate">{shelfSummaryLabel}</span>
+            </button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={cards.length === 0}
+              onClick={() => {
+                setAiAssistantTab('suggestions');
+                setIsAiAssistantOpen(true);
+              }}
+              className="h-9 px-3 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs gap-1.5 cursor-pointer"
+            >
+              <Wand2 className="w-3.5 h-3.5 text-amber-600" />
+              <span>AI 精修助手</span>
+              {aiListingAnalysis && (aiListingAnalysis.summary.errorCount > 0 || aiListingAnalysis.summary.warningCount > 0) && (
+                <span className="inline-flex items-center justify-center min-w-[18px] h-4 px-1 rounded-full bg-rose-100 text-rose-700 text-[10px] font-black tabular-nums">
+                  {aiListingAnalysis.summary.errorCount + aiListingAnalysis.summary.warningCount}
+                </span>
+              )}
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              disabled={!frontImageSrc || autoPilot.active || isAiListingAnalyzing}
+              onClick={handleRunAutoPilot}
+              className="h-9 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs gap-1.5 disabled:opacity-45 cursor-pointer"
+              title="自動執行：邊框偵測 → AI 辨識 → 聯網查價 → 建檔精算"
+            >
+              {autoPilot.active ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+              ) : (
+                <Rocket className="w-3.5 h-3.5 text-amber-400" />
+              )}
+              <span>{autoPilot.active ? autoPilot.label : '一鍵 AI 全自動建檔'}</span>
+            </Button>
           </div>
         </div>
 
-        {/* 🌟 精簡 6 步 SOP 流程進度條（先上傳正反面 → AI 邊框對齊 → 雙面辨識 → 聯網精準查價） */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between text-xs text-slate-500 px-1">
-            <span className="font-bold text-slate-700 flex items-center gap-1.5 tabular-nums">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-              助理 SOP 標準作業程序 (步驟 {currentSopStep} / 6)
+        {/* 第二列：精簡橫向 6 步進度條（單排膠囊，不佔多餘高度） */}
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 p-1 rounded-xl bg-slate-100/90 border border-slate-200/70">
+          {[
+            { num: 1, title: '1.上傳圖', isDone: Boolean(frontImageSrc) && currentSopStep > 1 },
+            { num: 2, title: '2.邊框對齊', isDone: frontBoxes.length > 0 && Boolean(frontImageSrc) && currentSopStep > 2 },
+            { num: 3, title: '3.AI 辨識', isDone: cards.some(c => c.name && !c.name.startsWith('卡片 #')) && currentSopStep > 3 },
+            { num: 4, title: '4.聯網查價', isDone: (cards.some(c => Boolean(c.priceRange)) || currentSopStep > 4) && currentSopStep > 4 },
+            { num: 5, title: '5.品管核對', isDone: currentSopStep > 5 },
+            { num: 6, title: '6.一鍵入庫', isDone: isSavingToDb },
+          ].map((item) => {
+            const isCurrent = currentSopStep === item.num;
+            const isLockedByUpload = item.num > 1 && !frontImageSrc;
+            return (
+              <button
+                key={item.num}
+                type="button"
+                onClick={() => {
+                  if (isLockedByUpload) {
+                    toast({
+                      variant: 'destructive',
+                      title: '請先上傳正面掃描圖',
+                      description: '請先上傳【正面】掃描圖即可進入下一步（背面圖可選填）。',
+                    });
+                    return;
+                  }
+                  setCurrentSopStep(item.num);
+                }}
+                className={cn(
+                  'h-8 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap',
+                  isLockedByUpload
+                    ? 'text-slate-400 opacity-60 cursor-not-allowed'
+                    : isCurrent
+                    ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200 cursor-pointer'
+                    : item.isDone
+                    ? 'text-emerald-700 hover:bg-white/70 cursor-pointer'
+                    : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 cursor-pointer'
+                )}
+              >
+                {item.isDone ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                ) : isCurrent ? (
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                ) : null}
+                <span className="truncate">{item.title}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 第三列：當前步驟聚焦操作列（只放此步驟需要的按鈕） */}
+        <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-6 h-6 rounded-lg bg-slate-900 text-amber-400 font-mono font-black text-xs flex items-center justify-center shrink-0 tabular-nums">
+              {currentSopStep}
             </span>
-            <span className="text-[11px] text-slate-400 hidden sm:inline">先備齊正反面，再辨識與查價最精準 · 支援隨時點擊跳轉</span>
+            <p className="text-xs font-semibold text-slate-700 truncate">
+              {currentSopStep === 1 && (frontImageSrc
+                ? (backImageSrc ? '正面與背面皆已就緒，可點「一鍵 AI 全自動建檔」或進入步驟 2 調整邊框。' : '正面圖已就緒（背面選填），可直接「一鍵 AI 全自動建檔」或進入步驟 2。')
+                : '請在下方拖曳或點擊上傳正面掃描圖（背面選填，補上背面卡號辨識更準）。')}
+              {currentSopStep === 2 && '執行 AI 邊框偵測自動切分卡片，並可微調或鏡像翻轉背面裁切框。'}
+              {currentSopStep === 3 && 'AI 同步判讀正反面球星、年份、系列、卡號、限量編號與 PSA/BGS 標籤。'}
+              {currentSopStep === 4 && '聯網比對 eBay / 130point 近期成交行情，自動填入建議售價。'}
+              {currentSopStep === 5 && '開啟品管清單核對品名、庫存編號與售價，確認無誤後即可入庫。'}
+              {currentSopStep === 6 && `確認無誤後一鍵入庫（目標：${shelfSummaryLabel}）。`}
+            </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-            {[
-              { num: 1, title: '1.上傳掃描圖', shortDesc: '正面必填 · 背面選填', isDone: Boolean(frontImageSrc) },
-              { num: 2, title: '2.AI邊框對齊', shortDesc: '自動分割卡片外框', isDone: frontBoxes.length > 0 && Boolean(frontImageSrc) && currentSopStep > 2 },
-              { num: 3, title: '3.智慧辨識', shortDesc: '正反面 / 單面 AI 判讀', isDone: cards.some(c => c.name && !c.name.startsWith('卡片 #')) },
-              { num: 4, title: '4.查詢卡價', shortDesc: '整合資訊聯網估價', isDone: cards.some(c => Boolean(c.priceRange)) || currentSopStep > 4 },
-              { num: 5, title: '5.檢查QC', shortDesc: '入庫前品管核對', isDone: currentSopStep > 5 },
-              { num: 6, title: '6.一鍵入庫', shortDesc: '寫入卡片資料庫', isDone: isSavingToDb },
-            ].map((item) => {
-              const isCurrent = currentSopStep === item.num;
-              const isLockedByUpload = item.num > 1 && !frontImageSrc;
-              return (
-                <button
-                  key={item.num}
-                  type="button"
-                  onClick={() => {
-                    if (isLockedByUpload) {
-                      toast({
-                        variant: 'destructive',
-                        title: '請先上傳正面掃描圖',
-                        description: '請先於上方工作台上傳【正面】掃描圖即可進入下一步（背面圖可選填）。',
-                      });
-                      return;
-                    }
-                    setCurrentSopStep(item.num);
-                  }}
-                  className={`text-left p-2.5 rounded-xl border transition-all flex flex-col justify-between ${
-                    isLockedByUpload
-                      ? 'bg-slate-50/70 border-slate-200/80 text-slate-400 opacity-65 cursor-not-allowed'
-                      : isCurrent
-                      ? 'bg-amber-50 border-amber-400 text-amber-950 shadow-xs ring-2 ring-amber-300/40 cursor-pointer'
-                      : item.isDone
-                      ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900 hover:bg-emerald-50 cursor-pointer'
-                      : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer'
-                  }`}
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {currentSopStep === 1 && (
+              <>
+                <label className="cursor-pointer">
+                  <Input type="file" accept="image/*" multiple onChange={handleBatchQueueUpload} className="hidden" />
+                  <div className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs transition-colors">
+                    <Layers className="w-3.5 h-3.5 text-slate-500" />
+                    <span>批次多組匯入</span>
+                  </div>
+                </label>
+                {scanQueue.length > 1 && (
+                  <div className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold tabular-nums">
+                    <span>佇列 {scanQueueIndex + 1}/{scanQueue.length}</span>
+                    <button
+                      type="button"
+                      disabled={scanQueueIndex + 1 >= scanQueue.length}
+                      onClick={() => loadQueueItemAt(scanQueue, scanQueueIndex + 1)}
+                      className="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      下一組 →
+                    </button>
+                  </div>
+                )}
+                {frontImageSrc && (
+                  <Button
+                    size="sm"
+                    onClick={() => setCurrentSopStep(2)}
+                    className="h-8 px-3.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold gap-1 cursor-pointer"
+                  >
+                    <span>下一步：AI 邊框</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Button>
+                )}
+              </>
+            )}
+
+            {currentSopStep === 2 && (
+              <>
+                <Button
+                  size="sm"
+                  onClick={runDualAiDetection}
+                  disabled={isAiDetectingFront || isAiDetectingBack || !frontImageSrc}
+                  className="h-8 px-3.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs gap-1.5 cursor-pointer"
                 >
-                  <div className="flex items-center justify-between w-full mb-1">
-                    <span className={`text-[10px] font-mono font-black px-1.5 py-0.5 rounded tabular-nums ${
-                      isCurrent
-                        ? 'bg-amber-500 text-white'
-                        : item.isDone
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-200 text-slate-600'
-                    }`}>
-                      #{item.num}
-                    </span>
-                    {item.isDone ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    ) : isCurrent ? (
-                      <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
+                  {(isAiDetectingFront || isAiDetectingBack) ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  <span>AI 偵測邊框</span>
+                </Button>
+                {backImageSrc && (
+                  <>
+                    <Button size="sm" variant="outline" onClick={copyFrontBoxesToBack} className="h-8 px-2.5 rounded-lg text-xs font-semibold border-slate-200 bg-white gap-1 cursor-pointer">
+                      <ArrowRightLeft className="w-3.5 h-3.5 text-slate-500" />
+                      <span>同步背面</span>
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={mirrorBackBoxes} className="h-8 px-2.5 rounded-lg text-xs font-semibold border-slate-200 bg-white gap-1 cursor-pointer">
+                      <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
+                      <span>鏡像翻轉</span>
+                    </Button>
+                  </>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setHideBoxBadges(!hideBoxBadges)}
+                  className="h-8 px-2.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 cursor-pointer"
+                >
+                  {hideBoxBadges ? <EyeOff className="w-3.5 h-3.5 mr-1" /> : <Eye className="w-3.5 h-3.5 mr-1" />}
+                  <span>{hideBoxBadges ? '顯示編號' : '隱藏編號'}</span>
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setCurrentSopStep(3)} className="h-8 px-3 rounded-lg border-slate-200 bg-white text-xs font-bold gap-1 cursor-pointer">
+                  <span>下一步：AI 辨識</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              </>
+            )}
+
+            {currentSopStep === 3 && (
+              <>
+                <Button
+                  size="sm"
+                  onClick={() => runBatchAiRecognize()}
+                  disabled={isBatchAiRunning || cards.length === 0}
+                  className="h-8 px-3.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs gap-1.5 cursor-pointer"
+                >
+                  {isBatchAiRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  <span>{backImageSrc ? '雙面 AI 辨識全部' : 'AI 辨識全部'}</span>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={runBatchSlabOcr}
+                  disabled={isBatchSlabOcrRunning || cards.length === 0}
+                  className="h-8 px-2.5 rounded-lg border-slate-200 bg-white text-slate-700 text-xs font-semibold gap-1 cursor-pointer"
+                >
+                  {isBatchSlabOcrRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5 text-slate-500" />}
+                  <span>抓鑑定標籤</span>
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setCurrentSopStep(4)} className="h-8 px-3 rounded-lg border-slate-200 bg-white text-xs font-bold gap-1 cursor-pointer">
+                  <span>下一步：查價</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              </>
+            )}
+
+            {currentSopStep === 4 && (
+              <>
+                <Button
+                  size="sm"
+                  onClick={() => handleBatchPriceCheck()}
+                  disabled={isBatchPriceChecking || cards.length === 0}
+                  className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 cursor-pointer"
+                >
+                  {isBatchPriceChecking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                  <span>聯網查詢全體卡價</span>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setCurrentSopStep(5);
+                    setIsQcModalOpen(true);
+                  }}
+                  className="h-8 px-3 rounded-lg border-slate-200 bg-white text-xs font-bold gap-1 cursor-pointer"
+                >
+                  <span>下一步：品管核對</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              </>
+            )}
+
+            {currentSopStep === 5 && (
+              <>
+                <Button
+                  size="sm"
+                  onClick={() => setIsQcModalOpen(true)}
+                  className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs gap-1.5 cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                  <span>開啟品管核對 (QC)</span>
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setCurrentSopStep(6)} className="h-8 px-3 rounded-lg border-slate-200 bg-white text-xs font-bold gap-1 cursor-pointer">
+                  <span>前往一鍵入庫</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              </>
+            )}
+
+            {currentSopStep === 6 && (
+              <>
+                <Button
+                  size="sm"
+                  onClick={() => handleSaveAllToDatabase('public')}
+                  disabled={isSavingToDb || cards.length === 0}
+                  className="h-8 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 cursor-pointer"
+                >
+                  {isSavingToDb ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                  <span>確認一鍵入庫</span>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleDownloadZip}
+                  disabled={cards.length === 0 || !frontImageSrc}
+                  className="h-8 px-3 rounded-lg font-semibold text-xs border-slate-200 bg-white text-slate-700 gap-1 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>備份 ZIP</span>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleRequestPrivateVaultSave}
+                  disabled={isSavingToDb || cards.length === 0}
+                  className="h-8 px-3 rounded-lg border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs gap-1 cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5 text-amber-700" />
+                  <span>私人卡庫</span>
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* 一鍵全自動建檔即時進度（僅執行中顯示） */}
+        {autoPilot.active && (
+          <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-amber-950 flex items-center gap-2">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" />
+                {autoPilot.label}
+              </span>
+              <span className="text-[11px] text-amber-800">{autoPilot.detail}</span>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {autoPilotStages.map((st, idx) => {
+                const isDone = autoPilot.stage === 'done' || idx < currentAutoStageIdx;
+                const isCurr = idx === currentAutoStageIdx && autoPilot.stage !== 'done';
+                return (
+                  <div
+                    key={st.key}
+                    className={cn(
+                      'px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-between',
+                      isDone
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : isCurr
+                        ? 'bg-white border-amber-300 text-amber-900'
+                        : 'bg-white/60 border-slate-200 text-slate-400'
+                    )}
+                  >
+                    <span className="truncate">{st.label}</span>
+                    {isDone ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    ) : isCurr ? (
+                      <Loader2 className="w-3 h-3 animate-spin shrink-0" />
                     ) : null}
                   </div>
-                  <span className={`text-xs font-black truncate w-full ${isCurrent ? 'text-amber-950' : item.isDone ? 'text-emerald-900' : 'text-slate-700'}`}>
-                    {item.title}
-                  </span>
-                  <span className="text-[10px] text-slate-400 truncate w-full block mt-0.5">
-                    {item.shortDesc}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* 🌟 當前步驟專屬聚焦指揮區（乾淨明亮白灰風格） */}
-          <div className="p-4 rounded-xl bg-slate-50/90 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-amber-500 text-white font-black text-xs flex items-center justify-center shadow-xs shrink-0 tabular-nums">
-                {currentSopStep}
-              </div>
-              <div>
-                <p className="text-xs sm:text-sm font-black text-slate-900 flex items-center gap-1.5">
-                  <span>
-                    {currentSopStep === 1 && '先上傳卡片【正面】與【背面】掃描圖（備齊雙面資訊，後續辨識與查價更精準）'}
-                    {currentSopStep === 2 && '執行 AI 邊框偵測，自動切分正面並同步對齊背面裁切框'}
-                    {currentSopStep === 3 && '正反面 PRO 智慧辨識，同時讀取正面球星與背面卡號／限量編號'}
-                    {currentSopStep === 4 && '聯網查詢市場卡價（帶著正反面完整卡號、限量與評級比對 eBay / 130point 行情）'}
-                    {currentSopStep === 5 && '入庫前品管核對（確認品名、售價、評級與外觀）'}
-                    {currentSopStep === 6 && '確認無誤，一鍵匯入卡片資產庫！'}
-                  </span>
-                </p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {currentSopStep === 1 && (frontImageSrc && backImageSrc ? '正面與背面皆已就緒！請點選右側「進入步驟 2」執行 AI 雙面邊框分割。' : frontImageSrc ? '正面圖已就緒！請繼續至下方工作台補上傳【背面】掃描圖（正反面皆必填）。' : backImageSrc ? '背面圖已就緒！請繼續至上方工作台補上傳【正面】掃描圖（正反面皆必填）。' : '請先於上方工作台上傳【正面】、下方工作台上傳【背面】掃描圖，兩面皆就緒即可進入下一步。')}
-                  {currentSopStep === 2 && '偵測完成後會自動同步套用至背面，若翻面左右相反可按「鏡像左右翻轉」。'}
-                  {currentSopStep === 3 && 'AI 會同時判讀正面與背面圖片，自動補齊卡號、限量編號、年份、品牌與 PSA/BGS 標籤。'}
-                  {currentSopStep === 4 && 'AI 即時聯網搜尋近期真實成交紀錄，自動帶入建議售價與行情依據。'}
-                  {currentSopStep === 5 && '核對全部卡片資料無誤後即可一鍵批次入庫。'}
-                  {currentSopStep === 6 && '自動將高清正面與背面卡片寫入庫存資料庫。'}
-                </p>
-              </div>
-            </div>
-
-            {/* 核心操作按鈕 */}
-            <div className="flex items-center gap-2 shrink-0 flex-wrap">
-              {currentSopStep === 1 && (
-                <>
-                  <label className="cursor-pointer">
-                    <Input type="file" accept="image/*" onChange={handleFrontImageUpload} className="hidden" />
-                    <div className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs transition-all">
-                      <UploadCloud className="w-3.5 h-3.5 text-amber-600" />
-                      <span>{frontImageSrc ? '更換正面圖' : '上傳正面圖'}</span>
-                    </div>
-                  </label>
-                  <label className="cursor-pointer">
-                    <Input type="file" accept="image/*" onChange={handleBackImageUpload} className="hidden" />
-                    <div className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-cyan-50 hover:bg-cyan-100 border border-cyan-300 text-cyan-900 font-bold text-xs transition-all">
-                      <UploadCloud className="w-3.5 h-3.5 text-cyan-600" />
-                      <span>{backImageSrc ? '更換背面圖' : '上傳背面圖（選填）'}</span>
-                    </div>
-                  </label>
-                  <label className="cursor-pointer">
-                    <Input type="file" accept="image/*" multiple onChange={handleBatchQueueUpload} className="hidden" />
-                    <div className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-900 font-bold text-xs transition-all">
-                      <Layers className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>批次多組匯入（自動配對正反）</span>
-                    </div>
-                  </label>
-                  {scanQueue.length > 1 && (
-                    <div className="inline-flex items-center gap-1.5 px-2.5 h-9 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-bold">
-                      <span>佇列 {scanQueueIndex + 1}/{scanQueue.length} ({scanQueue[scanQueueIndex]?.label})</span>
-                      <button
-                        type="button"
-                        disabled={scanQueueIndex + 1 >= scanQueue.length}
-                        onClick={() => loadQueueItemAt(scanQueue, scanQueueIndex + 1)}
-                        className="px-2 py-0.5 rounded-md bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-slate-950 text-[11px] font-black cursor-pointer"
-                      >
-                        下一組 →
-                      </button>
-                    </div>
-                  )}
-                  <Button
-                    size="sm"
-                    disabled={!frontImageSrc}
-                    onClick={() => setCurrentSopStep(2)}
-                    className="h-9 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-500 text-slate-950 text-xs font-black gap-1.5 shadow-sm"
-                  >
-                    <span>
-                      {frontImageSrc
-                        ? (backImageSrc ? '進入步驟 2：AI 正反面邊框' : '進入步驟 2：單面模式邊框')
-                        : '請先上傳正面圖片'}
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Button>
-                </>
-              )}
-
-              {currentSopStep === 2 && (
-                <>
-                  <Button
-                    size="sm"
-                    onClick={runDualAiDetection}
-                    disabled={isAiDetectingFront || isAiDetectingBack || !frontImageSrc}
-                    className="h-9 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow-md gap-1.5"
-                  >
-                    {(isAiDetectingFront || isAiDetectingBack) ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                    <span>AI 偵測正反面邊框</span>
-                  </Button>
-
-                  {backImageSrc && (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={copyFrontBoxesToBack}
-                        className="h-9 px-3 rounded-xl text-xs font-bold border-cyan-300 bg-cyan-50/80 hover:bg-cyan-100 text-cyan-900 gap-1 shadow-2xs"
-                      >
-                        <ArrowRightLeft className="w-3.5 h-3.5 text-cyan-700" />
-                        <span>同步背面框</span>
-                      </Button>
-
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={mirrorBackBoxes}
-                        className="h-9 px-3 rounded-xl text-xs font-bold border-cyan-300 bg-cyan-50/80 hover:bg-cyan-100 text-cyan-900 gap-1 shadow-2xs"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5 text-cyan-700" />
-                        <span>鏡像翻轉背面</span>
-                      </Button>
-                    </>
-                  )}
-
-                  {/* 隱藏/顯示 編號標記 */}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setHideBoxBadges(!hideBoxBadges)}
-                    className={`h-9 px-2.5 text-[11px] font-bold rounded-xl border ${
-                      hideBoxBadges ? 'bg-amber-100 border-amber-300 text-amber-900' : 'bg-white border-slate-300 text-slate-700'
-                    }`}
-                    title={hideBoxBadges ? "點擊顯示卡片邊框編號" : "點擊隱藏編號以清晰檢視卡片"}
-                  >
-                    {hideBoxBadges ? <EyeOff className="w-3.5 h-3.5 mr-1 text-amber-700" /> : <Eye className="w-3.5 h-3.5 mr-1" />}
-                    <span>{hideBoxBadges ? "已隱藏編號" : "隱藏編號"}</span>
-                  </Button>
-
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setCurrentSopStep(3)}
-                    className="h-9 px-3 rounded-xl border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold gap-1 shadow-xs"
-                  >
-                    <span>進入步驟 3：雙面辨識</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Button>
-                </>
-              )}
-
-              {currentSopStep === 3 && (
-                <>
-                  <Button
-                    size="sm"
-                    onClick={() => runBatchAiRecognize()}
-                    disabled={isBatchAiRunning || cards.length === 0}
-                    className="h-9 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black text-xs shadow-md gap-1.5"
-                  >
-                    {isBatchAiRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                    <span>{backImageSrc ? '正反面 PRO 智慧辨識全部' : 'PRO 智慧辨識全部'}</span>
-                  </Button>
-
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={runBatchSlabOcr}
-                    disabled={isBatchSlabOcrRunning || cards.length === 0}
-                    className="h-9 px-3 rounded-xl border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 text-indigo-900 text-xs font-bold gap-1.5 shadow-2xs"
-                    title="單獨針對 PSA/BGS 卡殼頂部標籤文字與證號執行 OCR"
-                  >
-                    {isBatchSlabOcrRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" /> : <FileText className="w-3.5 h-3.5 text-indigo-600" />}
-                    <span>抓取 PSA/BGS 標籤</span>
-                  </Button>
-
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setCurrentSopStep(4)}
-                    className="h-9 px-3 rounded-xl border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold gap-1 shadow-xs"
-                  >
-                    <span>進入步驟 4：查詢卡價</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Button>
-                </>
-              )}
-
-              {currentSopStep === 4 && (
-                <>
-                  <Button
-                    size="sm"
-                    onClick={() => handleBatchPriceCheck()}
-                    disabled={isBatchPriceChecking || cards.length === 0}
-                    className="h-9 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs shadow-md gap-1.5"
-                  >
-                    {isBatchPriceChecking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-                    <span>AI 聯網查詢全體卡價</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setCurrentSopStep(5);
-                      setIsQcModalOpen(true);
-                    }}
-                    className="h-9 px-3 rounded-xl border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold gap-1 shadow-xs"
-                  >
-                    <span>進入步驟 5：品管核對</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Button>
-                </>
-              )}
-
-              {currentSopStep === 5 && (
-                <>
-                  <Button
-                    size="sm"
-                    onClick={() => setIsQcModalOpen(true)}
-                    className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs shadow-md gap-1.5"
-                  >
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>開啟品管檢查核對 (QC)</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setCurrentSopStep(6)}
-                    className="h-9 px-3 rounded-xl border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold gap-1 shadow-xs"
-                  >
-                    <span>確認無誤，前往一鍵入庫</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Button>
-                </>
-              )}
-
-              {currentSopStep === 6 && (
-                <>
-                  <Button
-                    size="sm"
-                    onClick={() => handleSaveAllToDatabase('public')}
-                    disabled={isSavingToDb || cards.length === 0}
-                    className="h-9 px-5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs shadow-md gap-1.5"
-                  >
-                    {isSavingToDb ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4 text-emerald-300" />}
-                    <span>確認無誤，執行一鍵匯入！</span>
-                  </Button>
-
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={handleDownloadZip}
-                    disabled={cards.length === 0 || !frontImageSrc}
-                    className="h-9 px-3.5 rounded-xl font-bold text-xs border-slate-300 bg-white hover:bg-slate-100 text-slate-700 gap-1.5 shadow-xs"
-                  >
-                    <Download className="w-3.5 h-3.5 text-slate-600" />
-                    <span>下載 ZIP 備份檔</span>
-                  </Button>
-
-                  <div className="hidden sm:block h-6 w-px bg-slate-300 mx-1.5" aria-hidden="true" />
-
-                  <Button
-                    size="sm"
-                    onClick={handleRequestPrivateVaultSave}
-                    disabled={isSavingToDb || cards.length === 0}
-                    className="h-9 px-4 rounded-xl bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] border border-amber-300/50 font-black text-xs shadow-md gap-1.5"
-                    title="需再次確認並輸入私密密碼，避免誤觸"
-                  >
-                    {isSavingToDb ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-3.5 h-3.5 text-[#FDE68A]" />}
-                    <span>加入私人卡庫（需密碼）</span>
-                  </Button>
-                </>
-              )}
+                );
+              })}
             </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* ✨ AI 上架建檔助手整合指揮條（結合掃描器：一鍵全自動建檔、智慧精算、指令精修、入庫同步上架） */}
-      <AiListingAssistantBar
-        hasFrontImage={Boolean(frontImageSrc)}
-        cardCount={cards.length}
-        isAnalyzing={isAiListingAnalyzing}
-        autoPilot={autoPilot}
-        analysis={aiListingAnalysis}
-        postSaveShelf={postSaveShelf}
-        onRunAutoPilot={handleRunAutoPilot}
-        onRunAnalyzeOnly={() => runAiListingAnalyze({ openPanelAfter: true })}
-        onOpenPanel={(tab) => {
-          if (tab) setAiAssistantTab(tab);
-          setIsAiAssistantOpen(true);
-        }}
-      />
+      {/* ========================================================================= */}
+      {/* 🚀 上傳引導舞台（尚未上傳正面圖時，左右並排正面＋背面，一屏俐落完成上傳）   */}
+      {/* ========================================================================= */}
+      {!frontImageSrc ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <label
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingFront(true);
+            }}
+            onDragLeave={() => setIsDraggingFront(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDraggingFront(false);
+              const droppedFile = e.dataTransfer.files?.[0];
+              if (droppedFile) processFrontFile(droppedFile);
+            }}
+            className={cn(
+              "flex flex-col items-center justify-center py-12 px-6 rounded-2xl border-2 border-dashed bg-white cursor-pointer transition-all group",
+              isDraggingFront
+                ? "bg-amber-50 border-amber-400 ring-4 ring-amber-200/50"
+                : "border-slate-300 hover:border-amber-400 hover:bg-amber-50/20"
+            )}
+          >
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+              <UploadCloud className="w-6 h-6 text-amber-600" />
+            </div>
+            <div className="flex items-center gap-1.5 mb-1">
+              <Badge className="bg-amber-500 text-white font-bold text-[10px] px-2 py-0.5 rounded-full">必填</Badge>
+              <p className="text-sm sm:text-base font-bold text-slate-900">
+                {isDraggingFront ? '放開滑鼠立即上傳正面' : '點擊或拖曳上傳「正面」掃描圖'}
+              </p>
+            </div>
+            <p className="text-xs text-slate-500 text-center max-w-xs">
+              支援單卡、2×3、3×3 合拍與 PSA / BGS 鑑定殼原圖
+            </p>
+            <span className="mt-4 inline-flex items-center gap-1.5 h-8 px-4 rounded-lg bg-slate-900 group-hover:bg-slate-800 text-white font-semibold text-xs transition-colors">
+              <UploadCloud className="w-3.5 h-3.5 text-amber-400" />
+              選擇正面圖片
+            </span>
+            <Input type="file" accept="image/*" onChange={handleFrontImageUpload} className="hidden" />
+          </label>
 
-      {/* ========================================================================= */}
-      {/* 🚀 上方工作區塊：【正面編輯區 (Front Side)】                              */}
-      {/* ========================================================================= */}
+          <label
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingBack(true);
+            }}
+            onDragLeave={() => setIsDraggingBack(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDraggingBack(false);
+              const droppedFile = e.dataTransfer.files?.[0];
+              if (droppedFile) processBackFile(droppedFile);
+            }}
+            className={cn(
+              "flex flex-col items-center justify-center py-12 px-6 rounded-2xl border-2 border-dashed bg-white cursor-pointer transition-all group",
+              backImageSrc
+                ? "border-emerald-300 bg-emerald-50/30"
+                : isDraggingBack
+                ? "bg-sky-50 border-sky-400 ring-4 ring-sky-200/50"
+                : "border-slate-200 hover:border-slate-400 hover:bg-slate-50/60"
+            )}
+          >
+            <div className={cn(
+              "w-12 h-12 rounded-2xl border flex items-center justify-center mb-3 group-hover:scale-105 transition-transform",
+              backImageSrc ? "bg-emerald-50 border-emerald-200" : "bg-slate-50 border-slate-200"
+            )}>
+              {backImageSrc ? (
+                <CheckCircle2 className="w-6 h-6 text-emerald-600" />
+              ) : (
+                <UploadCloud className="w-6 h-6 text-slate-500" />
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 mb-1">
+              <Badge variant="outline" className="text-[10px] font-bold text-slate-600 border-slate-300 bg-slate-50 rounded-full">
+                {backImageSrc ? '已就緒' : '選填 · 建議'}
+              </Badge>
+              <p className="text-sm sm:text-base font-bold text-slate-900">
+                {backImageSrc ? '背面掃描圖已上傳（點此更換）' : '點擊或拖曳上傳「背面」掃描圖'}
+              </p>
+            </div>
+            <p className="text-xs text-slate-500 text-center max-w-xs">
+              附上背面可同時辨識卡號與限量編號，查價更精準
+            </p>
+            <span className="mt-4 inline-flex items-center gap-1.5 h-8 px-4 rounded-lg bg-white border border-slate-200 group-hover:bg-slate-100 text-slate-700 font-semibold text-xs transition-colors">
+              <UploadCloud className="w-3.5 h-3.5" />
+              {backImageSrc ? '更換背面圖片' : '選擇背面圖片'}
+            </span>
+            <Input type="file" accept="image/*" onChange={handleBackImageUpload} className="hidden" />
+          </label>
+        </div>
+      ) : (
+      /* ========================================================================= */
+      /* 🚀 上方工作區塊：【正面編輯區 (Front Side)】（上傳後自動展開）            */
+      /* ========================================================================= */
       <Card className="border-slate-200/90 shadow-xs bg-white rounded-2xl overflow-hidden">
-        <CardHeader className="bg-slate-50/80 border-b border-slate-100 py-4 px-5">
+        <CardHeader className="bg-slate-50/80 border-b border-slate-100 py-3.5 px-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center font-black text-sm shadow-xs shrink-0">
-                1
+            <div className="flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded-lg bg-slate-900 text-amber-400 flex items-center justify-center font-black text-xs shrink-0">
+                正
               </div>
               <div>
-                <CardTitle className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
+                <CardTitle className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
                   <span>正面編輯工作台</span>
-                  <Badge variant="outline" className="text-[10px] font-bold text-amber-700 border-amber-300 bg-amber-50 rounded-full">
-                    主資訊來源
-                  </Badge>
+                  <span className="text-xs font-mono font-semibold text-slate-500 tabular-nums">
+                    {frontBoxes.length} 框 · {cards.filter(c => Boolean(c.frontPreview)).length} 張就緒
+                  </span>
                 </CardTitle>
-                <CardDescription className="text-xs text-slate-500 mt-0.5">
-                  上傳正面掃描大圖，支援拖曳調整邊界、旋轉校正與 AI 辨識完整品名。
-                </CardDescription>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-600 font-mono bg-white px-3 py-1.5 rounded-full border border-slate-200 tabular-nums">
-                {frontBoxes.length} 個裁切框 · <span className="text-amber-600">{cards.filter(c => Boolean(c.frontPreview)).length}</span> 張就緒
+            <label className="cursor-pointer">
+              <Input type="file" accept="image/*" onChange={handleFrontImageUpload} className="hidden" />
+              <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-600 transition-colors">
+                <UploadCloud className="w-3.5 h-3.5" />
+                更換正面圖
               </span>
-            </div>
+            </label>
           </div>
         </CardHeader>
 
-        <CardContent className="p-4 sm:p-6 space-y-6">
-          {!frontImageSrc ? (
-            <label
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDraggingFront(true);
-              }}
-              onDragLeave={() => setIsDraggingFront(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDraggingFront(false);
-                const droppedFile = e.dataTransfer.files?.[0];
-                if (droppedFile) processFrontFile(droppedFile);
-              }}
-              className={cn(
-                "flex flex-col items-center justify-center py-12 px-6 rounded-2xl border-2 border-dashed cursor-pointer transition-all duration-200 group",
-                isDraggingFront
-                  ? "bg-amber-50 border-amber-400 ring-4 ring-amber-200/60 scale-[1.005]"
-                  : "bg-slate-50/70 border-slate-300 hover:border-amber-400 hover:bg-amber-50/30"
-              )}
-            >
-              <div className="flex flex-col items-center text-center space-y-3.5">
-                <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200 flex items-center justify-center group-hover:scale-105 group-hover:border-amber-300 transition-all shadow-sm">
-                  <UploadCloud className="w-7 h-7 text-amber-500" />
-                </div>
-                <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5">
-                    <Badge className="bg-amber-500 text-white font-black text-[10px] px-2 py-0.5 rounded-full">必填</Badge>
-                    <p className="text-base sm:text-lg font-black text-slate-900">
-                      {isDraggingFront ? '放開滑鼠立即上傳正面' : '點擊或拖曳上傳卡片【正面】掃描大圖'}
-                    </p>
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    支援 JPG / PNG / WebP 高清原圖（單卡近拍、2×3、3×3 合拍與 PSA / BGS 鑑定殼）
-                  </p>
-                </div>
-                <div className="pt-1">
-                  <span className="inline-flex items-center gap-2 h-9 px-5 rounded-xl bg-amber-500 group-hover:bg-amber-600 text-white font-black text-xs shadow-sm transition-all">
-                    <UploadCloud className="w-4 h-4" />
-                    選擇正面圖片檔案
-                  </span>
-                </div>
-              </div>
-              <Input type="file" accept="image/*" onChange={handleFrontImageUpload} className="hidden" />
-            </label>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <CardContent className="p-4 sm:p-5 space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               
               {/* 正面大圖畫布可視區 (7 欄) */}
               <div className="lg:col-span-7 space-y-3">
@@ -4049,11 +4105,11 @@ export default function CardScannerProPage() {
                                   {card.recommendedChannel && (
                                     <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-300/35 text-amber-200 text-[9px] font-bold">
                                       {card.recommendedChannel === 'wish_pack_a'
-                                        ? '推：許願 A 賞'
+                                        ? '推：自選 A 賞'
                                         : card.recommendedChannel === 'wish_pack_shared'
-                                          ? `推：許願 ${card.recommendedTier || '共用'} 賞`
+                                          ? `推：自選 ${card.recommendedTier || '保底'} 賞`
                                           : card.recommendedChannel === 'draw_pool'
-                                            ? `推：${card.recommendedPoolName || '抽卡池'}`
+                                            ? `推：${card.recommendedPoolName || '一番賞池'}`
                                             : '推：卡片總管'}
                                     </span>
                                   )}
@@ -4079,96 +4135,81 @@ export default function CardScannerProPage() {
               </div>
 
             </div>
-          )}
         </CardContent>
       </Card>
+      )}
 
 
       {/* ========================================================================= */}
-      {/* 🚀 下方工作區塊：【對應卡片背面 (Back Side)】                             */}
-      {/* 依使用者指示：背面區域不需要再打文字跟說明，只要對應上面正面區塊！         */}
+      {/* 🚀 下方工作區塊：【對應卡片背面 (Back Side)】（上傳正面圖後才顯示）        */}
       {/* ========================================================================= */}
-      <Card className="border-slate-200 shadow-sm bg-white overflow-hidden">
-        <CardHeader className="bg-slate-50/80 border-b border-slate-100 pb-4">
+      {frontImageSrc && (!backImageSrc ? (
+        <label
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDraggingBack(true);
+          }}
+          onDragLeave={() => setIsDraggingBack(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDraggingBack(false);
+            const droppedFile = e.dataTransfer.files?.[0];
+            if (droppedFile) processBackFile(droppedFile);
+          }}
+          className={cn(
+            "flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 rounded-2xl border-2 border-dashed bg-white cursor-pointer transition-all",
+            isDraggingBack
+              ? "bg-sky-50 border-sky-400 ring-2 ring-sky-200"
+              : "border-slate-200 hover:border-slate-400 hover:bg-slate-50/70"
+          )}
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
+              <UploadCloud className="w-4 h-4 text-slate-600" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-900">
+                補上傳卡片「背面」掃描圖 <span className="text-xs font-medium text-slate-400">（選填）</span>
+              </p>
+              <p className="text-xs text-slate-500">
+                拖曳或點擊上傳，背面會一對一綁定上方卡片，辨識卡號與限量編號更準確。
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-slate-900 text-white font-semibold text-xs shrink-0 self-start sm:self-auto">
+            <UploadCloud className="w-3.5 h-3.5 text-amber-400" />
+            選擇背面圖片
+          </span>
+          <Input type="file" accept="image/*" onChange={handleBackImageUpload} className="hidden" />
+        </label>
+      ) : (
+      <Card className="border-slate-200/90 shadow-xs bg-white rounded-2xl overflow-hidden">
+        <CardHeader className="bg-slate-50/80 border-b border-slate-100 py-3.5 px-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-cyan-600 text-white flex items-center justify-center font-black text-sm shadow-xs">
-                2
+              <div className="w-7 h-7 rounded-lg bg-slate-700 text-white flex items-center justify-center font-black text-xs shrink-0">
+                背
               </div>
-              <div>
-                <CardTitle className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
-                  <span>對應卡片背面工作台 (Back Side)</span>
-                  <Badge variant="outline" className="text-xs font-bold text-cyan-700 border-cyan-300 bg-cyan-50">
-                    免填文字 · 自動對齊上方卡片
-                  </Badge>
-                </CardTitle>
-                <CardDescription className="text-xs text-slate-500">
-                  上傳背面掃描大圖，背面編號將一對一綁定上方正面的卡片；支援一鍵複製與水平鏡像翻轉。
-                </CardDescription>
-              </div>
+              <CardTitle className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                <span>對應卡片背面工作台</span>
+                <span className="text-xs font-mono font-semibold text-slate-500 tabular-nums">
+                  {backBoxes.length} 個裁切框 · 自動對齊正面
+                </span>
+              </CardTitle>
             </div>
 
-            {/* 簡約純淨標題列，不放干擾功能選項，引導助理專注當前 SOP 步驟 */}
-            <div className="flex items-center gap-2">
-              <span className={cn(
-                "text-xs font-bold font-mono px-3 py-1.5 rounded-xl border",
-                backImageSrc
-                  ? "text-cyan-800 bg-cyan-50 border-cyan-200"
-                  : "text-rose-700 bg-rose-50 border-rose-200"
-              )}>
-                {backImageSrc ? `背面已載入 · ${backBoxes.length} 個裁切框` : '尚未上傳背面（必填）'}
+            <label className="cursor-pointer">
+              <Input type="file" accept="image/*" onChange={handleBackImageUpload} className="hidden" />
+              <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-600 transition-colors">
+                <UploadCloud className="w-3.5 h-3.5" />
+                更換背面圖
               </span>
-            </div>
+            </label>
           </div>
         </CardHeader>
 
-        <CardContent className="p-4 sm:p-6 space-y-6">
-          {!backImageSrc ? (
-            <label
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDraggingBack(true);
-              }}
-              onDragLeave={() => setIsDraggingBack(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDraggingBack(false);
-                const droppedFile = e.dataTransfer.files?.[0];
-                if (droppedFile) processBackFile(droppedFile);
-              }}
-              className={cn(
-                "flex flex-col items-center justify-center py-12 px-6 border-2 border-dashed rounded-2xl cursor-pointer transition-all duration-200 group",
-                isDraggingBack
-                  ? "bg-cyan-50 border-cyan-500 ring-4 ring-cyan-200/60 scale-[1.005]"
-                  : "border-cyan-300 hover:border-cyan-500 bg-cyan-50/20 hover:bg-cyan-50/50"
-              )}
-            >
-              <div className="flex flex-col items-center text-center space-y-3.5">
-                <div className="w-14 h-14 rounded-2xl bg-white border border-cyan-200 flex items-center justify-center group-hover:scale-105 group-hover:border-cyan-400 transition-all shadow-sm">
-                  <UploadCloud className="w-7 h-7 text-cyan-600" />
-                </div>
-                <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5">
-                    <Badge className="bg-cyan-600 text-white font-black text-[10px] px-2 py-0.5 rounded-full">必填</Badge>
-                    <span className="text-base sm:text-lg font-black text-slate-900">
-                      {isDraggingBack ? '放開滑鼠立即上傳背面' : '點擊或拖曳上傳卡片【背面】掃描大圖'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    正反面皆上傳完成後，即可進入步驟 2 執行「AI 偵測正反面邊框」
-                  </p>
-                </div>
-                <div className="pt-1">
-                  <span className="inline-flex items-center gap-2 h-9 px-5 rounded-xl bg-cyan-600 group-hover:bg-cyan-700 text-white font-black text-xs shadow-sm transition-all">
-                    <UploadCloud className="w-4 h-4" />
-                    選擇背面圖片檔案
-                  </span>
-                </div>
-              </div>
-              <Input type="file" accept="image/*" onChange={handleBackImageUpload} className="hidden" />
-            </label>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <CardContent className="p-4 sm:p-5 space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               
               {/* 背面大圖畫布可視區 (7 欄) */}
               <div className="lg:col-span-7 space-y-3">
@@ -4406,9 +4447,9 @@ export default function CardScannerProPage() {
               </div>
 
             </div>
-          )}
         </CardContent>
       </Card>
+      ))}
 
       {/* ✨ AI 強力去除貼紙工作台彈窗（支援正面 & 背面切換、Nano Banana 影像重建 + 多框任意位置遮罩 + 原圖鎖定 + 快速混色） */}
       <AiStickerRemoverDialog
@@ -4454,7 +4495,7 @@ export default function CardScannerProPage() {
           <DialogHeader className="border-b border-slate-100 pb-4">
             <div className="flex items-center gap-2 mb-1">
               <Badge className="bg-blue-100 text-blue-800 border-blue-200 text-xs font-black">
-                SOP 步驟 7
+                步驟 5 · 品管核對
               </Badge>
               <span className="text-xs text-slate-500 font-mono">QUALITY CHECKLIST</span>
             </div>
@@ -4509,7 +4550,7 @@ export default function CardScannerProPage() {
               <div>
                 <p className="font-black">助理核對提醒：</p>
                 <p className="text-amber-800/90 text-[11px] mt-0.5">
-                  部分卡片品名為預設編號或售價未變更，請確認是否已點擊「步驟 3：PRO 智慧辨識」與「步驟 6：查詢卡價」。
+                  部分卡片品名為預設編號或售價未變更，請確認是否已執行「步驟 3：AI 辨識」與「步驟 4：聯網查價」。
                 </p>
               </div>
             </div>
@@ -4731,10 +4772,10 @@ export default function CardScannerProPage() {
               <span>
                 <strong className="text-[#FDE68A]">入庫後同步上架：</strong>
                 {postSaveShelf.mode === 'inventory_only' && '僅入庫至卡片總管 (allCards)'}
-                {postSaveShelf.mode === 'wish_pack_auto' && '入庫並自動分流上架至「許願卡包」（≥8,000 A 賞，其餘 B/C/D 共用池）'}
-                {postSaveShelf.mode === 'wish_pack_catalog' && '入庫並全部上架至「許願卡包 A 賞目錄」'}
-                {postSaveShelf.mode === 'wish_pack_shared' && `入庫並全部上架至「許願共用池 ${postSaveShelf.wishSharedTier || 'B'} 賞」`}
-                {postSaveShelf.mode === 'draw_pool' && `入庫並同步加入抽卡池「${postSaveShelf.targetPoolName || '尚未選擇'}」`}
+                {postSaveShelf.mode === 'wish_pack_auto' && '入庫並自動分流上架至「自選卡池」（≥8,000 A 賞，其餘 B/C/D 保底共用池）'}
+                {postSaveShelf.mode === 'wish_pack_catalog' && '入庫並全部上架至「自選卡池 A 賞目錄」'}
+                {postSaveShelf.mode === 'wish_pack_shared' && `入庫並全部上架至「自選保底共用池 ${postSaveShelf.wishSharedTier || 'B'} 賞」`}
+                {postSaveShelf.mode === 'draw_pool' && `入庫並同步加入一番賞卡池「${postSaveShelf.targetPoolName || '尚未選擇'}」`}
               </span>
             </div>
             <button

@@ -4,7 +4,7 @@ import { verifyAdminRequest } from '@/lib/server-auth';
 import { getServerCache, setServerCache } from '@/lib/server-cache';
 
 export const dynamic = 'force-dynamic';
-const CARDS_LITE_CACHE_KEY = 'admin:cards-lite:v1';
+const CARDS_LITE_CACHE_KEY = 'admin:cards-lite:v2';
 const CARDS_LITE_CACHE_TTL_MS = 2 * 60 * 1000;
 
 function serializeTs(val: any): any {
@@ -96,7 +96,7 @@ export async function GET(req: Request) {
         .get(),
       db
         .collection('cardPools')
-        .select('name', 'cards', 'kujiTickets', 'lastPrizeCardId', 'lastPrizeClaimed', 'remainingPacks', 'totalPacks', 'status')
+        .select('name', 'cards', 'kujiTickets', 'lastPrizeCardId', 'lastPrizeClaimed', 'remainingPacks', 'totalPacks', 'status', 'isActive', 'expiresAt')
         .get(),
     ]);
 
@@ -113,7 +113,14 @@ export async function GET(req: Request) {
       };
     });
 
-    const cardPools = poolsSnap.docs.map((doc) => ({ id: doc.id, ...(doc.data() || {}) }));
+    const cardPools = poolsSnap.docs.map((doc) => {
+      const d = doc.data() || {};
+      return {
+        id: doc.id,
+        ...d,
+        expiresAt: serializeTs(d.expiresAt),
+      };
+    });
 
     const payload = { success: true, allCards, cardPools, bettingItems: [], luckBags: [] };
     setServerCache(CARDS_LITE_CACHE_KEY, payload, CARDS_LITE_CACHE_TTL_MS);

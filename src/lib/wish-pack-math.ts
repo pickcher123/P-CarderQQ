@@ -27,10 +27,10 @@ export const WISH_PACK_CONFIG = {
   BEGINNER_MAX_CARDS: 10, // 最多挑選 10 張
   BEGINNER_MAX_TOTAL_VALUE: 150_000, // 統一總值上限 NT$150,000
   BEGINNER_TARGET_LAMBDA: 0.35, // 初級目標 B＋C 預算 35%（無副獎 C 賞，純搭實體 D 賞保底）
-  BEGINNER_MAX_PRICE: 15_000, // 初級單抽價格上限
+  BEGINNER_MAX_PRICE: 3_000, // 狙擊模式（初級）單抽最高上限 3,000 鑽
   MIN_PRICE: 100,
   PRICE_STEP: 50,
-  MAX_PRICE: 30_000,
+  MAX_PRICE: 3_000, // 狙擊模式（選卡抽大獎）單抽最高上限 3,000 鑽
   MAX_EQUIVALENT_DRAWS: 300,
   LAMBDA_A: 0.25,
   LAMBDA_B: 0.12,
@@ -59,8 +59,8 @@ export const WISH_PACK_CONFIG = {
   ENERGY_EXPIRE_DAYS: 90,
   PRICE_TIERS: {
     light: { label: '輕量檔', min: 100, max: 499 },
-    mid: { label: '進階檔', min: 500, max: 2999 },
-    high: { label: '頂級檔', min: 3000, max: 10000 },
+    mid: { label: '進階檔', min: 500, max: 1999 },
+    high: { label: '頂級檔', min: 2000, max: 3000 },
   },
 } as const;
 

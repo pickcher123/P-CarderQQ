@@ -369,30 +369,30 @@ function DrawPageContent() {
             </div>
         ) : (
             <div className="space-y-2.5 sm:space-y-3 animate-fade-in-up">
-                {/* 精簡俐落標題區（大廳視圖右上角獨立玩法說明鈕，與自選卡池一致） */}
+                {/* 精簡俐落標題區（僅於卡池大廳顯示；進入單一卡池後隱藏，避免與卡池頂條重複） */}
+                {!focusedPoolId && (
                 <div className="relative flex items-center justify-center text-center px-1 pt-0.5 min-h-[36px]">
                     <h1 className="text-2xl sm:text-[30px] font-black font-headline tracking-[-0.025em] flex items-center justify-center gap-2 leading-none">
                         <span className="text-white">GodPack</span>
                         <span className="text-[#FDE68A]">一番賞</span>
                     </h1>
-                    {!focusedPoolId && (
-                        <button
-                            type="button"
-                            onClick={() => setShowGuideModal(true)}
-                            aria-label="玩法說明"
-                            title="玩法說明"
-                            className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center justify-center gap-1.5 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#151e34] to-[#0a0f1c] h-8 w-8 sm:h-8 sm:w-auto sm:px-3.5 text-xs font-bold text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_18px_rgba(0,0,0,0.5)] [@media(hover:hover)]:hover:border-amber-300/60 active:scale-[0.96] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] cursor-pointer"
-                        >
-                            <HelpCircle className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">玩法說明</span>
-                        </button>
-                    )}
+                    <button
+                        type="button"
+                        onClick={() => setShowGuideModal(true)}
+                        aria-label="玩法說明"
+                        title="玩法說明"
+                        className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center justify-center gap-1.5 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#151e34] to-[#0a0f1c] h-8 w-8 sm:h-8 sm:w-auto sm:px-3.5 text-xs font-bold text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_18px_rgba(0,0,0,0.5)] [@media(hover:hover)]:hover:border-amber-300/60 active:scale-[0.96] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] cursor-pointer"
+                    >
+                        <HelpCircle className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">玩法說明</span>
+                    </button>
                 </div>
+                )}
 
                 {/* 無外框沉浸式星空展演區（與背景星空、流星完全融合） */}
                 <div ref={showcaseRef} className="relative bg-transparent">
                     {/* 懸浮控制列 */}
-                    <div className="relative z-10 pb-2 sm:pb-3 flex flex-col gap-2 max-w-4xl mx-auto">
+                    <div className={cn("relative z-10 flex flex-col gap-2 max-w-4xl mx-auto", (!focusedPoolId || snipeAlertPools.length > 0) && "pb-2 sm:pb-3")}>
 
                     {/* 追蹤卡池尾盤即時提醒條 */}
                     {snipeAlertPools.length > 0 && (

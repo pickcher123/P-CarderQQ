@@ -38,6 +38,7 @@ import {
   Calendar,
   Search,
   ChevronRight,
+  ChevronDown,
   ExternalLink,
   ShieldCheck,
   Disc3,
@@ -80,57 +81,57 @@ interface NavSection {
 }
 
 const sidebarNavItems: NavSection[] = [
-  { 
-    title: '數據與財務', 
-    badge: '數據',
+  {
+    title: '日常營運',
+    badge: '日常',
     items: [
-      { href: '/admin', label: '營運總覽', icon: LayoutDashboard, permission: null, desc: '即時數據與核心狀態' },
-      { href: '/admin/reports', label: '營業報表', icon: BarChartHorizontal, permission: 'reports', desc: '營收與毛利分析' },
-      { href: '/admin/risk-control', label: '風險控管', icon: ShieldAlert, permission: 'reports', desc: '全站與分池 RTP、毛利率與玩家盈虧監控' },
-      { href: '/admin/orders', label: '交易紀錄', icon: FileText, permission: 'orders', desc: '點數消費流水與轉點紀錄' },
-      { href: '/admin/deposits', label: '儲值管理', icon: CreditCard, permission: 'deposits', desc: '金流儲值審核與紀錄' },
-      { href: '/admin/agents', label: '業務專區', icon: Handshake, permission: 'agents', desc: '業務業績、寄售分潤與電子合約' },
-    ]
+      { href: '/admin', label: '營運總覽', icon: LayoutDashboard, permission: null, desc: '今日即時數據與待辦處理' },
+      { href: '/admin/shipping', label: '出貨管理', icon: Truck, permission: 'shipping', desc: '實體卡片寄送與物流單號' },
+      { href: '/admin/deposits', label: '儲值管理', icon: CreditCard, permission: 'deposits', desc: '金流儲值審核與入帳紀錄' },
+      { href: '/admin/users', label: '會員資訊', icon: UserCircle, permission: 'users', desc: '帳號查詢、權限與點數管理' },
+      { href: '/admin/announcements', label: '站內信管理', icon: Megaphone, permission: 'announcements', desc: '玩家來信回覆與站內通知' },
+      { href: '/admin/ai-support', label: 'AI 客服中心', icon: Bot, permission: 'ai-support', desc: 'LINE@ 與站內 AI 客服知識庫' },
+    ],
   },
-  { 
-    title: '遊戲與卡池', 
-    badge: '玩法',
+  {
+    title: '卡片與卡池',
+    badge: '商品',
     items: [
-      { href: '/admin/cards/scanner', label: '上傳卡片 · AI 建檔', icon: UploadCloud, permission: 'cards', desc: '掃描裁切、AI 上架建檔助手與入庫同步上架' },
-      { href: '/admin/cards', label: '卡片總管', icon: CreditCard, permission: 'cards', desc: '卡牌資產庫與批次管理' },
-      { href: '/admin/card-pools', label: '抽卡管理', icon: Package, permission: 'card-pools', desc: '抽卡機率與卡池設定' },
-      { href: '/admin/wish-pack', label: '許願卡包', icon: Sparkles, permission: 'card-pools', desc: 'A 賞卡庫、分檔共用池與機率參數' },
-    ]
+      { href: '/admin/cards/scanner', label: 'AI 上架建檔', icon: UploadCloud, permission: 'cards', desc: '掃描裁切、AI 判讀與快速入庫' },
+      { href: '/admin/cards', label: '卡片總管', icon: CreditCard, permission: 'cards', desc: '卡牌資產庫與庫存管理' },
+      { href: '/admin/card-pools', label: '一番賞卡池', icon: Package, permission: 'card-pools', desc: 'GodPack 一番賞卡池與配率設定' },
+      { href: '/admin/wish-pack', label: '自選卡池', icon: Sparkles, permission: 'card-pools', desc: 'A 賞卡庫、共用池與機率參數' },
+    ],
   },
-  { 
-    title: '用戶與物流', 
-    badge: '營運',
+  {
+    title: '報表與財務',
+    badge: '財務',
     items: [
-      { href: '/admin/users', label: '會員資訊', icon: UserCircle, permission: 'users', desc: '帳號查詢、權限與點數' },
-      { href: '/admin/shipping', label: '出貨管理', icon: Truck, permission: 'shipping', desc: '實體卡片寄送與單號' },
-      { href: '/admin/ai-support', label: 'AI 客服中心', icon: Bot, permission: 'ai-support', desc: 'LINE@ 與站內 AI 一線客服知識庫與紀錄' },
-      { href: '/admin/rewards', label: '會員回饋', icon: Gift, permission: 'rewards', desc: '等級權益、每日轉盤與優惠券' },
-    ]
+      { href: '/admin/reports', label: '營業報表', icon: BarChartHorizontal, permission: 'reports', desc: '營收與毛利統計分析' },
+      { href: '/admin/risk-control', label: '風險控管', icon: ShieldAlert, permission: 'reports', desc: 'RTP、毛利率與玩家盈虧監控' },
+      { href: '/admin/orders', label: '交易紀錄', icon: FileText, permission: 'orders', desc: '點數消費流水與轉點明細' },
+      { href: '/admin/agents', label: '業務專區', icon: Handshake, permission: 'agents', desc: '業務業績、寄售分潤與合約' },
+    ],
   },
-  { 
-    title: '行銷與推廣', 
+  {
+    title: '行銷與活動',
     badge: '活動',
     items: [
+      { href: '/admin/rewards', label: '會員回饋', icon: Gift, permission: 'rewards', desc: '等級權益、每日轉盤與優惠券' },
       { href: '/admin/news', label: '消息管理', icon: Newspaper, permission: 'news', desc: '最新消息與專題文章' },
-      { href: '/admin/announcements', label: '站內信管理', icon: Megaphone, permission: 'announcements', desc: '雙向站內信與會員來信' },
       { href: '/admin/card-exhibitions', label: '卡展行事曆', icon: Calendar, permission: 'card-exhibitions', desc: '線下卡展活動日程' },
       { href: '/admin/marketing-emails', label: '行銷郵件', icon: Mail, permission: 'marketing-emails', desc: '全體與指定會員郵件群發' },
-    ]
+    ],
   },
-  { 
-    title: '系統與安全', 
-    badge: '設定',
+  {
+    title: '系統與安全',
+    badge: '系統',
     items: [
-      { href: '/admin/login-logs', label: '登入紀錄', icon: LogIn, permission: 'login-logs', desc: '玩家登入時間、IP、裝置與歷程' },
-      { href: '/admin/blockchain', label: '區塊鏈存證', icon: ShieldAlert, permission: 'alerts', desc: 'Base 公鏈開獎雜湊存證' },
-      { href: '/admin/alerts', label: '異常預警', icon: ShieldAlert, permission: 'alerts', desc: '庫存與金流異常監控' },
+      { href: '/admin/alerts', label: '異常預警', icon: ShieldAlert, permission: 'alerts', desc: '庫存與金流異常即時監控' },
+      { href: '/admin/login-logs', label: '登入紀錄', icon: LogIn, permission: 'login-logs', desc: '玩家登入時間、IP 與裝置' },
+      { href: '/admin/blockchain', label: '區塊鏈存證', icon: ShieldCheck, permission: 'alerts', desc: 'Base 公鏈開獎雜湊存證' },
       { href: '/admin/activity-logs', label: '操作日誌', icon: FileText, permission: 'activity-logs', desc: '管理員後台操作軌跡' },
-    ]
+    ],
   },
 ];
 
@@ -141,6 +142,14 @@ interface AdminBadgeCounts {
 }
 
 const SIDEBAR_COLLAPSE_KEY = 'pcarder_admin_sidebar_collapsed_v1';
+const SIDEBAR_GROUPS_KEY = 'pcarder_admin_sidebar_groups_v1';
+const DEFAULT_OPEN_GROUPS: Record<string, boolean> = {
+  日常營運: true,
+  卡片與卡池: true,
+  報表與財務: false,
+  行銷與活動: false,
+  系統與安全: false,
+};
 
 const EXTRA_QUICK_JUMP_ITEMS: Array<{ href: string; label: string; desc: string; category: string; permission: string | null }> = [
   { href: '/admin/conversions', label: '轉點紀錄', desc: '卡片回收與轉點流水明細', category: '數據與財務', permission: 'orders' },
@@ -150,22 +159,47 @@ const EXTRA_QUICK_JUMP_ITEMS: Array<{ href: string; label: string; desc: string;
   { href: '/admin/cards/area/all', label: '全部卡片資產庫', desc: '檢視、搜尋與批次管理全站卡片', category: '遊戲與卡池', permission: 'cards' },
 ];
 
-function SidebarNav({ 
-  isCollapsed, 
-  permissions, 
-  isSuperAdmin, 
-  searchFilter,
+function SidebarNav({
+  isCollapsed,
+  permissions,
+  isSuperAdmin,
   badges,
-  onItemClick 
-}: { 
-  isCollapsed: boolean; 
-  permissions?: string[]; 
-  isSuperAdmin: boolean; 
-  searchFilter?: string;
+  onItemClick,
+}: {
+  isCollapsed: boolean;
+  permissions?: string[];
+  isSuperAdmin: boolean;
   badges?: AdminBadgeCounts;
-  onItemClick?: () => void; 
+  onItemClick?: () => void;
 }) {
   const pathname = usePathname();
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(DEFAULT_OPEN_GROUPS);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(SIDEBAR_GROUPS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          setOpenGroups({ ...DEFAULT_OPEN_GROUPS, ...parsed });
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const toggleGroup = (title: string) => {
+    setOpenGroups((prev) => {
+      const next = { ...prev, [title]: !prev[title] };
+      try {
+        localStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const getBadgeForHref = (href: string): { count: number; tone: 'amber' | 'rose' } | null => {
     if (!badges) return null;
@@ -183,110 +217,142 @@ function SidebarNav({
 
   const canView = (permission: string | null) => {
     if (isSuperAdmin || !permission) return true;
-    // 若管理員尚未被特別限制（permissions 為 undefined），預設具備全模組存取權
     if (permissions === undefined) return true;
-    // 一旦管理員被設定了特定權限清單（包含空陣列 []），嚴格依據清單過濾！
     return permissions.includes(permission);
   };
 
-  const filterText = (searchFilter || '').trim().toLowerCase();
   const allNavHrefs = useMemo(
     () => sidebarNavItems.flatMap((s) => s.items.map((i) => i.href)),
     []
   );
-  
+
+  const isHrefActive = (href: string) => {
+    const hasMoreSpecificMatch = allNavHrefs.some(
+      (otherHref) =>
+        otherHref !== href &&
+        otherHref.startsWith(href + '/') &&
+        (pathname === otherHref || pathname.startsWith(otherHref + '/'))
+    );
+    return (
+      pathname === href ||
+      (href !== '/admin' && pathname.startsWith(href + '/') && !hasMoreSpecificMatch)
+    );
+  };
+
   return (
-    <nav className="space-y-4 py-3">
+    <nav className="space-y-1.5 py-3">
       {sidebarNavItems.map((section) => {
-        const visibleItems = section.items.filter(item => {
-          if (!canView(item.permission)) return false;
-          if (!filterText) return true;
-          return item.label.toLowerCase().includes(filterText) || item.desc.toLowerCase().includes(filterText);
-        });
-        
+        const visibleItems = section.items.filter((item) => canView(item.permission));
         if (visibleItems.length === 0) return null;
 
+        const hasActiveChild = visibleItems.some((item) => isHrefActive(item.href));
+        const sectionBadgeCount = visibleItems.reduce(
+          (sum, item) => sum + (getBadgeForHref(item.href)?.count || 0),
+          0
+        );
+        const hasRoseBadge = visibleItems.some((item) => getBadgeForHref(item.href)?.tone === 'rose');
+        const isGroupExpanded = isCollapsed || hasActiveChild || Boolean(openGroups[section.title]);
+
         return (
-          <div key={section.title} className="px-3">
+          <div key={section.title} className="px-2.5">
             {!isCollapsed && (
-              <div className="flex items-center justify-between px-2.5 mb-2">
-                <h3 className="text-[11px] font-bold tracking-wider text-slate-500">
-                  {section.title}
-                </h3>
-                <span className="text-[10px] font-mono font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded tabular-nums">
-                  {visibleItems.length}
+              <button
+                type="button"
+                onClick={() => toggleGroup(section.title)}
+                aria-expanded={isGroupExpanded}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 mb-0.5 rounded-lg text-[11px] font-bold tracking-wider text-slate-400 hover:text-slate-700 hover:bg-slate-100/70 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5">
+                  <span>{section.title}</span>
+                  {!isGroupExpanded && sectionBadgeCount > 0 && (
+                    <span
+                      className={cn(
+                        "inline-flex items-center justify-center min-w-[18px] h-4 px-1 rounded-full text-[10px] font-black tabular-nums",
+                        hasRoseBadge
+                          ? "bg-rose-100 text-rose-700"
+                          : "bg-amber-100 text-amber-800"
+                      )}
+                    >
+                      {sectionBadgeCount > 99 ? '99+' : sectionBadgeCount}
+                    </span>
+                  )}
                 </span>
-              </div>
+                <ChevronDown
+                  className={cn(
+                    "h-3.5 w-3.5 text-slate-400 transition-transform duration-150",
+                    !isGroupExpanded && "-rotate-90"
+                  )}
+                />
+              </button>
             )}
-            <div className="space-y-1">
-              {visibleItems.map((item) => {
-                const hasMoreSpecificMatch = allNavHrefs.some(
-                  (otherHref) =>
-                    otherHref !== item.href &&
-                    otherHref.startsWith(item.href + '/') &&
-                    (pathname === otherHref || pathname.startsWith(otherHref + '/'))
-                );
-                const isActive =
-                  pathname === item.href ||
-                  (item.href !== '/admin' &&
-                    pathname.startsWith(item.href + '/') &&
-                    !hasMoreSpecificMatch);
-                const IconComponent = item.icon;
-                const badge = getBadgeForHref(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={onItemClick}
-                    title={isCollapsed ? `${item.label}${badge ? ` (${badge.count})` : ''} — ${item.desc}` : item.desc}
-                    className={cn(
-                      "group relative flex items-center rounded-xl px-3 py-2.5 text-[13px] font-semibold transition-all duration-150",
-                      isActive 
-                        ? "bg-slate-900 text-white shadow-sm" 
-                        : "text-slate-600 hover:bg-slate-100/90 hover:text-slate-950",
-                      isCollapsed && "justify-center px-2 py-2.5"
-                    )}
-                  >
-                    <IconComponent className={cn(
-                      "h-4 w-4 shrink-0 transition-colors", 
-                      isActive ? "text-amber-400" : "text-slate-400 group-hover:text-slate-700"
-                    )} />
-                    
-                    {!isCollapsed && (
-                      <div className="ml-3 min-w-0 flex-1 flex items-center justify-between gap-2">
-                        <span className="truncate">{item.label}</span>
-                        {badge ? (
-                          <span
-                            className={cn(
-                              "inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-black tabular-nums shrink-0",
-                              badge.tone === 'rose'
-                                ? isActive
-                                  ? "bg-rose-500 text-white"
-                                  : "bg-rose-100 text-rose-700 border border-rose-200"
-                                : isActive
-                                  ? "bg-amber-400 text-slate-950"
-                                  : "bg-amber-100 text-amber-800 border border-amber-200"
-                            )}
-                          >
-                            {badge.count > 99 ? '99+' : badge.count}
-                          </span>
-                        ) : isActive ? (
-                          <span className="h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0" />
-                        ) : null}
-                      </div>
-                    )}
-                    {isCollapsed && badge && (
-                      <span
+
+            {isGroupExpanded && (
+              <div className={cn("space-y-0.5", !isCollapsed && "pb-1.5")}>
+                {visibleItems.map((item) => {
+                  const isActive = isHrefActive(item.href);
+                  const IconComponent = item.icon;
+                  const badge = getBadgeForHref(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={onItemClick}
+                      title={
+                        isCollapsed
+                          ? `${item.label}${badge ? ` (${badge.count})` : ''} — ${item.desc}`
+                          : item.desc
+                      }
+                      className={cn(
+                        "group relative flex items-center rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors duration-150",
+                        isActive
+                          ? "bg-slate-900 text-white shadow-xs"
+                          : "text-slate-600 hover:bg-slate-100/90 hover:text-slate-950",
+                        isCollapsed && "justify-center px-2 py-2.5"
+                      )}
+                    >
+                      <IconComponent
                         className={cn(
-                          "absolute top-1.5 right-1.5 h-2 w-2 rounded-full ring-2 ring-white",
-                          badge.tone === 'rose' ? "bg-rose-500" : "bg-amber-500"
+                          "h-4 w-4 shrink-0 transition-colors",
+                          isActive ? "text-amber-400" : "text-slate-400 group-hover:text-slate-700"
                         )}
                       />
-                    )}
-                  </Link>
-                );
-              })}
-            </div>
+
+                      {!isCollapsed && (
+                        <div className="ml-2.5 min-w-0 flex-1 flex items-center justify-between gap-2">
+                          <span className="truncate">{item.label}</span>
+                          {badge ? (
+                            <span
+                              className={cn(
+                                "inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-black tabular-nums shrink-0",
+                                badge.tone === 'rose'
+                                  ? isActive
+                                    ? "bg-rose-500 text-white"
+                                    : "bg-rose-100 text-rose-700"
+                                  : isActive
+                                  ? "bg-amber-400 text-slate-950"
+                                  : "bg-amber-100 text-amber-800"
+                              )}
+                            >
+                              {badge.count > 99 ? '99+' : badge.count}
+                            </span>
+                          ) : isActive ? (
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0" />
+                          ) : null}
+                        </div>
+                      )}
+                      {isCollapsed && badge && (
+                        <span
+                          className={cn(
+                            "absolute top-1.5 right-1.5 h-2 w-2 rounded-full ring-2 ring-white",
+                            badge.tone === 'rose' ? "bg-rose-500" : "bg-amber-500"
+                          )}
+                        />
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
         );
       })}
@@ -406,7 +472,6 @@ export default function AdminLayout({
   const pathname = usePathname();
   const router = useRouter();
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [navSearch, setNavSearch] = useState('');
   const [badges, setBadges] = useState<AdminBadgeCounts>({
     pendingShipping: 0,
     unreadMessages: 0,
@@ -945,50 +1010,26 @@ export default function AdminLayout({
   }
 
   return (
-    <div className="light flex min-h-screen bg-slate-50/60 text-slate-900 antialiased font-sans">
+    <div className="light flex min-h-screen bg-[#f8fafc] text-slate-900 antialiased font-sans">
       {/* Desktop Sidebar */}
       <aside className={cn(
-        "relative hidden h-screen border-r border-slate-200 bg-white transition-all duration-200 md:flex flex-col select-none shrink-0",
-        isCollapsed ? "w-18" : "w-60"
+        "relative hidden h-screen border-r border-slate-200/85 bg-white transition-all duration-200 md:flex flex-col select-none shrink-0",
+        isCollapsed ? "w-[70px]" : "w-[236px]"
       )}>
-        {/* Brand Header */}
-        <div className="flex h-14 items-center justify-between border-b border-slate-100 px-4 shrink-0 bg-slate-950 text-white">
+        {/* Unified Clean Brand Header */}
+        <div className="flex h-14 items-center justify-between border-b border-slate-100 px-3.5 shrink-0">
           <Link href="/admin" className={cn("flex items-center gap-2.5 font-bold tracking-tight transition-all", isCollapsed && "justify-center w-full")}>
-            <div className="h-7 w-7 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
+            <div className="h-8 w-8 rounded-xl bg-[#0a0f1c] text-[#FDE68A] border border-amber-300/35 flex items-center justify-center shrink-0 shadow-xs">
               <ShieldCheck className="h-4 w-4"/>
             </div>
             {!isCollapsed && (
-              <div className="flex flex-col">
-                <span className="text-xs font-black tracking-wider text-slate-100">P+CARDER</span>
-                <span className="text-[9px] text-slate-400 font-semibold uppercase tracking-wider">後台管理中心</span>
+              <div className="flex flex-col leading-tight">
+                <span className="text-[13px] font-black tracking-wide text-slate-900">P+CARDER</span>
+                <span className="text-[10px] text-slate-400 font-semibold">後台管理中心</span>
               </div>
             )}
           </Link>
         </div>
-
-        {/* Search Bar */}
-        {!isCollapsed && (
-          <div className="px-3 pt-3 pb-1.5 shrink-0">
-            <div className="relative">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                value={navSearch}
-                onChange={(e) => setNavSearch(e.target.value)}
-                placeholder="快速搜尋功能模組..."
-                className="w-full h-9 pl-9 pr-7 text-[13px] bg-slate-50 hover:bg-slate-100/80 focus:bg-white rounded-xl border border-slate-200 focus:border-slate-400 outline-none transition-colors placeholder:text-slate-400 text-slate-900"
-              />
-              {navSearch && (
-                <button 
-                  onClick={() => setNavSearch('')} 
-                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
 
         {/* Navigation List */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
@@ -996,49 +1037,38 @@ export default function AdminLayout({
             isCollapsed={isCollapsed} 
             permissions={effectivePermissions} 
             isSuperAdmin={isSuperAdmin}
-            searchFilter={navSearch}
             badges={badges}
           />
         </div>
 
-        {/* User Info & Footer Link */}
-        <div className="mt-auto border-t border-slate-100 p-2.5 space-y-1.5 shrink-0 bg-slate-50/60">
-          {!isCollapsed && (
-            <div className="p-2 flex items-center gap-2.5 rounded-lg bg-white border border-slate-200/80">
-              <div className="h-7 w-7 rounded-full bg-slate-900 text-white text-xs font-black flex items-center justify-center shrink-0">
+        {/* Admin Identity Footer */}
+        <div className="mt-auto border-t border-slate-100 p-2.5 shrink-0">
+          {!isCollapsed ? (
+            <div className="px-2 py-1.5 flex items-center gap-2.5 rounded-xl bg-slate-50/90 border border-slate-200/70">
+              <div className="h-7 w-7 rounded-full bg-[#0a0f1c] text-[#FDE68A] text-xs font-black flex items-center justify-center shrink-0">
                 {user.email?.charAt(0).toUpperCase() || 'A'}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <p className="text-xs font-bold text-slate-900 truncate">{userProfile?.username || user?.displayName || '管理員'}</p>
                   <span className={cn(
-                    "text-[9px] font-semibold px-1 py-0.2 rounded",
-                    isSuperAdmin ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-700"
+                    "text-[9.5px] font-bold px-1.5 py-0.2 rounded shrink-0",
+                    isSuperAdmin ? "bg-amber-100 text-amber-800" : "bg-slate-200/70 text-slate-600"
                   )}>
-                    {isSuperAdmin ? '最高主管' : '管理員'}
+                    {isSuperAdmin ? '主管' : '管理員'}
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-400 truncate">{user.email}</p>
               </div>
             </div>
+          ) : (
+            <div
+              title={`${userProfile?.username || user?.displayName || '管理員'} (${user.email || ''})`}
+              className="mx-auto h-8 w-8 rounded-full bg-[#0a0f1c] text-[#FDE68A] text-xs font-black flex items-center justify-center"
+            >
+              {user.email?.charAt(0).toUpperCase() || 'A'}
+            </div>
           )}
-
-          <Link 
-            href="/" 
-            className={cn(
-              "group flex items-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-white hover:text-slate-950 hover:shadow-2xs transition-colors border border-transparent hover:border-slate-200", 
-              isCollapsed && "justify-center px-2 py-2"
-            )}
-            title="返回前台首頁 (同視窗)"
-          >
-            <Home className="h-3.5 w-3.5 shrink-0 text-slate-500 group-hover:text-slate-900" />
-            {!isCollapsed && (
-              <div className="ml-2 flex items-center justify-between flex-1">
-                <span className="font-semibold">返回前台網站</span>
-                <ChevronRight className="h-3 w-3 text-slate-400 opacity-60" />
-              </div>
-            )}
-          </Link>
         </div>
 
         {/* Collapse Handle */}
@@ -1062,9 +1092,9 @@ export default function AdminLayout({
         />
         
         {/* Desktop Header */}
-        <header className="hidden md:flex h-14 items-center justify-between px-6 border-b border-slate-200/90 bg-white shrink-0">
-          <div className="flex items-center gap-2.5 text-[13px] text-slate-500 font-medium min-w-0">
-            <Link href="/admin" className="hover:text-slate-900 transition-colors shrink-0">控制台</Link>
+        <header className="hidden md:flex h-14 items-center justify-between gap-4 px-6 border-b border-slate-200/85 bg-white shrink-0">
+          <div className="flex items-center gap-2 text-[13px] text-slate-500 font-medium min-w-0">
+            <Link href="/admin" className="hover:text-slate-900 transition-colors shrink-0">後台</Link>
             {currentCategory && (
               <>
                 <span className="text-slate-300">/</span>
@@ -1074,26 +1104,22 @@ export default function AdminLayout({
             {currentNav && currentNav.href !== '/admin' && (
               <>
                 <span className="text-slate-300">/</span>
-                <span className="font-bold text-slate-900 shrink-0">{currentNav.label}</span>
-                {currentNav.desc && (
-                  <span className="hidden lg:inline-block text-xs text-slate-400 font-normal truncate pl-2 border-l border-slate-200">
-                    {currentNav.desc}
-                  </span>
-                )}
+                <span className="font-bold text-slate-900 truncate">{currentNav.label}</span>
               </>
             )}
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex items-center gap-2.5 text-xs">
+            {/* 單一統一快搜入口 */}
             <button
               type="button"
               onClick={() => setIsQuickSearchOpen(true)}
-              className="hidden lg:inline-flex items-center gap-2 h-8 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 h-8 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
               title="快速跳轉頁面或搜尋會員 (Ctrl+K)"
             >
               <Search className="h-3.5 w-3.5 text-slate-400" />
-              <span className="text-xs font-medium">快搜功能／查會員...</span>
-              <kbd className="ml-1 inline-flex items-center rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-400">
+              <span className="text-xs font-medium hidden lg:inline">快搜功能／查會員...</span>
+              <kbd className="inline-flex items-center rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-400">
                 Ctrl K
               </kbd>
             </button>
@@ -1101,50 +1127,40 @@ export default function AdminLayout({
             {isMaintenanceActive && (
               <Link 
                 href="/admin"
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-800 text-[11px] font-black animate-pulse hover:bg-amber-500/25 transition-colors"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold hover:bg-amber-200/70 transition-colors"
                 title="目前全站處於維護模式，外部訪客已被全面阻斷"
               >
-                <Wrench className="h-3.5 w-3.5 text-amber-600 animate-spin" />
-                <span>🚧 全站維護模式運行中</span>
+                <Wrench className="h-3.5 w-3.5 text-amber-700" />
+                <span>維護中</span>
               </Link>
             )}
 
-            <div className="flex items-center gap-1.5 text-slate-600 mr-1">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-              <span className="text-[11px] font-medium text-slate-600">系統連線正常</span>
+            {/* 僅保留單一「返回前台」出口 */}
+            <div className="flex items-center gap-1 pl-1 border-l border-slate-200">
+              <Link 
+                href="/" 
+                className="flex items-center gap-1.5 h-8 px-3 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-slate-800 font-semibold text-xs transition-colors"
+                title="返回前台首頁"
+              >
+                <Home className="h-3.5 w-3.5 text-slate-600" />
+                <span>返回前台</span>
+              </Link>
+              <Link 
+                href="/" 
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-8 w-8 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                title="在新分頁另開前台"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
             </div>
-
-            <span className="text-slate-200">|</span>
-
-            {/* 同視窗直接返回前台 (主要按鈕，不開新分頁) */}
-            <Link 
-              href="/" 
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition-colors border border-slate-200/80 shadow-2xs group"
-              title="在當前視窗直接返回前台首頁"
-            >
-              <Home className="h-3.5 w-3.5 text-slate-600 group-hover:text-slate-900" />
-              <span>返回前台首頁</span>
-            </Link>
-
-            {/* 開新分頁小圖示 (可選) */}
-            <Link 
-              href="/" 
-              target="_blank"
-              rel="noopener noreferrer"
-              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
-              title="在新分頁另開前台"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-            </Link>
           </div>
         </header>
 
         {/* Scrollable Content Body */}
-        <main className="flex-1 overflow-y-auto custom-scrollbar bg-slate-50/60">
-          <div className="p-4 md:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+        <main className="flex-1 overflow-y-auto custom-scrollbar bg-[#f8fafc]">
+          <div className="p-4 md:p-6 max-w-7xl mx-auto w-full">
             {children}
           </div>
         </main>
