@@ -4,7 +4,13 @@ import { getTaiwanDateString } from '@/lib/daily-wheel';
 import { computeDisplayCardValue, computeStandardBuybackDiamonds, getDailyFreeLockQuota, normalizeWishPackRtp } from '@/lib/wish-pack-math';
 import { getServerCache, setServerCache } from '@/lib/server-cache';
 import { fetchActiveDrawPoolCardIds, fetchLiveAllCardsMap, mapAllCardSport } from '@/lib/wish-pack-sync';
-import type { WishCatalogCard, WishDifficulty, WishSharedPoolItem, WishUserEnergyState } from '@/types/wish-pack';
+import {
+  normalizeWishOtherSubCategory,
+  type WishCatalogCard,
+  type WishDifficulty,
+  type WishSharedPoolItem,
+  type WishUserEnergyState,
+} from '@/types/wish-pack';
 
 interface PopularWishComboRecord {
   difficulty: WishDifficulty;
@@ -205,11 +211,20 @@ export async function GET(req: Request) {
         const rawDocStock = d.stock === undefined || d.stock === null ? 1 : Number(d.stock);
         const resolvedStock = live ? (live.isSold || !live.exists ? 0 : Math.max(0, rawDocStock)) : Math.max(0, rawDocStock);
 
+        const resolvedSport = (live && live.exists ? live.sport : mapAllCardSport(d.sport, 'other')) as WishCatalogCard['sport'];
+        const resolvedSubCategory =
+          resolvedSport === 'other'
+            ? live && live.exists
+              ? live.subCategory || 'misc'
+              : normalizeWishOtherSubCategory(`${d.sport || ''} ${d.title || ''}`, 'misc')
+            : undefined;
+
         return {
           id: doc.id,
           sourceCardId,
           title: live && live.exists ? live.title : String(d.title || '未命名卡片'),
-          sport: (live && live.exists ? live.sport : mapAllCardSport(d.sport, 'other')) as WishCatalogCard['sport'],
+          sport: resolvedSport,
+          ...(resolvedSubCategory ? { subCategory: resolvedSubCategory } : {}),
           imageUrl: sourceCardId
             ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=front`
             : `/api/wish-pack/card-image?col=wish_catalog&id=${encodeURIComponent(doc.id)}&side=front`,
@@ -253,12 +268,21 @@ export async function GET(req: Request) {
         const resIso = toIso(d.reservedUntil);
         const isActivelyReserved = Boolean(resIso && new Date(resIso).getTime() > Date.now());
 
+        const resolvedSport = (live && live.exists ? live.sport : mapAllCardSport(d.sport, 'other')) as WishSharedPoolItem['sport'];
+        const resolvedSubCategory =
+          resolvedSport === 'other'
+            ? live && live.exists
+              ? live.subCategory || 'misc'
+              : normalizeWishOtherSubCategory(`${d.sport || ''} ${d.title || ''}`, 'misc')
+            : undefined;
+
         return {
           id: doc.id,
           sourceCardId,
           priceTier: (['light', 'mid', 'high'].includes(d.priceTier) ? d.priceTier : 'mid') as WishSharedPoolItem['priceTier'],
           rewardTier: (['B', 'C', 'D'].includes(d.rewardTier) ? d.rewardTier : 'D') as WishSharedPoolItem['rewardTier'],
-          sport: (live && live.exists ? live.sport : mapAllCardSport(d.sport, 'other')) as WishSharedPoolItem['sport'],
+          sport: resolvedSport,
+          ...(resolvedSubCategory ? { subCategory: resolvedSubCategory } : {}),
           title: live && live.exists ? live.title : String(d.title || '未命名獎項'),
           imageUrl: sourceCardId
             ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sourceCardId)}&side=front`

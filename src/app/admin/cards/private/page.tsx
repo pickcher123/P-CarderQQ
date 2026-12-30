@@ -65,7 +65,7 @@ import { format } from 'date-fns';
 
 const PRIVATE_VAULT_PIN = '2242';
 const SESSION_UNLOCK_KEY = 'pcarder_private_vault_unlocked_v1';
-const SPORT_CATEGORIES = ['全部', '籃球', '棒球', '足球', '女孩卡', '女優', 'TCG', '其他'];
+const SPORT_CATEGORIES = ['全部', '籃球', '棒球', '足球', '美足', 'Marvel', 'Disney', '女孩卡', '女優', 'TCG', '其他'];
 
 interface PrivateVaultCard {
   id: string;

@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
 
 規則：
 1. 一份表格可能包含「單一組別」或「多個組別」（例如：籃球正反10、棒球正反1、足球正反3、寶可夢1 等；若表格未明確標示組別名稱，請依庫存代碼前綴如 10-1BK -> 籃球正反10、1-1BB -> 棒球正反1、1-1SC -> 足球正反1 等自動分組；若連前綴都無則歸為一組「自訂卡組」）。
-2. 每組的 category（運動分類）只能是：「籃球」、「棒球」、「足球」、「女孩卡」、「女優」、「TCG」、「其他」之一（寶可夢／海賊王等集換式卡牌請歸類為「TCG」）。若內容看不出分類，使用預設分類「${defaultCategory}」。
+2. 每組的 category（運動分類）只能是：「籃球」、「棒球」、「足球」、「美足」、「Marvel」、「Disney」、「女孩卡」、「女優」、「TCG」、「其他」之一（寶可夢／海賊王等集換式卡牌請歸類為「TCG」，NFL 請歸類為「美足」，漫威為「Marvel」，迪士尼為「Disney」）。若內容看不出分類，使用預設分類「${defaultCategory}」。
 3. 每張卡片包含：
    - inventoryCode：庫存代碼 / ID（例如 "10-1BK"、"1-2BB" 等，若無則依序給 "組號-序號"）
    - position：掃描位置文字（例如 "上排左（1）"、"上排中（2）"、"上排右（3）"、"下排左（4）"、"下排中（5）"、"下排右（6）"）
@@ -136,7 +136,7 @@ ${rawText}
     const parsed = safeParseJson<{ groups?: any[] }>(response.text, { groups: [] });
     const rawGroups = Array.isArray(parsed.groups) ? parsed.groups : [];
 
-    const VALID_CATEGORIES = new Set(['籃球', '棒球', '足球', '女孩卡', '女優', 'TCG', '其他']);
+    const VALID_CATEGORIES = new Set(['籃球', '棒球', '足球', '美足', 'Marvel', 'Disney', '女孩卡', '女優', 'TCG', '其他']);
     const DEFAULT_POSITIONS = [
       '上排左（1）',
       '上排中（2）',

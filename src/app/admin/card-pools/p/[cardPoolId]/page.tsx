@@ -58,7 +58,7 @@ import { HYBRID_68_PRESET, HYBRID_TIER_META, calculateHybridPoolValuation, sugge
 import type { HybridTierCode } from '@/types/draw';
 import { generateKujiTickets } from '@/lib/draw-utils';
 
-const CATEGORIES = ["籃球", "棒球", "足球", "女孩卡", "女優", "TCG", "其他", "全部"];
+const CATEGORIES = ["籃球", "棒球", "足球", "美足", "Marvel", "Disney", "女孩卡", "女優", "TCG", "其他", "全部"];
 const RARITIES = ['legendary', 'rare', 'common'] as const;
 type Rarity = typeof RARITIES[number];
 

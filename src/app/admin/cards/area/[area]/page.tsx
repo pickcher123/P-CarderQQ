@@ -157,7 +157,7 @@ function formatCardDateBadge(createdAt: any) {
     return { label: format(d, 'yyyy-MM-dd HH:mm'), isNew: false, isYesterday: false, dateStr, timeStr };
 }
 
-const SPORT_CATEGORIES = ["全部", "籃球", "棒球", "足球", "女孩卡", "女優", "TCG", "其他"];
+const SPORT_CATEGORIES = ["全部", "籃球", "棒球", "足球", "美足", "Marvel", "Disney", "女孩卡", "女優", "TCG", "其他"];
 
 const AREA_NAMES: Record<string, string> = {
     'draw': '抽卡區域',
@@ -1911,7 +1911,7 @@ export default function CardAreaManagementPage() {
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent className="light bg-white text-slate-900 border-slate-200">
-                            {['籃球', '棒球', '足球', '女孩卡', '女優', 'TCG', '其他'].map((c: string) => (
+                            {['籃球', '棒球', '足球', '美足', 'Marvel', 'Disney', '女孩卡', '女優', 'TCG', '其他'].map((c: string) => (
                                 <SelectItem key={c} value={c} className="text-xs font-bold">{c}</SelectItem>
                             ))}
                         </SelectContent>

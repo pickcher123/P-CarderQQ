@@ -610,7 +610,7 @@ ${hasBackImage ? '【本次提供正反面雙圖：第 1 張為卡片正面、�
 
 【卡片基本資料辨識】
 6. 球員姓名 (name)：中英文全名（例如：Stephen Curry / 大谷翔平 / 維尼修斯 Vinicius Jr.）。
-7. 運動分類 (category)：只能從 ["籃球", "棒球", "足球", "女孩卡", "女優", "TCG", "其他"] 中挑選最相符的一項。
+7. 運動分類 (category)：只能從 ["籃球", "棒球", "足球", "美足", "Marvel", "Disney", "女孩卡", "女優", "TCG", "其他"] 中挑選最相符的一項（NFL 美式足球選「美足」；漫威角色卡選「Marvel」；迪士尼／皮克斯卡選「Disney」）。
 8. 發行年份 (year)：例如 2019, 2023 或 2024（西元年整數）。
 9. 卡片系列與製造商 (series)：例如 "Panini Prizm", "Topps Museum Collection", "Panini Chronicles", "Topps Chrome" 等。
 10. 卡號 (cardNumber)：例如 "#FAV-JR", "#CC-GB", "#216"。
@@ -655,7 +655,7 @@ ${hasBackImage ? '【本次提供正反面雙圖：第 1 張為卡片正面、�
               name: { type: Type.STRING, description: '球員或卡片完整名稱' },
               category: {
                 type: Type.STRING,
-                description: '籃球 | 棒球 | 足球 | 女孩卡 | 女優 | TCG | 其他',
+                description: '籃球 | 棒球 | 足球 | 美足 | Marvel | Disney | 女孩卡 | 女優 | TCG | 其他',
               },
               year: { type: Type.INTEGER, description: '發行年份' },
               series: { type: Type.STRING, description: '卡片系列品牌' },

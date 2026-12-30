@@ -147,7 +147,7 @@ export interface PostSaveShelfConfig {
 
 export const CATEGORY_TO_INVENTORY_SUFFIX: Record<string, string> = CATEGORY_TO_INVENTORY_PREFIX;
 
-export const VALID_LISTING_CATEGORIES = ['籃球', '棒球', '足球', '女孩卡', '女優', 'TCG', '其他'] as const;
+export const VALID_LISTING_CATEGORIES = ['籃球', '棒球', '足球', '美足', 'Marvel', 'Disney', '女孩卡', '女優', 'TCG', '其他'] as const;
 
 export const CHANNEL_META: Record<
   AiRecommendedChannel,

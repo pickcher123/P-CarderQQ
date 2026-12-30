@@ -54,9 +54,12 @@ import { useUserProfile } from '@/components/providers/user-profile-provider';
 import { PLACEHOLDER_CARD_IMAGE } from '@/lib/placeholders';
 import {
   WISH_CATEGORY_LIST,
+  WISH_OTHER_SUB_CATEGORY_LIST,
+  normalizeWishOtherSubCategory,
   normalizeWishSportCategory,
   type WishCatalogCard,
   type WishDifficulty,
+  type WishOtherSubCategory,
   type WishSharedPoolItem,
   type WishSportCategory,
   type WishUserEnergyState,
@@ -181,6 +184,7 @@ function WishPackSniperPageContent() {
 
   // === 篩選狀態 ===
   const [sportFilter, setSportFilter] = useState<WishSportCategory>('basketball');
+  const [otherSubFilter, setOtherSubFilter] = useState<'all' | WishOtherSubCategory>('all');
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
   const [redeemableOnly, setRedeemableOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -346,9 +350,14 @@ function WishPackSniperPageContent() {
         if (seenSourceIds.has(c.sourceCardId)) continue;
         seenSourceIds.add(c.sourceCardId);
       }
+      const resolvedSport = normalizeWishSportCategory(c.sport, 'other');
       map.set(c.id, {
         ...c,
-        sport: normalizeWishSportCategory(c.sport, 'other'),
+        sport: resolvedSport,
+        subCategory:
+          resolvedSport === 'other'
+            ? c.subCategory || normalizeWishOtherSubCategory(c.sport || c.title)
+            : undefined,
         rewardTier: 'A',
         sourceCol: 'catalog',
       });
@@ -362,6 +371,7 @@ function WishPackSniperPageContent() {
         if (seenSourceIds.has(s.sourceCardId)) continue;
         seenSourceIds.add(s.sourceCardId);
       }
+      const resolvedSport = normalizeWishSportCategory(s.sport, 'other');
       map.set(s.id, {
         id: s.id,
         sourceCardId: s.sourceCardId,
@@ -369,7 +379,11 @@ function WishPackSniperPageContent() {
         rewardTier: s.rewardTier,
         sourceCol: 'shared',
         title: s.title,
-        sport: normalizeWishSportCategory(s.sport, 'other'),
+        sport: resolvedSport,
+        subCategory:
+          resolvedSport === 'other'
+            ? s.subCategory || normalizeWishOtherSubCategory(s.sport || s.title)
+            : undefined,
         imageUrl: s.imageUrl,
         backImageUrl: s.backImageUrl,
         value: s.value,
@@ -563,19 +577,36 @@ function WishPackSniperPageContent() {
     );
   }, [calculation, playMode, sharedAvg.avgDValue, rtpConfig.lambdaD, rtpConfig.enableRandomFillerCards]);
 
-  // 可用運動分類（只顯示目前有現貨的分類，移除冗餘的「全部」）
-  const availableSports = useMemo(() => {
-    const set = new Set<WishSportCategory>();
-    modeCards.forEach((c) => set.add(c.sport));
-    return SPORT_FILTERS.filter((f) => set.has(f.id));
-  }, [modeCards]);
+  // 自選卡池固定顯示 4 大主分類（籃球 / 足球 / 棒球 / 其他；其他類卡片點入後可再篩選細類且可自由混搭）
+  const availableSports = SPORT_FILTERS;
 
-  // 若目前選中的運動分類無現貨，自動切換到第一個有現貨的分類
+  // 離開「其他」主分類時自動重設細類篩選
   useEffect(() => {
-    if (availableSports.length > 0 && !availableSports.some((s) => s.id === sportFilter)) {
-      setSportFilter(availableSports[0].id);
+    if (sportFilter !== 'other') {
+      setOtherSubFilter('all');
     }
-  }, [availableSports, sportFilter]);
+  }, [sportFilter]);
+
+  // 統計「其他」主分類下各細類的現貨數量
+  const otherSubCounts = useMemo(() => {
+    const counts: Record<'all' | WishOtherSubCategory, number> = {
+      all: 0,
+      football: 0,
+      marvel: 0,
+      disney: 0,
+      tcg: 0,
+      girls: 0,
+      actress: 0,
+      misc: 0,
+    };
+    modeCards.forEach((c) => {
+      if (c.sport !== 'other') return;
+      counts.all += 1;
+      const sub = c.subCategory || 'misc';
+      counts[sub] = (counts[sub] || 0) + 1;
+    });
+    return counts;
+  }, [modeCards]);
 
   // 即時計算目前運動分類下 A / B / C 賞真實價格區間（無現貨時退回全站區間）
   const tierPriceRanges = useMemo(() => {
@@ -613,6 +644,9 @@ function WishPackSniperPageContent() {
     return modeCards
       .filter((c) => {
         if (c.sport !== sportFilter) return false;
+        if (sportFilter === 'other' && otherSubFilter !== 'all' && (c.subCategory || 'misc') !== otherSubFilter) {
+          return false;
+        }
         if (tierFilter !== 'all' && c.rewardTier !== tierFilter) return false;
         if (redeemableOnly) {
           if (userBonusPoints === null || userBonusPoints < c.value) return false;
@@ -622,7 +656,7 @@ function WishPackSniperPageContent() {
         return true;
       })
       .sort((a, b) => (sortOrder === 'desc' ? b.value - a.value : a.value - b.value));
-  }, [modeCards, sportFilter, tierFilter, redeemableOnly, userBonusPoints, searchQuery, sortOrder]);
+  }, [modeCards, sportFilter, otherSubFilter, tierFilter, redeemableOnly, userBonusPoints, searchQuery, sortOrder]);
 
   // 單抽金額與命中機率雙向文字輸入提交函式
   const commitPriceInput = useCallback(() => {
@@ -655,7 +689,7 @@ function WishPackSniperPageContent() {
   // 切換篩選條件或模式時自動回到第 1 頁
   useEffect(() => {
     setCurrentPage(1);
-  }, [sportFilter, playMode, tierFilter, redeemableOnly, searchQuery, sortOrder, pageSize]);
+  }, [sportFilter, otherSubFilter, playMode, tierFilter, redeemableOnly, searchQuery, sortOrder, pageSize]);
 
   const totalPages = Math.max(1, Math.ceil(filteredCards.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
@@ -2291,6 +2325,50 @@ function WishPackSniperPageContent() {
                   )}
                 </div>
               </div>
+
+              {/* 點入「其他」主分類時，展開細分類別篩選列（切換細類不清空已選卡，支援跨類別自由混搭） */}
+              {sportFilter === 'other' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/20 bg-[#060a14]/90 px-2.5 py-2 shadow-[inset_0_2px_6px_rgba(0,0,0,0.75)]">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    <button
+                      type="button"
+                      onClick={() => setOtherSubFilter('all')}
+                      className={`shrink-0 h-7 rounded-full border px-2.5 text-[11px] font-bold active:scale-[0.96] transition-[transform,border-color,background-color,color] duration-150 cursor-pointer font-numbers ${
+                        otherSubFilter === 'all'
+                          ? 'border-amber-300/65 bg-amber-400/18 text-[#FDE68A]'
+                          : 'border-white/[0.08] bg-[#0a0f1c] text-slate-300 [@media(hover:hover)]:hover:text-white'
+                      }`}
+                    >
+                      全部類別 ({otherSubCounts.all})
+                    </button>
+                    {WISH_OTHER_SUB_CATEGORY_LIST.map((sub) => {
+                      const cnt = otherSubCounts[sub.id] || 0;
+                      const active = otherSubFilter === sub.id;
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => setOtherSubFilter((prev) => (prev === sub.id ? 'all' : sub.id))}
+                          className={`shrink-0 h-7 rounded-full border px-2.5 text-[11px] font-bold active:scale-[0.96] transition-[transform,border-color,background-color,color,opacity] duration-150 cursor-pointer font-numbers ${
+                            active
+                              ? 'border-amber-300/65 bg-amber-400/18 text-[#FDE68A]'
+                              : cnt > 0
+                              ? 'border-white/[0.09] bg-[#0a0f1c] text-slate-200 [@media(hover:hover)]:hover:border-amber-300/40 [@media(hover:hover)]:hover:text-[#FDE68A]'
+                              : 'border-white/[0.06] bg-[#0a0f1c]/60 text-slate-500 opacity-65 [@media(hover:hover)]:hover:opacity-100 [@media(hover:hover)]:hover:text-slate-300'
+                          }`}
+                        >
+                          {sub.label}
+                          {cnt > 0 ? ` (${cnt})` : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="hidden xl:inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-200/75 shrink-0">
+                    <Sparkles className="h-3 w-3 text-[#FDE68A]" />
+                    <span>「其他」內所有類別皆可自由混搭入包</span>
+                  </span>
+                </div>
+              )}
 
               {/* 手機版 1 秒開玩快捷條（加大好按，尚未選卡時顯示） */}
               {selectedCards.length === 0 && (

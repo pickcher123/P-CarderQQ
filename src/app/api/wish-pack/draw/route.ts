@@ -197,7 +197,7 @@ export async function POST(req: Request) {
         sourceCardId: sid || undefined,
         priceTier: d.priceTier || 'mid',
         rewardTier: d.rewardTier || 'D',
-        sport: (live && live.exists ? live.sport : (d.sport || 'basketball')) as WishSharedPoolItem['sport'],
+        sport: (live && live.exists ? live.sport : mapAllCardSport(d.sport, 'other')) as WishSharedPoolItem['sport'],
         title: live && live.exists ? live.title : String(d.title || '共用池獎項'),
         imageUrl: live && live.exists ? (live.imageUrl || String(d.imageUrl || '')) : String(d.imageUrl || ''),
         backImageUrl: (live && live.exists ? (live.backImageUrl || d.backImageUrl) : d.backImageUrl) || (sid ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=back` : undefined),
@@ -317,7 +317,7 @@ export async function POST(req: Request) {
           sourceCollection: meta.col,
           rewardTier: cardTier,
           title: liveTitle,
-          sport: (live && live.exists ? live.sport : (d.sport || 'basketball')) as WishCatalogCard['sport'],
+          sport: (live && live.exists ? live.sport : mapAllCardSport(d.sport, 'other')) as WishCatalogCard['sport'],
           imageUrl: live && live.exists ? (live.imageUrl || String(d.imageUrl || '')) : String(d.imageUrl || ''),
           backImageUrl: (live && live.exists ? (live.backImageUrl || d.backImageUrl) : d.backImageUrl) || (sid ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=back` : undefined),
           value: displayValue,
@@ -337,15 +337,15 @@ export async function POST(req: Request) {
         }
       }
 
-      // 2.5 強制檢查目標卡同運動分類，禁止混搭
+      // 2.5 強制檢查目標卡同主分類（籃球 / 足球 / 棒球 / 其他；「其他」內所有細類可自由混搭）
       const lockedSport = isBudgetBcdMode ? budgetSport : selectedCards[0].sport;
       if (!isBudgetBcdMode && selectedCards.some((c) => c.sport !== lockedSport)) {
-        throw new Error('專屬目標池僅能挑選同一種運動分類，不可混搭！');
+        throw new Error('專屬目標池僅能挑選同一主分類（籃球／足球／棒球／其他），不可跨主分類混搭！');
       }
 
-      // 3. 依所選運動過濾 B/C/D 共用池 & 伺服器端重算合法單抽價與動態機率（絕不信任前端數值）
+      // 3. 依所選主分類過濾 B/C/D 共用池 & 伺服器端重算合法單抽價與動態機率（絕不信任前端數值）
       const activeShared = allSharedItems.filter(
-        (item) => (item.stock === -1 || item.stock > 0) && (item.sport || 'basketball') === lockedSport
+        (item) => (item.stock === -1 || item.stock > 0) && mapAllCardSport(item.sport, 'other') === lockedSport
       );
       const sharedAvg = computeSharedPoolAverages(activeShared);
       const calc =

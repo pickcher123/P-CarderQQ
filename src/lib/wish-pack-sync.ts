@@ -1,5 +1,10 @@
 import type { Firestore } from 'firebase-admin/firestore';
-import { normalizeWishSportCategory, type WishSportCategory } from '@/types/wish-pack';
+import {
+  normalizeWishOtherSubCategory,
+  normalizeWishSportCategory,
+  type WishOtherSubCategory,
+  type WishSportCategory,
+} from '@/types/wish-pack';
 
 export function mapAllCardSport(rawCategory: unknown, fallback: WishSportCategory = 'other'): WishSportCategory {
   return normalizeWishSportCategory(rawCategory, fallback);
@@ -12,6 +17,7 @@ export interface LiveAllCardFields {
   imageUrl: string;
   backImageUrl: string;
   sport: WishSportCategory;
+  subCategory?: WishOtherSubCategory;
   isSold: boolean;
 }
 
@@ -27,6 +33,7 @@ export function extractAllCardFields(
       imageUrl: '',
       backImageUrl: '',
       sport: fallbackSport,
+      subCategory: fallbackSport === 'other' ? 'misc' : undefined,
       isSold: true,
     };
   }
@@ -34,6 +41,15 @@ export function extractAllCardFields(
   const isSold =
     Boolean(data.isSold) ||
     String(data.status || '').toLowerCase() === 'sold';
+  const rawCat = data.category || data.sport;
+  const sport = mapAllCardSport(rawCat, fallbackSport);
+  const subFromCat = sport === 'other' ? normalizeWishOtherSubCategory(rawCat, 'misc') : undefined;
+  const subCategory =
+    sport === 'other'
+      ? subFromCat && subFromCat !== 'misc'
+        ? subFromCat
+        : normalizeWishOtherSubCategory(`${data.inventoryCode || ''} ${data.name || ''} ${data.title || ''}`, 'misc')
+      : undefined;
 
   return {
     exists: true,
@@ -41,7 +57,8 @@ export function extractAllCardFields(
     value: Number.isFinite(rawVal) ? Math.round(rawVal) : 0,
     imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl.trim() : '',
     backImageUrl: typeof data.backImageUrl === 'string' ? data.backImageUrl.trim() : '',
-    sport: mapAllCardSport(data.category || data.sport, fallbackSport),
+    sport,
+    subCategory,
     isSold,
   };
 }

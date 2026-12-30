@@ -1,37 +1,55 @@
 export type WishPriceTier = 'light' | 'mid' | 'high';
 export type WishRewardTier = 'A' | 'B' | 'C' | 'D';
-export type WishSportCategory =
-  | 'basketball'
-  | 'baseball'
-  | 'soccer'
+/** 自選卡池 4 大遊玩主分類（其他類卡片可於「其他」池內跨子類自由混搭） */
+export type WishSportCategory = 'basketball' | 'soccer' | 'baseball' | 'other';
+/** 「其他」主分類下的細分篩選類別（僅供篩選瀏覽，彼此皆屬於 other 池可自由混搭） */
+export type WishOtherSubCategory =
+  | 'football'
+  | 'marvel'
+  | 'disney'
+  | 'tcg'
   | 'girls'
   | 'actress'
-  | 'tcg'
-  | 'other';
+  | 'misc';
 export type WishDifficulty = 'beginner' | 'intermediate' | 'advanced';
 
-/** 與卡片總管（allCards）完全一致的 7 大標準分類 */
+/** 自選卡池 4 大主分類（順序：籃球、足球、棒球、其他） */
 export const WISH_CATEGORY_LIST: ReadonlyArray<{ id: WishSportCategory; label: string }> = [
   { id: 'basketball', label: '籃球' },
-  { id: 'baseball', label: '棒球' },
   { id: 'soccer', label: '足球' },
-  { id: 'girls', label: '女孩卡' },
-  { id: 'actress', label: '女優' },
-  { id: 'tcg', label: 'TCG' },
+  { id: 'baseball', label: '棒球' },
   { id: 'other', label: '其他' },
 ];
 
 export const WISH_CATEGORY_LABELS: Record<WishSportCategory, string> = {
   basketball: '籃球',
-  baseball: '棒球',
   soccer: '足球',
-  girls: '女孩卡',
-  actress: '女優',
-  tcg: 'TCG',
+  baseball: '棒球',
   other: '其他',
 };
 
-/** 統一將卡片總管分類字串（或舊版 pokemon 等值）對應至標準 7 大分類 */
+/** 「其他」主分類內部的細分篩選標籤 */
+export const WISH_OTHER_SUB_CATEGORY_LIST: ReadonlyArray<{ id: WishOtherSubCategory; label: string }> = [
+  { id: 'football', label: '美足' },
+  { id: 'marvel', label: 'Marvel' },
+  { id: 'disney', label: 'Disney' },
+  { id: 'tcg', label: 'TCG' },
+  { id: 'girls', label: '女孩卡' },
+  { id: 'actress', label: '女優' },
+  { id: 'misc', label: '其他' },
+];
+
+export const WISH_OTHER_SUB_CATEGORY_LABELS: Record<WishOtherSubCategory, string> = {
+  football: '美足',
+  marvel: 'Marvel',
+  disney: 'Disney',
+  tcg: 'TCG',
+  girls: '女孩卡',
+  actress: '女優',
+  misc: '其他',
+};
+
+/** 統一將卡片總管分類字串對應至自選卡池 4 大主分類（籃球 / 足球 / 棒球 / 其他） */
 export function normalizeWishSportCategory(
   rawCategory: unknown,
   fallback: WishSportCategory = 'other'
@@ -39,10 +57,77 @@ export function normalizeWishSportCategory(
   const s = String(rawCategory || '').trim().toLowerCase();
   if (!s) return fallback;
   if (s === 'basketball' || s.includes('籃') || s.includes('basket') || s.includes('nba')) return 'basketball';
-  if (s === 'baseball' || s.includes('棒') || s.includes('base') || s.includes('mlb') || s.includes('cpbl')) return 'baseball';
-  if (s === 'soccer' || s.includes('足') || s.includes('soc') || s.includes('foot') || s.includes('fifa')) return 'soccer';
-  if (s === 'girls' || s === 'girl' || s.includes('女孩') || s.includes('啦啦') || s.includes('cheer')) return 'girls';
-  if (s === 'actress' || s.includes('女優') || s.includes('寫真') || s.includes('idol')) return 'actress';
+  if (s === 'baseball' || s.includes('棒') || s.includes('base') || s.includes('mlb') || s.includes('cpbl') || s.includes('npb')) return 'baseball';
+  // 先排除美式足球（歸入「其他」可混搭池），避免被「足 / football」誤判為足球
+  if (
+    s === 'football' ||
+    s === 'american football' ||
+    s.includes('美足') ||
+    s.includes('美式足球') ||
+    /\bnfl\b/.test(s)
+  ) {
+    return 'other';
+  }
+  if (s === 'soccer' || s.includes('足') || s.includes('soc') || s.includes('fifa') || s.includes('ucl')) return 'soccer';
+  return 'other';
+}
+
+/** 辨識「其他」主分類下的細分類別，供點進「其他」後再篩選（仍可跨細類混搭） */
+export function normalizeWishOtherSubCategory(
+  rawCategory: unknown,
+  fallback: WishOtherSubCategory = 'misc'
+): WishOtherSubCategory {
+  const s = String(rawCategory || '').trim().toLowerCase();
+  if (!s) return fallback;
+  if (
+    s === 'football' ||
+    s === 'american football' ||
+    s.includes('美足') ||
+    s.includes('美式足球') ||
+    /\bnfl\b/.test(s) ||
+    /\bfootball\b/.test(s) ||
+    /\b(josh allen|brock purdy|patrick mahomes|c\.?j\.?\s*stroud|jayden daniels|caleb williams|j\.?j\.?\s*mccarthy|bo nix|drake maye|tom brady|joe burrow|lamar jackson|justin herbert|michael penix)\b/.test(s) ||
+    /\bft\d+\b/.test(s)
+  ) {
+    return 'football';
+  }
+  if (
+    s === 'marvel' ||
+    s.includes('marvel') ||
+    s.includes('漫威') ||
+    s.includes('spider-man') ||
+    s.includes('spiderman') ||
+    s.includes('iron man') ||
+    s.includes('iron-man') ||
+    s.includes('avengers') ||
+    s.includes('x-men') ||
+    s.includes('wolverine') ||
+    s.includes('deadpool') ||
+    s.includes('jean grey') ||
+    s.includes('venom') ||
+    s.includes('thanos') ||
+    s.includes('captain america') ||
+    /\bmr\d+\b/.test(s)
+  ) {
+    return 'marvel';
+  }
+  if (
+    s === 'disney' ||
+    s.includes('disney') ||
+    s.includes('迪士尼') ||
+    s.includes('pixar') ||
+    s.includes('皮克斯') ||
+    s.includes('ratatouille') ||
+    s.includes('mickey') ||
+    s.includes('minnie') ||
+    s.includes('lorcana') ||
+    s.includes('toy story') ||
+    s.includes('stitch') ||
+    s.includes('frozen') ||
+    /\bds\d+\b/.test(s)
+  ) {
+    return 'disney';
+  }
   if (
     s === 'tcg' ||
     s === 'pokemon' ||
@@ -55,11 +140,17 @@ export function normalizeWishSportCategory(
     s.includes('航海王') ||
     s.includes('one piece') ||
     s.includes('magic') ||
-    s.includes('mtg')
+    s.includes('mtg') ||
+    /\btcg\d+\b/.test(s)
   ) {
     return 'tcg';
   }
-  if (s === 'other' || s.includes('其')) return 'other';
+  if (s === 'girls' || s === 'girl' || s.includes('女孩') || s.includes('啦啦') || s.includes('cheer') || /\bgl\d+\b/.test(s)) {
+    return 'girls';
+  }
+  if (s === 'actress' || s.includes('女優') || s.includes('寫真') || s.includes('idol') || /\bav\d+\b/.test(s)) {
+    return 'actress';
+  }
   return fallback;
 }
 
@@ -68,6 +159,7 @@ export interface WishCatalogCard {
   sourceCardId?: string;
   title: string;
   sport: WishSportCategory;
+  subCategory?: WishOtherSubCategory;
   imageUrl: string;
   backImageUrl?: string;
   value: number; // 台幣 / 鑽石估值（決定反比權重與能量兌換門檻）
@@ -88,6 +180,7 @@ export interface WishSharedPoolItem {
   priceTier: WishPriceTier;
   rewardTier: 'B' | 'C' | 'D';
   sport?: WishSportCategory;
+  subCategory?: WishOtherSubCategory;
   title: string;
   imageUrl: string;
   backImageUrl?: string;

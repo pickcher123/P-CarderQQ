@@ -59,7 +59,7 @@ const DEFAULT_POSITIONS = [
   '下排右（6）',
 ];
 
-const CATEGORIES = ['籃球', '棒球', '足球', '女孩卡', '女優', 'TCG', '其他'];
+const CATEGORIES = ['籃球', '棒球', '足球', '美足', 'Marvel', 'Disney', '女孩卡', '女優', 'TCG', '其他'];
 
 function parseNumericCell(val: string | undefined): number | null {
   if (!val) return null;

@@ -25,6 +25,9 @@ export const CATEGORY_TO_INVENTORY_PREFIX: Record<string, string> = {
   '籃球': 'BK',
   '棒球': 'BB',
   '足球': 'SC',
+  '美足': 'FT',
+  'Marvel': 'MR',
+  'Disney': 'DS',
   '女優': 'AV',
   'TCG': 'TCG',
   '女孩卡': 'GL',
@@ -33,7 +36,7 @@ export const CATEGORY_TO_INVENTORY_PREFIX: Record<string, string> = {
 
 /**
  * 依據卡片分類對應統一前綴：
- * 足球=SC、籃球=BK、棒球=BB、女優=AV、TCG=TCG、女孩卡=GL、其他=OT
+ * 足球=SC、籃球=BK、棒球=BB、美足=FT、Marvel=MR、Disney=DS、女優=AV、TCG=TCG、女孩卡=GL、其他=OT
  */
 export function resolveInventoryPrefix(category?: string | null): string {
   const raw = String(category || '').trim();
@@ -42,18 +45,21 @@ export function resolveInventoryPrefix(category?: string | null): string {
   const lower = raw.toLowerCase();
   if (/籃球|nba|basketball/.test(lower)) return 'BK';
   if (/棒球|mlb|npb|cpbl|baseball/.test(lower)) return 'BB';
+  if (/美足|美式足球|nfl|american\s*football/.test(lower)) return 'FT';
   if (/足球|soccer|football|fifa|ucl/.test(lower)) return 'SC';
+  if (/marvel|漫威|spider-?man|iron\s*man|avengers|x-?men/.test(lower)) return 'MR';
+  if (/disney|迪士尼|pixar|皮克斯|lorcana/.test(lower)) return 'DS';
   if (/女優|av/.test(lower)) return 'AV';
   if (/tcg|寶可夢|pokemon|海賊王|one piece|遊戲王|yugioh|mtg/.test(lower)) return 'TCG';
   if (/女孩|啦啦隊|cheer/.test(lower)) return 'GL';
   return 'OT';
 }
 
-/** 判斷是否為系統自動編配的「分類前綴＋流水號」格式（例如 BK0001、SC0012） */
+/** 判斷是否為系統自動編配的「分類前綴＋流水號」格式（例如 BK0001、SC0012、MR0001、FT0001、DS0001） */
 export function isAutoSequentialInventoryCode(raw?: string | null): boolean {
   const code = normalizeInventoryCode(raw);
   if (!code) return false;
-  return /^(BK|BB|SC|AV|TCG|GL|OT)\d+$/.test(code);
+  return /^(BK|BB|SC|FT|MR|DS|AV|TCG|GL|OT)\d+$/.test(code);
 }
 
 /** 格式化為 4 碼補零流水號（如 BK0001～BK9999，滿萬自動順延 BK10000） */
@@ -113,7 +119,7 @@ export function computeNextSequentialInventoryCodes(
     const norm = normalizeInventoryCode(raw);
     if (!norm) return;
     used.add(norm);
-    const m = norm.match(/^(BK|BB|SC|AV|TCG|GL|OT)(\d+)$/);
+    const m = norm.match(/^(BK|BB|SC|FT|MR|DS|AV|TCG|GL|OT)(\d+)$/);
     if (m) {
       const p = m[1];
       const n = parseInt(m[2], 10);

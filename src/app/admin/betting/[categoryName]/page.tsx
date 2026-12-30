@@ -76,7 +76,7 @@ interface BettingItems {
     soldCardIds: string[];
 }
 
-const CATEGORIES = ["全部", "籃球", "棒球", "足球", "女孩卡", "女優", "TCG", "其他"];
+const CATEGORIES = ["全部", "籃球", "棒球", "足球", "美足", "Marvel", "Disney", "女孩卡", "女優", "TCG", "其他"];
 const MIN_BETTING_CARD_PRICE = 300;
 
 export default function BettingCategoryDetailPage() {

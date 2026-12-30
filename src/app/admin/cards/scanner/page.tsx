@@ -129,7 +129,7 @@ import {
 } from '@/components/admin/AiStickerRemoverDialog';
 import { runAiPowerStickerRemoval } from '@/lib/ai-sticker-remover';
 
-const CATEGORIES = ["籃球", "棒球", "足球", "女孩卡", "女優", "TCG", "其他"];
+const CATEGORIES = ["籃球", "棒球", "足球", "美足", "Marvel", "Disney", "女孩卡", "女優", "TCG", "其他"];
 
 async function runWithConcurrency<T>(
   items: T[],
