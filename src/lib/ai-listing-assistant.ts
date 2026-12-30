@@ -1,4 +1,8 @@
-import { normalizeInventoryCode } from '@/lib/inventory-code-guard';
+import {
+  CATEGORY_TO_INVENTORY_PREFIX,
+  computeNextSequentialInventoryCodes,
+  normalizeInventoryCode,
+} from '@/lib/inventory-code-guard';
 
 export type AiPricingStatus = 'ok' | 'underpriced' | 'overpriced' | 'needs_review';
 export type AiRecommendedChannel = 'wish_pack_a' | 'wish_pack_shared' | 'draw_pool' | 'inventory_only';
@@ -141,15 +145,7 @@ export interface PostSaveShelfConfig {
   drawPoolRarityMode?: 'ai_recommended' | 'legendary' | 'rare' | 'common';
 }
 
-export const CATEGORY_TO_INVENTORY_SUFFIX: Record<string, string> = {
-  '籃球': 'BK',
-  '棒球': 'BB',
-  '足球': 'SC',
-  '女孩卡': 'GL',
-  '女優': 'AV',
-  'TCG': 'TCG',
-  '其他': 'OT',
-};
+export const CATEGORY_TO_INVENTORY_SUFFIX: Record<string, string> = CATEGORY_TO_INVENTORY_PREFIX;
 
 export const VALID_LISTING_CATEGORIES = ['籃球', '棒球', '足球', '女孩卡', '女優', 'TCG', '其他'] as const;
 
@@ -190,85 +186,14 @@ export const PRICING_STATUS_META: Record<
 };
 
 /**
- * 依據資料庫既有庫存編號，為本批卡片自動推算「絕不撞碼」的續編庫存編號
- * 格式：{組號}-{序號}{分類尾碼}（例如 48-1BK、48-2BK...）
+ * 依據資料庫既有庫存編號，為本批卡片自動推算「絕不撞碼」的 4 碼分類流水號
+ * 格式：{分類前綴}{4碼流水號}（例如 BK0001、SC0001、BB0001、AV0001、TCG0001、GL0001、OT0001）
  */
 export function computeNextInventoryCodes(
   cards: Array<{ id: string; category?: string; inventoryCode?: string }>,
   existingCodes: Iterable<string>
 ): Map<string, string> {
-  const used = new Set<string>();
-  const maxGroupBySuffix = new Map<string, number>();
-
-  const registerCode = (raw: string) => {
-    const code = normalizeInventoryCode(raw);
-    if (!code) return;
-    used.add(code);
-    const m = code.match(/^(\d+)-(\d+)([A-Z]{2,4})$/);
-    if (m) {
-      const grp = parseInt(m[1], 10);
-      const suffix = m[3];
-      if (Number.isFinite(grp)) {
-        maxGroupBySuffix.set(suffix, Math.max(maxGroupBySuffix.get(suffix) || 0, grp));
-      }
-    }
-  };
-
-  for (const code of existingCodes) {
-    registerCode(code);
-  }
-
-  // 先登記同批已填寫且不與資料庫衝突的代碼
-  const batchReserved = new Set<string>();
-  for (const c of cards) {
-    const norm = normalizeInventoryCode(c.inventoryCode);
-    if (norm && !used.has(norm) && !batchReserved.has(norm)) {
-      batchReserved.add(norm);
-    }
-  }
-
-  // 針對每個分類尾碼，從「最大組號 + 1」開始依序編碼 1..N
-  const nextGroupBySuffix = new Map<string, number>();
-  const seqBySuffix = new Map<string, number>();
-  const result = new Map<string, string>();
-
-  for (const card of cards) {
-    const existingNorm = normalizeInventoryCode(card.inventoryCode);
-    if (existingNorm && !used.has(existingNorm)) {
-      // 檢查是否與同批前面已分配重複
-      if (!Array.from(result.values()).includes(existingNorm)) {
-        result.set(card.id, existingNorm);
-        used.add(existingNorm);
-        continue;
-      }
-    }
-
-    const suffix = CATEGORY_TO_INVENTORY_SUFFIX[card.category || '籃球'] || 'OT';
-    if (!nextGroupBySuffix.has(suffix)) {
-      nextGroupBySuffix.set(suffix, (maxGroupBySuffix.get(suffix) || 0) + 1);
-      seqBySuffix.set(suffix, 1);
-    }
-
-    let groupNum = nextGroupBySuffix.get(suffix)!;
-    let seq = seqBySuffix.get(suffix)!;
-    let candidate = `${groupNum}-${seq}${suffix}`;
-
-    while (used.has(candidate) || batchReserved.has(candidate)) {
-      seq += 1;
-      if (seq > 12) {
-        groupNum += 1;
-        seq = 1;
-      }
-      candidate = `${groupNum}-${seq}${suffix}`;
-    }
-
-    used.add(candidate);
-    nextGroupBySuffix.set(suffix, groupNum);
-    seqBySuffix.set(suffix, seq + 1);
-    result.set(card.id, candidate);
-  }
-
-  return result;
+  return computeNextSequentialInventoryCodes(cards, existingCodes);
 }
 
 /**

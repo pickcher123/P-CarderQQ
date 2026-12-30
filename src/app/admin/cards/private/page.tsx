@@ -7,10 +7,13 @@ import { useCollection, useFirestore, useStorage, useMemoFirebase } from '@/fire
 import { collection, doc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from '@/lib/audited-firestore';
 import { invalidateAdminCardsCache, useAdminCardsDataset } from '@/lib/admin-cards-cache';
 import {
+  computeNextSequentialInventoryCode,
   findDuplicateInMemory,
   findInventoryCodeConflicts,
   formatInventoryConflictSummary,
+  isAutoSequentialInventoryCode,
   normalizeInventoryCode,
+  resolveInventoryPrefix,
 } from '@/lib/inventory-code-guard';
 import { ref, deleteObject } from 'firebase/storage';
 import { Card, CardContent } from '@/components/ui/card';
@@ -156,6 +159,34 @@ export default function PrivateVaultAdminPage() {
   };
 
   const { allCards: companyAllCards } = useAdminCardsDataset(isUnlocked ? firestore : null);
+
+  const allUsedInventoryCodes = useMemo(() => {
+    const set = new Set<string>();
+    (companyAllCards || []).forEach((c: any) => {
+      const code = normalizeInventoryCode(c?.inventoryCode);
+      if (code) set.add(code);
+    });
+    (vaultCards || []).forEach((c) => {
+      if (editingCard?.id && c.id === editingCard.id) return;
+      const code = normalizeInventoryCode(c.inventoryCode);
+      if (code) set.add(code);
+    });
+    return set;
+  }, [companyAllCards, vaultCards, editingCard?.id]);
+
+  const computeAutoCodeForPrivateCategory = (category: string, currentCode?: string | null, force = false) => {
+    const normCurrent = normalizeInventoryCode(currentCode);
+    const targetPrefix = resolveInventoryPrefix(category);
+    if (!force && normCurrent) {
+      const isAuto = isAutoSequentialInventoryCode(normCurrent);
+      const hasConflict = allUsedInventoryCodes.has(normCurrent);
+      const prefixMatches = new RegExp(`^${targetPrefix}\\d{4,}$`).test(normCurrent);
+      if (!hasConflict && (!isAuto || prefixMatches)) {
+        return normCurrent;
+      }
+    }
+    return computeNextSequentialInventoryCode(category, allUsedInventoryCodes);
+  };
 
   const editingCodeConflict = useMemo(() => {
     if (!editingCard?.inventoryCode) return null;
@@ -1164,7 +1195,17 @@ export default function PrivateVaultAdminPage() {
                     <Label className="text-xs font-bold text-slate-700">分類</Label>
                     <Select
                       value={editingCard.category || '籃球'}
-                      onValueChange={(v) => setEditingCard({ ...editingCard, category: v })}
+                      onValueChange={(v) =>
+                        setEditingCard((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                category: v,
+                                inventoryCode: computeAutoCodeForPrivateCategory(v, prev.inventoryCode),
+                              }
+                            : prev
+                        )
+                      }
                     >
                       <SelectTrigger className="h-9 text-xs font-bold bg-white border-slate-300 text-slate-900">
                         <SelectValue />
@@ -1180,16 +1221,34 @@ export default function PrivateVaultAdminPage() {
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <Label className={`text-xs font-bold ${editingCodeConflict ? 'text-rose-600' : 'text-slate-700'}`}>
-                    庫存代碼
-                  </Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className={`text-xs font-bold ${editingCodeConflict ? 'text-rose-600' : 'text-slate-700'}`}>
+                      庫存代碼
+                    </Label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingCard((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                inventoryCode: computeAutoCodeForPrivateCategory(prev.category || '籃球', prev.inventoryCode, true),
+                              }
+                            : prev
+                        )
+                      }
+                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                    >
+                      自動取號 ({resolveInventoryPrefix(editingCard.category || '籃球')}4碼)
+                    </button>
+                  </div>
                   <Input
                     value={editingCard.inventoryCode || ''}
                     onChange={(e) => setEditingCard({ ...editingCard, inventoryCode: e.target.value.toUpperCase() })}
                     className={`h-9 text-xs font-mono text-slate-900 placeholder:text-slate-400 ${
                       editingCodeConflict ? 'bg-rose-50 border-2 border-rose-500 text-rose-900' : 'bg-white border-slate-300'
                     }`}
-                    placeholder="選填"
+                    placeholder="例如 BK0001"
                   />
                   {editingCodeConflict && (
                     <p className="text-[11px] font-bold text-rose-600">

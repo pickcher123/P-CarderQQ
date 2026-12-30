@@ -72,6 +72,7 @@ import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { useFirestore, useStorage, useCollection, useDoc, useMemoFirebase } from '@/firebase';
 import { collection, addDoc, doc, setDoc, deleteDoc, arrayUnion, serverTimestamp, writeBatch, runTransaction, cancelAutoSyncCardsToWishPack } from '@/lib/audited-firestore';
+import { getDocs } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { compressImageToWebP } from '@/lib/image-compress';
 import { v4 as uuidv4 } from 'uuid';
@@ -100,9 +101,13 @@ import { BASEBALL_PRESET_GROUPS } from '@/data/baseball-preset-cards';
 import { PresetCardGroupsDialog, type ManagedPresetCardGroup } from '@/components/admin/preset-card-groups-dialog';
 import { adminFetch } from '@/lib/admin-audit';
 import {
+  computeNextSequentialInventoryCode,
+  computeNextSequentialInventoryCodes,
   findInventoryCodeConflicts,
   formatInventoryConflictSummary,
+  isAutoSequentialInventoryCode,
   normalizeInventoryCode,
+  resolveInventoryPrefix,
 } from '@/lib/inventory-code-guard';
 import {
   type AiListingAnalyzeResponse,
@@ -259,14 +264,72 @@ export default function CardScannerProPage() {
   }, []);
 
   const { allCards: existingAllCards } = useAdminCardsDataset(firestore);
+  const [privateVaultCodes, setPrivateVaultCodes] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!firestore) return;
+    let cancelled = false;
+    getDocs(collection(firestore, 'privateVaultCards'))
+      .then((snap) => {
+        if (cancelled) return;
+        const codes: string[] = [];
+        snap.forEach((d) => {
+          const c = normalizeInventoryCode((d.data() as any)?.inventoryCode);
+          if (c) codes.push(c);
+        });
+        setPrivateVaultCodes(codes);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [firestore]);
+
   const existingInventoryCodes = useMemo(() => {
     const set = new Set<string>();
     (existingAllCards || []).forEach((c: any) => {
       const code = normalizeInventoryCode(c?.inventoryCode);
       if (code) set.add(code);
     });
+    privateVaultCodes.forEach((code) => {
+      if (code) set.add(code);
+    });
     return set;
-  }, [existingAllCards]);
+  }, [existingAllCards, privateVaultCodes]);
+
+  const existingInventoryCodesRef = useRef<Set<string>>(existingInventoryCodes);
+  existingInventoryCodesRef.current = existingInventoryCodes;
+
+  // 依據新分類自動為單張卡片帶入下一個絕不重複的 4 碼流水號（BK0001 / SC0001 / BB0001 / AV0001 / TCG0001 / GL0001 / OT0001）
+  // 若使用者已手動填寫非流水號客製碼（例如 1-1BO）且未衝突，則保留原碼不覆寫
+  const resolveAutoInventoryCodeForCard = (
+    list: ScannedCardItem[],
+    targetCardId: string,
+    nextCategory: string,
+    currentCode?: string | null
+  ): string => {
+    const normCurrent = normalizeInventoryCode(currentCode);
+    const targetPrefix = resolveInventoryPrefix(nextCategory);
+    const dbCodes = existingInventoryCodesRef.current;
+
+    const otherUsed = new Set<string>(dbCodes);
+    list.forEach((item) => {
+      if (item.id === targetCardId) return;
+      const code = normalizeInventoryCode(item.inventoryCode);
+      if (code) otherUsed.add(code);
+    });
+
+    if (normCurrent) {
+      const isAuto = isAutoSequentialInventoryCode(normCurrent);
+      const hasConflict = otherUsed.has(normCurrent);
+      const prefixMatches = new RegExp(`^${targetPrefix}\\d{4,}$`).test(normCurrent);
+      if (!hasConflict && (!isAuto || prefixMatches)) {
+        return normCurrent;
+      }
+    }
+
+    return computeNextSequentialInventoryCode(nextCategory, otherUsed);
+  };
 
   // 同一批掃描卡片內是否有重複庫存碼
   const batchDuplicateInventoryCodes = useMemo(() => {
@@ -337,8 +400,28 @@ export default function CardScannerProPage() {
   const handleApplyBatchCategory = (cat: string) => {
     if (!cat || cards.length === 0) return;
     setBatchApplyCategory(cat);
-    setCards(prev => prev.map(c => ({ ...c, category: cat })));
-    toast({ title: `已批次套用分類「${cat}」`, description: `共更新 ${cards.length} 張卡片。` });
+    setCards((prev) => {
+      const updatedCat = prev.map((c) => ({ ...c, category: cat }));
+      const allocated = computeNextSequentialInventoryCodes(
+        updatedCat.map((c) => ({
+          id: c.id,
+          category: c.category,
+          inventoryCode: c.inventoryCode,
+        })),
+        existingInventoryCodesRef.current
+      );
+      const next = updatedCat.map((c) => ({
+        ...c,
+        inventoryCode: allocated.get(c.id) || c.inventoryCode,
+      }));
+      cardsRef.current = next;
+      return next;
+    });
+    const prefix = resolveInventoryPrefix(cat);
+    toast({
+      title: `已批次套用分類「${cat}」`,
+      description: `共更新 ${cards.length} 張卡片，並自動順編 ${prefix} 4 碼庫存流水號。`,
+    });
   };
 
   const handleApplyBatchArea = (area: string) => {
@@ -1318,12 +1401,16 @@ export default function CardScannerProPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `AI 辨識失敗 (HTTP ${res.status})`);
 
+      let assignedCode = '';
       setCards(prev => {
         const next = prev.map((c, i) => {
           if (i !== index) return c;
           const newTitle = data.formattedTitle || data.name || c.name;
           const resolvedGrade = data.grade || c.grade;
           const resolvedYear = Number.isFinite(Number(data.year)) && Number(data.year) >= 1900 ? Math.round(Number(data.year)) : c.year;
+          const resolvedCategory = data.category || c.category;
+          const nextInventoryCode = resolveAutoInventoryCodeForCard(prev, c.id, resolvedCategory, c.inventoryCode);
+          assignedCode = nextInventoryCode;
           return {
             ...c,
             isAiRecognizing: false,
@@ -1331,7 +1418,8 @@ export default function CardScannerProPage() {
             player: data.name || c.player,
             year: resolvedYear,
             series: data.series || c.series,
-            category: data.category || c.category,
+            category: resolvedCategory,
+            inventoryCode: nextInventoryCode,
             sellPrice: data.suggestedPrice || c.sellPrice,
             grade: resolvedGrade,
             gradingCompany: inferGradingCompany(resolvedGrade, data.slabLabelText || c.slabLabelText),
@@ -1351,7 +1439,7 @@ export default function CardScannerProPage() {
 
       toast({ 
         title: `卡片 #${index + 1} ${backAiDataUrl ? '正反面雙圖' : '正面'}智慧辨識完成！`, 
-        description: `${data.name} · ${data.grade}${data.cardNumber ? ` · ${data.cardNumber}` : ''}${data.slabLabelText ? ` · 已抓取標籤` : ''}` 
+        description: `${data.name} · ${data.grade}${assignedCode ? ` · 編號 ${assignedCode}` : ''}${data.cardNumber ? ` · ${data.cardNumber}` : ''}` 
       });
     } catch (e: any) {
       setCards(prev => {
@@ -1382,24 +1470,31 @@ export default function CardScannerProPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `標籤辨識失敗 (HTTP ${res.status})`);
 
-      setCards(prev => prev.map((c, i) => {
-        if (i !== index) return c;
-        const newSlabText = data.slabLabelText || c.slabLabelText || '';
-        const newTitle = data.formattedTitle || newSlabText || c.name;
-        return {
-          ...c,
-          isOcrRunning: false,
-          slabLabelText: newSlabText,
-          certNumber: data.certNumber || c.certNumber || '',
-          subgrades: data.subgrades || c.subgrades || '',
-          formattedTitle: data.formattedTitle || c.formattedTitle || '',
-          grade: data.grade || c.grade,
-          name: newTitle || c.name,
-          category: data.category || c.category,
-          cardNumber: data.cardNumber || c.cardNumber,
-          sellPrice: (c.sellPrice === 100 && data.suggestedPrice) ? data.suggestedPrice : c.sellPrice,
-        };
-      }));
+      setCards(prev => {
+        const next = prev.map((c, i) => {
+          if (i !== index) return c;
+          const newSlabText = data.slabLabelText || c.slabLabelText || '';
+          const newTitle = data.formattedTitle || newSlabText || c.name;
+          const resolvedCategory = data.category || c.category;
+          const nextInventoryCode = resolveAutoInventoryCodeForCard(prev, c.id, resolvedCategory, c.inventoryCode);
+          return {
+            ...c,
+            isOcrRunning: false,
+            slabLabelText: newSlabText,
+            certNumber: data.certNumber || c.certNumber || '',
+            subgrades: data.subgrades || c.subgrades || '',
+            formattedTitle: data.formattedTitle || c.formattedTitle || '',
+            grade: data.grade || c.grade,
+            name: newTitle || c.name,
+            category: resolvedCategory,
+            inventoryCode: nextInventoryCode,
+            cardNumber: data.cardNumber || c.cardNumber,
+            sellPrice: (c.sellPrice === 100 && data.suggestedPrice) ? data.suggestedPrice : c.sellPrice,
+          };
+        });
+        cardsRef.current = next;
+        return next;
+      });
 
       toast({ 
         title: `卡片 #${index + 1} PSA/BGS 標籤文字抓取成功！`, 
@@ -3831,7 +3926,15 @@ export default function CardScannerProPage() {
                             <Select
                               value={card.category}
                               onValueChange={(val) => {
-                                setCards(prev => prev.map((c, i) => i === idx ? { ...c, category: val } : c));
+                                setCards(prev => {
+                                  const next = prev.map((c, i) => {
+                                    if (i !== idx) return c;
+                                    const nextCode = resolveAutoInventoryCodeForCard(prev, c.id, val, c.inventoryCode);
+                                    return { ...c, category: val, inventoryCode: nextCode };
+                                  });
+                                  cardsRef.current = next;
+                                  return next;
+                                });
                               }}
                             >
                               <SelectTrigger className="h-7 text-[11px] font-bold">
@@ -4549,7 +4652,17 @@ export default function CardScannerProPage() {
                     <td className="py-2 px-3">
                       <Select
                         value={card.category || '其他'}
-                        onValueChange={(val) => setCards(prev => prev.map(c => c.id === card.id ? { ...c, category: val } : c))}
+                        onValueChange={(val) => {
+                          setCards(prev => {
+                            const next = prev.map((c) => {
+                              if (c.id !== card.id) return c;
+                              const nextCode = resolveAutoInventoryCodeForCard(prev, c.id, val, c.inventoryCode);
+                              return { ...c, category: val, inventoryCode: nextCode };
+                            });
+                            cardsRef.current = next;
+                            return next;
+                          });
+                        }}
                       >
                         <SelectTrigger className="h-7 w-20 text-[11px] bg-white border-slate-200 rounded px-2">
                           <SelectValue />

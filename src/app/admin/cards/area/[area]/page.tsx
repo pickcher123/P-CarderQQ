@@ -17,10 +17,13 @@ import {
   invalidateAdminCardsCache,
 } from '@/lib/admin-cards-cache';
 import {
+  computeNextSequentialInventoryCode,
   findDuplicateInMemory,
   findInventoryCodeConflicts,
   formatInventoryConflictSummary,
+  isAutoSequentialInventoryCode,
   normalizeInventoryCode,
+  resolveInventoryPrefix,
 } from '@/lib/inventory-code-guard';
 import { v4 as uuidv4 } from 'uuid';
 import { format, isToday, isYesterday, subDays, isAfter, startOfDay } from 'date-fns';
@@ -171,6 +174,7 @@ function BulkUploadDialog({ area, onComplete }: { area: string, onComplete: (cou
     const { toast } = useToast();
     const [isOpen, setIsOpen] = useState(false);
     const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+    const [bulkCategory, setBulkCategory] = useState<string>('其他');
     const [isUploading, setIsUploading] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
     const [currentFileIndex, setCurrentFileIndex] = useState(0);
@@ -192,6 +196,25 @@ function BulkUploadDialog({ area, onComplete }: { area: string, onComplete: (cou
         setUploadProgress(0);
         let successCount = 0;
         const uploadTimestamp = new Date().toISOString();
+
+        // 預先讀取主卡庫＋私密卡庫既有編號，確保批量上傳依序順編 4 碼流水號且絕不撞碼
+        const usedCodes = new Set<string>();
+        try {
+            const [allSnap, privSnap] = await Promise.all([
+                getDocs(collection(firestore, 'allCards')),
+                getDocs(collection(firestore, 'privateVaultCards')).catch(() => null),
+            ]);
+            allSnap.forEach((d) => {
+                const c = normalizeInventoryCode((d.data() as any)?.inventoryCode);
+                if (c) usedCodes.add(c);
+            });
+            privSnap?.forEach((d) => {
+                const c = normalizeInventoryCode((d.data() as any)?.inventoryCode);
+                if (c) usedCodes.add(c);
+            });
+        } catch {
+            // ignore
+        }
 
         for (let i = 0; i < selectedFiles.length; i++) {
             setCurrentFileIndex(i + 1);
@@ -223,10 +246,13 @@ function BulkUploadDialog({ area, onComplete }: { area: string, onComplete: (cou
                     });
                 }
                 const cardName = file.name.replace(/\.[^/.]+$/, "");
+                const nextCode = computeNextSequentialInventoryCode(bulkCategory, usedCodes);
+                usedCodes.add(nextCode);
                 const cardData: any = { 
                     name: cardName, 
                     imageUrl, 
-                    category: '其他', 
+                    category: bulkCategory || '其他', 
+                    inventoryCode: nextCode,
                     sellPrice: 10, 
                     isSold: area === 'group-break',
                     createdAt: uploadTimestamp
@@ -237,7 +263,7 @@ function BulkUploadDialog({ area, onComplete }: { area: string, onComplete: (cou
                 setUploadProgress(((i + 1) / selectedFiles.length) * 100);
             } catch (error) { console.error(`Failed to upload ${file.name}:`, error); }
         }
-        toast({ title: "批量上傳完成", description: `成功上傳 ${successCount} 張卡片！上傳日期已自動登記為今日。` });
+        toast({ title: "批量上傳完成", description: `成功上傳 ${successCount} 張卡片並自動編配 ${resolveInventoryPrefix(bulkCategory)} 4 碼庫存流水號！` });
         setIsUploading(false);
         setSelectedFiles([]);
         setIsOpen(false);
@@ -265,9 +291,26 @@ function BulkUploadDialog({ area, onComplete }: { area: string, onComplete: (cou
                                     <p className="text-sm font-black text-slate-600">點擊或拖放圖片至此區域</p>
                                     <p className="text-[10px] text-slate-400 mt-1 uppercase font-bold tracking-widest">Supported: JPG, PNG, WEBP</p>
                                 </div>
+                                <div className="flex items-center justify-between gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                                    <div className="text-xs font-bold text-slate-700">
+                                        此批卡片種類（自動順編 <span className="font-mono text-indigo-600">{resolveInventoryPrefix(bulkCategory)}0001+</span>）
+                                    </div>
+                                    <Select value={bulkCategory} onValueChange={setBulkCategory}>
+                                        <SelectTrigger className="h-8 w-32 bg-white border-slate-200 text-xs font-bold text-slate-900">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent className="z-[200] rounded-xl bg-white text-slate-900 border-slate-200 shadow-xl">
+                                            {SPORT_CATEGORIES.filter(c => c !== '全部').map(c => (
+                                                <SelectItem key={c} value={c} className="text-xs font-bold cursor-pointer">
+                                                    {c}（{resolveInventoryPrefix(c)}）
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
                                 <div className="p-3 bg-emerald-50 border border-emerald-200/60 rounded-xl flex items-center gap-2 text-xs text-emerald-800 font-bold">
                                     <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />
-                                    <span>系統將自動為此批上傳卡片附加今日日期標籤，方便後續篩選分類。</span>
+                                    <span>系統將自動為此批上傳卡片帶入不重複 4 碼庫存編號與今日日期標籤。</span>
                                 </div>
                                 {selectedFiles.length > 0 && (
                                     <ScrollArea className="h-40 border rounded-2xl bg-slate-50 p-3 shadow-inner">
@@ -1391,6 +1434,54 @@ export default function CardAreaManagementPage() {
       if (side === 'front') setIsRotatingFront(false);
       else setIsRotatingBack(false);
     }
+  };
+
+  const [privateVaultCodes, setPrivateVaultCodes] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!firestore) return;
+    let cancelled = false;
+    getDocs(collection(firestore, 'privateVaultCards'))
+      .then((snap) => {
+        if (cancelled) return;
+        const codes: string[] = [];
+        snap.forEach((d) => {
+          const c = normalizeInventoryCode((d.data() as any)?.inventoryCode);
+          if (c) codes.push(c);
+        });
+        setPrivateVaultCodes(codes);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [firestore]);
+
+  const allUsedInventoryCodes = useMemo(() => {
+    const set = new Set<string>();
+    (allCards || []).forEach((c) => {
+      if (isEditMode && currentCard.id && c.id === currentCard.id) return;
+      const code = normalizeInventoryCode(c.inventoryCode);
+      if (code) set.add(code);
+    });
+    privateVaultCodes.forEach((code) => {
+      if (code) set.add(code);
+    });
+    return set;
+  }, [allCards, privateVaultCodes, isEditMode, currentCard.id]);
+
+  const computeAutoCodeForCategory = (category: string, currentCode?: string | null, force = false) => {
+    const normCurrent = normalizeInventoryCode(currentCode);
+    const targetPrefix = resolveInventoryPrefix(category);
+    if (!force && normCurrent) {
+      const isAuto = isAutoSequentialInventoryCode(normCurrent);
+      const hasConflict = allUsedInventoryCodes.has(normCurrent);
+      const prefixMatches = new RegExp(`^${targetPrefix}\\d{4,}$`).test(normCurrent);
+      if (!hasConflict && (!isAuto || prefixMatches)) {
+        return normCurrent;
+      }
+    }
+    return computeNextSequentialInventoryCode(category, allUsedInventoryCodes);
   };
 
   const currentCardCodeConflict = useMemo(
@@ -2810,9 +2901,23 @@ export default function CardAreaManagementPage() {
                                 <Input value={currentCard.name} onChange={e => setCurrentCard({...currentCard, name: e.target.value})} className="h-14 border-slate-200 rounded-2xl font-bold text-lg bg-white" placeholder="輸入完整卡片名稱" />
                             </div>
                             <div className="space-y-2">
-                                <Label className={cn("text-[10px] font-black uppercase tracking-[0.2em]", currentCardCodeConflict ? "text-rose-600" : "text-indigo-600")}>
-                                  庫存代碼 (ID)
-                                </Label>
+                                <div className="flex items-center justify-between gap-2">
+                                  <Label className={cn("text-[10px] font-black uppercase tracking-[0.2em]", currentCardCodeConflict ? "text-rose-600" : "text-indigo-600")}>
+                                    庫存代碼 (ID)
+                                  </Label>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setCurrentCard((prev) => ({
+                                        ...prev,
+                                        inventoryCode: computeAutoCodeForCategory(prev.category || '其他', prev.inventoryCode, true),
+                                      }))
+                                    }
+                                    className="text-[10.5px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                                  >
+                                    自動取號 ({resolveInventoryPrefix(currentCard.category || '其他')}4碼)
+                                  </button>
+                                </div>
                                 <Input
                                   value={currentCard.inventoryCode || ''}
                                   onChange={e => setCurrentCard({...currentCard, inventoryCode: e.target.value.toUpperCase()})}
@@ -2822,7 +2927,7 @@ export default function CardAreaManagementPage() {
                                       ? "border-2 border-rose-500 text-rose-900 bg-rose-50/70 focus-visible:ring-rose-500"
                                       : "border-indigo-200 text-indigo-900 bg-indigo-50/40"
                                   )}
-                                  placeholder="例如 10-1BK"
+                                  placeholder="例如 BK0001"
                                 />
                                 {currentCardCodeConflict && (
                                   <p className="text-[11px] font-bold text-rose-600 leading-snug">
@@ -2836,7 +2941,13 @@ export default function CardAreaManagementPage() {
                                 <Label className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em]">運動分類</Label>
                                 <Select
                                     value={currentCard.category || '其他'}
-                                    onValueChange={(v) => setCurrentCard((prev) => ({ ...prev, category: v }))}
+                                    onValueChange={(v) =>
+                                      setCurrentCard((prev) => ({
+                                        ...prev,
+                                        category: v,
+                                        inventoryCode: computeAutoCodeForCategory(v, prev.inventoryCode),
+                                      }))
+                                    }
                                 >
                                     <SelectTrigger className="h-12 border-slate-200 rounded-xl font-bold bg-white text-slate-900">
                                         <SelectValue placeholder="選擇運動分類" />

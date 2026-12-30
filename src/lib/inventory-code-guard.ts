@@ -19,6 +19,153 @@ export function normalizeInventoryCode(raw?: string | null): string {
   return String(raw || '').trim().toUpperCase();
 }
 
+export const INVENTORY_CODE_PAD_LENGTH = 4;
+
+export const CATEGORY_TO_INVENTORY_PREFIX: Record<string, string> = {
+  '籃球': 'BK',
+  '棒球': 'BB',
+  '足球': 'SC',
+  '女優': 'AV',
+  'TCG': 'TCG',
+  '女孩卡': 'GL',
+  '其他': 'OT',
+};
+
+/**
+ * 依據卡片分類對應統一前綴：
+ * 足球=SC、籃球=BK、棒球=BB、女優=AV、TCG=TCG、女孩卡=GL、其他=OT
+ */
+export function resolveInventoryPrefix(category?: string | null): string {
+  const raw = String(category || '').trim();
+  if (!raw) return 'OT';
+  if (CATEGORY_TO_INVENTORY_PREFIX[raw]) return CATEGORY_TO_INVENTORY_PREFIX[raw];
+  const lower = raw.toLowerCase();
+  if (/籃球|nba|basketball/.test(lower)) return 'BK';
+  if (/棒球|mlb|npb|cpbl|baseball/.test(lower)) return 'BB';
+  if (/足球|soccer|football|fifa|ucl/.test(lower)) return 'SC';
+  if (/女優|av/.test(lower)) return 'AV';
+  if (/tcg|寶可夢|pokemon|海賊王|one piece|遊戲王|yugioh|mtg/.test(lower)) return 'TCG';
+  if (/女孩|啦啦隊|cheer/.test(lower)) return 'GL';
+  return 'OT';
+}
+
+/** 判斷是否為系統自動編配的「分類前綴＋流水號」格式（例如 BK0001、SC0012） */
+export function isAutoSequentialInventoryCode(raw?: string | null): boolean {
+  const code = normalizeInventoryCode(raw);
+  if (!code) return false;
+  return /^(BK|BB|SC|AV|TCG|GL|OT)\d+$/.test(code);
+}
+
+/** 格式化為 4 碼補零流水號（如 BK0001～BK9999，滿萬自動順延 BK10000） */
+export function formatSequentialInventoryCode(prefix: string, seq: number): string {
+  const safeSeq = Math.max(1, Math.floor(seq));
+  return `${prefix}${String(safeSeq).padStart(INVENTORY_CODE_PAD_LENGTH, '0')}`;
+}
+
+/**
+ * 依指定分類與既有全部編號（主卡庫＋私密卡庫＋同批），回傳下一個絕不重複的 4 碼流水號
+ */
+export function computeNextSequentialInventoryCode(
+  category: string | null | undefined,
+  existingCodes: Iterable<string>
+): string {
+  const prefix = resolveInventoryPrefix(category);
+  const used = new Set<string>();
+  const prefixRx = new RegExp(`^${prefix}(\\d+)$`);
+  let maxSeq = 0;
+
+  for (const raw of existingCodes) {
+    const norm = normalizeInventoryCode(raw);
+    if (!norm) continue;
+    used.add(norm);
+    const m = norm.match(prefixRx);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > maxSeq) {
+        maxSeq = n;
+      }
+    }
+  }
+
+  let seq = maxSeq + 1;
+  let candidate = formatSequentialInventoryCode(prefix, seq);
+  while (used.has(candidate)) {
+    seq += 1;
+    candidate = formatSequentialInventoryCode(prefix, seq);
+  }
+  return candidate;
+}
+
+/**
+ * 批次依分類自動分配絕不重複之 4 碼流水號（BK0001 / SC0001 / BB0001 / AV0001 / TCG0001 / GL0001 / OT0001）
+ * - 保留使用者手填且未衝突的客製舊碼（如 1-1BO）
+ * - 若原本為空白、與資料庫衝突、或系統自動碼與目前分類前綴不符，則自動重新取號
+ */
+export function computeNextSequentialInventoryCodes(
+  items: Array<{ id: string; category?: string | null; inventoryCode?: string | null }>,
+  existingCodes: Iterable<string>,
+  options?: { forceReassignAutoCodes?: boolean }
+): Map<string, string> {
+  const used = new Set<string>();
+  const maxByPrefix = new Map<string, number>();
+
+  const register = (raw?: string | null) => {
+    const norm = normalizeInventoryCode(raw);
+    if (!norm) return;
+    used.add(norm);
+    const m = norm.match(/^(BK|BB|SC|AV|TCG|GL|OT)(\d+)$/);
+    if (m) {
+      const p = m[1];
+      const n = parseInt(m[2], 10);
+      if (Number.isFinite(n)) {
+        maxByPrefix.set(p, Math.max(maxByPrefix.get(p) || 0, n));
+      }
+    }
+  };
+
+  for (const c of existingCodes) register(c);
+
+  const keptById = new Map<string, string>();
+  const batchKept = new Set<string>();
+  for (const item of items) {
+    const norm = normalizeInventoryCode(item.inventoryCode);
+    if (!norm) continue;
+    const targetPrefix = resolveInventoryPrefix(item.category);
+    const isAuto = isAutoSequentialInventoryCode(norm);
+    const prefixMatches = new RegExp(`^${targetPrefix}\\d{${INVENTORY_CODE_PAD_LENGTH},}$`).test(norm);
+    const shouldKeep =
+      !used.has(norm) &&
+      !batchKept.has(norm) &&
+      (!isAuto || (!options?.forceReassignAutoCodes && prefixMatches));
+    if (shouldKeep) {
+      keptById.set(item.id, norm);
+      batchKept.add(norm);
+      register(norm);
+    }
+  }
+
+  const result = new Map<string, string>();
+  for (const item of items) {
+    const kept = keptById.get(item.id);
+    if (kept) {
+      result.set(item.id, kept);
+      continue;
+    }
+    const prefix = resolveInventoryPrefix(item.category);
+    let seq = (maxByPrefix.get(prefix) || 0) + 1;
+    let candidate = formatSequentialInventoryCode(prefix, seq);
+    while (used.has(candidate)) {
+      seq += 1;
+      candidate = formatSequentialInventoryCode(prefix, seq);
+    }
+    used.add(candidate);
+    maxByPrefix.set(prefix, seq);
+    result.set(item.id, candidate);
+  }
+
+  return result;
+}
+
 /**
  * 在前端已知卡片清單中即時查找是否有重複的庫存編號（供輸入框即時紅字提示）
  */
