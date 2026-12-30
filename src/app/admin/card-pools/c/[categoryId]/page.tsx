@@ -35,7 +35,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { PlusCircle, Ticket, Package, Trash2, Edit, ArrowLeft, Sparkles, Flame, Layers, Check } from 'lucide-react';
+import { PlusCircle, Ticket, Package, Trash2, Edit, ArrowLeft, Sparkles, Flame, Layers, Check, Ban, RotateCcw } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useRouter, useParams } from 'next/navigation';
 import { cn } from "@/lib/utils";
@@ -53,8 +53,12 @@ interface CardPool {
   remainingPacks?: number;
   categoryId?: string;
   order?: number;
-  status?: 'draft' | 'published';
+  status?: 'draft' | 'published' | 'ended' | 'sold_out';
   isActive?: boolean;
+  endedEarly?: boolean;
+  remainingPacksBeforeEnd?: number;
+  cards?: { cardId: string; quantity: number }[];
+  pointPrizes?: { quantity?: number }[];
   allowFreeDraw?: boolean;
   isEventPool?: boolean;
   isBlindBoxMode?: boolean;
@@ -205,22 +209,78 @@ export default function CardPoolsAdminPage() {
   };
 
   const isPoolPublished = (pool: CardPool) => pool.isActive !== false && pool.status !== 'draft';
+  const isPoolEnded = (pool: CardPool) =>
+    pool.status === 'ended' || pool.status === 'sold_out' || (typeof pool.remainingPacks === 'number' && pool.remainingPacks <= 0 && (pool.totalPacks ?? 0) > 0);
 
   const handleStatusToggle = async (pool: CardPool) => {
       if (!firestore || !pool.id) return;
       const nextPublished = !isPoolPublished(pool);
-      const newStatus = nextPublished ? 'published' : 'draft';
+      const wasEnded = pool.status === 'ended' || pool.status === 'sold_out';
+      const newStatus = nextPublished ? (wasEnded ? pool.status : 'published') : (wasEnded ? pool.status : 'draft');
       try {
           await updateDoc(doc(firestore, 'cardPools', pool.id), {
               status: newStatus,
               isActive: nextPublished,
           });
-          toast({ title: "狀態已更新", description: `卡池已更新為 ${nextPublished ? '已上架' : '草稿（前台已隱藏）'}`});
+          toast({ title: "狀態已更新", description: `卡池已更新為 ${nextPublished ? (wasEnded ? '前台公開（已完售／已結束）' : '已上架') : '前台隱藏'}`});
       } catch (error) {
           console.error("Error updating status:", error);
           toast({ variant: "destructive", title: "錯誤", description: "更新狀態時發生錯誤" });
       }
-  }
+  };
+
+  const handleEndPoolEarly = async (pool: CardPool) => {
+      if (!firestore || !pool.id) return;
+      try {
+          const prevRemaining = typeof pool.remainingPacks === 'number' ? pool.remainingPacks : 0;
+          await updateDoc(doc(firestore, 'cardPools', pool.id), {
+              status: 'ended',
+              endedEarly: true,
+              endedAt: Timestamp.now(),
+              remainingPacksBeforeEnd: prevRemaining,
+              remainingPacks: 0,
+              lockedBy: null,
+              lockedAt: null,
+              isActive: true,
+          });
+          toast({
+              title: "已設定為「提前完售結束」",
+              description: `「${pool.name}」前台將顯示已完售並標記 A 賞得主，首頁大獎榮耀榜也將同步解封公布！`,
+          });
+      } catch (error) {
+          console.error("Error ending pool early:", error);
+          toast({ variant: "destructive", title: "提前完售失敗", description: "更新卡池狀態時發生錯誤。" });
+      }
+  };
+
+  const handleReopenEndedPool = async (pool: CardPool) => {
+      if (!firestore || !pool.id) return;
+      try {
+          const cardsLeft = Array.isArray(pool.cards)
+              ? pool.cards.reduce((s, c) => s + Math.max(0, Number(c?.quantity || 0)), 0)
+              : 0;
+          const ptsLeft = Array.isArray(pool.pointPrizes)
+              ? pool.pointPrizes.reduce((s, p) => s + Math.max(0, Number(p?.quantity || 0)), 0)
+              : 0;
+          const restoredRemaining = cardsLeft + ptsLeft > 0
+              ? cardsLeft + ptsLeft
+              : Math.max(0, Number(pool.remainingPacksBeforeEnd || 0));
+          await updateDoc(doc(firestore, 'cardPools', pool.id), {
+              status: 'published',
+              endedEarly: false,
+              endedAt: null,
+              remainingPacks: restoredRemaining,
+              isActive: true,
+          });
+          toast({
+              title: "已恢復販售",
+              description: `「${pool.name}」已恢復販售狀態（剩餘 ${restoredRemaining} 包）。`,
+          });
+      } catch (error) {
+          console.error("Error reopening pool:", error);
+          toast({ variant: "destructive", title: "恢復販售失敗", description: "更新卡池狀態時發生錯誤。" });
+      }
+  };
 
   const handleFreeDrawToggle = async (poolId: string, currentVal: boolean = false) => {
       if (!firestore) return;
@@ -390,9 +450,20 @@ export default function CardPoolsAdminPage() {
                     </div>
                 </TableCell>
                 <TableCell>
-                    <Badge variant={pool.remainingPacks === 0 ? "destructive" : "secondary"} className={cn("font-code text-xs px-2", pool.remainingPacks! > 0 && "bg-green-500/10 text-green-500 border-green-500/20")}>
-                        {typeof pool.remainingPacks === 'number' ? pool.remainingPacks : 0} / {typeof pool.totalPacks === 'number' ? pool.totalPacks : 0} PACKS
-                    </Badge>
+                    <div className="flex flex-col gap-1 items-start">
+                        <Badge variant={isPoolEnded(pool) || pool.remainingPacks === 0 ? "destructive" : "secondary"} className={cn("font-code text-xs px-2", !isPoolEnded(pool) && pool.remainingPacks! > 0 && "bg-green-500/10 text-green-500 border-green-500/20")}>
+                            {pool.status === 'ended'
+                              ? '已提前完售'
+                              : pool.status === 'sold_out'
+                              ? '已完售'
+                              : `${typeof pool.remainingPacks === 'number' ? pool.remainingPacks : 0} / ${typeof pool.totalPacks === 'number' ? pool.totalPacks : 0} PACKS`}
+                        </Badge>
+                        {pool.status === 'ended' && typeof pool.remainingPacksBeforeEnd === 'number' && pool.remainingPacksBeforeEnd > 0 && (
+                            <span className="text-[10px] text-muted-foreground font-mono">
+                                結案前剩 {pool.remainingPacksBeforeEnd} 包
+                            </span>
+                        )}
+                    </div>
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center space-x-2">
@@ -428,7 +499,64 @@ export default function CardPoolsAdminPage() {
                     />
                 </TableCell>
                 <TableCell className="text-right pr-6">
-                    <div className="flex justify-end gap-1">
+                    <div className="flex justify-end items-center gap-1">
+                        {pool.status === 'ended' ? (
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-8 px-2.5 text-xs font-bold border-emerald-500/40 text-emerald-600 hover:bg-emerald-50 gap-1"
+                                title="恢復販售此卡池"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                <span>恢復販售</span>
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>確定要恢復「{pool.name}」販售嗎？</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  將依剩餘未抽出的卡片與獎項重新計算包數並恢復前台抽卡（首頁未完售封印保護也會自動重新啟用）。
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>取消</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => handleReopenEndedPool(pool)} className="bg-emerald-600 hover:bg-emerald-700">
+                                  確認恢復販售
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        ) : (pool.remainingPacks ?? 0) > 0 && (
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-8 px-2.5 text-xs font-bold border-amber-500/50 text-amber-700 hover:bg-amber-50 gap-1"
+                                title="提前完售結束卡池並公布大獎得主"
+                              >
+                                <Ban className="h-3.5 w-3.5" />
+                                <span>提前完售</span>
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>確定要將「{pool.name}」提前完售結束嗎？</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  執行後將立即停止玩家抽卡：前台會維持顯示「已完售／已結束」並在賞單標記 A 賞開獎得主，首頁「大獎榮耀榜」也會立刻解封公布本池已抽出的大獎！
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>取消</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => handleEndPoolEarly(pool)} className="bg-amber-600 hover:bg-amber-700 text-white">
+                                  確認提前完售
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        )}
                         <Button variant="ghost" size="icon" className="hover:bg-primary/10" onClick={() => router.push(`/admin/card-pools/p/${pool.id}`)}>
                             <Edit className="h-4 w-4" />
                         </Button>

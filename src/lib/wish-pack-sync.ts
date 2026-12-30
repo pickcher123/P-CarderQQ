@@ -92,7 +92,8 @@ export async function fetchActiveDrawPoolCardIds(db: Firestore): Promise<Set<str
   const nowSec = Math.floor(Date.now() / 1000);
   for (const doc of snap.docs) {
     const d = (doc.data() || {}) as Record<string, any>;
-    if (d.status === 'draft') continue;
+    const st = String(d.status || '').toLowerCase();
+    if (st === 'draft' || st === 'ended' || st === 'sold_out' || st === 'archived') continue;
     const expSec =
       typeof d.expiresAt?.seconds === 'number'
         ? d.expiresAt.seconds

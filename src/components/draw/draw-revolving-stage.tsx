@@ -4,7 +4,7 @@ import { useState,useMemo,useRef,useEffect } from 'react';
 import { ChevronLeft,ChevronRight,Crown,Loader2,Heart } from 'lucide-react';
 import { SafeImage } from '@/components/safe-image';
 import { DiamondIcon,PPlusIcon,SportCategoryIcon,resolveSportCategoryKey } from '@/components/icons';
-import { getSafeRemaining,getSafeTotal } from '@/lib/draw-utils';
+import { getSafeRemaining,getSafeTotal,isPoolEndedOrSoldOut } from '@/lib/draw-utils';
 import { cn } from '@/lib/utils';
 
 interface DrawRevolvingStageProps {
@@ -357,8 +357,15 @@ export function DrawRevolvingStage({
             const theme = resolvePackTheme(catName, pool.name, pool.isFeatured);
             const poolRemaining = getSafeRemaining(pool);
             const poolTotal = getSafeTotal(pool);
-            const poolRemainPct = Math.max(0, Math.min(100, Math.round((poolRemaining / Math.max(1, poolTotal)) * 100)));
-            const poolLowStock = poolRemainPct <= 20;
+            const poolIsEnded = isPoolEndedOrSoldOut(pool);
+            const poolEndedLabel =
+              Boolean((pool as any).endedEarly) || String((pool as any).status || '').toLowerCase() === 'ended'
+                ? '已結束'
+                : '已完售';
+            const poolRemainPct = poolIsEnded
+              ? 0
+              : Math.max(0, Math.min(100, Math.round((poolRemaining / Math.max(1, poolTotal)) * 100)));
+            const poolLowStock = !poolIsEnded && poolRemainPct <= 20;
             const poolIsPPoint = pool.currency === 'p-point';
             const poolIsBoth = pool.currency === 'both';
 
@@ -600,6 +607,16 @@ export function DrawRevolvingStage({
                         {/* 透明窗內細緻反光邊框 */}
                         <div className="absolute inset-0 rounded-xl ring-1 ring-inset ring-white/15 pointer-events-none" />
 
+                        {/* 已完售／已結束專屬印章 */}
+                        {poolIsEnded && (
+                          <div className="absolute top-2 right-2 z-20 pointer-events-none">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-950/95 border border-rose-400/60 text-rose-200 text-[10px] font-black tracking-wider shadow-[0_4px_14px_rgba(0,0,0,0.85)]">
+                              <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                              {poolEndedLabel}
+                            </span>
+                          </div>
+                        )}
+
                         {/* 底部壓印最大賞角標 */}
                         <div className="absolute bottom-1.5 inset-x-1.5 flex items-center justify-between gap-1 pointer-events-none">
                           <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-black/80 border border-amber-300/55 text-[#FDE68A] text-[8.5px] font-black shadow whitespace-nowrap shrink-0">
@@ -639,27 +656,35 @@ export function DrawRevolvingStage({
                         )}
                       </div>
 
-                      <div className="flex flex-col items-end min-w-0 flex-1 max-w-[100px] sm:max-w-[126px]">
-                        <div className="flex items-center gap-0.5 sm:gap-1 text-[9px] sm:text-[11px] font-bold text-slate-200 font-numbers whitespace-nowrap">
-                          <span className="text-slate-400">剩</span>
-                          <span className={cn('font-black', poolLowStock ? 'text-rose-400' : 'text-white')}>
-                            {poolRemaining.toLocaleString()}
+                      {poolIsEnded ? (
+                        <div className="flex flex-col items-end min-w-0 flex-1 max-w-[118px] sm:max-w-[138px]">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/50 bg-rose-950/85 px-2.5 py-0.5 text-[10px] sm:text-[11px] font-black text-rose-200 whitespace-nowrap">
+                            {poolEndedLabel} · 看得主
                           </span>
-                          <span className="text-slate-500">/</span>
-                          <span className="text-slate-300">{poolTotal.toLocaleString()}</span>
                         </div>
-                        <div className="w-full h-1.5 rounded-full bg-white/[0.1] overflow-hidden mt-1">
-                          <div
-                            className={cn(
-                              'h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]',
-                              poolLowStock
-                                ? 'bg-gradient-to-r from-amber-400 to-rose-500'
-                                : 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-500'
-                            )}
-                            style={{ width: `${Math.max(4, poolRemainPct)}%` }}
-                          />
+                      ) : (
+                        <div className="flex flex-col items-end min-w-0 flex-1 max-w-[100px] sm:max-w-[126px]">
+                          <div className="flex items-center gap-0.5 sm:gap-1 text-[9px] sm:text-[11px] font-bold text-slate-200 font-numbers whitespace-nowrap">
+                            <span className="text-slate-400">剩</span>
+                            <span className={cn('font-black', poolLowStock ? 'text-rose-400' : 'text-white')}>
+                              {poolRemaining.toLocaleString()}
+                            </span>
+                            <span className="text-slate-500">/</span>
+                            <span className="text-slate-300">{poolTotal.toLocaleString()}</span>
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-white/[0.1] overflow-hidden mt-1">
+                            <div
+                              className={cn(
+                                'h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]',
+                                poolLowStock
+                                  ? 'bg-gradient-to-r from-amber-400 to-rose-500'
+                                  : 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-500'
+                              )}
+                              style={{ width: `${Math.max(4, poolRemainPct)}%` }}
+                            />
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   </div>
 

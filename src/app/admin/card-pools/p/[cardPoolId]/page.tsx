@@ -641,11 +641,18 @@ export default function CardPoolDetailPage() {
           return;
         }
       }
+      const currentStatus = String((poolDetails as any).status || '').toLowerCase();
+      const preservedStatus =
+        currentStatus === 'ended' || currentStatus === 'sold_out'
+          ? currentStatus
+          : poolDetails.isActive !== false
+            ? 'published'
+            : 'draft';
       await updateDoc(
         cardPoolRef,
         cleanFirestoreData({
           ...settingsOnly,
-          status: poolDetails.isActive !== false ? 'published' : 'draft',
+          status: preservedStatus,
         })
       );
       setLastSavedTime(format(new Date(), 'HH:mm:ss'));
@@ -653,6 +660,87 @@ export default function CardPoolDetailPage() {
     } catch (e) {
       console.error(e);
       toast({ variant: 'destructive', title: '儲存失敗', description: '請檢查網路連線。' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // 提前完售／結束卡池（立即停止抽卡，前台顯示已完售＋標記 A 賞得主，並於首頁大獎榮耀榜解封大獎）
+  const handleEndPoolEarly = async () => {
+    if (!cardPoolRef) return;
+    const confirmed = window.confirm(
+      `確定要將「${poolDetails.name || '此卡池'}」提前完售結束嗎？\n\n執行後：\n1. 立即停止玩家抽卡\n2. 前台顯示「已完售／已結束」並在賞單標記 A 賞是誰抽走的\n3. 首頁「大獎榮耀榜」將立刻解封公布本池已抽出的大獎！`
+    );
+    if (!confirmed) return;
+    try {
+      setIsSaving(true);
+      const prevRemaining = typeof poolDetails.remainingPacks === 'number' ? poolDetails.remainingPacks : 0;
+      await updateDoc(cardPoolRef, {
+        status: 'ended',
+        endedEarly: true,
+        endedAt: Timestamp.now(),
+        remainingPacksBeforeEnd: prevRemaining,
+        remainingPacks: 0,
+        lockedBy: null,
+        lockedAt: null,
+        isActive: true,
+      });
+      setPoolDetails((prev) => ({
+        ...prev,
+        status: 'ended' as any,
+        endedEarly: true as any,
+        remainingPacks: 0,
+        isActive: true,
+      }));
+      setLastSavedTime(format(new Date(), 'HH:mm:ss'));
+      toast({
+        title: '已設定為「提前完售結束」',
+        description: '前台已更新為已完售狀態並標記 A 賞得主，首頁大獎榮耀榜將同步解封公布！',
+      });
+    } catch (e) {
+      console.error(e);
+      toast({ variant: 'destructive', title: '提前完售失敗', description: '請稍後再試。' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // 恢復已提前完售的卡池販售
+  const handleReopenEndedPool = async () => {
+    if (!cardPoolRef) return;
+    const confirmed = window.confirm(
+      `確定要恢復「${poolDetails.name || '此卡池'}」販售嗎？\n將依剩餘未抽出的卡片與點數獎項重新計算包數並恢復前台抽卡。`
+    );
+    if (!confirmed) return;
+    try {
+      setIsSaving(true);
+      const cardsLeft = (poolDetails.cards || []).reduce((s, c) => s + Math.max(0, Number(c?.quantity || 0)), 0);
+      const ptsLeft = (poolDetails.pointPrizes || []).reduce((s, p) => s + Math.max(0, Number(p?.quantity || 0)), 0);
+      const restoredRemaining = cardsLeft + ptsLeft > 0
+        ? cardsLeft + ptsLeft
+        : Math.max(0, Number((poolDetails as any).remainingPacksBeforeEnd || 0));
+      await updateDoc(cardPoolRef, {
+        status: 'published',
+        endedEarly: false,
+        endedAt: null,
+        remainingPacks: restoredRemaining,
+        isActive: true,
+      });
+      setPoolDetails((prev) => ({
+        ...prev,
+        status: 'published' as any,
+        endedEarly: false as any,
+        remainingPacks: restoredRemaining,
+        isActive: true,
+      }));
+      setLastSavedTime(format(new Date(), 'HH:mm:ss'));
+      toast({
+        title: '已恢復販售',
+        description: `卡池已恢復開放抽卡（剩餘 ${restoredRemaining} 包）。`,
+      });
+    } catch (e) {
+      console.error(e);
+      toast({ variant: 'destructive', title: '恢復販售失敗', description: '請稍後再試。' });
     } finally {
       setIsSaving(false);
     }
@@ -1407,6 +1495,30 @@ export default function CardPoolDetailPage() {
               </span>
             )}
 
+            {(poolDetails as any).status === 'ended' ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleReopenEndedPool}
+                disabled={isSaving}
+                className="h-9 px-3 rounded-xl border-emerald-400/60 font-black text-xs bg-emerald-50 text-emerald-700 hover:bg-emerald-100 shadow-sm flex items-center gap-1.5"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                恢復販售
+              </Button>
+            ) : (poolDetails.remainingPacks ?? 0) > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleEndPoolEarly}
+                disabled={isSaving}
+                className="h-9 px-3 rounded-xl border-amber-400/70 font-black text-xs bg-amber-50 text-amber-800 hover:bg-amber-100 shadow-sm flex items-center gap-1.5"
+              >
+                <Ban className="w-3.5 h-3.5" />
+                提前完售並公布大獎
+              </Button>
+            )}
+
             <Button
               variant="outline"
               size="sm"
@@ -1438,9 +1550,19 @@ export default function CardPoolDetailPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <Badge className={cn(
                   "font-black text-xs px-2.5 py-0.5 uppercase tracking-wider",
-                  poolDetails.isActive !== false ? "bg-emerald-500 text-slate-950" : "bg-rose-500/80 text-white"
+                  (poolDetails as any).status === 'ended' || (poolDetails as any).status === 'sold_out'
+                    ? "bg-amber-500 text-slate-950"
+                    : poolDetails.isActive !== false
+                      ? "bg-emerald-500 text-slate-950"
+                      : "bg-rose-500/80 text-white"
                 )}>
-                  {poolDetails.isActive !== false ? '● 販售中 (Active)' : '○ 已下架 (Draft)'}
+                  {(poolDetails as any).status === 'ended'
+                    ? '■ 已提前完售 (Ended)'
+                    : (poolDetails as any).status === 'sold_out'
+                      ? '■ 已完售 (Sold Out)'
+                      : poolDetails.isActive !== false
+                        ? '● 販售中 (Active)'
+                        : '○ 已下架 (Draft)'}
                 </Badge>
                 
                 {poolDetails.isFeatured && (

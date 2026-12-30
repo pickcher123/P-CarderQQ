@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Package,Sparkles,Settings,Heart,BellRing,ArrowLeft,Crown,Flame,HelpCircle } from 'lucide-react';
 import { useRequest,useFirestore,useMemoFirebase,useUser } from "@/firebase";
 import { collection,query,orderBy } from "firebase/firestore";
-import { getSafeRemaining,getSafeTotal,isPoolPubliclyVisible,isPoolUpcoming,toEpochSec } from "@/lib/draw-utils";
+import { getSafeRemaining,getSafeTotal,isPoolEndedOrSoldOut,isPoolPubliclyVisible,isPoolUpcoming,toEpochSec } from "@/lib/draw-utils";
 import { syncLocalPromoClaimsToFirestore } from "@/lib/promo-draw-service";
 import { usePoolCardsMap } from "@/lib/pool-cards-cache";
 import { usePublicPools } from "@/hooks/use-public-pools";
@@ -175,6 +175,10 @@ function DrawPageContent() {
       toEpochSec(p?.featuredAt) || toEpochSec(p?.createdAt);
 
     return pools.sort((a, b) => {
+        // 進行中的卡池永遠排在已完售／已結束卡池之前
+        const aEnded = isPoolEndedOrSoldOut(a, now) ? 1 : 0;
+        const bEnded = isPoolEndedOrSoldOut(b, now) ? 1 : 0;
+        if (aEnded !== bEnded) return aEnded - bEnded;
         if (sortOption === 'default') {
             // 精選永遠置頂最前面，再依精選時間由新到舊排序（最新標記精選排第 1）
             const aFeatured = Boolean(a.isFeatured) ? 1 : 0;

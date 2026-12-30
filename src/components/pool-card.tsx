@@ -330,8 +330,18 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
             return null;
         };
 
-        const isSoldOut = safeRemainingPacks <= 0;
-        if (isSoldOut) return { status: 'sold-out', disabled: true, message: '已全數售罄' };
+        const rawStatus = String((pool as any).status || '').toLowerCase();
+        const isEndedEarly = Boolean((pool as any).endedEarly) || rawStatus === 'ended';
+        const isSoldOut = safeRemainingPacks <= 0 || rawStatus === 'ended' || rawStatus === 'sold_out';
+        if (isSoldOut) {
+            return {
+                status: 'sold-out',
+                disabled: true,
+                message: isEndedEarly
+                    ? '本卡池已提前完售結束，可點擊 A 賞查看大獎得主！'
+                    : '本卡池已全數售罄，可點擊 A 賞查看大獎得主！',
+            };
+        }
 
         const expiresAtDate = parseSafeDate(pool.expiresAt);
         if (expiresAtDate && currentTime > expiresAtDate) {
@@ -1402,9 +1412,13 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                     <div className="flex items-center justify-center gap-1.5 mb-1.5 empty:mb-0 flex-wrap px-1">
                         {/* 1. 核心營運與保護鎖定狀態 */}
                         {poolStatus.status === 'sold-out' ? (
-                            <Badge className="bg-rose-950/90 text-rose-300 border border-rose-500/50 font-black text-[10px] sm:text-[11px] px-2.5 py-0.5 rounded-full shadow-sm flex items-center gap-1.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                <span>已全數售罄</span>
+                            <Badge className="bg-rose-950/90 text-rose-200 border border-rose-500/55 font-black text-[10px] sm:text-[11px] px-2.5 py-0.5 rounded-full shadow-sm flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                                <span>
+                                    {Boolean((pool as any).endedEarly) || String((pool as any).status || '').toLowerCase() === 'ended'
+                                        ? '已完售・活動已結束'
+                                        : '已全數售罄'}
+                                </span>
                             </Badge>
                         ) : poolStatus.status === 'locked' ? (
                             <Badge className="bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] border-0 font-black text-[10px] sm:text-[11px] px-3 py-0.5 rounded-full shadow-[0_4px_14px_rgba(253,230,138,0.3)] flex items-center gap-1.5 tabular-nums">
@@ -1681,6 +1695,23 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         )}
 
                                         {/* 無邊框無黑底懸浮展台（1 張大圖 / 2 張並排 / 3 張橫向三連星展台（桌機首屏零截斷） / 4+ 張 2×2 緊湊陳列） */}
+                                        {(() => {
+                                            const isEndedPool = poolStatus.status === 'sold-out' || poolStatus.status === 'expired';
+                                            const aPrizeWinners = ((pool as any).aPrizeWinners || {}) as Record<string, { username: string }>;
+                                            const renderWinnerRibbon = (cardId: string) => {
+                                                if (!isEndedPool || safeShowcaseTier !== 'A') return null;
+                                                const winner = aPrizeWinners[cardId]?.username;
+                                                if (!winner) return null;
+                                                return (
+                                                    <div className="absolute inset-x-1 bottom-1.5 z-20 flex justify-center pointer-events-none">
+                                                        <span className="inline-flex items-center gap-1 max-w-full rounded-full bg-[#0a0f1c]/95 border border-amber-300/65 px-2 py-0.5 text-[10px] font-black text-[#FDE68A] shadow-[0_6px_16px_rgba(0,0,0,0.88)] truncate">
+                                                            <Trophy className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                                                            <span className="truncate">{winner} 開走</span>
+                                                        </span>
+                                                    </div>
+                                                );
+                                            };
+                                            return (
                                         <div className="min-h-[210px] sm:min-h-[235px] flex items-center justify-center">
                                             {(hasPendingShowcaseCards || (isLastShowcase && !lastPrizeCard)) && previewCards.length === 0 ? (
                                                 <div className="flex flex-col items-center gap-2 text-[#FDE68A]">
@@ -1715,6 +1746,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                         }
                                                                     />
                                                                 )}
+                                                                {renderWinnerRibbon(single.id)}
                                                             </div>
                                                             <p className="text-xs font-bold text-slate-200 line-clamp-1 max-w-[260px] text-center">
                                                                 {single.name}
@@ -1750,6 +1782,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                     }
                                                                 />
                                                             )}
+                                                            {renderWinnerRibbon(c.id)}
                                                         </div>
                                                     ))}
                                                 </div>
@@ -1785,6 +1818,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                     }
                                                                 />
                                                             )}
+                                                            {renderWinnerRibbon(c.id)}
                                                         </div>
                                                     ))}
                                                 </div>
@@ -1816,6 +1850,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                     }
                                                                 />
                                                             )}
+                                                            {renderWinnerRibbon(c.id)}
                                                             {idx === 3 && extraCount > 0 && (
                                                                 <div className="absolute inset-0 rounded-xl bg-black/55 backdrop-blur-[1px] flex flex-col items-center justify-center z-20">
                                                                     <span className="text-base font-black text-[#FDE68A] font-numbers">
@@ -1831,6 +1866,8 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                 </div>
                                             )}
                                         </div>
+                                            );
+                                        })()}
 
                                         {/* 底部：該賞價值區間 ＋ 點擊查看該賞完整卡表／預覽提示 */}
                                         <div className="mt-2.5 flex flex-col items-center gap-1.5">
@@ -2574,7 +2611,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                         )}
                         <span>
                             {poolStatus.status === 'sold-out' 
-                                ? '本卡池已全數售罄，敬請期待下一輪補貨！' 
+                                ? poolStatus.message
                                 : poolStatus.status === 'locked'
                                 ? `其他玩家抽卡保護中 · 剩餘 ${poolStatus.message} 後開放`
                                 : poolStatus.status === 'locked-by-me'
@@ -3403,10 +3440,21 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                         );
                                                     }
 
+                                                    const isEndedPool = poolStatus.status === 'sold-out' || poolStatus.status === 'expired';
+                                                    const aWinnerName =
+                                                        isEndedPool && tierCode === 'A'
+                                                            ? ((pool as any).aPrizeWinners?.[c.id]?.username as string | undefined)
+                                                            : undefined;
+
                                                     return (
                                                         <div
                                                             key={c.id}
-                                                            className="group/item relative flex flex-col items-center p-2 rounded-xl border transition-[transform,border-color,background-color] duration-300 cursor-pointer bg-slate-900/80 hover:bg-slate-900 border-slate-800 hover:border-amber-300/50 hover:-translate-y-0.5"
+                                                            className={cn(
+                                                                "group/item relative flex flex-col items-center p-2 rounded-xl border transition-[transform,border-color,background-color] duration-300 cursor-pointer hover:-translate-y-0.5",
+                                                                aWinnerName
+                                                                    ? "bg-gradient-to-b from-amber-400/[0.1] to-slate-900/90 border-amber-300/55 hover:border-amber-300/85"
+                                                                    : "bg-slate-900/80 hover:bg-slate-900 border-slate-800 hover:border-amber-300/50"
+                                                            )}
                                                             onClick={() => setPreviewCard(c)}
                                                         >
                                                             <div className="relative w-full aspect-[2.5/3.5] mb-1.5 rounded-lg overflow-hidden border border-white/15 bg-slate-900 flex flex-col items-center justify-center">
@@ -3421,8 +3469,28 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                 ) : (
                                                                     <SafeImage src={c.imageUrl} alt={c.name} sizes="160px" fill className="object-contain p-0.5" />
                                                                 )}
+                                                                {aWinnerName && (
+                                                                    <div className="absolute inset-x-1 bottom-1 z-10 flex justify-center pointer-events-none">
+                                                                        <span className="inline-flex items-center gap-1 max-w-full rounded-full bg-[#0a0f1c]/95 border border-amber-300/65 px-2 py-0.5 text-[9.5px] font-black text-[#FDE68A] shadow-md truncate">
+                                                                            <Trophy className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                                                                            <span className="truncate">{aWinnerName} 開走</span>
+                                                                        </span>
+                                                                    </div>
+                                                                )}
                                                             </div>
                                                             <p className="text-[11px] font-bold text-slate-100 leading-snug break-words w-full text-center">{c.name}</p>
+                                                            {isEndedPool && tierCode === 'A' && c.type !== 'points' && (
+                                                                aWinnerName ? (
+                                                                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-400/15 border border-amber-300/45 px-2 py-0.5 text-[10px] font-black text-[#FDE68A]">
+                                                                        <Trophy className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                                                                        <span>由 {aWinnerName} 開走</span>
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="mt-1 inline-flex items-center rounded-full bg-white/[0.04] border border-white/[0.1] px-2 py-0.5 text-[10px] font-bold text-slate-400">
+                                                                        未開出
+                                                                    </span>
+                                                                )
+                                                            )}
                                                             {c.type === 'points' && (() => {
                                                                 const rawPts = Number(c.points || 0);
                                                                 const buybackVal = Number.isFinite(rawPts) && rawPts > 0 && rawPts !== 50 ? Math.round(rawPts) : 40;
@@ -3535,20 +3603,28 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                     );
                                                 }
 
+                                                const isEndedPool = poolStatus.status === 'sold-out' || poolStatus.status === 'expired';
+                                                const aWinnerName =
+                                                    isEndedPool && r === 'legendary'
+                                                        ? ((pool as any).aPrizeWinners?.[c.id]?.username as string | undefined)
+                                                        : undefined;
+
                                                 return (
                                                 <div 
                                                     key={c.id} 
                                                     className={cn(
                                                         "group/item relative flex flex-col items-center p-2 rounded-xl border transition-[transform,border-color,opacity,background-color] duration-300 cursor-pointer",
-                                                        "bg-slate-900/80 hover:bg-slate-900 border-slate-800 hover:border-amber-300/50 hover:-translate-y-0.5",
-                                                        showSoldOut && "opacity-50 grayscale hover:grayscale-0 hover:opacity-100"
+                                                        aWinnerName
+                                                            ? "bg-gradient-to-b from-amber-400/[0.1] to-slate-900/90 border-amber-300/55 hover:border-amber-300/85 hover:-translate-y-0.5"
+                                                            : "bg-slate-900/80 hover:bg-slate-900 border-slate-800 hover:border-amber-300/50 hover:-translate-y-0.5",
+                                                        showSoldOut && !aWinnerName && "opacity-50 grayscale hover:grayscale-0 hover:opacity-100"
                                                     )}
                                                     onClick={() => setPreviewCard(c)}
                                                 >
                                                     {/* 卡片圖像/P+ 點數賞容器 */}
                                                     <div className={cn(
                                                         "relative w-full aspect-[2.5/3.5] mb-1.5 rounded-lg overflow-hidden border p-0.5 bg-gradient-to-b from-slate-700/80 via-slate-800/80 to-slate-900/90 shadow-[inset_0_1px_2px_rgba(255,255,255,0.2)] flex flex-col items-center justify-center",
-                                                        showSoldOut ? "border-slate-800" : style.border
+                                                        aWinnerName ? "border-amber-300/60" : showSoldOut ? "border-slate-800" : style.border
                                                     )}>
                                                         {c.isPoints ? (
                                                             <RandomPlayerCard 
@@ -3562,8 +3638,15 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                             <SafeImage src={c.imageUrl} alt={c.name} sizes="140px" fill className="object-contain rounded-md p-0.5 relative z-10 drop-shadow-[0_4px_10px_rgba(0,0,0,0.3)]" />
                                                         )}
 
-                                                        {/* 已售罄水印印章 */}
-                                                        {showSoldOut && (
+                                                        {/* A 賞得主標記 或 已售罄水印印章 */}
+                                                        {aWinnerName ? (
+                                                            <div className="absolute inset-x-1 bottom-1 z-20 flex justify-center pointer-events-none">
+                                                                <span className="inline-flex items-center gap-1 max-w-full rounded-full bg-[#0a0f1c]/95 border border-amber-300/65 px-2 py-0.5 text-[9.5px] font-black text-[#FDE68A] shadow-md truncate">
+                                                                    <Trophy className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                                                                    <span className="truncate">{aWinnerName} 開走</span>
+                                                                </span>
+                                                            </div>
+                                                        ) : showSoldOut && (
                                                             <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-[1px] flex items-center justify-center z-10">
                                                                 <span className="px-2 py-1 bg-rose-600/90 text-white font-black text-[10px] uppercase tracking-wider rounded border border-rose-400/50 shadow-lg">
                                                                     已完售
@@ -3572,8 +3655,13 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                         )}
                                                     </div>
 
-                                                    {/* 剩餘數量膠囊 Badge */}
-                                                    {hideSoldOut ? (
+                                                    {/* 剩餘數量／A 賞得主膠囊 Badge */}
+                                                    {aWinnerName ? (
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-black bg-amber-400/15 border border-amber-300/45 text-[#FDE68A]">
+                                                            <Trophy className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                                                            <span>由 {aWinnerName} 開走</span>
+                                                        </span>
+                                                    ) : hideSoldOut ? (
                                                         <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-400/15 border border-amber-300/35 text-[#FDE68A]">
                                                             盲盒陣容
                                                         </span>

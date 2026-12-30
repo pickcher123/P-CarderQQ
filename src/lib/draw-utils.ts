@@ -601,14 +601,31 @@ export function isPoolUpcoming(p: any, nowSec = Math.floor(Date.now() / 1000)): 
 }
 
 /**
+ * 判斷卡池是否已完售、提前結束或過期
+ */
+export function isPoolEndedOrSoldOut(p: any, nowSec = Math.floor(Date.now() / 1000)): boolean {
+  if (!p) return true;
+  const st = String(p.status || '').toLowerCase();
+  if (st === 'ended' || st === 'sold_out' || st === 'archived') return true;
+  if (getSafeRemaining(p) <= 0) return true;
+  const expSec = toEpochSec(p.expiresAt);
+  if (expSec && expSec <= nowSec) return true;
+  return false;
+}
+
+/**
  * 統一判斷卡池是否可於前台公開顯示：
- * 排除已下架 (isActive === false)、草稿 (status === 'draft')、售罄、已過期
+ * 排除已下架 (isActive === false)、草稿 (status === 'draft')；
+ * 已完售／已提前結束的卡池只要維持上架 (isActive !== false) 仍可於前台顯示「已完售／已結束」與 A 賞開獎得主。
  */
 export function isPoolPubliclyVisible(p: any, nowSec = Math.floor(Date.now() / 1000)): boolean {
   if (!p) return false;
   if (p.isActive === false) return false;
   if (p.status === 'draft') return false;
-  if (getSafeRemaining(p) <= 0) return false;
+  const st = String(p.status || '').toLowerCase();
+  if (st === 'archived') return false;
+  if (st === 'ended' || st === 'sold_out') return true;
+  if (getSafeRemaining(p) <= 0) return true;
   const expSec = toEpochSec(p.expiresAt);
   if (expSec && expSec <= nowSec) return false;
   return true;

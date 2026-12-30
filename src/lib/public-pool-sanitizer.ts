@@ -177,17 +177,25 @@ export function computePoolTierAndRarityCounts(
   };
 }
 
+export interface APrizeWinnerInfo {
+  username: string;
+}
+
 export function sanitizePublicPool(
   id: string,
   rawData: Record<string, any>,
-  soldCardIds?: Set<string>
+  soldCardIds?: Set<string>,
+  aPrizeWinners?: Record<string, APrizeWinnerInfo>
 ): Record<string, any> {
   const { tierRemaining, tierTotal, rarityRemaining, computedRemainingPacks } = computePoolTierAndRarityCounts(
     rawData,
     soldCardIds
   );
 
-  const isSealedPool = computedRemainingPacks > 0;
+  const rawStatus = String(rawData.status || '').toLowerCase();
+  const isEndedStatus = rawStatus === 'ended' || rawStatus === 'sold_out' || rawStatus === 'archived';
+  const effectiveRemainingPacks = isEndedStatus ? 0 : computedRemainingPacks;
+  const isSealedPool = !isEndedStatus && effectiveRemainingPacks > 0;
   const spRevealed = Boolean(rawData.spRevealed);
   const cardTiers = (rawData.cardTiers || {}) as Record<string, string>;
   const cardRarities = (rawData.cardRarities || {}) as Record<string, string>;
@@ -270,11 +278,13 @@ export function sanitizePublicPool(
     ...(typeof rawData.price3Draws === 'number' ? { price3Draws: rawData.price3Draws } : {}),
     ...(typeof rawData.price10Draws === 'number' ? { price10Draws: rawData.price10Draws } : {}),
     totalPacks: Number(rawData.totalPacks || 0),
-    remainingPacks: computedRemainingPacks,
+    remainingPacks: effectiveRemainingPacks,
     hasProtection: rawData.hasProtection !== false,
     isFeatured: Boolean(rawData.isFeatured),
     isActive: rawData.isActive !== false,
     ...(rawData.status ? { status: rawData.status } : {}),
+    ...(rawData.endedEarly ? { endedEarly: true } : {}),
+    ...(rawData.endedAt ? { endedAt: serializeTimestamp(rawData.endedAt) } : {}),
     ...(typeof rawData.order === 'number' ? { order: rawData.order } : {}),
     currency: rawData.currency || 'diamond',
     categoryId: rawData.categoryId || '',
@@ -312,10 +322,14 @@ export function sanitizePublicPool(
     cardRarities: pickAllowedMap(cardRarities),
     cardCertNumbers: pickAllowedMap(cardCertNumbers),
     // 伺服器彙總後的安全階級剩餘與初始總數統計（供前台顯示「剩 X / Y 包」與即時配率 %，絕不洩漏單張卡片是否還在）
-    publicTierRemaining: tierRemaining,
+    publicTierRemaining: isEndedStatus ? { A: 0, SP: 0, B: 0, C: 0, D: 0 } : tierRemaining,
     publicTierTotal: tierTotal,
-    publicRarityRemaining: rarityRemaining,
+    publicRarityRemaining: isEndedStatus ? { legendary: 0, rare: 0, common: 0 } : rarityRemaining,
     hiddenSpPlaceholders,
     isBlindSanitized: isSealedPool,
+    // 僅於卡池已完售或提前結束後才解封 A 賞得主標記；進行中卡池絕不回傳任何得主資訊
+    ...(!isSealedPool && aPrizeWinners && Object.keys(aPrizeWinners).length > 0
+      ? { aPrizeWinners }
+      : {}),
   };
 }

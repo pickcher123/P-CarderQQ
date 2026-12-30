@@ -141,9 +141,13 @@ export async function POST(req: Request) {
                 throw new Error('抽卡系統維護升級中，請稍後再試。');
             }
 
-            // 驗證卡池上架狀態、預定開賣時間與結束時間（防止繞過前端倒數提前抽卡）
-            if (poolData.isActive === false || (poolData as any).status === 'draft') {
+            // 驗證卡池上架狀態、完售／提前結束狀態、預定開賣時間與結束時間（防止繞過前端提前或超時抽卡）
+            const poolStatusStr = String((poolData as any).status || '').toLowerCase();
+            if (poolData.isActive === false || poolStatusStr === 'draft') {
                 throw new Error('此卡池尚未上架或已暫時下架。');
+            }
+            if (poolStatusStr === 'ended' || poolStatusStr === 'sold_out' || poolStatusStr === 'archived') {
+                throw new Error('此卡池已完售結束，歡迎前往查看其他進行中卡池！');
             }
             const toEpochMs = (val: any): number | null => {
                 if (!val) return null;

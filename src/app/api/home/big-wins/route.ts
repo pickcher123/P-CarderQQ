@@ -381,7 +381,13 @@ export async function GET() {
     }
 
     wishPackWins.sort((a, b) => b.timestampMs - a.timestampMs);
-    godPackWins.sort((a, b) => b.timestampMs - a.timestampMs);
+    // 已解封的大獎（特別是 legendary A賞）優先置前，確保提前完售的大獎（如 Kobe）第一時間於首頁曝光
+    godPackWins.sort((a, b) => {
+      const aUnsealedLeg = !a.isSealed && a.rarity === 'legendary' ? 2 : !a.isSealed ? 1 : 0;
+      const bUnsealedLeg = !b.isSealed && b.rarity === 'legendary' ? 2 : !b.isSealed ? 1 : 0;
+      if (bUnsealedLeg !== aUnsealedLeg) return bUnsealedLeg - aUnsealedLeg;
+      return b.timestampMs - a.timestampMs;
+    });
 
     return NextResponse.json(
       {
@@ -391,7 +397,7 @@ export async function GET() {
       },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+          'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=30',
         },
       }
     );
