@@ -1210,10 +1210,10 @@ export default function CardAreaManagementPage() {
   const [isRotatingFront, setIsRotatingFront] = useState(false);
   const [isRotatingBack, setIsRotatingBack] = useState(false);
 
-  // ✨ AI 強力去除貼紙工作台目標（支援編輯視窗內正／反面，或從卡片清單直接一鍵修圖覆蓋）
+  // ✨ AI 強力去除貼紙工作台目標（支援編輯視窗內正／反面，或從卡片清單直接一鍵修圖覆蓋正／反面）
   const [stickerRemoverTarget, setStickerRemoverTarget] = useState<
     | { mode: 'edit-dialog'; side: 'front' | 'back'; src: string; title: string }
-    | { mode: 'direct-card'; card: CardData; src: string; title: string }
+    | { mode: 'direct-card'; side: 'front' | 'back'; card: CardData; src: string; title: string }
     | null
   >(null);
 
@@ -1246,15 +1246,16 @@ export default function CardAreaManagementPage() {
       return;
     }
 
-    // 直接對卡片總管既有卡片執行去貼紙並寫回 Firebase Storage + Firestore
+    // 直接對卡片總管既有卡片執行去貼紙並寫回 Firebase Storage + Firestore（支援正面與背面）
     const targetCard = stickerRemoverTarget.card;
+    const targetSide = stickerRemoverTarget.side;
     if (!firestore || !targetCard.id) return;
     try {
       let uploadedUrl = '';
       if (storage) {
         try {
           const optimized = await compressImageToWebP(result.blob);
-          const fileName = `P-Carder/cards/sticker-clean-${uuidv4()}.webp`;
+          const fileName = `P-Carder/cards/sticker-clean-${targetSide}-${uuidv4()}.webp`;
           const storageRefObj = ref(storage, fileName);
           const task = uploadBytesResumable(storageRefObj, optimized);
           uploadedUrl = await new Promise<string>((resolve, reject) => {
@@ -1270,16 +1271,25 @@ export default function CardAreaManagementPage() {
         uploadedUrl = result.dataUrl;
       }
 
-      await updateDoc(doc(firestore, 'allCards', targetCard.id), {
-        imageUrl: uploadedUrl,
-        hasRemovedSticker: true,
-        updatedAt: serverTimestamp(),
-      });
-      patchAdminCardInCache(targetCard.id, { imageUrl: uploadedUrl });
+      if (targetSide === 'back') {
+        await updateDoc(doc(firestore, 'allCards', targetCard.id), {
+          backImageUrl: uploadedUrl,
+          hasRemovedBackSticker: true,
+          updatedAt: serverTimestamp(),
+        });
+        patchAdminCardInCache(targetCard.id, { backImageUrl: uploadedUrl });
+      } else {
+        await updateDoc(doc(firestore, 'allCards', targetCard.id), {
+          imageUrl: uploadedUrl,
+          hasRemovedSticker: true,
+          updatedAt: serverTimestamp(),
+        });
+        patchAdminCardInCache(targetCard.id, { imageUrl: uploadedUrl });
+      }
       invalidateAdminCardsCache();
       toast({
-        title: '🎉 AI 強力去貼紙已直接覆蓋更新！',
-        description: `卡片「${targetCard.name}」已更新為無貼紙版本。`,
+        title: `🎉 ${targetSide === 'back' ? '背面' : '正面'} AI 強力去貼紙已直接覆蓋更新！`,
+        description: `卡片「${targetCard.name}」的${targetSide === 'back' ? '背面' : '正面'}已更新為無貼紙版本。`,
       });
     } catch (err: any) {
       toast({
@@ -2606,15 +2616,18 @@ export default function CardAreaManagementPage() {
                                                     size="icon" 
                                                     className="h-9 w-9 rounded-xl text-amber-600 hover:text-amber-700 hover:bg-amber-50" 
                                                     onClick={() => {
-                                                        if (!card.imageUrl) return;
+                                                        if (!card.imageUrl && !card.backImageUrl) return;
+                                                        const initialSide: 'front' | 'back' = card.imageUrl ? 'front' : 'back';
+                                                        const initialSrc = initialSide === 'front' ? card.imageUrl! : card.backImageUrl!;
                                                         setStickerRemoverTarget({
                                                             mode: 'direct-card',
+                                                            side: initialSide,
                                                             card,
-                                                            src: card.imageUrl,
+                                                            src: initialSrc,
                                                             title: `AI 強力去除貼紙 — ${card.name}`,
                                                         });
                                                     }}
-                                                    title="AI 強力去除貼紙（直接覆蓋更新圖片）"
+                                                    title="AI 強力去除貼紙（支援正／背面切換，直接覆蓋更新圖片）"
                                                 >
                                                     <Eraser className="h-4 w-4" />
                                                 </Button>
@@ -3518,7 +3531,7 @@ export default function CardAreaManagementPage() {
           </DialogContent>
         </Dialog>
 
-        {/* ✨ AI 強力去除貼紙工作台（卡片總管舊卡直接覆蓋 / 編輯彈窗正反面皆可用） */}
+        {/* ✨ AI 強力去除貼紙工作台（卡片總管舊卡直接覆蓋 / 編輯彈窗正反面皆可用，並可於視窗內一鍵切換正背面） */}
         <AiStickerRemoverDialog
           open={Boolean(stickerRemoverTarget)}
           onOpenChange={(open) => {
@@ -3526,6 +3539,36 @@ export default function CardAreaManagementPage() {
           }}
           title={stickerRemoverTarget?.title || 'AI 強力去除貼紙工作台'}
           imageSource={stickerRemoverTarget?.src || null}
+          activeSide={stickerRemoverTarget?.side}
+          hasBackSide={
+            stickerRemoverTarget?.mode === 'direct-card'
+              ? Boolean(stickerRemoverTarget.card.backImageUrl && stickerRemoverTarget.card.imageUrl)
+              : stickerRemoverTarget?.mode === 'edit-dialog'
+                ? Boolean(previewUrl && backPreviewUrl)
+                : false
+          }
+          onSwitchSide={(nextSide) => {
+            setStickerRemoverTarget((prev) => {
+              if (!prev) return null;
+              if (prev.mode === 'direct-card') {
+                const nextSrc = nextSide === 'back' ? prev.card.backImageUrl : prev.card.imageUrl;
+                if (!nextSrc) return prev;
+                return {
+                  ...prev,
+                  side: nextSide,
+                  src: nextSrc,
+                };
+              }
+              const nextSrc = nextSide === 'back' ? backPreviewUrl : previewUrl;
+              if (!nextSrc) return prev;
+              return {
+                ...prev,
+                side: nextSide,
+                src: nextSrc,
+                title: nextSide === 'back' ? 'AI 強力去除背面貼紙' : 'AI 強力去除正面貼紙',
+              };
+            });
+          }}
           onApply={handleApplyStickerRemoval}
         />
     </div>

@@ -62,10 +62,13 @@ export interface ScannedCardItem {
   subgrades?: string;
   formattedTitle?: string;
 
-  // 白色貼紙/標籤去除狀態與原圖備份
+  // 白色貼紙/標籤去除狀態與原圖備份（正面 & 背面）
   hasRemovedSticker?: boolean;
   originalFrontBlob?: Blob;
   originalFrontPreview?: string;
+  hasRemovedBackSticker?: boolean;
+  originalBackBlob?: Blob;
+  originalBackPreview?: string;
 
   // 卡價市場行情
   priceRange?: string;
@@ -75,6 +78,7 @@ export interface ScannedCardItem {
   isAiRecognizing?: boolean;
   isOcrRunning?: boolean;
   isRemovingSticker?: boolean;
+  isRemovingBackSticker?: boolean;
 }
 
 /**

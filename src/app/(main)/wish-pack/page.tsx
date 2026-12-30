@@ -190,8 +190,8 @@ function WishPackSniperPageContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
-  // 依螢幕欄數固定每頁精準顯示「一行卡片」（手機 2×1=2 張、筆電 3×1=3 張、大螢幕 4×1=4 張）
-  const [pageSize, setPageSize] = useState<number>(4);
+  // 依螢幕欄數固定每頁精準顯示「兩行卡片」（手機 2×2=4 張、筆電 3×2=6 張、大螢幕 5×2=10 張）
+  const [pageSize, setPageSize] = useState<number>(10);
   const [wallDragX, setWallDragX] = useState(0);
   const cardWallRef = useRef<HTMLDivElement | null>(null);
   const wallTouchRef = useRef<{ startX: number; startY: number; swiped: boolean } | null>(null);
@@ -200,9 +200,9 @@ function WishPackSniperPageContent() {
     if (typeof window === 'undefined') return;
     const syncCols = () => {
       const w = window.innerWidth;
-      if (w >= 1280) setPageSize(4); // xl: 4 cols × 1 row
-      else if (w >= 640) setPageSize(3); // sm~lg: 3 cols × 1 row
-      else setPageSize(2); // mobile: 2 cols × 1 row
+      if (w >= 1280) setPageSize(10); // xl: 5 cols × 2 rows
+      else if (w >= 640) setPageSize(6); // sm~lg: 3 cols × 2 rows
+      else setPageSize(4); // mobile: 2 cols × 2 rows
     };
     syncCols();
     window.addEventListener('resize', syncCols);
@@ -2112,7 +2112,7 @@ function WishPackSniperPageContent() {
         </div>
       )}
 
-      <div className="mx-auto max-w-7xl px-3 sm:px-6 pt-3 sm:pt-4 space-y-3">
+      <div className="mx-auto max-w-[1440px] px-3 sm:px-6 pt-3 sm:pt-4 space-y-3">
         {/* === 1. 標題完全置中（右上角玩法說明）+ 下方滑動式模式切換與 P+ === */}
         <div className="flex flex-col items-center gap-2.5">
           <div className="relative w-full flex items-center justify-center min-h-[36px]">
@@ -2210,10 +2210,10 @@ function WishPackSniperPageContent() {
           </div>
         </div>
 
-        {/* === 2. 主工作台：左寬卡牆 + 右固定狙擊控制台（左右等高切齊，選卡前後視窗不跳動）=== */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 xl:gap-5 items-start lg:items-stretch">
+        {/* === 2. 主工作台：左寬卡牆（5×2）+ 右固定狙擊控制台（左右等高切齊，選卡前後視窗不跳動）=== */}
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px] xl:grid-cols-[minmax(0,1fr)_380px] gap-4 xl:gap-5 items-start lg:items-stretch">
           {/* 左側：乾淨卡牆 */}
-          <div ref={cardWallRef} className="lg:col-span-8 min-w-0 space-y-3.5">
+          <div ref={cardWallRef} className="min-w-0 space-y-3.5">
             {/* 統一高度 36px 的懸浮篩選列（運動膠囊槽 + 愛心 + 排序 + 搜尋） */}
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -2398,9 +2398,9 @@ function WishPackSniperPageContent() {
               </div>
             </div>
 
-            {/* 卡片網格（每頁嚴格 2 行：手機 4 張 / 筆電 6 張 / 大螢幕 8 張，其餘分頁） */}
+            {/* 卡片網格（每頁嚴格 2 行：手機 2×2=4 張 / 筆電 3×2=6 張 / 桌機 5×2=10 張，其餘分頁） */}
             {loading ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5">
                 {Array.from({ length: pageSize }).map((_, i) => (
                   <div
                     key={i}
@@ -2465,7 +2465,7 @@ function WishPackSniperPageContent() {
                   wallTouchRef.current = null;
                 }}
                 style={wallDragX !== 0 ? { transform: `translateX(${wallDragX}px)` } : undefined}
-                className={`grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 touch-pan-y ${
+                className={`grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5 touch-pan-y ${
                   wallDragX === 0 ? 'transition-transform duration-200 ease-out' : 'transition-none'
                 }`}
               >
@@ -2495,7 +2495,7 @@ function WishPackSniperPageContent() {
                           handleSelectCard(card, false);
                         }
                       }}
-                      className={`group relative flex h-full flex-col overflow-hidden rounded-2xl border p-2.5 transition-[transform,border-color,background-color,box-shadow] duration-200 ease-[var(--ease-out)] cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A]/75 ${
+                      className={`group relative flex h-full flex-col overflow-hidden rounded-2xl border p-2 transition-[transform,border-color,background-color,box-shadow] duration-200 ease-[var(--ease-out)] cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A]/75 ${
                         isReservedByOther
                           ? 'border-white/[0.05] bg-[#0a0f1c]/55 opacity-55 cursor-not-allowed'
                           : isSelected
@@ -2504,7 +2504,7 @@ function WishPackSniperPageContent() {
                       }`}
                     >
                       {/* 去框化博物館展台：絕對定位鎖死 3:4 比例，徹底防止不同尺寸卡圖撐開卡片造成對不齊 */}
-                      <div className="relative mb-2 aspect-[3/4] w-full shrink-0 overflow-hidden bg-[radial-gradient(ellipse_at_50%_42%,rgba(253,230,138,0.055)_0%,transparent_72%)]">
+                      <div className="relative mb-1.5 aspect-[3/4] w-full shrink-0 overflow-hidden bg-[radial-gradient(ellipse_at_50%_42%,rgba(253,230,138,0.055)_0%,transparent_72%)]">
                         <div className="absolute inset-1.5 flex items-center justify-center">
                           {card.imageUrl ? (
                             <img
@@ -2567,22 +2567,22 @@ function WishPackSniperPageContent() {
                         </button>
                       </div>
 
-                      {/* 底部資訊區：固定底部切齊 */}
-                      <div className="mt-auto pt-2 border-t border-white/[0.06] px-0.5 flex items-center justify-between gap-1" title={card.title}>
-                        <span className="text-[13px] sm:text-sm font-black text-[#FDE68A] font-numbers tracking-[-0.01em]">
+                      {/* 底部資訊區：固定底部切齊（緊湊單行防擠壓） */}
+                      <div className="mt-auto pt-1.5 border-t border-white/[0.06] px-0.5 flex items-center justify-between gap-1" title={card.title}>
+                        <span className="text-[12px] sm:text-[13px] font-black text-[#FDE68A] font-numbers tracking-[-0.01em] whitespace-nowrap">
                           NT${card.value.toLocaleString()}
                         </span>
                         {canQuickRedeem ? (
-                          <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black text-emerald-300 shrink-0">
+                          <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-black text-emerald-300 shrink-0 whitespace-nowrap">
                             可兌換
                           </span>
                         ) : isSelected ? (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 px-2 py-0.5 text-[10px] font-black text-[#FDE68A] shrink-0">
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/15 border border-amber-300/45 px-1.5 py-0.5 text-[9.5px] font-black text-[#FDE68A] shrink-0 whitespace-nowrap">
                             <Check className="h-2.5 w-2.5 stroke-[3]" />
                             已裝填
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-0.5 rounded-full border border-white/[0.09] bg-white/[0.03] px-2 py-0.5 text-[10px] font-bold text-slate-400 [@media(hover:hover)]:group-hover:border-amber-300/45 [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-[border-color,color] duration-150 shrink-0">
+                          <span className="inline-flex items-center gap-0.5 rounded-full border border-white/[0.09] bg-white/[0.03] px-1.5 py-0.5 text-[9.5px] font-bold text-slate-400 [@media(hover:hover)]:group-hover:border-amber-300/45 [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-[border-color,color] duration-150 shrink-0 whitespace-nowrap">
                             <Plus className="h-2.5 w-2.5" />
                             入包
                           </span>
@@ -2644,8 +2644,8 @@ function WishPackSniperPageContent() {
             )}
           </div>
 
-          {/* 右側（電腦版常駐）：自選卡池控制台（與左側卡牆維持等高切齊，不因選卡前後劇烈縮放） */}
-          <div className="hidden lg:flex lg:col-span-4 min-w-0">
+          {/* 右側（電腦版常駐）：自選卡池控制台（與左側 2 排卡牆維持等高切齊，不因選卡前後劇烈縮放） */}
+          <div className="hidden lg:flex min-w-0">
             <div
               className={`relative w-full overflow-y-auto lg:min-h-[500px] lg:max-h-[calc(100dvh-5.5rem)] lg:sticky lg:top-20 rounded-2xl border border-white/[0.09] bg-[#0a0f1c] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.88)] flex flex-col ${
                 selectedCards.length === 0 ? 'justify-center' : 'justify-between'

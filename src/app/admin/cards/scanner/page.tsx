@@ -746,6 +746,7 @@ export default function CardScannerProPage() {
   const [isBatchAiRunning, setIsBatchAiRunning] = useState(false);
   const [isBatchSlabOcrRunning, setIsBatchSlabOcrRunning] = useState(false);
   const [isBatchRemovingStickers, setIsBatchRemovingStickers] = useState(false);
+  const [isBatchRemovingBackStickers, setIsBatchRemovingBackStickers] = useState(false);
   const [isSavingToDb, setIsSavingToDb] = useState(false);
   const [saveProgress, setSaveProgress] = useState<{ current: number; total: number } | null>(null);
 
@@ -753,8 +754,9 @@ export default function CardScannerProPage() {
   const [lockStandardRatio, setLockStandardRatio] = useState(true); // 鎖定 2.5:3.5 比例
   const [hideBoxBadges, setHideBoxBadges] = useState(false); // 隱藏裁切框左上角 #1 編號標籤以方便看清卡片
 
-  // 🌟 互動式空白貼紙橡皮擦工作台狀態
+  // 🌟 互動式空白貼紙橡皮擦工作台狀態（支援正面 & 背面）
   const [eraserCardIdx, setEraserCardIdx] = useState<number | null>(null);
+  const [eraserSide, setEraserSide] = useState<'front' | 'back'>('front');
   const [eraserBox, setEraserBox] = useState<{ x: number; y: number; width: number; height: number }>({ x: 0, y: 0, width: 60, height: 25 });
   const [eraserBaseImage, setEraserBaseImage] = useState<string | null>(null);
   const [eraserImageDims, setEraserImageDims] = useState<{ width: number; height: number }>({ width: 500, height: 700 });
@@ -930,6 +932,9 @@ export default function CardScannerProPage() {
           hasRemovedSticker: keepCleaned,
           originalFrontBlob: keepCleaned ? existing?.originalFrontBlob : undefined,
           originalFrontPreview: keepCleaned ? existing?.originalFrontPreview : undefined,
+          hasRemovedBackSticker: existing?.hasRemovedBackSticker || false,
+          originalBackBlob: existing?.originalBackBlob,
+          originalBackPreview: existing?.originalBackPreview,
           priceRange: existing?.priceRange || '',
           priceRationale: existing?.priceRationale || '',
           recommendedChannel: existing?.recommendedChannel,
@@ -947,8 +952,8 @@ export default function CardScannerProPage() {
     });
   };
 
-  // 依最新背面裁切框即時重新裁切背面縮圖
-  const recropBackPreviews = async (boxesToCrop: CropBox[]) => {
+  // 依最新背面裁切框即時重新裁切背面縮圖（支援 forceAll=false 保護已完成去貼紙的背面圖）
+  const recropBackPreviews = async (boxesToCrop: CropBox[], forceAll: boolean = true) => {
     if (!backImgRef.current) return;
     const croppedResults: Array<{ preview: string; blob?: Blob }> = [];
     for (let i = 0; i < boxesToCrop.length; i++) {
@@ -960,14 +965,22 @@ export default function CardScannerProPage() {
         croppedResults.push({ preview: '' });
       }
     }
-    setCards((prevCards) =>
-      prevCards.map((card, idx) => ({
-        ...card,
-        backCropBox: boxesToCrop[idx],
-        backPreview: croppedResults[idx]?.preview || undefined,
-        backBlob: croppedResults[idx]?.blob || undefined,
-      }))
-    );
+    setCards((prevCards) => {
+      const nextCards = prevCards.map((card, idx) => {
+        const keepCleanedBack = !forceAll && Boolean(card.hasRemovedBackSticker && card.backPreview);
+        return {
+          ...card,
+          backCropBox: boxesToCrop[idx],
+          backPreview: keepCleanedBack ? card.backPreview : croppedResults[idx]?.preview || undefined,
+          backBlob: keepCleanedBack ? card.backBlob : croppedResults[idx]?.blob || undefined,
+          hasRemovedBackSticker: keepCleanedBack,
+          originalBackBlob: keepCleanedBack ? card.originalBackBlob : undefined,
+          originalBackPreview: keepCleanedBack ? card.originalBackPreview : undefined,
+        };
+      });
+      cardsRef.current = nextCards;
+      return nextCards;
+    });
   };
 
   // 新增手動裁切框
@@ -1048,6 +1061,9 @@ export default function CardScannerProPage() {
           hasRemovedSticker: existing?.hasRemovedSticker || false,
           originalFrontBlob: existing?.originalFrontBlob,
           originalFrontPreview: existing?.originalFrontPreview,
+          hasRemovedBackSticker: existing?.hasRemovedBackSticker || false,
+          originalBackBlob: existing?.originalBackBlob,
+          originalBackPreview: existing?.originalBackPreview,
           priceRange: existing?.priceRange || '',
           priceRationale: existing?.priceRationale || '',
         };
@@ -1062,7 +1078,7 @@ export default function CardScannerProPage() {
       await recropFrontPreviews(frontBoxes, false);
     }
     if (backImgRef.current && backBoxes.length > 0) {
-      await recropBackPreviews(backBoxes);
+      await recropBackPreviews(backBoxes, false);
     }
   };
 
@@ -1437,41 +1453,103 @@ export default function CardScannerProPage() {
     toast({ title: '已複製標籤文字至剪貼簿！' });
   };
 
-  // 復原單張卡片原圖 (保留貼紙標籤)
-  const handleRestoreOriginalCard = (index: number) => {
+  // 復原單張卡片原圖 (保留貼紙標籤，支援正面 & 背面)
+  const handleRestoreOriginalCard = (index: number, side: 'front' | 'back' = 'front') => {
     const card = cards[index];
-    if (!card || !card.hasRemovedSticker) return;
+    if (!card) return;
+
+    if (side === 'back') {
+      if (!card.hasRemovedBackSticker) return;
+      if (card.originalBackBlob && card.originalBackPreview) {
+        setCards((prev) => {
+          const next = prev.map((c, i) =>
+            i === index
+              ? {
+                  ...c,
+                  backBlob: c.originalBackBlob,
+                  backPreview: c.originalBackPreview,
+                  hasRemovedBackSticker: false,
+                }
+              : c
+          );
+          cardsRef.current = next;
+          return next;
+        });
+        toast({ title: `卡片 #${index + 1} 背面已復原原始圖片（保留貼紙標籤）` });
+      }
+      if (eraserCardIdx === index && eraserSide === 'back') {
+        setEraserCardIdx(null);
+      }
+      return;
+    }
+
+    if (!card.hasRemovedSticker) return;
 
     if (card.originalFrontBlob && card.originalFrontPreview) {
-      setCards(prev => prev.map((c, i) => i === index ? {
-        ...c,
-        frontBlob: c.originalFrontBlob,
-        frontPreview: c.originalFrontPreview,
-        hasRemovedSticker: false,
-      } : c));
-      toast({ title: `卡片 #${index + 1} 已復原原始圖片（保留貼紙標籤）` });
+      setCards((prev) => {
+        const next = prev.map((c, i) =>
+          i === index
+            ? {
+                ...c,
+                frontBlob: c.originalFrontBlob,
+                frontPreview: c.originalFrontPreview,
+                hasRemovedSticker: false,
+              }
+            : c
+        );
+        cardsRef.current = next;
+        return next;
+      });
+      toast({ title: `卡片 #${index + 1} 正面已復原原始圖片（保留貼紙標籤）` });
     }
-    if (eraserCardIdx === index) {
+    if (eraserCardIdx === index && eraserSide === 'front') {
       setEraserCardIdx(null);
     }
   };
 
-  // 開啟貼紙微調與消除工作台
-  const openStickerEraser = async (index: number) => {
+  // 開啟貼紙微調與消除工作台（支援正面與背面）
+  const openStickerEraser = async (index: number, side: 'front' | 'back' = 'front') => {
     const card = cards[index];
     if (!card) return;
 
-    let baseImgUrl = card.originalFrontPreview || card.frontPreview;
-    if (!baseImgUrl && frontImgRef.current) {
-      const crop = await cropImageFromSource(frontImgRef.current, card.frontCropBox);
-      baseImgUrl = crop.dataUrl;
+    let baseImgUrl: string | undefined;
+    if (side === 'back') {
+      baseImgUrl = card.backPreview;
+      if (!baseImgUrl && backImgRef.current && card.backCropBox) {
+        const crop = await cropImageFromSource(backImgRef.current, card.backCropBox);
+        baseImgUrl = crop.dataUrl;
+        setCards((prev) => {
+          const next = prev.map((c, i) =>
+            i === index ? { ...c, backPreview: crop.dataUrl, backBlob: crop.blob } : c
+          );
+          cardsRef.current = next;
+          return next;
+        });
+      }
+      if (!baseImgUrl) {
+        toast({ variant: 'destructive', title: '尚未生成背面卡片影像', description: '請先上傳背面照片並完成背面邊框對齊。' });
+        return;
+      }
+    } else {
+      baseImgUrl = card.frontPreview;
+      if (!baseImgUrl && frontImgRef.current) {
+        const crop = await cropImageFromSource(frontImgRef.current, card.frontCropBox);
+        baseImgUrl = crop.dataUrl;
+        setCards((prev) => {
+          const next = prev.map((c, i) =>
+            i === index ? { ...c, frontPreview: crop.dataUrl, frontBlob: crop.blob } : c
+          );
+          cardsRef.current = next;
+          return next;
+        });
+      }
+      if (!baseImgUrl) {
+        toast({ variant: 'destructive', title: '尚未生成正面卡片影像' });
+        return;
+      }
     }
 
-    if (!baseImgUrl) {
-      toast({ variant: 'destructive', title: '尚未生成正面卡片影像' });
-      return;
-    }
-
+    setEraserSide(side);
     setEraserCardIdx(index);
     setEraserBaseImage(baseImgUrl);
     setShowCleanPreview(false);
@@ -1700,35 +1778,64 @@ export default function CardScannerProPage() {
     }
   };
 
-  // ✨ 批次 AI 強力無痕去除全體卡片貼紙（Nano Banana 影像重建，2 路併發）
-  const handleBatchAiPowerRemoveStickers = async () => {
+  // ✨ 批次 AI 強力無痕去除全體卡片貼紙（Nano Banana 影像重建，2 路併發，支援正面或背面）
+  const handleBatchAiPowerRemoveStickers = async (side: 'front' | 'back' = 'front') => {
     const targetCards = cardsRef.current;
     if (targetCards.length === 0) return;
-    setIsBatchRemovingStickers(true);
+    const isBack = side === 'back';
+    const sideLabel = isBack ? '背面' : '正面';
+
+    if (isBack) {
+      const hasAnyBack = targetCards.some((c) => Boolean(c.backPreview || (backImgRef.current && c.backCropBox)));
+      if (!hasAnyBack) {
+        toast({
+          variant: 'destructive',
+          title: '尚未載入卡片背面影像',
+          description: '請先上傳背面照片並對齊背面邊框，再執行批次背面去貼紙。',
+        });
+        return;
+      }
+      setIsBatchRemovingBackStickers(true);
+    } else {
+      setIsBatchRemovingStickers(true);
+    }
+
     toast({
-      title: '✨ 開始批次 AI 強力無痕去貼紙...',
-      description: `正在以 Nano Banana 影像模型處理 ${targetCards.length} 張卡片，會完整保留原圖備份供隨時復原。`,
+      title: `✨ 開始批次 AI 強力無痕去除${sideLabel}貼紙...`,
+      description: `正在以 Nano Banana 影像模型處理 ${targetCards.length} 張卡片${sideLabel}，會完整保留原圖備份供隨時復原。`,
     });
 
     let successCount = 0;
     try {
       await runWithConcurrency(targetCards, 2, async (card, idx) => {
-        let sourceDataUrl = card.frontPreview;
-        let sourceBlob = card.frontBlob;
-        if (!sourceDataUrl && frontImgRef.current && card.frontCropBox) {
-          const crop = await cropImageFromSource(frontImgRef.current, card.frontCropBox);
-          sourceDataUrl = crop.dataUrl;
-          sourceBlob = crop.blob;
+        let sourceDataUrl = isBack ? card.backPreview : card.frontPreview;
+        let sourceBlob = isBack ? card.backBlob : card.frontBlob;
+        if (!sourceDataUrl) {
+          if (isBack && backImgRef.current && card.backCropBox) {
+            const crop = await cropImageFromSource(backImgRef.current, card.backCropBox);
+            sourceDataUrl = crop.dataUrl;
+            sourceBlob = crop.blob;
+          } else if (!isBack && frontImgRef.current && card.frontCropBox) {
+            const crop = await cropImageFromSource(frontImgRef.current, card.frontCropBox);
+            sourceDataUrl = crop.dataUrl;
+            sourceBlob = crop.blob;
+          }
         }
         if (!sourceDataUrl) return;
 
         setCards((prev) =>
-          prev.map((c, i) => (i === idx ? { ...c, isRemovingSticker: true } : c))
+          prev.map((c, i) =>
+            i === idx ? (isBack ? { ...c, isRemovingBackSticker: true } : { ...c, isRemovingSticker: true }) : c
+          )
         );
 
         try {
-          const backupBlob = card.originalFrontBlob || sourceBlob;
-          const backupPreview = card.originalFrontPreview || sourceDataUrl;
+          const backupBlob = isBack
+            ? card.originalBackBlob || sourceBlob
+            : card.originalFrontBlob || sourceBlob;
+          const backupPreview = isBack
+            ? card.originalBackPreview || sourceDataUrl
+            : card.originalFrontPreview || sourceDataUrl;
           const aiRes = await runAiPowerStickerRemoval({
             imageSource: sourceDataUrl,
             boxes: [],
@@ -1738,52 +1845,82 @@ export default function CardScannerProPage() {
           setCards((prev) => {
             const next = prev.map((c, i) =>
               i === idx
-                ? {
-                    ...c,
-                    frontBlob: aiRes.blob,
-                    frontPreview: aiRes.dataUrl,
-                    originalFrontBlob: backupBlob,
-                    originalFrontPreview: backupPreview,
-                    hasRemovedSticker: true,
-                    isRemovingSticker: false,
-                  }
+                ? isBack
+                  ? {
+                      ...c,
+                      backBlob: aiRes.blob,
+                      backPreview: aiRes.dataUrl,
+                      originalBackBlob: backupBlob,
+                      originalBackPreview: backupPreview,
+                      hasRemovedBackSticker: true,
+                      isRemovingBackSticker: false,
+                    }
+                  : {
+                      ...c,
+                      frontBlob: aiRes.blob,
+                      frontPreview: aiRes.dataUrl,
+                      originalFrontBlob: backupBlob,
+                      originalFrontPreview: backupPreview,
+                      hasRemovedSticker: true,
+                      isRemovingSticker: false,
+                    }
                 : c
             );
             cardsRef.current = next;
             return next;
           });
         } catch (err: any) {
-          console.warn(`Card #${idx + 1} AI sticker remove failed:`, err);
+          console.warn(`Card #${idx + 1} (${sideLabel}) AI sticker remove failed:`, err);
           setCards((prev) =>
-            prev.map((c, i) => (i === idx ? { ...c, isRemovingSticker: false } : c))
+            prev.map((c, i) =>
+              i === idx ? (isBack ? { ...c, isRemovingBackSticker: false } : { ...c, isRemovingSticker: false }) : c
+            )
           );
         }
       });
 
       if (successCount > 0) {
         toast({
-          title: `🎉 批次 AI 強力去貼紙完成（共 ${successCount} 張）！`,
+          title: `🎉 批次${sideLabel} AI 強力去貼紙完成（共 ${successCount} 張）！`,
           description: '點擊任一卡片縮圖可放大對比「修復前 / 修復後」，不滿意可隨時一鍵復原原圖。',
         });
       } else {
         toast({
           variant: 'destructive',
-          title: '批次 AI 去貼紙未完成',
-          description: '請點選單張卡片的「強力去貼紙」進行精準框選修復。',
+          title: `批次${sideLabel} AI 去貼紙未完成`,
+          description: '請點選單張卡片的去貼紙按鈕進行精準框選修復。',
         });
       }
     } finally {
-      setIsBatchRemovingStickers(false);
+      if (isBack) {
+        setIsBatchRemovingBackStickers(false);
+      } else {
+        setIsBatchRemovingStickers(false);
+      }
     }
   };
 
-  // 套用新版「AI 強力去除貼紙工作台」修復結果至指定掃描卡片
+  // 套用新版「AI 強力去除貼紙工作台」修復結果至指定掃描卡片（支援正面 & 背面）
   const handleApplyAiStickerWorkbench = (result: AiStickerRemoverResult) => {
     if (eraserCardIdx === null) return;
     const targetIdx = eraserCardIdx;
+    const isBack = eraserSide === 'back';
     setCards((prev) => {
       const next = prev.map((c, i) => {
         if (i !== targetIdx) return c;
+        if (isBack) {
+          const backupBlob = c.originalBackBlob || c.backBlob;
+          const backupPreview = c.originalBackPreview || c.backPreview || eraserBaseImage || undefined;
+          return {
+            ...c,
+            backBlob: result.blob,
+            backPreview: result.dataUrl,
+            originalBackBlob: backupBlob,
+            originalBackPreview: backupPreview,
+            hasRemovedBackSticker: true,
+            isRemovingBackSticker: false,
+          };
+        }
         const backupBlob = c.originalFrontBlob || c.frontBlob;
         const backupPreview = c.originalFrontPreview || c.frontPreview || eraserBaseImage || undefined;
         return {
@@ -1800,7 +1937,7 @@ export default function CardScannerProPage() {
       return next;
     });
     toast({
-      title: `✨ 卡片 #${targetIdx + 1} 已套用${result.engine === 'ai' ? ' AI 強力無痕' : '快速混色'}去貼紙！`,
+      title: `✨ 卡片 #${targetIdx + 1} ${isBack ? '背面' : '正面'}已套用${result.engine === 'ai' ? ' AI 強力無痕' : '快速混色'}去貼紙！`,
       description: '已保留原圖備份，放大檢視即可對比修復前後，隨時可復原。',
     });
   };
@@ -2354,9 +2491,24 @@ export default function CardScannerProPage() {
           }
         }
 
-        // 2. 高清裁切背面 (若有)
+        // 2. 高清背面圖處理（若已執行背面 AI 去貼紙，優先使用修復後之 backBlob / backPreview）
         let backUrl: string | undefined = undefined;
-        if (backImgRef.current && card.backCropBox) {
+        if (card.backBlob && storage) {
+          try {
+            const backStorageRef = ref(storage, `${storageFolder}/scanned_${uuidv4()}_back.jpg`);
+            await uploadBytes(backStorageRef, await compressImageToWebP(card.backBlob));
+            backUrl = await getDownloadURL(backStorageRef);
+          } catch (storageErr) {
+            console.warn('Back Firebase Storage upload fallback:', storageErr);
+            usedFallbackStorage = true;
+          }
+        }
+
+        if (!backUrl && card.hasRemovedBackSticker && card.backPreview) {
+          backUrl = card.backPreview;
+        }
+
+        if (!backUrl && backImgRef.current && card.backCropBox) {
           try {
             const backResult = await cropImageFromSource(backImgRef.current, card.backCropBox);
             if (storage) {
@@ -2373,6 +2525,28 @@ export default function CardScannerProPage() {
             }
           } catch (be) {
             console.warn('Back crop failed, skipped:', be);
+          }
+        }
+
+        if (!backUrl && card.backPreview) {
+          backUrl = card.backPreview;
+        }
+
+        if (backUrl && backUrl.startsWith('data:image/') && backUrl.length > 500000) {
+          try {
+            const imgEl = await safeLoadImage(backUrl);
+            const compCanvas = document.createElement('canvas');
+            const compW = Math.min(720, imgEl.naturalWidth || 720);
+            const compH = Math.round((compW / (imgEl.naturalWidth || 1)) * (imgEl.naturalHeight || 1));
+            compCanvas.width = compW;
+            compCanvas.height = compH;
+            const compCtx = compCanvas.getContext('2d');
+            if (compCtx) {
+              compCtx.drawImage(imgEl, 0, 0, compW, compH);
+              backUrl = compCanvas.toDataURL('image/jpeg', 0.82);
+            }
+          } catch (compErr) {
+            console.warn('Back compress fallback error:', compErr);
           }
         }
 
@@ -2398,6 +2572,7 @@ export default function CardScannerProPage() {
           certNumber: card.certNumber || null,
           subgrades: card.subgrades || null,
           hasRemovedSticker: card.hasRemovedSticker || false,
+          hasRemovedBackSticker: card.hasRemovedBackSticker || false,
           imageUrl: frontUrl,
           backImageUrl: backUrl || null,
           source: isPrivateVault ? 'private-vault' : (card.targetArea || 'all'),
@@ -3259,18 +3434,31 @@ export default function CardScannerProPage() {
 
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs font-black text-slate-700">已辨識卡片列表 ({cards.length} 張)</span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <Button
                       type="button"
                       size="sm"
                       disabled={isBatchRemovingStickers || cards.length === 0}
-                      onClick={handleBatchAiPowerRemoveStickers}
+                      onClick={() => handleBatchAiPowerRemoveStickers('front')}
                       className="h-7 px-2.5 text-[11px] font-black rounded-lg bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] border border-amber-300/50 gap-1 shadow-2xs"
-                      title="以 Nano Banana AI 影像模型批次自動清除全部掃描卡片的外貼價標與白色貼紙"
+                      title="以 Nano Banana AI 影像模型批次自動清除全部掃描卡片正面的外貼價標與白色貼紙"
                     >
                       {isBatchRemovingStickers ? <Loader2 className="w-3 h-3 animate-spin" /> : <Eraser className="w-3 h-3 text-[#FDE68A]" />}
-                      <span>{isBatchRemovingStickers ? 'AI 去貼紙中...' : '批次 AI 強力去貼紙'}</span>
+                      <span>{isBatchRemovingStickers ? '正面去貼紙中...' : '批次正面去貼紙'}</span>
                     </Button>
+                    {cards.some((c) => Boolean(c.backPreview || (backImageSrc && c.backCropBox))) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={isBatchRemovingBackStickers || cards.length === 0}
+                        onClick={() => handleBatchAiPowerRemoveStickers('back')}
+                        className="h-7 px-2.5 text-[11px] font-black rounded-lg bg-slate-900 hover:bg-slate-800 text-cyan-200 border border-cyan-400/45 gap-1 shadow-2xs"
+                        title="以 Nano Banana AI 影像模型批次自動清除全部掃描卡片背面的外貼價標、條碼與白色貼紙"
+                      >
+                        {isBatchRemovingBackStickers ? <Loader2 className="w-3 h-3 animate-spin" /> : <Eraser className="w-3 h-3 text-cyan-300" />}
+                        <span>{isBatchRemovingBackStickers ? '背面去貼紙中...' : '批次背面去貼紙'}</span>
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       variant="ghost"
@@ -3370,7 +3558,7 @@ export default function CardScannerProPage() {
                               disabled={card.isRemovingSticker}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                openStickerEraser(idx);
+                                openStickerEraser(idx, 'front');
                               }}
                               className={cn(
                                 'w-full px-1.5 py-1 rounded-lg text-[10px] font-black border cursor-pointer transition-all flex items-center justify-center gap-1',
@@ -3378,15 +3566,39 @@ export default function CardScannerProPage() {
                                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-2xs'
                                   : 'bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] border-amber-300/60 shadow-2xs'
                               )}
-                              title="開啟 AI 強力去除貼紙工作台（支援任意位置框選或全圖自動無痕消除）"
+                              title="開啟 AI 強力去除正面貼紙工作台（支援任意位置框選或全圖自動無痕消除）"
                             >
                               {card.isRemovingSticker ? (
                                 <Loader2 className="w-2.5 h-2.5 animate-spin" />
                               ) : (
                                 <Eraser className="w-2.5 h-2.5 shrink-0" />
                               )}
-                              <span>{card.hasRemovedSticker ? '已去貼紙' : '強力去貼紙'}</span>
+                              <span>{card.hasRemovedSticker ? '正已去貼' : '正面去貼紙'}</span>
                             </button>
+                            {Boolean(card.backPreview || (backImageSrc && card.backCropBox)) && (
+                              <button
+                                type="button"
+                                disabled={card.isRemovingBackSticker}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openStickerEraser(idx, 'back');
+                                }}
+                                className={cn(
+                                  'w-full px-1.5 py-1 rounded-lg text-[10px] font-black border cursor-pointer transition-all flex items-center justify-center gap-1',
+                                  card.hasRemovedBackSticker
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                                    : 'bg-slate-900 hover:bg-slate-800 text-cyan-200 border-cyan-400/50 shadow-2xs'
+                                )}
+                                title="開啟 AI 強力去除背面貼紙工作台（支援任意位置框選或全圖自動無痕消除）"
+                              >
+                                {card.isRemovingBackSticker ? (
+                                  <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                                ) : (
+                                  <Eraser className="w-2.5 h-2.5 shrink-0" />
+                                )}
+                                <span>{card.hasRemovedBackSticker ? '背已去貼' : '背面去貼紙'}</span>
+                              </button>
+                            )}
                             <div className="flex items-center gap-1 w-full">
                               <button
                                 type="button"
@@ -3985,42 +4197,73 @@ export default function CardScannerProPage() {
 
               {/* 背面與正面對齊並排檢視清單 (5 欄) */}
               <div className="lg:col-span-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-slate-700">正反面對照檢視（免填文字）</span>
-                  <Badge variant="outline" className="text-[10px] text-emerald-700 border-emerald-200 bg-emerald-50">
-                    自動同步上方正面屬性
-                  </Badge>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-black text-slate-700">正反面對照檢視（支援背面去貼紙）</span>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={isBatchRemovingBackStickers || cards.length === 0}
+                      onClick={() => handleBatchAiPowerRemoveStickers('back')}
+                      className="h-7 px-2.5 text-[11px] font-black rounded-lg bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] border border-amber-300/50 gap-1 shadow-2xs"
+                      title="以 Nano Banana AI 影像模型批次自動清除全部卡片背面的貼紙與價標"
+                    >
+                      {isBatchRemovingBackStickers ? <Loader2 className="w-3 h-3 animate-spin" /> : <Eraser className="w-3 h-3 text-[#FDE68A]" />}
+                      <span>{isBatchRemovingBackStickers ? '背面去貼紙中...' : '批次背面 AI 去貼紙'}</span>
+                    </Button>
+                  </div>
                 </div>
 
                 <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
-                  {cards.map((card) => (
+                  {cards.map((card, idx) => (
                     <div
                       key={`back-${card.id}`}
                       className="p-3 rounded-xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         {/* 正面縮圖 */}
-                        <div className="w-12 h-16 rounded-md bg-white border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setZoomCardIdx(idx);
+                            setZoomSide('front');
+                            setZoomShowOriginal(false);
+                          }}
+                          className="w-12 h-16 rounded-md bg-white border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center hover:border-amber-400 transition-colors cursor-pointer"
+                          title="點擊放大檢視正面"
+                        >
                           {card.frontPreview ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={card.frontPreview} alt="Front" className="w-full h-full object-cover" />
                           ) : (
                             <span className="text-[10px] text-slate-400">正</span>
                           )}
-                        </div>
+                        </button>
 
                         {/* 箭頭 */}
                         <ArrowRightLeft className="w-4 h-4 text-slate-400 shrink-0" />
 
                         {/* 背面縮圖 */}
-                        <div className="w-12 h-16 rounded-md bg-cyan-950/20 border border-cyan-400/40 shrink-0 overflow-hidden flex items-center justify-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setZoomCardIdx(idx);
+                            setZoomSide('back');
+                            setZoomShowOriginal(false);
+                          }}
+                          className="w-12 h-16 rounded-md bg-cyan-950/20 border border-cyan-400/40 shrink-0 overflow-hidden flex items-center justify-center relative group hover:border-amber-400 transition-colors cursor-pointer"
+                          title="點擊放大檢視背面與去貼紙前後對比"
+                        >
                           {card.backPreview ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={card.backPreview} alt="Back" className="w-full h-full object-cover" />
                           ) : (
                             <span className="text-[10px] text-cyan-600 font-bold">背</span>
                           )}
-                        </div>
+                          <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                            <ZoomIn className="w-3.5 h-3.5 text-white" />
+                          </div>
+                        </button>
 
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
@@ -4032,10 +4275,26 @@ export default function CardScannerProPage() {
                         </div>
                       </div>
 
-                      <div className="shrink-0 text-right">
-                        <Badge className="bg-emerald-100 text-emerald-800 text-[10px] border-none font-bold">
-                          已配對
-                        </Badge>
+                      <div className="shrink-0 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={card.isRemovingBackSticker}
+                          onClick={() => openStickerEraser(idx, 'back')}
+                          className={cn(
+                            'px-2 py-1 rounded-lg text-[10px] font-black border cursor-pointer transition-all flex items-center gap-1 whitespace-nowrap',
+                            card.hasRemovedBackSticker
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                              : 'bg-[#0a0f1c] hover:bg-slate-800 text-[#FDE68A] border-amber-300/60 shadow-2xs'
+                          )}
+                          title="開啟 AI 強力去除背面貼紙工作台"
+                        >
+                          {card.isRemovingBackSticker ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Eraser className="w-3 h-3 shrink-0" />
+                          )}
+                          <span>{card.hasRemovedBackSticker ? '背已去貼' : '背面去貼紙'}</span>
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -4047,25 +4306,38 @@ export default function CardScannerProPage() {
         </CardContent>
       </Card>
 
-      {/* ✨ AI 強力去除貼紙工作台彈窗（支援 Nano Banana 影像重建 + 多框任意位置遮罩 + 原圖鎖定 + 快速混色） */}
+      {/* ✨ AI 強力去除貼紙工作台彈窗（支援正面 & 背面切換、Nano Banana 影像重建 + 多框任意位置遮罩 + 原圖鎖定 + 快速混色） */}
       <AiStickerRemoverDialog
         open={eraserCardIdx !== null}
         onOpenChange={(open) => {
           if (!open) setEraserCardIdx(null);
         }}
         title={`AI 強力去除貼紙工作台 - 卡片 #${eraserCardIdx !== null ? eraserCardIdx + 1 : ''}`}
+        activeSide={eraserSide}
+        hasBackSide={Boolean(
+          eraserCardIdx !== null &&
+            (cards[eraserCardIdx]?.backPreview || (backImageSrc && cards[eraserCardIdx]?.backCropBox))
+        )}
+        onSwitchSide={(nextSide) => {
+          if (eraserCardIdx !== null) {
+            openStickerEraser(eraserCardIdx, nextSide);
+          }
+        }}
         imageSource={
           eraserCardIdx !== null
-            ? cards[eraserCardIdx]?.frontPreview || eraserBaseImage
+            ? eraserSide === 'back'
+              ? cards[eraserCardIdx]?.backPreview || eraserBaseImage
+              : cards[eraserCardIdx]?.frontPreview || eraserBaseImage
             : null
         }
         hasOriginalBackup={Boolean(
           eraserCardIdx !== null &&
-            cards[eraserCardIdx]?.hasRemovedSticker &&
-            cards[eraserCardIdx]?.originalFrontPreview
+            (eraserSide === 'back'
+              ? cards[eraserCardIdx]?.hasRemovedBackSticker && cards[eraserCardIdx]?.originalBackPreview
+              : cards[eraserCardIdx]?.hasRemovedSticker && cards[eraserCardIdx]?.originalFrontPreview)
         )}
         onRestoreOriginal={() => {
-          if (eraserCardIdx !== null) handleRestoreOriginalCard(eraserCardIdx);
+          if (eraserCardIdx !== null) handleRestoreOriginalCard(eraserCardIdx, eraserSide);
         }}
         onApply={handleApplyAiStickerWorkbench}
       />
@@ -4470,9 +4742,15 @@ export default function CardScannerProPage() {
         <DialogContent className="light max-w-2xl bg-white text-slate-900 border-slate-200 p-5 overflow-hidden">
           {zoomCardIdx !== null && cards[zoomCardIdx] && (() => {
             const zCard = cards[zoomCardIdx];
-            const hasStickerRemoved = Boolean(zCard.hasRemovedSticker);
-            const currentImg = zoomSide === 'back' 
-              ? zCard.backPreview 
+            const isZoomBack = zoomSide === 'back';
+            const hasStickerRemoved = isZoomBack
+              ? Boolean(zCard.hasRemovedBackSticker)
+              : Boolean(zCard.hasRemovedSticker);
+            const originalSidePreview = isZoomBack
+              ? zCard.originalBackPreview
+              : zCard.originalFrontPreview;
+            const currentImg = isZoomBack
+              ? (zoomShowOriginal && zCard.originalBackPreview ? zCard.originalBackPreview : zCard.backPreview)
               : (zoomShowOriginal && zCard.originalFrontPreview ? zCard.originalFrontPreview : zCard.frontPreview);
 
             return (
@@ -4494,14 +4772,20 @@ export default function CardScannerProPage() {
                         <div className="flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs">
                           <button
                             type="button"
-                            onClick={() => setZoomSide('front')}
+                            onClick={() => {
+                              setZoomSide('front');
+                              setZoomShowOriginal(false);
+                            }}
                             className={`px-2.5 py-1 rounded-md font-bold transition-all ${zoomSide === 'front' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-500 hover:text-slate-900'}`}
                           >
                             正面
                           </button>
                           <button
                             type="button"
-                            onClick={() => setZoomSide('back')}
+                            onClick={() => {
+                              setZoomSide('back');
+                              setZoomShowOriginal(false);
+                            }}
                             className={`px-2.5 py-1 rounded-md font-bold transition-all ${zoomSide === 'back' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-500 hover:text-slate-900'}`}
                           >
                             背面
@@ -4511,13 +4795,15 @@ export default function CardScannerProPage() {
                     </div>
                   </div>
 
-                  {/* 貼紙消除前後對比按鈕 (若該卡片有消除貼紙) */}
-                  {zoomSide === 'front' && hasStickerRemoved && zCard.originalFrontPreview && (
+                  {/* 貼紙消除前後對比按鈕 (正反面皆支援) */}
+                  {hasStickerRemoved && originalSidePreview && (
                     <div className="flex items-center justify-between bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 mt-2">
                       <div className="flex items-center gap-2 text-xs">
                         <Check className="w-4 h-4 text-emerald-600 shrink-0" />
                         <div>
-                          <span className="font-black text-emerald-950 block">左上角貼紙消除檢視</span>
+                          <span className="font-black text-emerald-950 block">
+                            {isZoomBack ? '背面貼紙消除檢視' : '正面貼紙消除檢視'}
+                          </span>
                           <span className="text-[10px] text-emerald-700">可切換檢視「消除後無痕圖」與「原始含貼紙圖」進行比對</span>
                         </div>
                       </div>
@@ -4556,16 +4842,16 @@ export default function CardScannerProPage() {
                   )}
 
                   {/* 貼紙消除區域提示標籤 */}
-                  {zoomSide === 'front' && hasStickerRemoved && !zoomShowOriginal && (
+                  {hasStickerRemoved && !zoomShowOriginal && (
                     <div className="absolute top-5 left-5 px-2.5 py-1 rounded-lg bg-emerald-600/90 text-white text-[11px] font-black shadow-lg backdrop-blur-xs flex items-center gap-1.5 border border-emerald-400/40">
                       <Check className="w-3.5 h-3.5" />
-                      <span>左上角貼紙已無痕羽化修復</span>
+                      <span>{isZoomBack ? '背面貼紙已無痕修復' : '正面貼紙已無痕修復'}</span>
                     </div>
                   )}
-                  {zoomSide === 'front' && hasStickerRemoved && zoomShowOriginal && (
+                  {hasStickerRemoved && zoomShowOriginal && (
                     <div className="absolute top-5 left-5 px-2.5 py-1 rounded-lg bg-rose-600/90 text-white text-[11px] font-black shadow-lg backdrop-blur-xs flex items-center gap-1.5 border border-rose-400/40">
                       <Eraser className="w-3.5 h-3.5" />
-                      <span>顯示原始含空白貼紙狀態</span>
+                      <span>{isZoomBack ? '顯示背面原始含貼紙狀態' : '顯示正面原始含貼紙狀態'}</span>
                     </div>
                   )}
                 </div>
@@ -4593,13 +4879,14 @@ export default function CardScannerProPage() {
                       size="sm"
                       onClick={() => {
                         const targetIdx = zoomCardIdx;
+                        const targetSide = zoomSide;
                         setZoomCardIdx(null);
-                        openStickerEraser(targetIdx);
+                        openStickerEraser(targetIdx, targetSide);
                       }}
                       className="h-8 px-3 rounded-xl border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 text-indigo-900 text-xs font-bold gap-1 shadow-2xs"
                     >
                       <Crosshair className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>手動微調貼紙消除範圍</span>
+                      <span>{isZoomBack ? '微調背面貼紙消除' : '微調正面貼紙消除'}</span>
                     </Button>
 
                     <Button

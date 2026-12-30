@@ -51,6 +51,9 @@ interface AiStickerRemoverDialogProps {
   onOpenChange: (open: boolean) => void;
   title?: string;
   imageSource: string | null;
+  activeSide?: 'front' | 'back';
+  hasBackSide?: boolean;
+  onSwitchSide?: (side: 'front' | 'back') => void;
   hasOriginalBackup?: boolean;
   onRestoreOriginal?: () => void;
   onApply: (result: AiStickerRemoverResult) => Promise<void> | void;
@@ -61,6 +64,9 @@ export function AiStickerRemoverDialog({
   onOpenChange,
   title = 'AI 強力去除貼紙工作台',
   imageSource,
+  activeSide,
+  hasBackSide = false,
+  onSwitchSide,
   hasOriginalBackup = false,
   onRestoreOriginal,
   onApply,
@@ -345,20 +351,66 @@ export function AiStickerRemoverDialog({
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-300/75 to-transparent" />
 
         <DialogHeader className="px-6 pt-5 pb-4 border-b border-white/[0.08] shrink-0">
-          <div className="flex items-start gap-3">
-            <div className="w-[3px] h-9 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0 mt-0.5" />
-            <div>
-              <DialogTitle className="text-lg font-black text-white flex items-center gap-2 flex-wrap">
-                <Sparkles className="w-5 h-5 text-[#FDE68A]" />
-                <span>{title}</span>
-                <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/40 text-[#FDE68A] text-[10px] font-black">
-                  Nano Banana AI 影像重建
-                </span>
-              </DialogTitle>
-              <DialogDescription className="text-xs text-slate-400 mt-0.5">
-                在圖片上拖曳框選任意位置的價標、白貼紙、條碼貼紙或膠帶（可框多處），或直接留空讓 AI 全圖自動清除並完美還原卡殼紋理。
-              </DialogDescription>
+          <div className="flex items-start justify-between gap-4 pr-7">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-[3px] h-9 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <DialogTitle className="text-lg font-black text-white flex items-center gap-2 flex-wrap">
+                  <Sparkles className="w-5 h-5 text-[#FDE68A]" />
+                  <span>{title}</span>
+                  {activeSide && (
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 rounded-full text-[10px] font-black border',
+                        activeSide === 'back'
+                          ? 'bg-cyan-400/15 border-cyan-300/40 text-cyan-200'
+                          : 'bg-amber-400/15 border-amber-300/40 text-[#FDE68A]'
+                      )}
+                    >
+                      {activeSide === 'back' ? '卡片背面' : '卡片正面'}
+                    </span>
+                  )}
+                  <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/40 text-[#FDE68A] text-[10px] font-black">
+                    Nano Banana AI 影像重建
+                  </span>
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-400 mt-0.5">
+                  在圖片上拖曳框選任意位置的價標、白貼紙、條碼貼紙或膠帶（可框多處），或直接留空讓 AI 全圖自動清除並完美還原卡殼紋理。
+                </DialogDescription>
+              </div>
             </div>
+
+            {/* 正面 / 背面快速切換（有背面圖時顯示） */}
+            {hasBackSide && onSwitchSide && activeSide && (
+              <div className="inline-flex items-center p-1 rounded-xl bg-black/50 border border-white/[0.1] shrink-0">
+                <button
+                  type="button"
+                  disabled={isProcessing || isApplying}
+                  onClick={() => activeSide !== 'front' && onSwitchSide('front')}
+                  className={cn(
+                    'px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer disabled:opacity-50',
+                    activeSide === 'front'
+                      ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-xs'
+                      : 'text-slate-400 hover:text-white'
+                  )}
+                >
+                  正面
+                </button>
+                <button
+                  type="button"
+                  disabled={isProcessing || isApplying}
+                  onClick={() => activeSide !== 'back' && onSwitchSide('back')}
+                  className={cn(
+                    'px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer disabled:opacity-50',
+                    activeSide === 'back'
+                      ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-xs'
+                      : 'text-slate-400 hover:text-white'
+                  )}
+                >
+                  背面
+                </button>
+              </div>
+            )}
           </div>
         </DialogHeader>
 
