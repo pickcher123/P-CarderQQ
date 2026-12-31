@@ -118,6 +118,7 @@ const sidebarNavItems: NavSection[] = [
     badge: '活動',
     items: [
       { href: '/admin/rewards', label: '會員回饋', icon: Gift, permission: 'rewards', desc: '等級權益、每日轉盤與優惠券' },
+      { href: '/admin/daily-bingo', label: '每日 Bingo', icon: Disc3, permission: 'rewards', desc: '每日免費選號開獎與名額設定' },
       { href: '/admin/news', label: '消息管理', icon: Newspaper, permission: 'news', desc: '最新消息與專題文章' },
       { href: '/admin/card-exhibitions', label: '卡展行事曆', icon: Calendar, permission: 'card-exhibitions', desc: '線下卡展活動日程' },
       { href: '/admin/marketing-emails', label: '行銷郵件', icon: Mail, permission: 'marketing-emails', desc: '全體與指定會員郵件群發' },

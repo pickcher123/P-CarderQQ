@@ -140,15 +140,26 @@ export async function renderVictoryShareCardBlob(
   ctx.fillStyle = topLineGrad;
   ctx.fillRect(160, 43, W - 320, 4);
 
-  // 4. 品牌字標
+  // 4. 官方品牌 Logo（優先載入高解析去背字標，失敗時自動降級文字字標）
+  const [logoImg, cardImg] = await Promise.all([
+    loadCorsImage('/pcarder-logo-wordmark-transparent.png'),
+    loadCorsImage(opts.imageUrl),
+  ]);
+
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#FDE68A';
-  ctx.font = '900 62px "Segoe UI", "Noto Sans TC", sans-serif';
-  ctx.fillText('P+CARDER', W / 2, 156);
+  if (logoImg && logoImg.width > 0 && logoImg.height > 0) {
+    const targetH = 74;
+    const targetW = Math.min(540, (logoImg.width / logoImg.height) * targetH);
+    ctx.drawImage(logoImg, (W - targetW) / 2, 92, targetW, targetH);
+  } else {
+    ctx.fillStyle = '#FDE68A';
+    ctx.font = '900 62px "Segoe UI", "Noto Sans TC", sans-serif';
+    ctx.fillText('P+CARDER', W / 2, 156);
+  }
 
   ctx.fillStyle = 'rgba(203, 213, 225, 0.78)';
   ctx.font = '600 24px "Segoe UI", "Noto Sans TC", sans-serif';
-  ctx.fillText('線上抽卡  ×  自選許願  ×  公鏈存證', W / 2, 202);
+  ctx.fillText('自選卡池  ×  GodPack 一番賞  ×  Base 公鏈存證', W / 2, 202);
 
   // 5. 賞別大獎膠囊
   const badgeText = `★  ${opts.tierLabel || '大獎爆擊'}  ★`;
@@ -185,7 +196,6 @@ export async function renderVictoryShareCardBlob(
   ctx.lineWidth = 3;
   ctx.stroke();
 
-  const cardImg = await loadCorsImage(opts.imageUrl);
   if (cardImg) {
     ctx.save();
     drawRoundedRect(ctx, frameX + 18, frameY + 18, frameW - 36, frameH - 36, 22);

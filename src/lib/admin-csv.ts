@@ -1,5 +1,5 @@
 /**
- * 匯出相容 Excel（含 UTF-8 BOM 防中文亂碼）的 CSV 檔案。
+ * 匯出相容 Excel（含 UTF-8 BOM 防中文亂碼＋CSV Formula Injection 防護）的 CSV 檔案。
  */
 export function downloadCsv(
   filename: string,
@@ -7,7 +7,11 @@ export function downloadCsv(
   rows: Array<Array<string | number | null | undefined>>
 ) {
   const escapeCell = (val: string | number | null | undefined) => {
-    const str = val === null || val === undefined ? '' : String(val);
+    let str = val === null || val === undefined ? '' : String(val);
+    // 防範 Excel 公式注入（若使用者暱稱／地址含前導 = + - @ 等字元，自動加單引號中性化）
+    if (typeof val === 'string' && /^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
     if (/[",\r\n]/.test(str)) {
       return `"${str.replace(/"/g, '""')}"`;
     }

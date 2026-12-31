@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Orbitron, Outfit, Plus_Jakarta_Sans, Noto_Sans_TC } from 'next/font/google';
 import '@/lib/safe-json';
 import './globals.css';
 import { Toaster } from "@/components/ui/toaster";
@@ -6,6 +7,34 @@ import { cn } from "@/lib/utils";
 import { FirebaseClientProvider } from '@/firebase/client-provider';
 import { SystemConfigProvider } from '@/components/providers/system-config-provider';
 import { UserProfileProvider } from '@/components/providers/user-profile-provider';
+
+const orbitron = Orbitron({
+  subsets: ['latin'],
+  weight: ['700', '900'],
+  variable: '--font-orbitron',
+  display: 'swap',
+});
+
+const outfit = Outfit({
+  subsets: ['latin'],
+  weight: ['500', '700', '800', '900'],
+  variable: '--font-outfit',
+  display: 'swap',
+});
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['500', '700', '800'],
+  variable: '--font-jakarta',
+  display: 'swap',
+});
+
+const notoSansTC = Noto_Sans_TC({
+  weight: ['400', '700', '900'],
+  variable: '--font-noto-tc',
+  display: 'swap',
+  preload: false,
+});
 
 export const dynamic = 'force-dynamic';
 
@@ -99,15 +128,20 @@ export default function RootLayout({
   };
 
   return (
-    <html lang="zh-Hant" suppressHydrationWarning className="bg-[#070b14] text-foreground min-h-[100dvh] w-full m-0 p-0">
+    <html
+      lang="zh-Hant"
+      suppressHydrationWarning
+      className={cn(
+        orbitron.variable,
+        outfit.variable,
+        plusJakartaSans.variable,
+        notoSansTC.variable,
+        "bg-[#070b14] text-foreground min-h-[100dvh] w-full m-0 p-0"
+      )}
+    >
       <head>
         <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://firebasestorage.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
-        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Outfit:wght@500;700;800;900&family=Plus+Jakarta+Sans:wght@500;700;800&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet" />
       </head>
       <body className={cn("min-h-screen min-h-[100dvh] bg-[#070b14] text-foreground font-body antialiased overflow-x-clip max-w-full w-full m-0 p-0")} suppressHydrationWarning>
         <FirebaseClientProvider>

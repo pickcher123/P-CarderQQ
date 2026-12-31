@@ -100,8 +100,10 @@ function BetaWipeDialog() {
   const [wipeProgress, setWipeProgress] = useState('');
   const [isOpen, setIsOpen] = useState(false);
 
-  // 僅限唯一最高管理員帳號可見與執行
-  if (!isSuperAdminEmail(user?.email)) return null;
+  // 正式營運安全鎖：預設嚴格停用，僅於非正式環境且明確設定 NEXT_PUBLIC_ALLOW_BETA_WIPE=1 時才允許最高管理員使用
+  const isWipeAllowed =
+    process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_ALLOW_BETA_WIPE === '1';
+  if (!isWipeAllowed || !isSuperAdminEmail(user?.email)) return null;
 
   const commitDeletesInChunks = async (refs: any[]) => {
     if (!firestore || refs.length === 0) return;

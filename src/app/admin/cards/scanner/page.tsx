@@ -270,14 +270,19 @@ export default function CardScannerProPage() {
   const [privateVaultCodes, setPrivateVaultCodes] = useState<string[]>([]);
 
   useEffect(() => {
-    if (!firestore) return;
     let cancelled = false;
-    getDocs(collection(firestore, 'privateVaultCards'))
-      .then((snap) => {
+    adminFetch('/api/admin/cards/used-codes')
+      .then((res) => res.json())
+      .then((json) => {
         if (cancelled) return;
+        const list = Array.isArray(json?.privateCodes)
+          ? json.privateCodes
+          : Array.isArray(json?.codes)
+          ? json.codes
+          : [];
         const codes: string[] = [];
-        snap.forEach((d) => {
-          const c = normalizeInventoryCode((d.data() as any)?.inventoryCode);
+        list.forEach((raw: string) => {
+          const c = normalizeInventoryCode(raw);
           if (c) codes.push(c);
         });
         setPrivateVaultCodes(codes);
@@ -286,7 +291,7 @@ export default function CardScannerProPage() {
     return () => {
       cancelled = true;
     };
-  }, [firestore]);
+  }, []);
 
   const existingInventoryCodes = useMemo(() => {
     const set = new Set<string>();

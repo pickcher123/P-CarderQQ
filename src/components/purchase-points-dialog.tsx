@@ -428,7 +428,20 @@ export function PurchasePointsDialog({
           });
         }
       } else {
-        // 若瀏覽器攔截小視窗（例如部分 App 內建瀏覽器），自動無縫退回原頁跳轉模式
+        // 若瀏覽器攔截小視窗（例如部分 App 內建瀏覽器），先記住目前卡池／頁面路徑，付款完成自動帶回原處
+        try {
+          const currentPath = `${window.location.pathname}${window.location.search}`;
+          if (
+            currentPath.startsWith('/') &&
+            !currentPath.startsWith('//') &&
+            !currentPath.startsWith('/payment') &&
+            !currentPath.startsWith('/admin')
+          ) {
+            window.sessionStorage.setItem('pcarder_payment_return_to', currentPath);
+          }
+        } catch {
+          // ignore storage errors
+        }
         postToPayUni(paymentData.ApiUrl, params);
         setIsOpen(false);
       }

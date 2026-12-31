@@ -7,9 +7,44 @@ import { Button } from '@/components/ui/button';
 import { Loader2, CheckCircle2, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 
+const RETURN_TO_STORAGE_KEY = 'pcarder_payment_return_to';
+
+function resolveSafeReturnTarget(): { href: string; label: string; shortName: string } {
+  try {
+    const raw = window.sessionStorage.getItem(RETURN_TO_STORAGE_KEY)?.trim() || '';
+    window.sessionStorage.removeItem(RETURN_TO_STORAGE_KEY);
+    if (
+      raw.startsWith('/') &&
+      !raw.startsWith('//') &&
+      !raw.startsWith('/payment') &&
+      !raw.startsWith('/admin') &&
+      !raw.startsWith('/login')
+    ) {
+      if (raw.startsWith('/wish-pack')) {
+        return { href: raw, label: '返回自選卡池繼續開抽', shortName: '自選卡池' };
+      }
+      if (raw.startsWith('/draw/open')) {
+        return { href: raw, label: '返回剛剛的卡池繼續開抽', shortName: '原本卡池' };
+      }
+      if (raw.startsWith('/draw')) {
+        return { href: raw, label: '返回一番賞卡池繼續開抽', shortName: '一番賞卡池' };
+      }
+      return { href: raw, label: '返回原本頁面', shortName: '原本頁面' };
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return { href: '/draw?mode=god-pack', label: '返回抽卡大廳', shortName: '抽卡大廳' };
+}
+
 function PaymentResultContent() {
   const router = useRouter();
   const [isPopupMode, setIsPopupMode] = useState(false);
+  const [returnTarget, setReturnTarget] = useState({
+    href: '/draw?mode=god-pack',
+    label: '返回抽卡大廳',
+    shortName: '抽卡大廳',
+  });
 
   useEffect(() => {
     const hasOpener = typeof window !== 'undefined' && Boolean(window.opener && !window.opener.closed);
@@ -30,9 +65,12 @@ function PaymentResultContent() {
       return () => clearTimeout(closeTimer);
     }
 
+    const resolved = resolveSafeReturnTarget();
+    setReturnTarget(resolved);
+
     const redirectTimer = setTimeout(() => {
-      router.push('/draw');
-    }, 4000);
+      router.push(resolved.href);
+    }, 3500);
     return () => clearTimeout(redirectTimer);
   }, [router]);
 
@@ -64,7 +102,7 @@ function PaymentResultContent() {
             <>
               金流確認後鑽石將自動入帳，
               <br />
-              4 秒後將自動帶您返回抽卡大廳。
+              即將自動帶您返回{returnTarget.shortName}。
             </>
           )}
         </p>
@@ -90,7 +128,7 @@ function PaymentResultContent() {
               asChild
               className="h-10 px-6 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs"
             >
-              <Link href="/draw">返回抽卡大廳</Link>
+              <Link href={returnTarget.href}>{returnTarget.label}</Link>
             </Button>
             <Button
               asChild

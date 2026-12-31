@@ -8,9 +8,20 @@ import { useToast } from '@/hooks/use-toast';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useState, useEffect, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Gift, SearchCode, Eye, Image as ImageIcon, Loader2, MapPin, AlertTriangle, Copy, Check, Download, ExternalLink, Store, Settings, Sparkles, Search, X, CheckSquare } from 'lucide-react';
+import { Gift, SearchCode, Eye, Image as ImageIcon, Loader2, MapPin, AlertTriangle, Copy, Check, Download, ExternalLink, Store, Settings, Sparkles, Search, X, CheckSquare, ClipboardList, Upload } from 'lucide-react';
+import type { MatchedTrackingEntry } from '@/components/admin/shipping/BatchTrackingImportDialog';
+
+const BatchPickingListDialog = dynamic(
+  () => import('@/components/admin/shipping/BatchPickingListDialog').then((m) => m.BatchPickingListDialog),
+  { ssr: false }
+);
+const BatchTrackingImportDialog = dynamic(
+  () => import('@/components/admin/shipping/BatchTrackingImportDialog').then((m) => m.BatchTrackingImportDialog),
+  { ssr: false }
+);
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import {
     AlertDialog,
@@ -335,6 +346,8 @@ export default function ShippingAdminPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
   const [isBatchUpdatingStatus, setIsBatchUpdatingStatus] = useState(false);
+  const [isPickingListOpen, setIsPickingListOpen] = useState(false);
+  const [isTrackingImportOpen, setIsTrackingImportOpen] = useState(false);
 
   useEffect(() => {
     setSelectedOrderIds(new Set());
@@ -406,6 +419,74 @@ export default function ShippingAdminPage() {
   const selectedFilteredIds = useMemo(() => {
     return filteredOrders.filter(o => selectedOrderIds.has(o.id)).map(o => o.id);
   }, [filteredOrders, selectedOrderIds]);
+
+  const pickingOrdersScope = useMemo(() => {
+    if (selectedFilteredIds.length > 0) {
+      const idSet = new Set(selectedFilteredIds);
+      return filteredOrders.filter((o) => idSet.has(o.id));
+    }
+    return filteredOrders;
+  }, [filteredOrders, selectedFilteredIds]);
+
+  const handleApplyBatchTracking = async (
+    entries: MatchedTrackingEntry[],
+    markAsShipped: boolean,
+    notifyUsers: boolean
+  ) => {
+    if (!firestore || entries.length === 0) return;
+    try {
+      for (let i = 0; i < entries.length; i += 200) {
+        const chunk = entries.slice(i, i + 200);
+        const batch = writeBatch(firestore);
+        for (const item of chunk) {
+          const orderRef = doc(firestore, 'shippingOrders', item.order.id);
+          const updateData: Record<string, any> = {
+            trackingNumber: item.trackingNumber,
+            updatedAt: serverTimestamp(),
+          };
+          if (markAsShipped && item.order.status !== 'shipped') {
+            updateData.status = 'shipped';
+            updateData.shippedAt = serverTimestamp();
+          }
+          batch.update(orderRef, updateData);
+
+          if (notifyUsers && item.order.userId) {
+            const msgRef = doc(collection(firestore, 'siteMessages'));
+            batch.set(msgRef, {
+              recipientId: item.order.userId,
+              recipientName: item.order.name || '會員',
+              senderId: 'system',
+              senderName: 'P+Carder 出貨中心',
+              direction: 'admin_to_user',
+              title: `您的出貨單 #${item.order.id.slice(0, 8).toUpperCase()} 已寄出！`,
+              content: `您的實體卡片包裹已透過「${item.order.shippingMethod || '物流'}」寄出，物流單號：${item.trackingNumber}。請留意簡訊或門市到貨通知，並於開箱時全程錄影以保障權益！`,
+              isRead: false,
+              createdAt: serverTimestamp(),
+            });
+          }
+        }
+        await batch.commit();
+      }
+      setTrackingNumbers((prev) => {
+        const next = { ...prev };
+        entries.forEach((e) => {
+          next[e.order.id] = e.trackingNumber;
+        });
+        return next;
+      });
+      toast({
+        title: `批次寫入 ${entries.length} 筆物流單號成功！`,
+        description: `${markAsShipped ? '已同步標記為「已出貨」' : '單號已更新'}${notifyUsers ? '並發送站內信通知玩家。' : '。'}`,
+      });
+      if (forceRefetch) forceRefetch();
+    } catch (e: any) {
+      toast({
+        variant: 'destructive',
+        title: '批次寫入物流單號失敗',
+        description: e?.message || '請稍後再試。',
+      });
+    }
+  };
 
   const handleBatchUpdateStatus = async (targetStatus: 'processing' | 'shipped') => {
     if (!firestore || selectedFilteredIds.length === 0 || isBatchUpdatingStatus) return;
@@ -954,6 +1035,32 @@ export default function ShippingAdminPage() {
           <Button
             type="button"
             variant="outline"
+            onClick={() => setIsPickingListOpen(true)}
+            disabled={pickingOrdersScope.length === 0}
+            className="h-9 rounded-xl bg-white hover:bg-amber-50 border-amber-200 text-amber-800 font-bold text-xs gap-1.5 shadow-sm"
+          >
+            <ClipboardList className="h-3.5 w-3.5" />
+            <span className="tabular-nums">
+              {selectedFilteredIds.length > 0
+                ? `合併揀貨總表 (${selectedFilteredIds.length})`
+                : `合併揀貨總表 (${filteredOrders.length})`}
+            </span>
+          </Button>
+          {activeTab !== 'cancelled' && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsTrackingImportOpen(true)}
+              disabled={filteredOrders.length === 0}
+              className="h-9 rounded-xl bg-white hover:bg-blue-50 border-blue-200 text-blue-700 font-bold text-xs gap-1.5 shadow-sm"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>批次填寫單號</span>
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
             onClick={() => setIsSenderConfigOpen(true)}
             className="h-9 rounded-xl bg-white hover:bg-slate-50 border-slate-200 text-slate-700 font-bold text-xs gap-1.5 shadow-sm"
           >
@@ -1361,6 +1468,29 @@ export default function ShippingAdminPage() {
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>
+
+        {isPickingListOpen && (
+            <BatchPickingListDialog
+                open={isPickingListOpen}
+                onOpenChange={setIsPickingListOpen}
+                orders={pickingOrdersScope}
+                cardMap={cardMap}
+                scopeLabel={
+                    selectedFilteredIds.length > 0
+                        ? `已選取 ${selectedFilteredIds.length} 筆`
+                        : `${statusTabs.find((t) => t.value === activeTab)?.label || activeTab}全部`
+                }
+            />
+        )}
+
+        {isTrackingImportOpen && (
+            <BatchTrackingImportDialog
+                open={isTrackingImportOpen}
+                onOpenChange={setIsTrackingImportOpen}
+                orders={filteredOrders}
+                onApplyBatch={handleApplyBatchTracking}
+            />
+        )}
     </div>
   );
 }

@@ -45,6 +45,7 @@ const CelebrationVFX = dynamic(() => import('@/components/draw/CelebrationVFX').
 const CloveSummoningAnimation = dynamic(() => import('@/components/draw/CloveSummoningAnimation').then(m => m.CloveSummoningAnimation), { ssr: false });
 const KujiNumberPickerDialog = dynamic(() => import('@/components/draw/kuji-number-picker-dialog').then(m => m.KujiNumberPickerDialog), { ssr: false });
 const VictoryShareCardButton = dynamic(() => import('@/components/draw/VictoryShareCardButton').then(m => m.VictoryShareCardButton), { ssr: false });
+const PurchasePointsDialog = dynamic(() => import('@/components/purchase-points-dialog').then(m => m.PurchasePointsDialog), { ssr: false });
 
 // 方案 A 壓軸排序：多抽時自動將小獎（D白包/C銅包/普通卡）排在前面，將金包(A)/黑包(SP)/傳奇卡/最後賞留作最終壓軸
 function sortPrizesForSuspense<T extends DrawnPrize>(prizes: T[]): T[] {
@@ -105,6 +106,8 @@ export default function OpenPackPage() {
     const [previewCard, setPreviewCard] = useState<any | null>(null);
     const [isPickNumberOpen, setIsPickNumberOpen] = useState(false);
     const [targetPickCount, setTargetPickCount] = useState<number>(1);
+    const [topUpOpen, setTopUpOpen] = useState(false);
+    const [topUpShortfall, setTopUpShortfall] = useState<number>(0);
 
     const topRarityCelebration = useMemo(() => {
         if (drawnPrizes.length === 0) return 'none';
@@ -1195,9 +1198,41 @@ export default function OpenPackPage() {
                             <AlertCircle className="w-6 h-6 text-rose-400" />
                         </div>
                         <p className="text-sm font-bold text-slate-200 leading-relaxed">{error}</p>
-                        <Button className="w-full h-11 rounded-xl font-black bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] hover:brightness-105" asChild>
-                            <Link href={poolId ? `/draw?mode=god-pack&poolId=${poolId}` : '/draw?mode=god-pack'}>返回原卡池</Link>
-                        </Button>
+                        <div className="space-y-2">
+                            {Boolean(error && (error.includes('點數不足') || error.includes('餘額不足'))) && cardPool?.currency !== 'p-point' && (
+                                <Button
+                                    type="button"
+                                    onClick={() => {
+                                        const unitPrice = Number(cardPool?.price || 0);
+                                        const need = Math.max(0, unitPrice - Number(userProfile?.points || 0));
+                                        setTopUpShortfall(need);
+                                        setTopUpOpen(true);
+                                    }}
+                                    className="w-full h-11 rounded-xl font-black bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] hover:brightness-105 cursor-pointer"
+                                >
+                                    立即儲值鑽石
+                                </Button>
+                            )}
+                            <Button
+                                variant={Boolean(error && (error.includes('點數不足') || error.includes('餘額不足'))) && cardPool?.currency !== 'p-point' ? 'outline' : 'default'}
+                                className={cn(
+                                    "w-full h-11 rounded-xl font-black",
+                                    Boolean(error && (error.includes('點數不足') || error.includes('餘額不足'))) && cardPool?.currency !== 'p-point'
+                                        ? "border-white/15 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]"
+                                        : "bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] hover:brightness-105"
+                                )}
+                                asChild
+                            >
+                                <Link href={poolId ? `/draw?mode=god-pack&poolId=${poolId}` : '/draw?mode=god-pack'}>返回原卡池</Link>
+                            </Button>
+                        </div>
+                        {topUpOpen && (
+                            <PurchasePointsDialog
+                                open={topUpOpen}
+                                onOpenChange={setTopUpOpen}
+                                requiredShortfall={topUpShortfall}
+                            />
+                        )}
                     </div>
                 )}
             </div>
@@ -1875,6 +1910,17 @@ export default function OpenPackPage() {
                                         </Button>
                                     )}
                                 </div>
+                                {!isTrialMode && (
+                                    <div className="flex items-center justify-center pt-0.5">
+                                        <Link
+                                            href="/fairness"
+                                            className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-slate-400 hover:text-[#FDE68A] transition-colors"
+                                        >
+                                            <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
+                                            <span>已通過 SHA-256 公平驗證・查看公鏈存證</span>
+                                        </Link>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -1955,7 +2001,9 @@ export default function OpenPackPage() {
                 const curBalance = effCur === 'p-point' ? (userProfile?.bonusPoints || 0) : (userProfile?.points || 0);
                 const insufficientBalance = cost > 0 && curBalance < cost;
                 const insufficientStock = (cardPool.remainingPacks ?? 0) < cnt;
-                const cannotRedraw = insufficientBalance || insufficientStock || isSubmittingDraw;
+                const canInlineTopUp = insufficientBalance && !insufficientStock && effCur === 'diamond';
+                const shortfall = Math.max(0, cost - curBalance);
+                const cannotRedraw = (!canInlineTopUp && insufficientBalance) || insufficientStock || isSubmittingDraw;
                 return (
                     <div
                         onClick={() => setPendingRedrawConfirm(null)}
@@ -1996,8 +2044,10 @@ export default function OpenPackPage() {
                                     </div>
                                 )}
                                 {insufficientBalance && !insufficientStock && (
-                                    <div className="text-[11px] font-bold text-rose-400 pt-1">
-                                        {curLabel}餘額不足，請先儲值或減少抽數
+                                    <div className="text-[11px] font-bold text-amber-200 pt-1 tabular-nums">
+                                        {canInlineTopUp
+                                            ? `尚差 ${shortfall.toLocaleString()} 鑽即可開抽，儲值完直接續抽`
+                                            : `${curLabel}餘額不足，請減少抽數或切換鑽石支付`}
                                     </div>
                                 )}
                             </div>
@@ -2013,19 +2063,39 @@ export default function OpenPackPage() {
                                     type="button"
                                     disabled={cannotRedraw}
                                     onClick={() => {
+                                        if (canInlineTopUp) {
+                                            setPendingRedrawConfirm(null);
+                                            setTopUpShortfall(shortfall);
+                                            setTopUpOpen(true);
+                                            return;
+                                        }
                                         const req = pendingRedrawConfirm;
                                         setPendingRedrawConfirm(null);
                                         performDraw(req.count, req.forceTicket, req.forceEventTicket, undefined);
                                     }}
-                                    className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-black text-[#120d02] hover:brightness-105 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                    className="rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 text-xs font-black text-[#120d02] hover:brightness-105 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer tabular-nums"
                                 >
-                                    {insufficientStock ? '庫存不足' : insufficientBalance ? '餘額不足' : '確認開抽'}
+                                    {insufficientStock
+                                        ? '庫存不足'
+                                        : canInlineTopUp
+                                        ? `立即儲值`
+                                        : insufficientBalance
+                                        ? '餘額不足'
+                                        : '確認開抽'}
                                 </button>
                             </div>
                         </div>
                     </div>
                 );
             })()}
+            {/* 原地儲值鑽石彈窗（不跳離當前卡池，儲完直接續抽） */}
+            {topUpOpen && (
+                <PurchasePointsDialog
+                    open={topUpOpen}
+                    onOpenChange={setTopUpOpen}
+                    requiredShortfall={topUpShortfall}
+                />
+            )}
         </motion.div>
     );
 }

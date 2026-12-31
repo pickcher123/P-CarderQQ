@@ -198,19 +198,19 @@ export function WishPackOpeningModal({
     [cumulativeOutcomes]
   );
 
-  // 取得本次最高價值 A 賞／B 賞大獎供 9:16 炫耀戰績圖使用
+  // 取得本次最高價值 A 賞／B 賞（或直球對決中標實體卡）供 9:16 炫耀戰績圖使用
   const bestWishShareHit = useMemo(() => {
     const bigHits = cumulativeOutcomes.filter(
-      (o) => !o.isPoints && (o.tier === 'A' || o.tier === 'B')
+      (o) => !o.isPoints && (o.tier === 'A' || o.tier === 'B' || singleDrawOnly)
     );
     if (bigHits.length === 0) return null;
     return [...bigHits].sort((a, b) => {
-      const aRank = a.tier === 'A' ? 2 : 1;
-      const bRank = b.tier === 'A' ? 2 : 1;
+      const aRank = a.tier === 'A' ? 3 : a.tier === 'B' ? 2 : 1;
+      const bRank = b.tier === 'A' ? 3 : b.tier === 'B' ? 2 : 1;
       if (aRank !== bRank) return bRank - aRank;
       return Number(b.value || 0) - Number(a.value || 0);
     })[0];
-  }, [cumulativeOutcomes]);
+  }, [cumulativeOutcomes, singleDrawOnly]);
 
   // 開啟全螢幕開卡視窗時鎖定背景頁面捲動，避免能往下滑動（必須位於 early return 之前）
   useEffect(() => {
@@ -1050,6 +1050,18 @@ export function WishPackOpeningModal({
                       前往收藏庫
                     </Link>
                   )}
+                </div>
+
+                {/* 極簡公平驗證小標章（隨時可查驗 SHA-256 與 Base 公鏈存證） */}
+                <div className="flex items-center justify-center pt-0.5">
+                  <Link
+                    href="/fairness"
+                    onClick={onClose}
+                    className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-slate-400 hover:text-[#FDE68A] transition-colors"
+                  >
+                    <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
+                    <span>已通過 SHA-256 公平驗證・查看公鏈存證</span>
+                  </Link>
                 </div>
               </>
             )}

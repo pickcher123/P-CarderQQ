@@ -20,12 +20,12 @@ export default {
     },
     extend: {
       fontFamily: {
-        body: ['"Plus Jakarta Sans"', '"Noto Sans TC"', 'sans-serif'],
-        headline: ['Outfit', '"Plus Jakarta Sans"', '"Noto Sans TC"', 'sans-serif'],
-        brand: ['Orbitron', 'Outfit', 'sans-serif'],
-        code: ['Outfit', 'Rajdhani', 'monospace'],
-        numbers: ['Outfit', 'Rajdhani', 'sans-serif'],
-        cyber: ['"Chakra Petch"', 'Rajdhani', 'monospace'],
+        body: ['var(--font-jakarta)', 'var(--font-noto-tc)', 'sans-serif'],
+        headline: ['var(--font-outfit)', 'var(--font-jakarta)', 'var(--font-noto-tc)', 'sans-serif'],
+        brand: ['var(--font-orbitron)', 'var(--font-outfit)', 'sans-serif'],
+        code: ['var(--font-outfit)', 'monospace'],
+        numbers: ['var(--font-outfit)', 'sans-serif'],
+        cyber: ['var(--font-orbitron)', 'var(--font-outfit)', 'monospace'],
       },
       colors: {
         background: 'hsl(var(--background))',

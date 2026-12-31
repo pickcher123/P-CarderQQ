@@ -232,7 +232,7 @@
 
 /* 精緻數字專用字體與排版系統 (Ultra-Refined Tabular Figures) */
 .font-numbers {
-  font-family: 'Outfit', 'Rajdhani', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-outfit), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-feature-settings: "tnum" 1, "cv01" 1, "zero" 1;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
