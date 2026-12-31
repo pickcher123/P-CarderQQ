@@ -79,8 +79,8 @@ export async function POST(req: NextRequest) {
 
     const { TradeAmt, MerTradeNo, TradeNo, MerID } = result;
     const expectedMerchantId = process.env.PAYUNI_MERCHANT_ID?.trim();
-    if (expectedMerchantId && MerID && String(MerID).trim() !== expectedMerchantId) {
-      console.error('PAYUNi Notify: MerID mismatch');
+    if (expectedMerchantId && String(MerID || '').trim() !== expectedMerchantId) {
+      console.error('PAYUNi Notify: MerID missing or mismatch');
       return NextResponse.json({ status: 'error', message: 'Invalid merchant' }, { status: 403 });
     }
 

@@ -34,6 +34,12 @@ export async function POST(req: Request) {
     const requestedNumber = Math.floor(Number(body?.number || 0));
     const inputRealName = typeof body?.realName === 'string' ? body.realName.trim() : '';
     const inputPhone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+    if (inputRealName.length > 50 || inputPhone.length > 20) {
+      return NextResponse.json(
+        { success: false, error: '姓名或電話欄位長度超出限制，請確認後再試。' },
+        { status: 400 }
+      );
+    }
 
     const configSnap = await db.doc('systemConfig/dailyBingo').get();
     const config: DailyBingoConfig = normalizeDailyBingoConfig(

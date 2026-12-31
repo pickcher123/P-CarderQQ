@@ -2,12 +2,17 @@ import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
 
-function timingSafeEqualStr(a: string, b: string): boolean {
+export function timingSafeEqualStr(a: string, b: string): boolean {
   if (!a || !b) return false;
   const bufA = Buffer.from(a, 'utf8');
   const bufB = Buffer.from(b, 'utf8');
   if (bufA.length !== bufB.length) return false;
   return crypto.timingSafeEqual(bufA, bufB);
+}
+
+/** 嚴格驗證 Firestore 文件 ID（禁止 /、. 與空白，防止路徑穿越與欄位鍵注入） */
+export function isValidDocId(id: unknown): id is string {
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id);
 }
 
 const SUPER_ADMIN_EMAILS = ['pickcher123@gmail.com'];
@@ -78,10 +83,11 @@ export async function verifyAdminRequest(req: Request): Promise<AuthCheckResult>
   const userCheck = await verifyUserRequest(req);
   if (!userCheck.ok) return userCheck;
 
-  const { uid, email } = userCheck.user;
+  const { uid, email, token } = userCheck.user;
+  const isEmailVerified = Boolean(token?.email_verified === true);
 
-  // 1. 超級管理員白名單
-  if (email && SUPER_ADMIN_EMAILS.includes(email)) {
+  // 1. 超級管理員白名單（強制驗證 email_verified === true 防未驗證搶註）
+  if (email && isEmailVerified && SUPER_ADMIN_EMAILS.includes(email)) {
     return userCheck;
   }
 
@@ -97,24 +103,16 @@ export async function verifyAdminRequest(req: Request): Promise<AuthCheckResult>
   }
 
   try {
-    // 2. 檢查 admins/{uid}、admins/{email} 與 users/{uid}
+    // 2. 僅信任不可由子管理員竄改的 admins/{uid} 或已驗證信箱之 admins/{email}
+    //    不再信任 users/{uid}.role / isAdmin，防止子管理員越權提權或自行加管理員
     const checks = [
       db.collection('admins').doc(uid).get(),
-      db.collection('users').doc(uid).get(),
-      ...(email ? [db.collection('admins').doc(email).get()] : []),
+      ...(email && isEmailVerified ? [db.collection('admins').doc(email).get()] : []),
     ];
-    const [adminByUid, userDoc, adminByEmail] = await Promise.all(checks);
+    const [adminByUid, adminByEmail] = await Promise.all(checks);
 
     if (adminByUid?.exists || adminByEmail?.exists) {
       return userCheck;
-    }
-
-    if (userDoc?.exists) {
-      const data = userDoc.data() || {};
-      const role = String(data.role || '').toLowerCase().trim();
-      if (role === 'admin' || role === 'superadmin' || data.isAdmin === true || data.is_admin === true) {
-        return userCheck;
-      }
     }
   } catch (err) {
     console.error('[verifyAdminRequest] Firestore lookup error:', err);
@@ -134,13 +132,12 @@ export async function verifyAdminRequest(req: Request): Promise<AuthCheckResult>
  */
 export async function verifyCronOrAdminRequest(req: Request): Promise<NextResponse | null> {
   const cronSecret = process.env.CRON_SECRET?.trim();
-  const url = new URL(req.url);
-  const keyParam = url.searchParams.get('key') || url.searchParams.get('secret') || '';
   const authHeader = req.headers.get('authorization') || '';
   const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const headerSecret = (req.headers.get('x-cron-secret') || '').trim();
 
-  // 若請求攜帶正確的 CRON_SECRET，採用常數時間比對防時序攻擊
-  if (cronSecret && (timingSafeEqualStr(keyParam, cronSecret) || timingSafeEqualStr(bearer, cronSecret))) {
+  // 僅透過 Header (Authorization Bearer 或 x-cron-secret) 驗證 CRON_SECRET，拒絕 URL Query 洩漏金鑰
+  if (cronSecret && (timingSafeEqualStr(bearer, cronSecret) || timingSafeEqualStr(headerSecret, cronSecret))) {
     return null;
   }
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase-admin';
-import { verifyAdminRequest } from '@/lib/server-auth';
+import { verifyAdminRequest, timingSafeEqualStr } from '@/lib/server-auth';
 import {
   normalizeDailyBingoConfig,
   resolveDailyBingoSchedule,
@@ -23,7 +23,7 @@ async function handleDraw(req: NextRequest) {
     const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const headerSecret = req.headers.get('x-cron-secret')?.trim() || '';
     const isCronAuthorized = Boolean(
-      cronSecret && (bearer === cronSecret || headerSecret === cronSecret)
+      cronSecret && (timingSafeEqualStr(bearer, cronSecret) || timingSafeEqualStr(headerSecret, cronSecret))
     );
 
     let drawnBy: 'cron' | 'admin' = 'cron';

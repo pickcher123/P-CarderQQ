@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
-import { verifyUserRequest } from '@/lib/server-auth';
+import { verifyUserRequest, isValidDocId } from '@/lib/server-auth';
 import { cleanFirestoreData } from '@/lib/utils';
 import { computeDisplayCardValue, computeStandardBuybackDiamonds } from '@/lib/wish-pack-math';
 import { extractAllCardFields, fetchActiveDrawPoolCardIds } from '@/lib/wish-pack-sync';
@@ -26,9 +26,9 @@ export async function POST(req: Request) {
     const body = await req.json();
     const cardId = typeof body.cardId === 'string' ? body.cardId.trim() : '';
     const isSharedB = body.source === 'shared';
-    if (!cardId) {
+    if (!isValidDocId(cardId)) {
       return NextResponse.json(
-        { success: false, error: '請指定要兌換的卡片。' },
+        { success: false, error: '請指定有效的兌換卡片 ID。' },
         { status: 400 }
       );
     }
@@ -73,12 +73,13 @@ export async function POST(req: Request) {
       let cardValue = Number(cardData.value || 0);
       let stock = Number(cardData.stock || 0);
 
+      if (activeDrawPoolCardIds.has(cardId) || (sourceCardId && activeDrawPoolCardIds.has(sourceCardId))) {
+        const err: any = new Error('此卡片目前已上架於一番賞卡池，無法於許願池兌換。');
+        err.code = 'STOCK_EMPTY';
+        throw err;
+      }
+
       if (sourceCardId) {
-        if (activeDrawPoolCardIds.has(cardId) || activeDrawPoolCardIds.has(sourceCardId)) {
-          const err: any = new Error('此卡片目前已上架於一番賞卡池，無法於許願池兌換。');
-          err.code = 'STOCK_EMPTY';
-          throw err;
-        }
         const srcSnap = await tx.get(db.collection('allCards').doc(sourceCardId));
         const live = extractAllCardFields(srcSnap.exists ? (srcSnap.data() as Record<string, any>) : undefined);
         if (!live.exists || live.isSold) {
@@ -116,10 +117,10 @@ export async function POST(req: Request) {
       }
 
       const displayCardValue = computeDisplayCardValue(cardValue);
-      const rawBonusPoints = Math.floor(Number(userData.bonusPoints || 0));
-      if (rawBonusPoints < displayCardValue) {
+      const rawBonusPoints = Math.floor(Number(userData.bonusPoints ?? 0));
+      if (!Number.isFinite(rawBonusPoints) || rawBonusPoints < displayCardValue) {
         throw new Error(
-          `P+ 紅利點數不足！兌換此卡需要 ${displayCardValue.toLocaleString()} P+，您目前擁有 ${rawBonusPoints.toLocaleString()} P+。`
+          `P+ 紅利點數不足！兌換此卡需要 ${displayCardValue.toLocaleString()} P+，您目前擁有 ${Number.isFinite(rawBonusPoints) ? rawBonusPoints.toLocaleString() : '0'} P+。`
         );
       }
 
@@ -143,9 +144,10 @@ export async function POST(req: Request) {
         value: cardValue,
         updatedAt: FieldValue.serverTimestamp(),
       });
-      if (sourceCardId && stock - 1 <= 0) {
+      if (sourceCardId) {
         tx.update(db.collection('allCards').doc(sourceCardId), {
           isSold: true,
+          isRecycled: false,
           status: 'sold',
           soldVia: 'wish-pack-redeem',
           soldBy: uid,

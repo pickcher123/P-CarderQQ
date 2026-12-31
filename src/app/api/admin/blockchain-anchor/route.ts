@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import admin from 'firebase-admin';
 import { getAdminDb } from '@/firebase/admin';
-import { verifyAdminRequest } from '@/lib/server-auth';
+import { verifyCronOrAdminRequest } from '@/lib/server-auth';
 import {
   buildMerkleTree,
   computeDrawLeafHash,
@@ -15,13 +15,8 @@ import {
 } from '@/lib/base-anchor-server';
 
 async function authorizeAdminOrCron(req: NextRequest): Promise<{ ok: true } | { ok: false; response: NextResponse }> {
-  const cronSecret = process.env.CRON_SECRET?.trim();
-  const incomingSecret = req.headers.get('x-cron-secret')?.trim();
-  if (cronSecret && incomingSecret && incomingSecret === cronSecret) {
-    return { ok: true };
-  }
-  const auth = await verifyAdminRequest(req);
-  if (!auth.ok) return { ok: false, response: auth.response };
+  const denied = await verifyCronOrAdminRequest(req);
+  if (denied) return { ok: false, response: denied };
   return { ok: true };
 }
 

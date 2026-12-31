@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
-import { verifyUserRequest } from '@/lib/server-auth';
+import { verifyUserRequest, isValidDocId } from '@/lib/server-auth';
 import { getTaiwanDateString } from '@/lib/daily-wheel';
 import {
   WISH_LOCK_COST_DIAMONDS,
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const cardId = String(body.cardId || '').trim();
     const isSharedB = body.source === 'shared';
-    if (!cardId || cardId.includes('/')) {
+    if (!isValidDocId(cardId)) {
       return NextResponse.json({ success: false, error: '無效的卡片 ID' }, { status: 400 });
     }
 
@@ -66,8 +66,9 @@ export async function POST(req: Request) {
         throw new Error('共用池僅開放鎖定 B 賞或 C 賞目標卡片。');
       }
 
-      if (!c.isActive || (Number(c.stock ?? 0) !== -1 && Number(c.stock || 0) < 1)) {
-        throw new Error('此卡片已無庫存或已下架，無法鎖定。');
+      // 無限供應品項 (stock === -1) 或已無庫存皆不可鎖定，避免惡意鎖住共用池常駐獎項
+      if (!c.isActive || Number(c.stock ?? 0) < 1) {
+        throw new Error('此卡片已無庫存、已下架或不支援單獨鎖定。');
       }
 
       // 若綁定卡片總管主檔，同步驗證 allCards 尚未售出，且未被活躍抽卡卡池佔用
@@ -131,7 +132,7 @@ export async function POST(req: Request) {
       const usedToday = u.wishLockFreeDate === todayStr ? Number(u.wishLockFreeUsedToday || 0) : 0;
       const hasFreeQuota = dailyFreeQuota > 0 && usedToday < dailyFreeQuota;
 
-      const currentPoints = Number(u.points || 0);
+      const currentPoints = Number(u.points ?? 0);
       let nextPoints = currentPoints;
       let diamondsCharged = 0;
       let nextUsedToday = usedToday;
@@ -139,9 +140,9 @@ export async function POST(req: Request) {
       if (hasFreeQuota) {
         nextUsedToday = usedToday + 1;
       } else {
-        if (currentPoints < WISH_LOCK_COST_DIAMONDS) {
+        if (!Number.isFinite(currentPoints) || currentPoints < WISH_LOCK_COST_DIAMONDS) {
           throw new Error(
-            `鑽石餘額不足！鎖定保護 5 分鐘需 ${WISH_LOCK_COST_DIAMONDS} 鑽石，您目前餘額為 ${currentPoints.toLocaleString()} 鑽石。`
+            `鑽石餘額不足！鎖定保護 5 分鐘需 ${WISH_LOCK_COST_DIAMONDS} 鑽石，您目前餘額為 ${Number.isFinite(currentPoints) ? currentPoints.toLocaleString() : '0'} 鑽石。`
           );
         }
         diamondsCharged = WISH_LOCK_COST_DIAMONDS;

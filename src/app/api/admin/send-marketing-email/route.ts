@@ -63,10 +63,14 @@ export async function POST(req: NextRequest) {
       isTestEmail = false,
       testEmailAddress,
       smtpConfig,
-      sentBy = 'admin',
     } = body;
 
-    if (!subject || !subject.trim()) {
+    // 一律以通過伺服器驗證的管理員身份為準，不信任前端傳入的 sentBy
+    const sentBy = auth.user.email || auth.user.uid;
+    const cleanSubject = typeof subject === 'string' ? subject.replace(/[\r\n]+/g, ' ').trim() : '';
+    const cleanSenderName = (typeof senderName === 'string' ? senderName : '').replace(/[\r\n"]+/g, ' ').trim();
+
+    if (!cleanSubject) {
       return NextResponse.json({ success: false, error: '請輸入郵件主旨' }, { status: 400 });
     }
 
@@ -74,7 +78,7 @@ export async function POST(req: NextRequest) {
     const effectiveConfig = await getEffectiveSmtpConfig(smtpConfig);
     let transporter: any;
     try {
-      transporter = createTransporter(effectiveConfig);
+      transporter = await createTransporter(effectiveConfig);
     } catch (err: any) {
       return NextResponse.json(
         { success: false, error: err.message || 'SMTP 連線設定無效，請至寄件伺服器設定進行配置' },
@@ -236,12 +240,15 @@ export async function POST(req: NextRequest) {
       await Promise.all(
         chunk.map(async (recipient) => {
           try {
+            const safeFromName = (cleanSenderName || effectiveConfig.fromName || 'P+Carder 玩卡人')
+              .replace(/[\r\n"]+/g, ' ')
+              .trim();
             const templateOpts: EmailTemplateOptions = {
-              subject,
+              subject: cleanSubject,
               preheader,
-              senderName: senderName || effectiveConfig.fromName || 'P+Carder 玩卡人',
+              senderName: safeFromName,
               templateType,
-              heading: heading || subject,
+              heading: heading || cleanSubject,
               contentHtml,
               buttonText,
               buttonUrl,
@@ -260,9 +267,9 @@ export async function POST(req: NextRequest) {
             const html = generateMarketingEmailHtml(templateOpts);
 
             await transporter.sendMail({
-              from: `"${templateOpts.senderName}" <${effectiveConfig.fromEmail || effectiveConfig.user}>`,
+              from: `"${safeFromName}" <${effectiveConfig.fromEmail || effectiveConfig.user}>`,
               to: recipient.email,
-              subject: templateOpts.subject,
+              subject: cleanSubject,
               html: html,
             });
 

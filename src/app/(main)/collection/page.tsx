@@ -406,10 +406,14 @@ export default function CollectionPage() {
   }, [userProfile?.userLevel, systemConfig?.levelBenefits]);
 
   // 統一計算單張卡片買回／變現估值（依模式與賞別區分）
+  const isNonRecyclableCard = useCallback((card: Pick<MergedCard, 'source'>) => {
+    return card.source === 'group-break' || card.source === 'wish-pack-redeem';
+  }, []);
+
   const calculateCardBuyback = useCallback((
     card: Pick<MergedCard, 'name' | 'sellPrice' | 'source' | 'tierCode' | 'isHybridBlindSpMode' | 'isPoints' | 'cardId'>
   ) => {
-    if (card.source === 'group-break') {
+    if (card.source === 'group-break' || card.source === 'wish-pack-redeem') {
       return { diamonds: 0, pPoints: 0, rebateRatePct: 0 };
     }
     if (Boolean(card.isPoints) && Number((card as any).points || 0) > 50) {
@@ -426,7 +430,7 @@ export default function CollectionPage() {
     const basePrice = card.sellPrice || 10;
     const rebateRatePct = memberLevelInfo.rebateRate || 0;
     const mult = bonusMultiplier || 1;
-    const isWishPack = card.source === 'wish-pack' || card.source === 'wish-pack-redeem';
+    const isWishPack = card.source === 'wish-pack';
     const isGodPack = !isWishPack && Boolean(card.isHybridBlindSpMode || card.tierCode);
     const isBetting = card.source === 'betting' || card.source === 'bet' || card.source === 'direct-buy';
 
@@ -690,9 +694,9 @@ export default function CollectionPage() {
   const dTierVisibleCards = useMemo(
     () =>
       sortedMergedCards.filter(
-        (c) => String(c.tierCode || '').trim().toUpperCase() === 'D' && c.source !== 'group-break'
+        (c) => String(c.tierCode || '').trim().toUpperCase() === 'D' && !isNonRecyclableCard(c)
       ),
-    [sortedMergedCards]
+    [sortedMergedCards, isNonRecyclableCard]
   );
 
   const isAllDTierSelected =
@@ -717,8 +721,8 @@ export default function CollectionPage() {
   };
 
   const conversionValues = useMemo(() => {
-    const cardsToSell = mergedCards.filter(c => selectedCardIds.has(c.id) && c.source !== 'group-break');
-    const ineligibleCount = mergedCards.filter(c => selectedCardIds.has(c.id) && c.source === 'group-break').length;
+    const cardsToSell = mergedCards.filter(c => selectedCardIds.has(c.id) && !isNonRecyclableCard(c));
+    const ineligibleCount = mergedCards.filter(c => selectedCardIds.has(c.id) && isNonRecyclableCard(c)).length;
     let diamonds = 0;
     let pPoints = 0;
     const rebateRatePct = memberLevelInfo.rebateRate || 0;
@@ -738,13 +742,13 @@ export default function CollectionPage() {
         bonusMultiplier,
         rebateRatePct,
     };
-  }, [mergedCards, selectedCardIds, bonusMultiplier, isBonusActive, memberLevelInfo.rebateRate, calculateCardBuyback]);
+  }, [mergedCards, selectedCardIds, bonusMultiplier, isBonusActive, memberLevelInfo.rebateRate, calculateCardBuyback, isNonRecyclableCard]);
 
   const handleQuickSell = async () => {
     if (isProcessing || selectedCardIds.size === 0 || !user) return;
-    const cardsToSell = mergedCards.filter(c => selectedCardIds.has(c.id) && c.source !== 'group-break');
+    const cardsToSell = mergedCards.filter(c => selectedCardIds.has(c.id) && !isNonRecyclableCard(c));
     if (cardsToSell.length === 0) {
-        toast({ variant: "destructive", title: "轉點失敗", description: "所選項目均為團拆限定，無法進行轉點。" });
+        toast({ variant: "destructive", title: "無法轉點", description: "所選卡片為團拆限定或 P+ 紅利兌換，僅供收藏或申請出貨，不可轉為鑽石。" });
         return;
     }
     setIsProcessing(true);
@@ -2032,7 +2036,7 @@ export default function CollectionPage() {
                           <span className="text-xs sm:text-sm font-black text-white whitespace-nowrap">已選取卡片</span>
                           {conversionValues.ineligibleCount > 0 && (
                             <Badge className="bg-amber-400/15 text-[#FDE68A] border border-amber-300/35 text-[9px] px-1.5 py-0 whitespace-nowrap">
-                              含 {conversionValues.ineligibleCount} 張團拆(僅出貨)
+                              含 {conversionValues.ineligibleCount} 張僅供出貨
                             </Badge>
                           )}
                         </div>
@@ -2124,7 +2128,7 @@ export default function CollectionPage() {
                         {conversionValues.ineligibleCount > 0 && (
                           <div className="p-2.5 rounded-xl bg-amber-400/10 border border-amber-300/25 text-amber-200 text-xs font-medium flex items-center gap-2">
                             <Info className="w-4 h-4 shrink-0 text-[#FDE68A]" />
-                            <span className="leading-snug">所選之 {conversionValues.ineligibleCount} 張團拆卡片不支援轉點，將自動予以保留。</span>
+                            <span className="leading-snug">所選之 {conversionValues.ineligibleCount} 張團拆或 P+ 紅利兌換卡片不支援轉鑽，將自動保留供您申請出貨。</span>
                           </div>
                         )}
 

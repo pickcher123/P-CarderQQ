@@ -68,25 +68,33 @@ export function CollectionCardPreviewDialog({
             </div>
 
             <div className="flex flex-col items-center gap-2.5 w-full pt-1 relative z-10">
-              <div className="w-full bg-white/[0.03] border border-white/[0.1] px-4 py-2.5 rounded-xl text-xs font-code font-black text-white shadow-md space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-400 font-sans text-xs flex items-center gap-1.5">
-                    <Gem className="w-3.5 h-3.5 text-cyan-300" />
-                    轉點估值:
-                  </span>
-                  <span className="text-cyan-300 text-sm font-bold tabular-nums">
-                    {buyback.diamonds.toLocaleString()} 鑽石
-                  </span>
+              {previewCard.source === 'wish-pack-redeem' || previewCard.source === 'group-break' ? (
+                <div className="w-full bg-amber-400/[0.08] border border-amber-300/35 px-4 py-2.5 rounded-xl text-xs text-amber-200 font-bold text-center">
+                  {previewCard.source === 'wish-pack-redeem'
+                    ? 'P+ 紅利兌換典藏卡・僅供收藏與出貨（不可轉鑽）'
+                    : '團拆限定卡・僅供收藏與出貨（不可轉鑽）'}
                 </div>
-                {previewCard.source !== 'group-break' && (buyback.rebateRatePct > 0 || buyback.pPoints > 0) && (
-                  <div className="flex items-center justify-between text-[11px] font-sans font-bold text-slate-400 pt-1 border-t border-white/[0.06]">
-                    <span>會員回饋 ({buyback.rebateRatePct}%)</span>
-                    <span className="text-[#FDE68A] font-mono tabular-nums">
-                      +{buyback.pPoints.toLocaleString()} P+
+              ) : (
+                <div className="w-full bg-white/[0.03] border border-white/[0.1] px-4 py-2.5 rounded-xl text-xs font-code font-black text-white shadow-md space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400 font-sans text-xs flex items-center gap-1.5">
+                      <Gem className="w-3.5 h-3.5 text-cyan-300" />
+                      轉點估值:
+                    </span>
+                    <span className="text-cyan-300 text-sm font-bold tabular-nums">
+                      {buyback.diamonds.toLocaleString()} 鑽石
                     </span>
                   </div>
-                )}
-              </div>
+                  {(buyback.rebateRatePct > 0 || buyback.pPoints > 0) && (
+                    <div className="flex items-center justify-between text-[11px] font-sans font-bold text-slate-400 pt-1 border-t border-white/[0.06]">
+                      <span>會員回饋 ({buyback.rebateRatePct}%)</span>
+                      <span className="text-[#FDE68A] font-mono tabular-nums">
+                        +{buyback.pPoints.toLocaleString()} P+
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="flex items-center gap-2 w-full pt-0.5">
                 <Button
@@ -101,7 +109,7 @@ export function CollectionCardPreviewDialog({
                   <CheckSquare className="w-3.5 h-3.5 text-[#FDE68A]" />
                   <span>{isSelected ? '取消勾選' : '加入選取清單'}</span>
                 </Button>
-                {previewCard.source !== 'group-break' && (
+                {previewCard.source !== 'group-break' && previewCard.source !== 'wish-pack-redeem' && (
                   <Button
                     type="button"
                     onClick={() => onQuickSellSingle(previewCard.id)}

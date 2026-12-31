@@ -16,6 +16,28 @@ interface ServerPromoCodeDef {
 // 內建寫死序號已清空，所有兌換碼統一由後台 `/admin/coupons`（promoCodes 集合）控管
 const SERVER_PROMO_CODES: Record<string, ServerPromoCodeDef> = {};
 
+/** 兌換碼嘗試速率限制（每帳號每分鐘最多 10 次，防止暴力猜碼） */
+const redeemRateMap = new Map<string, { count: number; resetAt: number }>();
+const REDEEM_WINDOW_MS = 60 * 1000;
+const REDEEM_MAX_ATTEMPTS = 10;
+
+function checkRedeemRateLimit(key: string): boolean {
+  const now = Date.now();
+  if (redeemRateMap.size > 5000) {
+    for (const [k, v] of redeemRateMap.entries()) {
+      if (now > v.resetAt) redeemRateMap.delete(k);
+    }
+  }
+  const entry = redeemRateMap.get(key);
+  if (!entry || now > entry.resetAt) {
+    redeemRateMap.set(key, { count: 1, resetAt: now + REDEEM_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= REDEEM_MAX_ATTEMPTS) return false;
+  entry.count += 1;
+  return true;
+}
+
 function generateUserInviteCode(userId: string): string {
   const cleanId = userId.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   return `CARD-${cleanId.slice(0, 6).padEnd(6, '8')}`;
@@ -68,7 +90,7 @@ export async function GET() {
       const c = docSnap.data() || {};
       const code = String(c.code || '').trim().toUpperCase();
       if (!code || seen.has(code)) return;
-      if (c.isActive === false) return;
+      if (c.isActive === false || c.isPublic === false) return;
       const expMs = parseExpiryMs(c.expiresAt);
       if (expMs > 0 && expMs < nowMs) return;
       const usageLimit = Number(c.usageLimit || 0);
@@ -211,8 +233,14 @@ export async function POST(req: Request) {
 
     // === 3. 兌換隱藏／VIP 序號 ===
     if (action === 'redeem_code') {
+      if (!checkRedeemRateLimit(`uid:${uid}`)) {
+        return NextResponse.json(
+          { success: false, error: '兌換嘗試次數過於頻繁，請 1 分鐘後再試。' },
+          { status: 429 }
+        );
+      }
       const code = String(body.code || '').trim().toUpperCase();
-      if (!code || code.includes('/')) {
+      if (!code || code.length > 64 || code.includes('/')) {
         return NextResponse.json({ success: false, error: '請輸入有效的兌換碼' }, { status: 400 });
       }
 

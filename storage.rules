@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// P+Carder Firebase Storage Security Rules
+// - 預設全拒絕 (Default Deny)
+// - 公開商品／卡面圖片僅允許已驗證管理員寫入（限安全點陣圖 MIME，禁止 SVG，單檔 <= 15MB）
+// - 私人金庫 (private-vault/**) 嚴格限制僅管理員可讀寫
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function isSuperAdmin() {
+      return hasVerifiedEmail()
+        && request.auth.token.email.lower() in [
+          'pickcher123@gmail.com',
+          'pickcher1234@gmail.com'
+        ];
+    }
+
+    function isVerifiedAdmin() {
+      return isSignedIn() && (
+        isSuperAdmin()
+        || firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
+        || (
+          hasVerifiedEmail()
+          && firestore.exists(/databases/(default)/documents/admins/$(request.auth.token.email.lower()))
+        )
+      );
+    }
+
+    function isSafeImageUpload() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 15 * 1024 * 1024
+        && request.resource.contentType is string
+        && request.resource.contentType.matches('image/(jpeg|jpg|png|webp|gif|avif)');
+    }
+
+    // 公開商品、卡池、卡展、公告、許願池素材：前台可讀，僅管理員可上傳／刪除
+    match /P-Carder/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isVerifiedAdmin() && isSafeImageUpload();
+      allow delete: if isVerifiedAdmin();
+    }
+
+    match /cards/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isVerifiedAdmin() && isSafeImageUpload();
+      allow delete: if isVerifiedAdmin();
+    }
+
+    match /wish-pack/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isVerifiedAdmin() && isSafeImageUpload();
+      allow delete: if isVerifiedAdmin();
+    }
+
+    // 私人收藏金庫圖檔：嚴禁未授權讀取，僅管理員可讀寫與刪除
+    match /private-vault/{allPaths=**} {
+      allow read, delete: if isVerifiedAdmin();
+      allow create, update: if isVerifiedAdmin() && isSafeImageUpload();
+    }
+
+    // 預設拒絕所有其他未定義路徑
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

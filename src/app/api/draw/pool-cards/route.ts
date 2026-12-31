@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase-admin';
+import { isValidDocId } from '@/lib/server-auth';
+import { fetchUnrevealedHiddenSpCardIds } from '@/lib/wish-pack-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +27,7 @@ export async function POST(req: Request) {
         rawIds
           .filter((id): id is string => typeof id === 'string')
           .map((id) => id.trim())
-          .filter((id) => id.length > 0 && !id.includes('/'))
+          .filter((id) => isValidDocId(id))
       )
     ).slice(0, 400);
 
@@ -33,7 +35,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, cards: [] });
     }
 
-    const refs = uniqueIds.map((id) => db.collection('allCards').doc(id));
+    const hiddenSpIds = await fetchUnrevealedHiddenSpCardIds(db);
+    const allowedIds = uniqueIds.filter((id) => !hiddenSpIds.has(id));
+    if (allowedIds.length === 0) {
+      return NextResponse.json({ success: true, cards: [] });
+    }
+
+    const refs = allowedIds.map((id) => db.collection('allCards').doc(id));
     const snaps = await db.getAll(...refs, {
       fieldMask: [
         'name',
@@ -49,11 +57,18 @@ export async function POST(req: Request) {
         'player',
         'team',
         'imageHint',
+        'isPrivate',
+        'isPrivateVault',
       ],
     });
 
     const cards = snaps
-      .filter((snap) => snap.exists)
+      .filter((snap) => {
+        if (!snap.exists) return false;
+        const d = (snap.data() || {}) as Record<string, any>;
+        if (d.isPrivate === true || d.isPrivateVault === true) return false;
+        return true;
+      })
       .map((snap) => {
         const d = (snap.data() || {}) as Record<string, any>;
         const encodedId = encodeURIComponent(snap.id);

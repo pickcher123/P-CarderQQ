@@ -69,6 +69,7 @@ export async function GET(
     const isExpired = status === 'pending' && expiresMs > 0 && Date.now() > expiresMs;
     const isVoid = status === 'void';
     const isSigned = status === 'signed';
+    const hidePii = isVoid || isExpired;
 
     return NextResponse.json(
       {
@@ -86,20 +87,20 @@ export async function GET(
           transferFeePayer: String(d.transferFeePayer || 'platform'),
           returnShippingPayer: String(d.returnShippingPayer || 'owner'),
           jurisdictionCourt: String(d.jurisdictionCourt || '臺中'),
-          partyBName: isVoid ? '' : String(d.partyBName || ''),
-          partyBIdNumber: isVoid ? '' : isSigned ? maskSensitive(String(d.partyBIdNumber || ''), 2, 2) : String(d.partyBIdNumber || ''),
-          partyBPhone: isVoid ? '' : isSigned ? maskSensitive(String(d.partyBPhone || ''), 4, 2) : String(d.partyBPhone || ''),
-          partyBLineId: isVoid ? '' : String(d.partyBLineId || ''),
-          partyBAddress: isVoid ? '' : isSigned ? maskSensitive(String(d.partyBAddress || ''), 3, 2) : String(d.partyBAddress || ''),
-          bankName: isVoid ? '' : String(d.bankName || ''),
-          bankBranch: isVoid ? '' : String(d.bankBranch || ''),
-          bankAccount: isVoid ? '' : isSigned ? maskSensitive(String(d.bankAccount || ''), 3, 4) : String(d.bankAccount || ''),
-          bankAccountHolder: isVoid ? '' : String(d.bankAccountHolder || ''),
-          partyASignature: isVoid ? '' : String(d.partyASignature || ''),
-          partyBSignature: isVoid ? '' : String(d.partyBSignature || ''),
-          cardsSnapshot: Array.isArray(d.cardsSnapshot) ? d.cardsSnapshot : [],
+          partyBName: hidePii ? '' : String(d.partyBName || ''),
+          partyBIdNumber: hidePii ? '' : isSigned ? maskSensitive(String(d.partyBIdNumber || ''), 2, 2) : String(d.partyBIdNumber || ''),
+          partyBPhone: hidePii ? '' : isSigned ? maskSensitive(String(d.partyBPhone || ''), 4, 2) : String(d.partyBPhone || ''),
+          partyBLineId: hidePii ? '' : isSigned ? maskSensitive(String(d.partyBLineId || ''), 2, 2) : String(d.partyBLineId || ''),
+          partyBAddress: hidePii ? '' : isSigned ? maskSensitive(String(d.partyBAddress || ''), 3, 2) : String(d.partyBAddress || ''),
+          bankName: hidePii ? '' : String(d.bankName || ''),
+          bankBranch: hidePii ? '' : String(d.bankBranch || ''),
+          bankAccount: hidePii ? '' : isSigned ? maskSensitive(String(d.bankAccount || ''), 3, 4) : String(d.bankAccount || ''),
+          bankAccountHolder: hidePii ? '' : String(d.bankAccountHolder || ''),
+          partyASignature: hidePii ? '' : String(d.partyASignature || ''),
+          partyBSignature: hidePii ? '' : String(d.partyBSignature || ''),
+          cardsSnapshot: hidePii ? [] : (Array.isArray(d.cardsSnapshot) ? d.cardsSnapshot : []),
           contentSha256: String(d.contentSha256 || ''),
-          signerIp: isVoid ? '' : String(d.signerIp || ''),
+          signerIp: hidePii ? '' : isSigned ? maskSensitive(String(d.signerIp || ''), 3, 2) : '',
           signedAt: toIso(d.signedAt),
           createdAt: toIso(d.createdAt),
         },

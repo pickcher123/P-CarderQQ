@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { calculateMemberCashbackPPoints } from '@/lib/member-cashback';
-import { meetsVipLevel } from '@/lib/daily-wheel';
+import { getMemberLevelRank, meetsVipLevel } from '@/lib/daily-wheel';
+import { isValidDocId } from '@/lib/server-auth';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { drawFromPool, drawKujiTickets } from '@/lib/draw-utils';
@@ -45,7 +46,6 @@ export async function POST(req: Request) {
                 {
                     success: false,
                     code: 'ADMIN_UNAVAILABLE',
-                    allowDevFallback: process.env.NODE_ENV !== 'production',
                     error: '後端資料庫尚未就緒，請稍後再試。',
                 },
                 { status: 503 }
@@ -62,7 +62,6 @@ export async function POST(req: Request) {
                     {
                         success: false,
                         code: 'ADMIN_UNAVAILABLE',
-                        allowDevFallback: process.env.NODE_ENV !== 'production',
                         error: '後端驗證服務尚未配置憑證。',
                     },
                     { status: 503 }
@@ -94,8 +93,8 @@ export async function POST(req: Request) {
             return NextResponse.json({ success: false, error: '指定的號碼格式無效，請重新選號。' }, { status: 400 });
         }
 
-        if (!poolId) {
-            return NextResponse.json({ success: false, error: '缺少卡池 ID。' }, { status: 400 });
+        if (!poolId || !isValidDocId(poolId)) {
+            return NextResponse.json({ success: false, error: '缺少或無效的卡池 ID。' }, { status: 400 });
         }
 
         // 使用台灣時區 (UTC+8) 計算今日日期，確保每日限抽於台灣時間 00:00 準時重置
@@ -333,7 +332,7 @@ export async function POST(req: Request) {
                     throw new Error('您的活動免費抽卡券不足，請先至領券中心領取！');
                 }
             } else {
-                if (balance < cost) {
+                if (!Number.isFinite(balance) || balance < cost) {
                     throw new Error('點數不足，無法抽卡。');
                 }
             }
@@ -501,6 +500,7 @@ export async function POST(req: Request) {
                 const cardRef = adminDb.collection('allCards').doc(soldCardId);
                 transaction.update(cardRef, {
                     isSold: true,
+                    isRecycled: false,
                     status: 'sold',
                     soldVia: 'draw',
                     soldFromPoolId: poolId,
@@ -544,13 +544,15 @@ export async function POST(req: Request) {
             }
             const drawBonusMult = getBonusMultiplier(sysSnap.exists ? (sysSnap.data() as any)?.bonusEvent : undefined, 'drawBonus');
             let totalEarlyBirdPPoints = 0;
-            if (earlyBirdEligiblePacks > 0) {
+            // 僅限使用真實「鑽石」消費時才發放破冰加碼 P+（避免用 P+ 紅利抽卡＋加倍活動形成正期望無限洗 P+），且回饋上限鎖死 100%
+            const isDiamondPaidPull = !useEventTicketMode && !effectiveUseTicket && effectiveCurrency === 'diamond';
+            if (earlyBirdEligiblePacks > 0 && isDiamondPaidPull) {
                 if (earlyBirdBonusPct > 0) {
-                    // 依本次實際消費金額（含 3 抽／10 抽優惠價）按符合破冰抽數比例回饋紅利；免費券／活動券消費為 0 則不重複贈送
-                    const effectiveSpend = !useEventTicketMode && !effectiveUseTicket ? Math.max(0, Number(cost || 0)) : 0;
+                    const effectiveSpend = Math.max(0, Number(cost || 0));
                     const eligibleSpend = packsConsumed > 0 ? effectiveSpend * (earlyBirdEligiblePacks / packsConsumed) : 0;
-                    totalEarlyBirdPPoints = Math.floor(eligibleSpend * (earlyBirdBonusPct / 100) * drawBonusMult);
-                } else if (legacyEarlyBirdPerPack > 0 && !useEventTicketMode && !effectiveUseTicket) {
+                    const cappedRatePct = Math.min(100, earlyBirdBonusPct * drawBonusMult);
+                    totalEarlyBirdPPoints = Math.floor(eligibleSpend * (cappedRatePct / 100));
+                } else if (legacyEarlyBirdPerPack > 0) {
                     totalEarlyBirdPPoints = Math.floor(earlyBirdEligiblePacks * legacyEarlyBirdPerPack * drawBonusMult);
                 }
             }
@@ -561,16 +563,10 @@ export async function POST(req: Request) {
             let memberCashbackRate = 0;
             if (useEventTicketMode) {
                 updateFields[`eventPoolTickets.${poolId}`] = Math.max(0, currentEventTickets - actualDrawCount);
-                if (totalEarlyBirdPPoints > 0) {
-                    updateFields.bonusPoints = Math.floor(Number(userData.bonusPoints || 0) + totalEarlyBirdPPoints);
-                }
             } else if (effectiveUseTicket) {
                 updateFields.freeDrawTickets = Math.max(0, tickets - 1);
-                if (totalEarlyBirdPPoints > 0) {
-                    updateFields.bonusPoints = Math.floor(Number(userData.bonusPoints || 0) + totalEarlyBirdPPoints);
-                }
             } else if (effectiveCurrency === 'p-point') {
-                updateFields.bonusPoints = Math.floor(Math.max(0, balance - cost) + totalEarlyBirdPPoints);
+                updateFields.bonusPoints = Math.floor(Math.max(0, balance - cost));
             } else {
                 updateFields.points = Math.max(0, balance - cost);
                 if (cost > 0) {
@@ -593,7 +589,11 @@ export async function POST(req: Request) {
                         .filter((l: any) => validNames.includes(l.level))
                         .sort((a: any, b: any) => Number(b.threshold || 0) - Number(a.threshold || 0))
                         .find((l: any) => nextSpent >= Number(l.threshold || 0));
-                    const nextLevel = matchedLevel ? matchedLevel.level : defaultLevels[0].level;
+                    const candidateLevel = matchedLevel ? matchedLevel.level : defaultLevels[0].level;
+                    const nextLevel =
+                        getMemberLevelRank(candidateLevel) >= getMemberLevelRank(currentUserLevel)
+                            ? candidateLevel
+                            : currentUserLevel;
                     updateFields.userLevel = nextLevel;
 
                     const cb = calculateMemberCashbackPPoints(cost, nextLevel, sysData);

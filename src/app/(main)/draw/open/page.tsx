@@ -18,7 +18,7 @@ import { useRouter,useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useUser,useDoc,useFirestore,useMemoFirebase } from '@/firebase';
 import { useUserProfile } from '@/components/providers/user-profile-provider';
-import { collection,doc,serverTimestamp,increment,runTransaction,setDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 import type { UserProfile } from '@/types/user-profile';
 import type { Card,CardPool,DrawnPrize,Step } from '@/types/draw';
 import { PPlusIcon } from '@/components/icons';
@@ -690,467 +690,42 @@ export default function OpenPackPage() {
         setStep('loading');
         
         try {
-            let usedServerApi = false;
-            let result: any = null;
+            // 100% 強制透過後端防作弊 API (/api/draw/execute) 進行伺服器端身分驗證、扣款與抽卡運算
+            const idToken = await user.getIdToken();
+            const committedHash = await fetchFairCommitment(idToken);
+            const apiRes = await fetch('/api/draw/execute', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({
+                    poolId,
+                    count,
+                    useTicketMode,
+                    useEventTicketMode,
+                    numbersToDraw,
+                    paymentCurrency: cardPool.currency === 'both' ? paymentCurrency : (cardPool.currency === 'p-point' ? 'p-point' : 'diamond'),
+                    clientSeed: generateClientSeed(),
+                    expectedServerHash: committedHash || undefined,
+                }),
+            });
+            const apiData = await apiRes.json().catch(() => null);
 
-            // 1. 優先透過後端防作弊 API (/api/draw/execute) 進行伺服器端身分驗證、扣款與抽卡運算
-            try {
-                const idToken = await user.getIdToken();
-                const committedHash = await fetchFairCommitment(idToken);
-                const apiRes = await fetch('/api/draw/execute', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${idToken}`,
-                    },
-                    body: JSON.stringify({
-                        poolId,
-                        count,
-                        useTicketMode,
-                        useEventTicketMode,
-                        numbersToDraw,
-                        paymentCurrency: cardPool.currency === 'both' ? paymentCurrency : (cardPool.currency === 'p-point' ? 'p-point' : 'diamond'),
-                        clientSeed: generateClientSeed(),
-                        expectedServerHash: committedHash || undefined,
-                    }),
-                });
-                const apiData = await apiRes.json().catch(() => null);
-
-                if (apiRes.ok && apiData?.success) {
-                    usedServerApi = true;
-                    result = apiData;
-                    const cbPts = Number(apiData.memberCashbackPPoints || 0) + Number(apiData.totalEarlyBirdPPoints || 0);
-                    setCashbackPPoints(cbPts);
-                    setSessionCashbackPPoints((prev) => (wasTrialMode ? cbPts : prev + cbPts));
-                    if (!(await revealMatchesCommitment(committedHash, apiData.fairness))) {
-                        toast({
-                            variant: 'destructive',
-                            title: '公平驗證警示',
-                            description: '開獎公開的伺服器種子與開獎前的承諾雜湊不符，請截圖並聯繫客服。',
-                        });
-                    }
-                } else if (apiData?.code === 'ADMIN_UNAVAILABLE' && apiData?.allowDevFallback) {
-                    // 僅於本機開發環境且未設定 Firebase Admin 憑證時自動降級，正式環境絕不允許降級
-                    console.info('[Dev] Firebase Admin 尚未配置本地憑證，暫時使用本地開發模式抽卡；部署至正式環境後將自動啟用 100% 後端防作弊運算。');
-                } else {
-                    throw new Error(apiData?.error || '抽卡驗證失敗，請稍後再試。');
-                }
-            } catch (apiErr: any) {
-                // 若為伺服器端明確回傳的業務錯誤（如點數不足、保護鎖定、售罄、限抽），直接拋出不降級
-                if (apiErr?.message && !String(apiErr.message).includes('Failed to fetch')) {
-                    throw apiErr;
-                }
-                if (process.env.NODE_ENV === 'production') {
-                    throw new Error('伺服器連線異常，請稍後再試。');
-                }
+            if (!apiRes.ok || !apiData?.success) {
+                throw new Error(apiData?.error || '抽卡驗證失敗，請稍後再試。');
             }
 
-            if (!result) {
-                result = await runTransaction(firestore, async (transaction) => {
-                const userDocRef = doc(firestore, 'users', user.uid);
-                const poolDocRef = doc(firestore, 'cardPools', poolId);
-                const poolStatsRef = doc(firestore, 'users', user.uid, 'poolStats', poolId);                
-
-                // 1. 讀取最新資料 (所有 transaction.get 必須在任何寫入之前執行)
-                const userSnap = await transaction.get(userDocRef);
-                const poolSnap = await transaction.get(poolDocRef);
-                const poolStatsSnap = await transaction.get(poolStatsRef);
-
-                if (!poolSnap.exists()) throw new Error('此卡池已下架或不存在。');
-
-                const poolData = poolSnap.data() as CardPool;
-
-                // 讀取卡池內所有關聯實體卡片主檔 (必須在任何寫入前完成讀取，同時作為原子鎖定 isSold 之依據)
-                const txCardsMap = new Map<string, Card>(allCardsMap);
-                const existingAllCardIds = new Set<string>();
-                const referencedCardIds = new Set<string>();
-                if (Array.isArray(poolData.cards)) {
-                    poolData.cards.forEach((c: any) => {
-                        if (c?.cardId) referencedCardIds.add(String(c.cardId));
-                    });
-                }
-                if (Array.isArray(poolData.kujiTickets)) {
-                    poolData.kujiTickets.forEach((t: any) => {
-                        if (t?.cardId) referencedCardIds.add(String(t.cardId));
-                    });
-                }
-                if (poolData.lastPrizeCardId) {
-                    referencedCardIds.add(String(poolData.lastPrizeCardId));
-                }
-
-                if (referencedCardIds.size > 0) {
-                    const fetchedCardSnaps = await Promise.all(
-                        Array.from(referencedCardIds).map((cid) => transaction.get(doc(firestore, 'allCards', cid)))
-                    );
-                    fetchedCardSnaps.forEach((cSnap) => {
-                        if (cSnap.exists()) {
-                            existingAllCardIds.add(cSnap.id);
-                            txCardsMap.set(cSnap.id, { id: cSnap.id, ...cSnap.data() } as Card);
-                        }
-                    });
-                }
-
-                let userData = userSnap.data();
-                if (!userSnap.exists()) {
-                    userData = {
-                        id: user.uid,
-                        username: user.displayName || '新玩家',
-                        points: 1000,
-                        bonusPoints: 0,
-                        freeDrawTickets: 0,
-                        eventPoolTickets: {},
-                        role: 'user',
-                        userLevel: '普通會員',
-                        createdAt: serverTimestamp()
-                    };
-                    transaction.set(userDocRef, userData);
-                }
-
-                // 驗證 120 秒開獎保護鎖定
-                if (poolData.hasProtection !== false && poolData.lockedAt && poolData.lockedBy && poolData.lockedBy !== user.uid) {
-                    const lockSecs = typeof (poolData.lockedAt as any).seconds === 'number'
-                        ? (poolData.lockedAt as any).seconds
-                        : (typeof (poolData.lockedAt as any).toMillis === 'function'
-                            ? Math.floor((poolData.lockedAt as any).toMillis() / 1000)
-                            : Math.floor(new Date(poolData.lockedAt as any).getTime() / 1000));
-                    const rawDiff = Math.floor(Date.now() / 1000 - lockSecs);
-                    if (rawDiff < LOCK_DURATION) {
-                        const remaining = Math.min(LOCK_DURATION, Math.max(1, LOCK_DURATION - Math.max(0, rawDiff)));
-                        throw new Error(`開獎保護中：其他玩家正在開獎，請稍等 ${remaining} 秒。`);
-                    }
-                }
-
-                // 驗證活動專屬限制：若為 exclusiveTicketOnly，禁止一般貨幣/免費券抽卡
-                if (poolData.isEventPool && poolData.exclusiveTicketOnly && !useEventTicketMode) {
-                    throw new Error(`此卡池為專屬活動卡池，僅限使用管理員派發之【${poolData.eventTicketName || '專屬活動抽卡券'}】！`);
-                }
-
-                const actualDrawCount = useTicketMode ? 1 : count;
-
-                // 檢查卡池剩餘庫存包數，防止超抽
-                if (poolData.remainingPacks !== undefined && poolData.remainingPacks !== null) {
-                    if (poolData.remainingPacks <= 0) {
-                        throw new Error('此卡池已全數售罄！');
-                    }
-                    if (poolData.remainingPacks < actualDrawCount) {
-                        throw new Error(`卡池目前僅剩餘 ${poolData.remainingPacks} 包，無法抽取 ${actualDrawCount} 包！`);
-                    }
-                }
-
-                const basePrice = poolData.price || cardPool.price || 0;
-                const cost = (useEventTicketMode || useTicketMode) 
-                    ? 0 
-                    : (actualDrawCount === 1 
-                        ? basePrice 
-                        : actualDrawCount === 3 
-                            ? (poolData.price3Draws || cardPool.price3Draws || basePrice * 3) 
-                            : actualDrawCount === 10 
-                                ? (poolData.price10Draws || cardPool.price10Draws || basePrice * 10) 
-                                : basePrice * actualDrawCount);
-                const effectivePayCurrency = cardPool.currency === 'both' ? paymentCurrency : (cardPool.currency === 'p-point' ? 'p-point' : 'diamond');
-                const currencyField = effectivePayCurrency === 'p-point' ? 'bonusPoints' : 'points';
-                const balance = (userData as any)[currencyField] || 0;
-                const tickets = (userData as any).freeDrawTickets || 0;
-                const localTickets = getLocalAvailableTicketsCount();
-
-                const eventTicketsMap = (userData as any).eventPoolTickets || {};
-                const currentEventTickets = typeof eventTicketsMap[poolId] === 'number' ? eventTicketsMap[poolId] : 0;
-
-                if (useEventTicketMode) {
-                    if (currentEventTickets < actualDrawCount) {
-                        throw new Error(`【${poolData.eventTicketName || '活動專屬抽卡券'}】不足！您持有 ${currentEventTickets} 張，本次需消耗 ${actualDrawCount} 張。此券僅能由管理員依活動規則指名派發。`);
-                    }
-                } else if (useTicketMode) {
-                    if (poolData.allowFreeDraw === false) throw new Error('此卡池目前未開放免費抽卡券兌換。');
-                    if (tickets < 1 && localTickets < 1) throw new Error('您的活動免費抽卡券不足，請先至「會員中心 → 兌換碼」領取！');
-                } else {
-                    if (balance < cost) throw new Error('點數不足，無法抽卡。');
-                }
-
-                // 檢查活動專屬每人最大抽取限制
-                if (poolData.isEventPool && poolData.eventMaxDrawsPerUser && poolData.eventMaxDrawsPerUser > 0) {
-                    const poolStatsData = poolStatsSnap.exists() ? poolStatsSnap.data() : { count: 0, totalCount: 0 };
-                    const userTotalDraws = (poolStatsData.totalCount || poolStatsData.count || 0);
-                    if (userTotalDraws + actualDrawCount > poolData.eventMaxDrawsPerUser) {
-                        throw new Error(`此活動卡池每位玩家最多僅限抽取 ${poolData.eventMaxDrawsPerUser} 次，您目前已累積抽取 ${userTotalDraws} 次。`);
-                    }
-                }
-
-                // 2. 進行抽選 (傳入完整 txCardsMap 確保大獎圖案與資訊 100% 載入)
-                const isKujiPool = !!(poolData.enablePickNumber || (poolData.kujiTickets && poolData.kujiTickets.length > 0));
-                let drawn: any[] = [];
-                let updatedCards: any[] = [];
-                let updatedPointPrizes: any[] = [];
-                let updatedTickets: any[] | undefined = undefined;
-
-                if (isKujiPool || (numbersToDraw && numbersToDraw.length > 0)) {
-                    if (poolData.kujiTickets && poolData.kujiTickets.length > 0 && numbersToDraw && numbersToDraw.length > 0) {
-                        for (const num of numbersToDraw) {
-                            const found = poolData.kujiTickets.find(t => t.number === num);
-                            if (!found) throw new Error(`號碼 #${num} 不存在於此卡池中。`);
-                            if (found.isDrawn) throw new Error(`號碼 #${num} 剛剛已被其他玩家抽走，請重新挑選其他號碼！`);
-                        }
-                    }
-                    const kujiRes = drawKujiTickets(poolData, numbersToDraw, actualDrawCount, txCardsMap);
-                    drawn = kujiRes.drawn;
-                    updatedCards = kujiRes.updatedCards;
-                    updatedPointPrizes = kujiRes.updatedPointPrizes;
-                    updatedTickets = kujiRes.updatedTickets;
-                } else {
-                    const normalRes = drawFromPool(poolData, actualDrawCount, txCardsMap, false);
-                    drawn = normalRes.drawn;
-                    updatedCards = normalRes.updatedCards;
-                    updatedPointPrizes = normalRes.updatedPointPrizes;
-                }
-
-                if (drawn.length === 0) throw new Error('卡池目前已無獎項可供抽取。');
-
-                const packsConsumed = drawn.length;
-                let claimLastPrize = false;
-
-                // 檢查並派發最後賞 (Last One Prize)
-                if (
-                    poolData.remainingPacks !== undefined &&
-                    poolData.remainingPacks !== null &&
-                    poolData.remainingPacks - packsConsumed <= 0 &&
-                    poolData.lastPrizeCardId &&
-                    !(poolData as any).lastPrizeClaimed
-                ) {
-                    const lpId = String(poolData.lastPrizeCardId);
-                    const lpDetails = txCardsMap.get(lpId);
-                    drawn.push({
-                        id: lpId,
-                        name: lpDetails?.name || '最後賞限定大獎',
-                        imageUrl: lpDetails?.imageUrl || '',
-                        backImageUrl: lpDetails?.backImageUrl || '',
-                        serialNumber: '',
-                        imageHint: lpDetails?.name || '最後賞限定大獎',
-                        category: (lpDetails?.category && lpDetails.category !== '抽賞' && lpDetails.category !== 'all') ? lpDetails.category : '一般',
-                        rarity: 'legendary',
-                        sellPrice: lpDetails?.sellPrice || 0,
-                        type: 'last-prize',
-                    });
-                    claimLastPrize = true;
-                }
-
-                // 3. 處理獲獎結果並寫入收藏庫，同時將抽出的實體大獎卡片原子標記為 isSold: true 永久鎖定防重複調用
-                const drawSource = useEventTicketMode ? 'event_ticket_draw' : (useTicketMode ? 'promo_ticket_draw' : 'draw');
-                const soldCardIdsToLock = new Set<string>();
-
-                for (const prize of drawn) {
-                    const newUserCardRef = doc(collection(firestore, 'users', user.uid, 'userCards'));
-                    const serialNumber = `${Math.floor(Math.random() * 9000) + 1000}`;
-                    const isPointOrRandom = prize.type === 'points' || Boolean(prize.isPoints) || Boolean(prize.name?.includes('隨機球員'));
-                    const rawId = String(prize.id || '');
-
-                    const cardPayload: any = isPointOrRandom
-                        ? {
-                            cardId: rawId.startsWith('random-player-') ? rawId : `random-player-${rawId || 'points_50'}`,
-                            name: prize.name || '隨機球員 普/特 卡',
-                            userId: user.uid,
-                            category: '抽賞',
-                            rarity: prize.rarity || 'common',
-                            isFoil: false,
-                            isPoints: true,
-                            points: Number(prize.points || 50),
-                            source: drawSource,
-                            poolId: poolId,
-                            poolName: poolData.name || cardPool.name || '',
-                            serialNumber: serialNumber,
-                            createdAt: serverTimestamp()
-                        }
-                        : {
-                            cardId: rawId,
-                            name: prize.name || '典藏球員卡',
-                            imageUrl: prize.imageUrl || '',
-                            backImageUrl: prize.backImageUrl || '',
-                            sellPrice: Number(prize.sellPrice || 0),
-                            userId: user.uid,
-                            category: (prize.category && !['抽賞', 'all', 'normal'].includes(prize.category)) ? prize.category : '一般',
-                            rarity: prize.rarity || 'common',
-                            isFoil: prize.rarity === 'legendary' || prize.type === 'last-prize',
-                            isPoints: false,
-                            source: drawSource,
-                            poolId: poolId,
-                            poolName: poolData.name || cardPool.name || '',
-                            serialNumber: serialNumber,
-                            ...(prize.tierCode ? { tierCode: prize.tierCode } : {}),
-                            ...(prize.buybackPoints ? { buybackPoints: prize.buybackPoints } : {}),
-                            createdAt: serverTimestamp()
-                        };
-
-                    if (prize.ticketNumber !== undefined && prize.ticketNumber !== null) {
-                        cardPayload.ticketNumber = prize.ticketNumber;
-                    }
-                    transaction.set(newUserCardRef, cleanFirestoreData(cardPayload));
-                    prize.serialNumber = serialNumber;
-                    prize.userCardId = newUserCardRef.id;
-
-                    if (!isPointOrRandom && rawId && existingAllCardIds.has(rawId)) {
-                        soldCardIdsToLock.add(rawId);
-                    }
-                }
-
-                // 原子鎖定已抽出的大獎卡片狀態，防止任何卡池/福袋/拼卡再次調用
-                soldCardIdsToLock.forEach((soldCardId) => {
-                    transaction.update(doc(firestore, 'allCards', soldCardId), {
-                        isSold: true,
-                        status: 'sold',
-                        soldVia: 'draw',
-                        soldFromPoolId: poolId,
-                        soldBy: user.uid,
-                        soldAt: serverTimestamp(),
-                    });
+            const result: any = apiData;
+            const cbPts = Number(apiData.memberCashbackPPoints || 0) + Number(apiData.totalEarlyBirdPPoints || 0);
+            setCashbackPPoints(cbPts);
+            setSessionCashbackPPoints((prev) => (wasTrialMode ? cbPts : prev + cbPts));
+            if (!(await revealMatchesCommitment(committedHash, apiData.fairness))) {
+                toast({
+                    variant: 'destructive',
+                    title: '公平驗證警示',
+                    description: '開獎公開的伺服器種子與開獎前的承諾雜湊不符，請截圖並聯繫客服。',
                 });
-
-                // 4. 套用使用者資產更新 (扣除專屬券、免費券或花費)
-                const updateFields: any = {};
-                if (useEventTicketMode) {
-                    const nextTickets = Math.max(0, currentEventTickets - actualDrawCount);
-                    updateFields[`eventPoolTickets.${poolId}`] = nextTickets;
-                } else if (useTicketMode) {
-                    updateFields.freeDrawTickets = Math.max(0, tickets - 1);
-                } else if (effectivePayCurrency === 'p-point') {
-                    updateFields.bonusPoints = increment(-cost);
-                } else {
-                    updateFields.points = increment(-cost);
-                }
-                transaction.update(userDocRef, cleanFirestoreData(updateFields));
-
-                // 5. 更新卡池資料 (全面清理 undefined 屬性，杜絕 Transaction.update 錯誤)
-                const nextRemainingPacks = Math.max(0, Number(poolData.remainingPacks ?? 0) - packsConsumed);
-                const poolUpdates: any = {
-                    remainingPacks: increment(-packsConsumed),
-                    cards: updatedCards
-                };
-                if (poolData.hasProtection !== false) {
-                    if (nextRemainingPacks > 0) {
-                        // 啟動／刷新 120 秒開獎保護鎖定，防止其他玩家同時搶抽
-                        poolUpdates.lockedBy = user.uid;
-                        poolUpdates.lockedAt = serverTimestamp();
-                    } else {
-                        // 卡池已抽完，立即解除保護鎖
-                        poolUpdates.lockedBy = null;
-                        poolUpdates.lockedAt = null;
-                    }
-                }
-                if (updatedPointPrizes && updatedPointPrizes.length > 0) {
-                    poolUpdates.pointPrizes = updatedPointPrizes;
-                }
-                if (updatedTickets && updatedTickets.length > 0) {
-                    poolUpdates.kujiTickets = updatedTickets;
-                }
-                if (claimLastPrize) {
-                    poolUpdates.lastPrizeClaimed = true;
-                }
-                const spDrawnInClientTx = drawn.some((p: any) => p.tierCode === 'SP');
-                if (spDrawnInClientTx) {
-                    poolUpdates.spRevealed = true;
-                }
-                transaction.update(poolDocRef, cleanFirestoreData(poolUpdates));
-
-                // 若為明池盲開＋隱藏 SP 模式，寫入公開開獎紀錄（防作弊證明）
-                if (poolData.isHybridBlindSpMode) {
-                    const totalPacksNum = Number(poolData.totalPacks || 100);
-                    const prevRemainingNum = Number(poolData.remainingPacks ?? totalPacksNum);
-                    const rawDisplayName = String(userData?.displayName || userData?.username || userData?.email || user.uid);
-                    const maskedUsername = rawDisplayName.length <= 2
-                        ? `${rawDisplayName[0] || 'u'}***`
-                        : `${rawDisplayName.slice(0, 2)}***${rawDisplayName.slice(-1)}`;
-                    drawn.forEach((p: any, idx: number) => {
-                        const pullNumber = p.type === 'last-prize'
-                            ? totalPacksNum
-                            : Math.max(1, totalPacksNum - prevRemainingNum + idx + 1);
-                        const publicLogRef = doc(collection(firestore, 'cardPools', poolId, 'drawLogs'));
-                        transaction.set(publicLogRef, cleanFirestoreData({
-                            poolId,
-                            pullNumber,
-                            userId: user.uid,
-                            maskedUsername,
-                            tierCode: p.type === 'last-prize' ? 'LAST' : (p.tierCode || (p.rarity === 'legendary' ? 'A' : p.rarity === 'rare' ? 'B' : 'D')),
-                            prizeId: String(p.id || ''),
-                            prizeName: p.name || '典藏卡包獎項',
-                            userCardId: p.userCardId || null,
-                            isOpened: true,
-                            redeemedAsPoints: false,
-                            createdAt: serverTimestamp(),
-                        }));
-                    });
-                }
-
-                // 6. 紀錄交易日誌與 Provably Fair 開獎參數
-                const pfRound = await createProvablyFairRound({
-                    clientSeed: `${user.uid.substring(0, 8)}_${Date.now()}`,
-                    outcomeType: 'draw',
-                    poolSize: cardPool.totalPacks || 80
-                });
-
-                const notablePrize = drawn.find((p: any) => (p.type === 'card' || p.type === 'last-prize') && (p.rarity === 'legendary' || p.rarity === 'rare')) || drawn[0];
-                const primaryCardName = notablePrize?.name || (notablePrize as any)?.cardName || '卡牌';
-                const prizeSummaryText = drawn.length === 1
-                    ? `獲得【${primaryCardName}】`
-                    : `獲得【${primaryCardName}】等共 ${drawn.length} 張卡牌`;
-
-                const transactionRef = doc(collection(firestore, 'transactions'));
-                transaction.set(transactionRef, cleanFirestoreData({
-                    userId: user.uid,
-                    transactionType: 'Draw',
-                    currency: useEventTicketMode ? 'event_ticket' : (useTicketMode ? 'free_ticket' : effectivePayCurrency),
-                    amount: (useEventTicketMode || useTicketMode) ? 0 : -cost,
-                    details: useEventTicketMode
-                        ? `在活動卡池 [${cardPool.name}] 使用專屬抽卡券【${cardPool.eventTicketName || '活動券'}】 (${actualDrawCount} 抽) - ${prizeSummaryText}`
-                        : (useTicketMode
-                            ? `在卡池 [${cardPool.name}] 使用活動免費抽卡券 (1抽) - ${prizeSummaryText}`
-                            : `在卡池 [${cardPool.name}] 進行 ${count} 連抽 - ${prizeSummaryText}`),
-                    transactionDate: serverTimestamp(),
-                    section: 'draw',
-                    provablyFair: {
-                        serverSeed: pfRound.serverSeed,
-                        serverHash: pfRound.serverHash,
-                        clientSeed: pfRound.clientSeed,
-                        nonce: pfRound.nonce,
-                        outcomeType: 'pack',
-                        cardName: primaryCardName,
-                        poolSize: cardPool.totalPacks || 80,
-                        timestamp: Date.now()
-                    }
-                }));
-
-                // 紀錄抽卡日誌
-                const logRef = doc(collection(firestore, 'drawnCardLogs'));
-                transaction.set(logRef, cleanFirestoreData({
-                    userId: user.uid,
-                    poolId: poolId,
-                    agentId: cardPool.agentId || null,
-                    drawnAt: serverTimestamp(),
-                    cost: cost,
-                    count: actualDrawCount,
-                    isTicket: useTicketMode || useEventTicketMode,
-                    isEventTicket: useEventTicketMode,
-                    eventTicketName: useEventTicketMode ? (cardPool.eventTicketName || '活動專屬抽卡券') : null
-                }));
-                
-                // 7. 更新統計
-                const todayStr = getTaiwanDateString();
-                const poolStatsData = poolStatsSnap.exists() ? poolStatsSnap.data() : { count: 0, totalCount: 0, lastDrawDate: '' };
-                const newCount = (poolStatsData.lastDrawDate === todayStr ? (poolStatsData.count || 0) : 0) + packsConsumed;
-                const newTotalCount = (poolStatsData.totalCount || poolStatsData.count || 0) + packsConsumed;
-                transaction.set(poolStatsRef, cleanFirestoreData({
-                  count: newCount,
-                  totalCount: newTotalCount,
-                  lastDrawDate: todayStr
-                }), { merge: true });
-
-                return {
-                    drawn,
-                    packsConsumed,
-                    claimLastPrize,
-                    updatedCards,
-                    updatedPointPrizes,
-                    updatedTickets,
-                    winnerName: (userData as any)?.username || user.displayName || '神秘藏家'
-                };
-            });
             }
 
             if (result && result.drawn) {
@@ -1189,32 +764,7 @@ export default function OpenPackPage() {
                     kujiTickets: (result.updatedTickets && result.updatedTickets.length > 0) ? result.updatedTickets : prev.kujiTickets,
                     ...(result.claimLastPrize ? { lastPrizeClaimed: true } : {}),
                 } as CardPool : prev);
-                if (usedServerApi) {
-                    syncPoolFromServer();
-                }
-
-                // 若抽中稀有賞或傳奇賞大獎，非同步發布中獎榮譽榜公告（後端模式已於伺服器發布，不重複寫入）
-                const bigHits = (!usedServerApi && !cardPool.isBlindBoxMode)
-                    ? result.drawn.filter(
-                        (p: any) => (p.type === 'card' || p.type === 'last-prize') && (p.rarity === 'legendary' || p.rarity === 'rare')
-                    )
-                    : [];
-                if (bigHits.length > 0) {
-                    Promise.allSettled(
-                        bigHits.map((hit: any) =>
-                            setDoc(doc(collection(firestore, 'announcements')), cleanFirestoreData({
-                                username: result.winnerName,
-                                action: hit.type === 'last-prize' ? '抱走了最後賞' : '抽中了',
-                                prize: hit.name || '精選頂級球員卡',
-                                prizeImageUrl: hit.imageUrl || '',
-                                rarity: hit.rarity || 'legendary',
-                                section: 'draw',
-                                poolName: cardPool.name || '',
-                                timestamp: serverTimestamp(),
-                            }))
-                        )
-                    ).catch(() => {});
-                }
+                syncPoolFromServer();
 
                 if (typeof window !== 'undefined') {
                     const url = new URL(window.location.href);

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { getServerCache, setServerCache } from '@/lib/server-cache';
+import { isValidDocId } from '@/lib/server-auth';
+import { fetchUnrevealedHiddenSpCardIds } from '@/lib/wish-pack-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +24,7 @@ export async function GET(req: Request) {
     const id = (searchParams.get('id') || '').trim();
     const side = searchParams.get('side') === 'back' ? 'backImageUrl' : 'imageUrl';
 
-    if (!ALLOWED_COLLECTIONS.has(col) || !id || id.includes('/')) {
+    if (!ALLOWED_COLLECTIONS.has(col) || !isValidDocId(id)) {
       return new NextResponse('Bad Request', { status: 400 });
     }
 
@@ -36,9 +38,14 @@ export async function GET(req: Request) {
       return notFoundCached();
     }
 
+    const hiddenSpIds = await fetchUnrevealedHiddenSpCardIds(db);
+    if (col === 'allCards' && hiddenSpIds.has(id)) {
+      return notFoundCached();
+    }
+
     const docRef = db.collection(col).doc(id);
     const [snap] = await db.getAll(docRef, {
-      fieldMask: col === 'allCards' ? [side] : [side, 'sourceCardId'],
+      fieldMask: col === 'allCards' ? [side, 'isPrivate', 'isPrivateVault'] : [side, 'sourceCardId'],
     });
     if (!snap || !snap.exists) {
       setServerCache(negKey, true, NEGATIVE_CACHE_TTL_MS);
@@ -46,11 +53,28 @@ export async function GET(req: Request) {
     }
 
     const data = snap.data() || {};
+    if (col === 'allCards' && (data.isPrivate === true || data.isPrivateVault === true)) {
+      return notFoundCached();
+    }
+    if (
+      col !== 'allCards' &&
+      typeof data.sourceCardId === 'string' &&
+      data.sourceCardId.trim() &&
+      hiddenSpIds.has(data.sourceCardId.trim())
+    ) {
+      return notFoundCached();
+    }
+
     let rawUrl = typeof data[side] === 'string' ? data[side].trim() : '';
-    if (!rawUrl && col !== 'allCards' && typeof data.sourceCardId === 'string' && data.sourceCardId.trim()) {
-      const [srcSnap] = await db.getAll(db.collection('allCards').doc(data.sourceCardId.trim()), { fieldMask: [side] });
+    if (!rawUrl && col !== 'allCards' && typeof data.sourceCardId === 'string' && isValidDocId(data.sourceCardId.trim())) {
+      const [srcSnap] = await db.getAll(db.collection('allCards').doc(data.sourceCardId.trim()), {
+        fieldMask: [side, 'isPrivate', 'isPrivateVault'],
+      });
       if (srcSnap && srcSnap.exists) {
         const srcData = srcSnap.data() || {};
+        if (srcData.isPrivate === true || srcData.isPrivateVault === true) {
+          return notFoundCached();
+        }
         rawUrl = typeof srcData[side] === 'string' ? srcData[side].trim() : '';
       }
     }
@@ -60,9 +84,22 @@ export async function GET(req: Request) {
     }
 
     if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+      let safeRedirectUrl: URL;
+      try {
+        safeRedirectUrl = new URL(rawUrl);
+        if (safeRedirectUrl.protocol !== 'http:' && safeRedirectUrl.protocol !== 'https:') {
+          return new NextResponse('Unsupported Image URL', { status: 400 });
+        }
+      } catch {
+        return new NextResponse('Unsupported Image URL', { status: 400 });
+      }
       return new NextResponse(null, {
         status: 302,
-        headers: { Location: rawUrl, 'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800', 'X-Content-Type-Options': 'nosniff' },
+        headers: {
+          Location: safeRedirectUrl.toString(),
+          'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
+          'X-Content-Type-Options': 'nosniff',
+        },
       });
     }
 
@@ -80,6 +117,7 @@ export async function GET(req: Request) {
       status: 200,
       headers: {
         'Content-Type': contentType === 'image/jpg' ? 'image/jpeg' : contentType,
+        'Content-Security-Policy': "default-src 'none'; sandbox",
         'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
         'X-Content-Type-Options': 'nosniff',
       },

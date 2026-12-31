@@ -1,4 +1,5 @@
 import type { Firestore } from 'firebase-admin/firestore';
+import { getServerCache, setServerCache } from '@/lib/server-cache';
 import {
   normalizeWishOtherSubCategory,
   normalizeWishSportCategory,
@@ -143,4 +144,50 @@ export async function fetchActiveDrawPoolCardIds(db: Firestore): Promise<Set<str
     }
   }
   return occupied;
+}
+
+const HIDDEN_SP_CACHE_KEY = 'active-pools:unrevealed-hidden-sp-ids';
+const HIDDEN_SP_CACHE_TTL_MS = 20 * 1000;
+
+/**
+ * 查詢所有進行中卡池內「尚未解封之隱藏 SP 卡」cardId 集合（短期記憶體快取 20 秒）。
+ * 供 /api/draw/pool-cards 與 /api/wish-pack/card-image 阻斷直接猜 ID 偷看隱藏卡。
+ */
+export async function fetchUnrevealedHiddenSpCardIds(db: Firestore): Promise<Set<string>> {
+  const cached = getServerCache<string[]>(HIDDEN_SP_CACHE_KEY);
+  if (cached) {
+    return new Set(cached.value);
+  }
+
+  const hidden = new Set<string>();
+  const snap = await db
+    .collection('cardPools')
+    .where('isActive', '==', true)
+    .select('status', 'remainingPacks', 'spRevealed', 'cards', 'cardTiers')
+    .get();
+
+  for (const doc of snap.docs) {
+    const d = (doc.data() || {}) as Record<string, any>;
+    const rawStatus = String(d.status || '').toLowerCase();
+    const isEndedStatus = rawStatus === 'ended' || rawStatus === 'sold_out' || rawStatus === 'archived';
+    const remaining =
+      typeof d.remainingPacks === 'number' && Number.isFinite(d.remainingPacks) ? d.remainingPacks : 0;
+    const isSealedPool = !isEndedStatus && remaining > 0;
+    const spRevealed = Boolean(d.spRevealed);
+    const cardTiers = (d.cardTiers || {}) as Record<string, string>;
+    const rawCards = Array.isArray(d.cards) ? d.cards : [];
+
+    for (const entry of rawCards) {
+      const cid = String(entry?.cardId || '').trim();
+      if (!cid) continue;
+      const tier = cardTiers[cid] || entry?.tierCode;
+      const realQty = Math.max(0, Number(entry?.quantity ?? 0));
+      if (tier === 'SP' && (!spRevealed || (isSealedPool && realQty > 0))) {
+        hidden.add(cid);
+      }
+    }
+  }
+
+  setServerCache(HIDDEN_SP_CACHE_KEY, Array.from(hidden), HIDDEN_SP_CACHE_TTL_MS);
+  return hidden;
 }

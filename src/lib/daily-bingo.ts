@@ -198,9 +198,13 @@ export function formatBingoMemberCode(uid?: string | null, memberNo?: string | n
   return `PC-${clean.slice(-5)}`;
 }
 
-/** 驗證台灣手機／電話格式並正規化數字 */
+/** 驗證台灣手機／電話格式並正規化數字（統一將 +886 / 886 前綴正規化為 0 開頭，杜絕重複參賽） */
 export function normalizeTaiwanPhone(raw?: string | null): string {
-  return String(raw || '').replace(/[^\d]/g, '');
+  let digits = String(raw || '').replace(/[^\d]/g, '');
+  if (digits.startsWith('886') && digits.length >= 11) {
+    digits = '0' + digits.slice(3);
+  }
+  return digits;
 }
 
 export function isValidBingoPhone(raw?: string | null): boolean {

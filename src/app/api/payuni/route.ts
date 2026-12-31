@@ -20,10 +20,12 @@ export async function POST(req: NextRequest) {
     const hashIV = process.env.PAYUNI_HASH_IV;
     const merchantId = process.env.PAYUNI_MERCHANT_ID;
     const apiUrl = process.env.PAYUNI_API_URL;
-    const rawOrigin =
-      process.env.NEXT_PUBLIC_APP_URL ||
-      (req.nextUrl?.origin && !req.nextUrl.origin.includes('0.0.0.0') ? req.nextUrl.origin : 'https://p-carder.com');
-    const appUrl = rawOrigin.trim().replace(/\/$/, '');
+    const envOrigin = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/$/, '');
+    const appUrl =
+      envOrigin ||
+      (process.env.NODE_ENV !== 'production' && req.nextUrl?.origin && !req.nextUrl.origin.includes('0.0.0.0')
+        ? req.nextUrl.origin
+        : 'https://p-carder.com');
 
     if (!hashKey || !hashIV || !merchantId || !apiUrl) {
         throw new Error('Missing required PAYUNi environment variables.');
@@ -42,7 +44,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid couponId format' }, { status: 400 });
     }
     const couponId = rawCouponId || null;
-    if (!orderDetails || !Number.isInteger(amt) || amt < 100 || amt > 500000 || !orderDetails.prodDesc || !orderDetails.email) {
+    const prodDesc = typeof orderDetails?.prodDesc === 'string' ? orderDetails.prodDesc.trim().slice(0, 120) : '';
+    const email = typeof orderDetails?.email === 'string' ? orderDetails.email.trim().slice(0, 120) : '';
+    if (!orderDetails || !Number.isInteger(amt) || amt < 100 || amt > 500000 || !prodDesc || !email || !email.includes('@')) {
       return NextResponse.json({ error: 'Invalid or missing order details' }, { status: 400 });
     }
     
@@ -76,7 +80,7 @@ export async function POST(req: NextRequest) {
       status: 'pending',
       rememberCard,
       ...(couponId ? { couponId } : {}),
-      details: `PAYUNi deposit initiated - ${orderDetails.prodDesc}`,
+      details: `PAYUNi deposit initiated - ${prodDesc}`,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       transactionDate: admin.firestore.FieldValue.serverTimestamp(),
     });
@@ -88,8 +92,8 @@ export async function POST(req: NextRequest) {
         Timestamp: timestamp,
         ReturnURL: returnUrl,
         NotifyURL: notifyUrl,
-        UsrMail: orderDetails.email,
-        ProdDesc: orderDetails.prodDesc,
+        UsrMail: email,
+        ProdDesc: prodDesc,
         ...(enableTradeInvoice ? { TradeInvoice: 1 } : {}),
         ...(rememberCard
           ? {

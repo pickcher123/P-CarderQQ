@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
-import { verifyUserRequest } from '@/lib/server-auth';
+import { verifyUserRequest, isValidDocId } from '@/lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,18 +46,29 @@ export async function POST(req: Request) {
     }
 
     const uniqueUserCardIds = Array.from(
-      new Set(rawCardIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))
+      new Set(
+        rawCardIds
+          .filter((id): id is string => typeof id === 'string')
+          .map((id) => id.trim())
+          .filter((id) => isValidDocId(id))
+      )
     );
-    if (uniqueUserCardIds.length === 0 || uniqueUserCardIds.length > 400) {
-      return NextResponse.json({ error: '單筆運單卡片數量須介於 1 至 400 張之間' }, { status: 400 });
+    if (uniqueUserCardIds.length === 0 || uniqueUserCardIds.length > 400 || uniqueUserCardIds.length !== new Set(rawCardIds.map((x) => (typeof x === 'string' ? x.trim() : ''))).size) {
+      return NextResponse.json({ error: '單筆運單卡片編號無效或數量須介於 1 至 400 張之間' }, { status: 400 });
     }
 
     if (!name || !phone || !address) {
       return NextResponse.json({ error: '收件人姓名、電話與收件地址皆為必填' }, { status: 400 });
     }
+    if (name.length > 64 || phone.length > 32 || address.length > 256 || (storeId && storeId.length > 32) || (storeName && storeName.length > 64)) {
+      return NextResponse.json({ error: '收件資訊欄位長度超出限制，請精簡後再試' }, { status: 400 });
+    }
 
     if (!ALLOWED_SHIPPING_METHODS.has(shippingMethod)) {
       return NextResponse.json({ error: '無效的配送方式' }, { status: 400 });
+    }
+    if (shippingMethod === '7-11' && (!storeId || !storeName)) {
+      return NextResponse.json({ error: '選擇 7-11 取貨請務必提供門市代號與門市名稱' }, { status: 400 });
     }
 
     const userRef = db.collection('users').doc(uid);
@@ -136,7 +147,7 @@ export async function POST(req: Request) {
           ...(c.source ? { source: c.source } : {}),
           ...(c.tierCode ? { tierCode: c.tierCode } : {}),
           ...(c.isHybridBlindSpMode ? { isHybridBlindSpMode: true } : {}),
-          ...(c.isPoints ? { isPoints: true, points: Number(c.points || 50) } : {}),
+          ...(c.isPoints ? { isPoints: true, points: Number.isFinite(Number(c.points)) ? Number(c.points) : 50 } : {}),
           ...(c.serialNumber ? { serialNumber: c.serialNumber } : {}),
           ...(c.teamName ? { teamName: c.teamName } : {}),
           ...(c.breakTitle ? { breakTitle: c.breakTitle } : {}),
@@ -153,8 +164,8 @@ export async function POST(req: Request) {
       const hasFreeShipping = Boolean(userBenefit?.freeShipping);
       const fee = (shippingMethod === '面交自取' || hasFreeShipping) ? 0 : SHIPPING_FEE;
 
-      const currentPoints = Number(userData?.points || 0);
-      if (fee > 0 && currentPoints < fee) {
+      const currentPoints = Number(userData?.points ?? 0);
+      if (fee > 0 && (!Number.isFinite(currentPoints) || currentPoints < fee)) {
         throw new Error(`點數不足，出貨手續費需要 ${fee} 鑽石。`);
       }
 

@@ -1,10 +1,46 @@
+import dns from 'dns/promises';
 import net from 'net';
 import nodemailer from 'nodemailer';
 import { getAdminDb, hasAdminCredentials } from '@/firebase/admin';
 
 const ALLOWED_SMTP_PORTS = new Set([25, 465, 587, 2525]);
 
-function assertSafeSmtpTarget(host: string, port: number) {
+function isPrivateOrReservedIp(ip: string): boolean {
+  const normalized = ip.toLowerCase().trim().split('%')[0];
+  if (net.isIPv4(normalized)) {
+    const [a, b] = normalized.split('.').map(Number);
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (net.isIPv6(normalized)) {
+    if (normalized === '::1' || normalized === '::') return true;
+    if (
+      normalized.startsWith('fe8') ||
+      normalized.startsWith('fe9') ||
+      normalized.startsWith('fea') ||
+      normalized.startsWith('feb') ||
+      normalized.startsWith('fc') ||
+      normalized.startsWith('fd') ||
+      normalized.startsWith('ff') ||
+      normalized.startsWith('64:ff9b:') ||
+      normalized.startsWith('100::')
+    ) {
+      return true;
+    }
+    if (normalized.startsWith('::ffff:')) {
+      return isPrivateOrReservedIp(normalized.slice(7));
+    }
+    return false;
+  }
+  return true;
+}
+
+async function assertSafeSmtpTarget(host: string, port: number) {
   const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
   if (
     !normalized ||
@@ -16,25 +52,23 @@ function assertSafeSmtpTarget(host: string, port: number) {
   ) {
     throw new Error('不允許連線至本機或內部網路 SMTP 主機。');
   }
-  if (net.isIPv4(normalized)) {
-    const [a, b] = normalized.split('.').map(Number);
-    if (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168)
-    ) {
-      throw new Error('不允許連線至私網或保留位址之 SMTP 主機。');
-    }
-  } else if (net.isIPv6(normalized)) {
-    if (normalized === '::1' || normalized === '::' || normalized.startsWith('fe80:') || normalized.startsWith('fc') || normalized.startsWith('fd')) {
-      throw new Error('不允許連線至私網或保留位址之 SMTP 主機。');
-    }
-  }
   if (!ALLOWED_SMTP_PORTS.has(port)) {
     throw new Error('SMTP 連接埠僅允許使用標準連接埠（25、465、587、2525）。');
+  }
+  if (net.isIP(normalized)) {
+    if (isPrivateOrReservedIp(normalized)) {
+      throw new Error('不允許連線至私網或保留位址之 SMTP 主機。');
+    }
+    return;
+  }
+  const records = await dns.lookup(normalized, { all: true }).catch(() => []);
+  if (!records.length) {
+    throw new Error('無法解析 SMTP 主機名稱，請確認網域設定是否正確。');
+  }
+  for (const rec of records) {
+    if (isPrivateOrReservedIp(rec.address)) {
+      throw new Error('不允許連線至解析為私網或保留位址之 SMTP 主機。');
+    }
   }
 }
 
@@ -110,13 +144,13 @@ export async function getEffectiveSmtpConfig(overrideConfig?: SmtpConfig): Promi
   };
 }
 
-export function createTransporter(config: SmtpConfig) {
+export async function createTransporter(config: SmtpConfig) {
   if (!config.host || !config.user || !config.pass) {
     throw new Error('尚未設定 SMTP 伺服器資訊（需填寫主機 Host、帳號與密碼），請先至「寄件伺服器設定」頁籤填寫並儲存。');
   }
 
   const port = config.port || 587;
-  assertSafeSmtpTarget(config.host, port);
+  await assertSafeSmtpTarget(config.host, port);
 
   return nodemailer.createTransport({
     host: config.host.trim(),
@@ -131,7 +165,7 @@ export function createTransporter(config: SmtpConfig) {
 
 export async function verifySmtpConnection(config: SmtpConfig): Promise<{ success: boolean; message: string }> {
   try {
-    const transporter = createTransporter(config);
+    const transporter = await createTransporter(config);
     await transporter.verify();
     return { success: true, message: 'SMTP 郵件伺服器連線驗證成功！可正常發信。' };
   } catch (error: any) {

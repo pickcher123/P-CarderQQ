@@ -3,15 +3,16 @@ import { NextResponse, type NextRequest } from 'next/server';
 export const dynamic = 'force-dynamic';
 
 function buildResultRedirect(req: NextRequest) {
+  const envBase = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/$/, '');
   const base =
-    (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/$/, '') ||
-    (req.nextUrl?.origin && !req.nextUrl.origin.includes('0.0.0.0')
+    envBase ||
+    (process.env.NODE_ENV !== 'production' && req.nextUrl?.origin && !req.nextUrl.origin.includes('0.0.0.0')
       ? req.nextUrl.origin
       : 'https://p-carder.com');
   const status = req.nextUrl.searchParams.get('status');
   const target = new URL('/payment/result', base);
   if (status) {
-    target.searchParams.set('status', status);
+    target.searchParams.set('status', status.slice(0, 32));
   }
   return NextResponse.redirect(target, { status: 303 });
 }

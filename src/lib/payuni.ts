@@ -143,7 +143,7 @@ export async function callPayUniTokenApi(
 
   let decrypted: Record<string, any> | null = null;
   if (raw.EncryptInfo && typeof raw.EncryptInfo === 'string') {
-    if (raw.HashInfo && !verifyPayUniHash(raw.EncryptInfo, raw.HashInfo, hashKey, hashIV)) {
+    if (!raw.HashInfo || typeof raw.HashInfo !== 'string' || !verifyPayUniHash(raw.EncryptInfo, raw.HashInfo, hashKey, hashIV)) {
       throw new Error('PAYUNi API response signature verification failed.');
     }
     const decryptedText = decryptPayUni(raw.EncryptInfo, hashKey, ivBuffer);

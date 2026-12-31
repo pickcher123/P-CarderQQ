@@ -113,7 +113,7 @@ export async function prepareFairRound(
   const nonce = Number.isFinite(nonceRaw) && nonceRaw >= 1 ? nonceRaw : 1;
 
   const expected = typeof opts.expectedServerHash === 'string' ? opts.expectedServerHash.trim().toLowerCase() : '';
-  if (expected && precommitted && expected !== serverHash) {
+  if (expected && (!precommitted || expected !== serverHash)) {
     throw new Error('公平驗證承諾已更新（可能在其他裝置完成了一局），請重新送出。');
   }
 

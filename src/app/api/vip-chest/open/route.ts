@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import admin from 'firebase-admin';
-import { getAdminAuth, getAdminDb } from '@/firebase/admin';
+import { getAdminDb } from '@/firebase/admin';
+import { verifyUserRequest } from '@/lib/server-auth';
+import { fetchActiveDrawPoolCardIds } from '@/lib/wish-pack-sync';
 import {
   VIP_CHEST_TIERS,
   VIP_CHEST_WINDOW_DAYS,
@@ -32,20 +34,14 @@ function pickWeightedReward(rewards: VipChestRewardOption[]): VipChestRewardOpti
 
 export async function POST(req: NextRequest) {
   try {
-    const authHeader = req.headers.get('authorization') || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    if (!token) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await verifyUserRequest(req);
+    if (!auth.ok) return auth.response;
+    const uid = auth.user.uid;
 
-    const adminAuth = getAdminAuth();
     const db = getAdminDb();
-    if (!adminAuth || !db) {
+    if (!db) {
       return NextResponse.json({ error: 'Service unavailable' }, { status: 503 });
     }
-
-    const decoded = await adminAuth.verifyIdToken(token);
-    const uid = decoded.uid;
 
     const nowMs = Date.now();
     const windowMs = VIP_CHEST_WINDOW_DAYS * 24 * 60 * 60 * 1000;
@@ -93,8 +89,9 @@ export async function POST(req: NextRequest) {
     const tierConfig = VIP_CHEST_TIERS[unlockedTierId];
     const picked = pickWeightedReward(tierConfig.rewards);
 
-    // 若抽中實體卡，先從 allCards 找一張符合賞別的未售出卡片
+    // 若抽中實體卡，先從 allCards 找一張符合賞別的未售出且未佔用卡片
     let candidateCardDoc: { id: string; data: any } | null = null;
+    const activePoolCardIds = picked.type === 'physical_card' ? await fetchActiveDrawPoolCardIds(db) : new Set<string>();
     if (picked.type === 'physical_card') {
       const targetTier = picked.cardTier || 'C';
       const cardsSnap = await db
@@ -105,9 +102,10 @@ export async function POST(req: NextRequest) {
 
       const available = cardsSnap.docs
         .map((d: any) => ({ id: d.id, data: d.data() || {} }))
-        .filter(({ data }: any) => {
+        .filter(({ id, data }: any) => {
           if (data.isSold === true || data.status === 'sold') return false;
-          if (data.isAssignedToPool === true || data.poolId) return false;
+          if (data.isAssignedToPool === true || data.poolId || activePoolCardIds.has(id)) return false;
+          if (data.isPrivate === true || data.isPrivateVault === true) return false;
           if (unlockedTierId === 'legend') {
             const p = Number(data.sellPrice || data.value || 0);
             return p >= 1500 && p <= 4000;
@@ -115,16 +113,10 @@ export async function POST(req: NextRequest) {
           return true;
         });
 
-      const poolToPick =
-        available.length > 0
-          ? available
-          : cardsSnap.docs
-              .map((d: any) => ({ id: d.id, data: d.data() || {} }))
-              .filter(({ data }: any) => data.isSold !== true && data.status !== 'sold' && !data.poolId);
-
-      if (poolToPick.length > 0) {
-        const idx = crypto.randomInt(0, poolToPick.length);
-        candidateCardDoc = poolToPick[idx];
+      // 絕不在無符合價位卡片時放寬價格上限，若無符合卡片直接改發保底鑽石
+      if (available.length > 0) {
+        const idx = crypto.randomInt(0, available.length);
+        candidateCardDoc = available[idx];
       }
     }
 
@@ -212,7 +204,16 @@ export async function POST(req: NextRequest) {
           const cardRef = db.collection('allCards').doc(candidateCardDoc.id);
           const freshCardSnap = await t.get(cardRef);
           const freshCard = freshCardSnap.data() || {};
-          if (freshCardSnap.exists && freshCard.isSold !== true && freshCard.status !== 'sold') {
+          if (
+            freshCardSnap.exists &&
+            freshCard.isSold !== true &&
+            freshCard.status !== 'sold' &&
+            freshCard.isAssignedToPool !== true &&
+            !freshCard.poolId &&
+            freshCard.isPrivate !== true &&
+            freshCard.isPrivateVault !== true &&
+            !activePoolCardIds.has(candidateCardDoc.id)
+          ) {
             cardAwarded = true;
             const sellPrice = Math.max(100, Math.round(Number(freshCard.sellPrice || freshCard.price || freshCard.value || picked.fallbackDiamonds || 500)));
             const buybackPoints = Math.round(sellPrice * 0.9);
@@ -220,6 +221,7 @@ export async function POST(req: NextRequest) {
 
             t.update(cardRef, {
               isSold: true,
+              isRecycled: false,
               status: 'sold',
               soldVia: 'vip_chest',
               soldToUserId: uid,

@@ -2,7 +2,8 @@ import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
-import { verifyUserRequest } from '@/lib/server-auth';
+import { verifyUserRequest, isValidDocId } from '@/lib/server-auth';
+import { getMemberLevelRank } from '@/lib/daily-wheel';
 import { prepareFairRound, commitFairRound } from '@/lib/fair-server';
 import { cleanFirestoreData } from '@/lib/utils';
 import { calculateMemberCashbackPPoints } from '@/lib/member-cashback';
@@ -112,10 +113,30 @@ export async function POST(req: Request) {
         : Array.isArray(body.cardIds)
         ? Array.from(new Set(body.cardIds.map((x: any) => String(x || '').trim()).filter(Boolean)))
         : [];
+    // 嚴格檢查卡片 ID 格式，防止 Firestore 路徑穿越
+    if (rawCardIds.some((id) => !isValidDocId(id))) {
+      return NextResponse.json(
+        { success: false, error: '卡片 ID 格式無效。' },
+        { status: 400 }
+      );
+    }
+    // 嚴格防繞過：初級模式僅允許抽取共用池（B/C 賞），禁止透過 cardSpecs 指定 catalog (A 賞) 套取高命中公式
+    if (difficulty === 'beginner' && uniqueCardSpecs.some((s) => s.source !== 'shared')) {
+      return NextResponse.json(
+        { success: false, error: '初級場僅限挑選 B 賞或 C 賞卡片，不可混入 A 賞。' },
+        { status: 400 }
+      );
+    }
     const isBudgetBcdMode = false;
     const budgetSport = mapAllCardSport(body.budgetSport, 'basketball');
     const drawCount = Number(body.drawCount ?? 1);
     const requestedPrice = Math.round(Number(body.singlePrice ?? 0));
+    if (difficulty !== 'advanced' && (!Number.isFinite(requestedPrice) || requestedPrice <= 0)) {
+      return NextResponse.json(
+        { success: false, error: '單抽金額格式無效。' },
+        { status: 400 }
+      );
+    }
 
     if (difficulty === 'advanced' && drawCount !== 1) {
       return NextResponse.json(
@@ -167,6 +188,12 @@ export async function POST(req: Request) {
       fetchActiveDrawPoolCardIds(db),
     ]);
     const sysMainData = sysMainSnap?.exists ? (sysMainSnap.data() as any) : null;
+    if (sysMainData?.featureFlags?.isDrawEnabled === false) {
+      return NextResponse.json(
+        { success: false, error: '抽卡系統維護升級中，請稍後再試。' },
+        { status: 503 }
+      );
+    }
     const rtpConfig = normalizeWishPackRtp(rtpSnap?.exists ? (rtpSnap.data() as any) : null);
     const sharedSourceIds = sharedSnap.docs
       .map((doc) => String((doc.data() as any)?.sourceCardId || '').trim())
@@ -251,9 +278,10 @@ export async function POST(req: Request) {
       }
       const userData = userSnap.data() || {};
 
-      // 2. 驗證 A 賞卡片上架與庫存狀態（並於交易內即時讀取 allCards 最新價格與售出狀態）
+      // 2. 驗證目標卡片上架與庫存狀態（並於交易內即時讀取 allCards 最新價格與售出狀態，嚴格依 sourceCardId 去重）
       const selectedCards: (WishCatalogCard & { rawCostValue?: number })[] = [];
       const stockMap = new Map<string, number>();
+      const seenSelectedSourceIds = new Set<string>();
 
       // 先行批次讀取對應的 allCards 文件（仍在 transaction 讀取階段）
       const sourceIdsToFetch = cardSnaps.map((snap) =>
@@ -300,6 +328,12 @@ export async function POST(req: Request) {
         }
         if (activeDrawPoolCardIds.has(snap.id) || (sid && activeDrawPoolCardIds.has(sid))) {
           throw new Error(`卡片「${liveTitle}」目前已上架於一番賞卡池，不可於許願池重複抽取。`);
+        }
+        if (sid) {
+          if (seenSelectedSourceIds.has(sid)) {
+            throw new Error(`卡片「${liveTitle}」不可於同組配置中重複選取。`);
+          }
+          seenSelectedSourceIds.add(sid);
         }
         const resUntilMs =
           d.reservedUntil && typeof d.reservedUntil.toMillis === 'function'
@@ -369,18 +403,21 @@ export async function POST(req: Request) {
       }
 
       const totalCost = getWishDrawTotalCost(calc.singlePrice, drawCount);
-      const currentPoints = Number(userData.points || 0);
-      if (currentPoints < totalCost) {
+      const currentPoints = Number(userData.points ?? 0);
+      if (!Number.isFinite(currentPoints) || !Number.isFinite(totalCost) || totalCost <= 0 || currentPoints < totalCost) {
         throw new Error(
-          `鑽石餘額不足！本次需 ${totalCost.toLocaleString()} 鑽，目前餘額 ${currentPoints.toLocaleString()} 鑽。`
+          `鑽石餘額不足！本次需 ${totalCost.toLocaleString()} 鑽，目前餘額 ${Number.isFinite(currentPoints) ? currentPoints.toLocaleString() : '0'} 鑽。`
         );
       }
 
-      // 4. 統一 B/C/D 共用池（排除已放入自選目標池的卡片，避免同批連抽雙重抽中同一張實體卡）
+      // 4. 統一 B/C/D 共用池（同時依 doc.id 與 sourceCardId 排除已放入自選目標池的卡片，防止同批雙重抽中同一張實體卡）
       const selectedTargetIdSet = new Set(selectedCards.map((c) => c.id));
-      const bPool = activeShared.filter((i) => i.rewardTier === 'B' && !selectedTargetIdSet.has(i.id));
-      const cPool = activeShared.filter((i) => i.rewardTier === 'C' && !selectedTargetIdSet.has(i.id));
-      const dPool = activeShared.filter((i) => i.rewardTier === 'D' && !selectedTargetIdSet.has(i.id));
+      const selectedTargetSourceSet = new Set(selectedCards.map((c) => c.sourceCardId).filter(Boolean));
+      const isExcludedFromShared = (i: WishSharedPoolItem) =>
+        selectedTargetIdSet.has(i.id) || (Boolean(i.sourceCardId) && selectedTargetSourceSet.has(i.sourceCardId));
+      const bPool = activeShared.filter((i) => i.rewardTier === 'B' && !isExcludedFromShared(i));
+      const cPool = activeShared.filter((i) => i.rewardTier === 'C' && !isExcludedFromShared(i));
+      const dPool = activeShared.filter((i) => i.rewardTier === 'D' && !isExcludedFromShared(i));
 
       // 5. 先完成所有抽選演算（暫存待寫入卡片），再進行交易內共用池即時庫存驗證，嚴格遵守 Firestore 先讀後寫規則
       const outcomes: WishDrawOutcomeItem[] = [];
@@ -459,12 +496,7 @@ export async function POST(req: Request) {
         } else if (uTier < targetProb && availableTargetCards.length > 0) {
           const uCard = fairRound.rng.float(1);
           const wonCard = pickWeightedACard(availableTargetCards, uCard);
-          const wonTierCode: 'A' | 'B' | 'C' =
-            difficulty === 'beginner'
-              ? wonCard.rewardTier === 'C'
-                ? 'C'
-                : 'B'
-              : 'A';
+          const wonTierCode: 'A' | 'B' | 'C' = wonCard.rewardTier || (difficulty === 'beginner' ? 'B' : 'A');
           stockMap.set(wonCard.id, (stockMap.get(wonCard.id) || 1) - 1);
 
           pendingUserCards.push({
@@ -472,6 +504,7 @@ export async function POST(req: Request) {
             data: cleanFirestoreData({
               cardId: wonCard.id,
               sourceCardId: wonCard.sourceCardId || undefined,
+              sourceCollection: wonCard.sourceCollection || targetCollectionName,
               name: wonCard.title,
               imageUrl: wonCard.imageUrl,
               backImageUrl: wonCard.backImageUrl || '',
@@ -688,9 +721,10 @@ export async function POST(req: Request) {
             ...(nextStock <= 0 ? { reservedByUid: null, reservedUntil: null } : {}),
             updatedAt: FieldValue.serverTimestamp(),
           });
-          if (card.sourceCardId && nextStock <= 0) {
+          if (card.sourceCardId) {
             tx.update(db.collection('allCards').doc(card.sourceCardId), {
               isSold: true,
+              isRecycled: false,
               status: 'sold',
               soldVia: 'wish-pack',
               soldBy: uid,
@@ -711,9 +745,10 @@ export async function POST(req: Request) {
           ...(nextStock <= 0 ? { reservedByUid: null, reservedUntil: null } : {}),
           updatedAt: FieldValue.serverTimestamp(),
         });
-        if (item.sourceCardId && nextStock <= 0) {
+        if (item.sourceCardId) {
           tx.update(db.collection('allCards').doc(item.sourceCardId), {
             isSold: true,
+            isRecycled: false,
             status: 'sold',
             soldVia: 'wish-pack',
             soldBy: uid,
@@ -740,7 +775,12 @@ export async function POST(req: Request) {
         .filter((l: any) => validNames.includes(l.level))
         .sort((a: any, b: any) => Number(b.threshold || 0) - Number(a.threshold || 0))
         .find((l: any) => nextSpent >= Number(l.threshold || 0));
-      const nextLevel = matchedLevel ? matchedLevel.level : defaultLevels[0].level;
+      const candidateLevel = matchedLevel ? matchedLevel.level : defaultLevels[0].level;
+      const currentLevel = String(userData.userLevel || defaultLevels[0].level);
+      const nextLevel =
+        getMemberLevelRank(candidateLevel) >= getMemberLevelRank(currentLevel)
+          ? candidateLevel
+          : currentLevel;
 
       // 高級決戰場採 85% 超高返獎率，不另發會員 P+ 紅利（仍正常累計消費升級會員等級）
       const cb =

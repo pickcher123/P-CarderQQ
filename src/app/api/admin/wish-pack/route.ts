@@ -10,13 +10,43 @@ import { computeStandardBuybackDiamonds, normalizeWishPackRtp } from '@/lib/wish
 /** 同進程併發防重鎖：杜絕 2 個並發同步請求同時為同一 sourceCardId 建兩筆文件 */
 const inFlightImportSourceIds = new Set<string>();
 
-function verifyRtpPassword(input: unknown): boolean {
+/** RTP 密碼錯誤速率限制（每管理員 5 分鐘內最多失敗 5 次） */
+const rtpPasswordFailTracker = new Map<string, { count: number; resetAt: number }>();
+const RTP_FAIL_WINDOW_MS = 5 * 60 * 1000;
+const RTP_MAX_FAILS = 5;
+
+function checkRtpRateLimit(uid: string): boolean {
+  const now = Date.now();
+  const entry = rtpPasswordFailTracker.get(uid);
+  if (!entry || now > entry.resetAt) return true;
+  return entry.count < RTP_MAX_FAILS;
+}
+
+function recordRtpFailure(uid: string): void {
+  const now = Date.now();
+  const entry = rtpPasswordFailTracker.get(uid);
+  if (!entry || now > entry.resetAt) {
+    rtpPasswordFailTracker.set(uid, { count: 1, resetAt: now + RTP_FAIL_WINDOW_MS });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearRtpFailure(uid: string): void {
+  rtpPasswordFailTracker.delete(uid);
+}
+
+function verifyRtpPassword(input: unknown): { ok: boolean; misconfigured?: boolean } {
+  const expected = (process.env.WISH_PACK_RTP_PASSWORD || '').trim();
+  if (!expected) {
+    // 嚴格 Fail-Closed：未配置環境變數時絕不退回預設硬編碼密碼
+    return { ok: false, misconfigured: true };
+  }
   const raw = typeof input === 'string' ? input.trim() : '';
-  if (!raw) return false;
-  const expected = (process.env.WISH_PACK_RTP_PASSWORD || '90301251').trim();
+  if (!raw) return { ok: false };
   const h1 = createHash('sha256').update(raw).digest();
   const h2 = createHash('sha256').update(expected).digest();
-  return timingSafeEqual(h1, h2);
+  return { ok: timingSafeEqual(h1, h2) };
 }
 
 export const dynamic = 'force-dynamic';
@@ -339,17 +369,35 @@ export async function POST(req: Request) {
 
     // 0. 驗證 RTP 保護密碼（解鎖面板用）
     if (body.target === 'verify_rtp_password') {
-      if (!verifyRtpPassword(body.password)) {
+      if (!checkRtpRateLimit(auth.user.uid)) {
+        return NextResponse.json({ success: false, error: '密碼錯誤次數過多，請 5 分鐘後再試' }, { status: 429 });
+      }
+      const pwCheck = verifyRtpPassword(body.password);
+      if (pwCheck.misconfigured) {
+        return NextResponse.json({ success: false, error: '伺服器尚未設定 WISH_PACK_RTP_PASSWORD 環境變數，請先完成設定' }, { status: 503 });
+      }
+      if (!pwCheck.ok) {
+        recordRtpFailure(auth.user.uid);
         return NextResponse.json({ success: false, error: 'RTP 安全密碼錯誤，拒絕解鎖' }, { status: 403 });
       }
+      clearRtpFailure(auth.user.uid);
       return NextResponse.json({ success: true });
     }
 
     // 0.5 更新許願池 RTP 設定（強制後端驗證密碼 + 安全上下限檢查）
     if (body.target === 'update_rtp') {
-      if (!verifyRtpPassword(body.password)) {
+      if (!checkRtpRateLimit(auth.user.uid)) {
+        return NextResponse.json({ success: false, error: '密碼錯誤次數過多，請 5 分鐘後再試' }, { status: 429 });
+      }
+      const pwCheck = verifyRtpPassword(body.password);
+      if (pwCheck.misconfigured) {
+        return NextResponse.json({ success: false, error: '伺服器尚未設定 WISH_PACK_RTP_PASSWORD 環境變數，無法修改' }, { status: 503 });
+      }
+      if (!pwCheck.ok) {
+        recordRtpFailure(auth.user.uid);
         return NextResponse.json({ success: false, error: 'RTP 安全密碼錯誤，無法修改' }, { status: 403 });
       }
+      clearRtpFailure(auth.user.uid);
       const nextRtp = normalizeWishPackRtp(body.rtp);
       const totalRtp =
         nextRtp.lambdaA + nextRtp.lambdaB + nextRtp.lambdaC + nextRtp.lambdaD + nextRtp.energyRate;

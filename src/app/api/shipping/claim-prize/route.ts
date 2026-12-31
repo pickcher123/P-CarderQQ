@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
-import { verifyUserRequest } from '@/lib/server-auth';
+import { verifyUserRequest, isValidDocId } from '@/lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,11 +27,14 @@ export async function POST(req: Request) {
     const address = typeof body?.address === 'string' ? body.address.trim() : '';
     const shippingMethod = typeof body?.shippingMethod === 'string' ? body.shippingMethod.trim() : '7-11';
 
-    if (!claimId) {
-      return NextResponse.json({ error: '缺少獎品兌換編號' }, { status: 400 });
+    if (!isValidDocId(claimId)) {
+      return NextResponse.json({ error: '無效的獎品兌換編號' }, { status: 400 });
     }
     if (!name || !phone || !address) {
       return NextResponse.json({ error: '請填寫完整的收件人姓名、電話與配送地址／門市' }, { status: 400 });
+    }
+    if (name.length > 64 || phone.length > 32 || address.length > 256) {
+      return NextResponse.json({ error: '收件資訊欄位長度超出限制，請精簡後再試' }, { status: 400 });
     }
     if (!ALLOWED_SHIPPING_METHODS.has(shippingMethod)) {
       return NextResponse.json({ error: '無效的配送方式' }, { status: 400 });
@@ -46,7 +49,7 @@ export async function POST(req: Request) {
       }
 
       const claimData = claimSnap.data() as any;
-      if (claimData.status === 'claimed') {
+      if ((claimData.status && claimData.status !== 'unclaimed') || claimData.shippingOrderId) {
         throw new Error('此獎品已經申請過出貨囉！');
       }
 

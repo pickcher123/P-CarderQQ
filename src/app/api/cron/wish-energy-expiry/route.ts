@@ -41,24 +41,38 @@ export async function GET(req: Request) {
       if (!expDate) continue;
 
       if (expDate.getTime() < now.getTime()) {
-        // 逾期自動歸零
-        const batch = db.batch();
-        batch.update(doc.ref, {
-          wishEnergy: 0,
-          wishEnergyExpiresAt: null,
-          wishEnergyExpiryNotifiedAt: null,
+        // 透過原子 Transaction 重新確認是否仍已過期，避免與玩家同毫秒抽卡展延發生競態覆寫
+        const expiredEnergy = await db.runTransaction(async (tx) => {
+          const freshSnap = await tx.get(doc.ref);
+          if (!freshSnap.exists) return 0;
+          const fresh = freshSnap.data() || {};
+          const freshEnergy = Number(fresh.wishEnergy || 0);
+          if (!Number.isFinite(freshEnergy) || freshEnergy <= 0) return 0;
+          const freshExp: Date | null =
+            fresh.wishEnergyExpiresAt && typeof fresh.wishEnergyExpiresAt.toDate === 'function'
+              ? fresh.wishEnergyExpiresAt.toDate()
+              : null;
+          if (!freshExp || freshExp.getTime() >= Date.now()) return 0;
+
+          tx.update(doc.ref, {
+            wishEnergy: 0,
+            wishEnergyExpiresAt: null,
+            wishEnergyExpiryNotifiedAt: null,
+          });
+          tx.set(db.collection('wish_energy_logs').doc(), {
+            uid: doc.id,
+            type: 'expire',
+            delta: -freshEnergy,
+            balanceAfter: 0,
+            note: '連續 90 天無許願抽卡紀錄，排程自動歸零過期能量',
+            createdAt: FieldValue.serverTimestamp(),
+          });
+          return freshEnergy;
         });
-        batch.set(db.collection('wish_energy_logs').doc(), {
-          uid: doc.id,
-          type: 'expire',
-          delta: -energy,
-          balanceAfter: 0,
-          note: '連續 90 天無許願抽卡紀錄，排程自動歸零過期能量',
-          createdAt: FieldValue.serverTimestamp(),
-        });
-        await batch.commit();
-        expiredCount++;
-        expiredTotalEnergy += energy;
+        if (expiredEnergy > 0) {
+          expiredCount++;
+          expiredTotalEnergy += expiredEnergy;
+        }
       } else if (
         expDate.getTime() <= sevenDaysLater.getTime() &&
         !u.wishEnergyExpiryNotifiedAt

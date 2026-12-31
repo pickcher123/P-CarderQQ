@@ -2527,7 +2527,7 @@ function WishPackSniperPageContent() {
         </div>
       )}
 
-      <div className="mx-auto max-w-[1220px] px-3 sm:px-6 pt-3 sm:pt-4">
+      <div className="mx-auto max-w-[1220px] px-3 sm:px-6 pt-5 sm:pt-8 lg:pt-10">
         {/* === 主工作台：左（標題＋篩選＋4×2 卡牆）｜右（模式選擇＋操作台一體整合）=== */}
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_410px] gap-4 xl:gap-6 items-start">
           {/* 左側：標題＋篩選＋乾淨卡牆 */}

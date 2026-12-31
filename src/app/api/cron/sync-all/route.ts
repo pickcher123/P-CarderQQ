@@ -10,6 +10,10 @@ let lastRunTime = 0;
 const COOLDOWN_MS = 15 * 1000; // 15 秒基本防刷冷卻
 
 async function handleSync(req: Request) {
+  // 強制先驗證排程金鑰 (CRON_SECRET) 或管理員憑證，杜絕未授權請求觸發冷卻或探測狀態
+  const denied = await verifyCronOrAdminRequest(req);
+  if (denied) return denied;
+
   const now = Date.now();
   if (now - lastRunTime < COOLDOWN_MS) {
     return NextResponse.json({
@@ -18,10 +22,6 @@ async function handleSync(req: Request) {
       timestamp: new Date().toISOString(),
     });
   }
-
-  // 強制驗證排程金鑰 (CRON_SECRET) 或管理員憑證
-  const denied = await verifyCronOrAdminRequest(req);
-  if (denied) return denied;
 
   lastRunTime = now;
 

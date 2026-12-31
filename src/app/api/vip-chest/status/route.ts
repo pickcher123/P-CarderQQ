@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
+import { getAdminDb } from '@/lib/firebase-admin';
+import { verifyUserRequest } from '@/lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 import {
@@ -21,20 +22,14 @@ function toMillis(ts: any): number {
 
 export async function GET(req: NextRequest) {
   try {
-    const authHeader = req.headers.get('authorization') || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    if (!token) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await verifyUserRequest(req);
+    if (!auth.ok) return auth.response;
+    const uid = auth.user.uid;
 
-    const adminAuth = getAdminAuth();
     const db = getAdminDb();
-    if (!adminAuth || !db) {
+    if (!db) {
       return NextResponse.json({ error: 'Service unavailable' }, { status: 503 });
     }
-
-    const decoded = await adminAuth.verifyIdToken(token);
-    const uid = decoded.uid;
 
     const nowMs = Date.now();
     const windowMs = VIP_CHEST_WINDOW_DAYS * 24 * 60 * 60 * 1000;

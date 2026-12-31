@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
-import { verifyUserRequest } from '@/lib/server-auth';
+import { verifyUserRequest, isValidDocId } from '@/lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,10 +16,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: '資料庫尚未就緒，請稍後再試。' }, { status: 503 });
     }
 
-    const body = await req.json();
-    const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
-    if (!orderId) {
-      return NextResponse.json({ success: false, error: '缺少出貨單編號。' }, { status: 400 });
+    const body = await req.json().catch(() => ({}));
+    const orderId = typeof body?.orderId === 'string' ? body.orderId.trim() : '';
+    if (!isValidDocId(orderId)) {
+      return NextResponse.json({ success: false, error: '無效的出貨單編號。' }, { status: 400 });
     }
 
     await db.runTransaction(async (tx) => {
@@ -38,8 +38,9 @@ export async function POST(req: Request) {
         throw new Error('此出貨單已進入處理流程或已取消，無法再次取消。');
       }
 
-      const refundBonusPoints = Number(order.refundBonusPoints || 0);
-      const wonPrizeClaimId = typeof order.wonPrizeClaimId === 'string' ? order.wonPrizeClaimId.trim() : '';
+      const rawRefundBonus = Number(order.refundBonusPoints ?? 0);
+      const refundBonusPoints = Number.isFinite(rawRefundBonus) && rawRefundBonus > 0 ? Math.round(rawRefundBonus) : 0;
+      const wonPrizeClaimId = typeof order.wonPrizeClaimId === 'string' && isValidDocId(order.wonPrizeClaimId.trim()) ? order.wonPrizeClaimId.trim() : '';
       if (order.redemptionItem && refundBonusPoints <= 0 && !wonPrizeClaimId) {
         throw new Error('此紅利獎品兌換訂單無法自助取消，請聯繫官方客服協助處理。');
       }
@@ -54,7 +55,7 @@ export async function POST(req: Request) {
         cancelledAt: FieldValue.serverTimestamp(),
       });
 
-      if (wonPrizeRef && wonPrizeSnap?.exists) {
+      if (wonPrizeRef && wonPrizeSnap?.exists && wonPrizeSnap.data()?.shippingOrderId === orderId) {
         tx.update(wonPrizeRef, {
           status: 'unclaimed',
           shippingOrderId: FieldValue.delete(),
@@ -77,7 +78,8 @@ export async function POST(req: Request) {
         });
       }
 
-      const fee = Number(order.fee || 0);
+      const rawFee = Number(order.fee ?? 0);
+      const fee = Number.isFinite(rawFee) && rawFee > 0 ? Math.round(rawFee) : 0;
       if (fee > 0) {
         tx.update(db.collection('users').doc(uid), {
           points: FieldValue.increment(fee),
@@ -107,6 +109,7 @@ export async function POST(req: Request) {
           acquiredAt: cardInfo.acquiredAt || cardInfo.createdAt || FieldValue.serverTimestamp(),
         };
         if (cardInfo.sourceCardId) restoredPayload.sourceCardId = cardInfo.sourceCardId;
+        if (cardInfo.inventoryCode) restoredPayload.inventoryCode = cardInfo.inventoryCode;
         if (cardInfo.name) restoredPayload.name = cardInfo.name;
         if (cardInfo.imageUrl) restoredPayload.imageUrl = cardInfo.imageUrl;
         if (cardInfo.backImageUrl) restoredPayload.backImageUrl = cardInfo.backImageUrl;
@@ -117,7 +120,7 @@ export async function POST(req: Request) {
         if (cardInfo.isHybridBlindSpMode) restoredPayload.isHybridBlindSpMode = true;
         if (cardInfo.isPoints) {
           restoredPayload.isPoints = true;
-          restoredPayload.points = Number(cardInfo.points || 50);
+          restoredPayload.points = Number.isFinite(Number(cardInfo.points)) ? Number(cardInfo.points) : 50;
         }
         if (cardInfo.serialNumber) restoredPayload.serialNumber = cardInfo.serialNumber;
         if (cardInfo.teamName) restoredPayload.teamName = cardInfo.teamName;

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { POST as runBlockchainAnchor } from '@/app/api/admin/blockchain-anchor/route';
+import { timingSafeEqualStr } from '@/lib/server-auth';
 
 /**
  * 自動定時上鏈排程端點（供 Vercel Cron / Google Cloud Scheduler 呼叫）
@@ -19,7 +20,7 @@ async function handleCron(req: NextRequest) {
   const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   const headerSecret = req.headers.get('x-cron-secret')?.trim() || '';
 
-  if (bearer !== cronSecret && headerSecret !== cronSecret) {
+  if (!timingSafeEqualStr(bearer, cronSecret) && !timingSafeEqualStr(headerSecret, cronSecret)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
