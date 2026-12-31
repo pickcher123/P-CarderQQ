@@ -2365,7 +2365,7 @@ function WishPackSniperPageContent() {
             className="w-full py-1.5 text-xs font-bold text-slate-300 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.98] transition flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Play className="h-3 w-3 fill-current text-[#FDE68A]" />
-            <span>免費試抽一次（不扣鑽）</span>
+            <span>免費試抽</span>
           </button>
         </div>
 
@@ -2544,23 +2544,23 @@ function WishPackSniperPageContent() {
                     <h1 className="text-[26px] sm:text-[32px] font-black tracking-[-0.025em] text-white leading-none shrink-0">
                       自選<span className="text-[#FDE68A]">卡池</span>
                     </h1>
-                    <div className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full border border-amber-300/25 bg-amber-400/[0.07] px-3 py-1 text-xs sm:text-[15px] font-black text-white tracking-wide">
-                      <span className="inline-flex items-center gap-1">
-                        <span className="inline-flex h-4.5 w-4.5 sm:h-5 sm:w-5 items-center justify-center rounded-full bg-[#FDE68A] text-[10px] sm:text-[11px] font-black text-[#120d02]">
+                    <div className="inline-flex items-center gap-2 sm:gap-2.5 rounded-full border border-amber-300/35 bg-amber-400/[0.09] px-3.5 sm:px-4.5 py-1.5 text-[13px] sm:text-[18px] font-black text-white tracking-wide shadow-[0_6px_20px_rgba(0,0,0,0.35)]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-[#FDE68A] text-[11px] sm:text-[13px] font-black text-[#120d02]">
                           1
                         </span>
                         <span>挑卡</span>
                       </span>
-                      <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-amber-300/70 shrink-0" />
-                      <span className="inline-flex items-center gap-1">
-                        <span className="inline-flex h-4.5 w-4.5 sm:h-5 sm:w-5 items-center justify-center rounded-full bg-[#FDE68A] text-[10px] sm:text-[11px] font-black text-[#120d02]">
+                      <ChevronRight className="h-4 w-4 sm:h-4.5 sm:w-4.5 text-amber-300/75 shrink-0" />
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-[#FDE68A] text-[11px] sm:text-[13px] font-black text-[#120d02]">
                           2
                         </span>
                         <span>選預算</span>
                       </span>
-                      <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-amber-300/70 shrink-0" />
-                      <span className="inline-flex items-center gap-1 text-[#FDE68A]">
-                        <span className="inline-flex h-4.5 w-4.5 sm:h-5 sm:w-5 items-center justify-center rounded-full bg-[#FDE68A] text-[10px] sm:text-[11px] font-black text-[#120d02]">
+                      <ChevronRight className="h-4 w-4 sm:h-4.5 sm:w-4.5 text-amber-300/75 shrink-0" />
+                      <span className="inline-flex items-center gap-1.5 text-[#FDE68A]">
+                        <span className="inline-flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-[#FDE68A] text-[11px] sm:text-[13px] font-black text-[#120d02]">
                           3
                         </span>
                         <span>開抽</span>

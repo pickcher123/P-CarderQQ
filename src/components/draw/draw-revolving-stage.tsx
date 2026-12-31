@@ -263,8 +263,8 @@ export function DrawRevolvingStage({
   };
 
   return (
-    <div className="relative flex flex-col items-center select-none">
-      {/* 焦點卡池主題舞台標題（保留充裕留白，避免壓迫下方卡包） */}
+    <div className="relative flex flex-col items-center select-none pt-0.5 sm:pt-1">
+      {/* 焦點卡池主題舞台標題（與下方鋁箔卡包保持乾淨間距，同時保留首屏完整展示） */}
       <div
         key={activePool.id}
         onClick={() => onOpenPool(activePool)}
@@ -276,7 +276,7 @@ export function DrawRevolvingStage({
             onOpenPool(activePool);
           }
         }}
-        className="relative z-30 w-full max-w-2xl px-4 pt-0.5 pb-2 sm:pb-2.5 flex flex-col items-center text-center cursor-pointer group animate-in fade-in duration-300"
+        className="relative z-30 w-full max-w-2xl px-4 pt-0 pb-4 sm:pb-6 flex flex-col items-center text-center cursor-pointer group animate-in fade-in duration-300"
       >
         {/* 頂部細緻系列標籤 */}
         <div className="inline-flex items-center gap-1.5 px-3.5 py-0.5 rounded-full bg-[#0a0f1c]/90 border border-white/[0.1] mb-1.5">
@@ -296,9 +296,9 @@ export function DrawRevolvingStage({
         </div>
       </div>
 
-      {/* 3D 旋轉門舞台（精準收斂高度，桌機 1280×800 首屏完整容納不超出一屏） */}
+      {/* 3D 旋轉門舞台（適度放大焦點卡包與舞台高度，呈現更有份量的鋁箔卡包展示） */}
       <div
-        className="relative w-full max-w-[900px] h-[300px] sm:h-[388px] flex items-center justify-center overflow-x-clip overflow-y-visible"
+        className="relative w-full max-w-[1040px] h-[340px] sm:h-[435px] flex items-center justify-center overflow-x-clip overflow-y-visible"
         style={{ perspective: '1300px' }}
         onTouchStart={(e) => {
           touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -373,12 +373,12 @@ export function DrawRevolvingStage({
               offset === 0
                 ? '0%'
                 : offset === -1
-                ? '-92%'
+                ? '-96%'
                 : offset === 1
-                ? '92%'
+                ? '96%'
                 : offset === -2
-                ? '-164%'
-                : '164%';
+                ? '-172%'
+                : '172%';
             const scale = offset === 0 ? 1 : absOffset === 1 ? 0.77 : 0.58;
             const rotateY = offset === 0 ? 0 : offset < 0 ? 26 : -26;
             const opacity = offset === 0 ? 1 : absOffset === 1 ? 0.68 : 0.28;
@@ -410,7 +410,7 @@ export function DrawRevolvingStage({
                 }}
                 className={cn(
                   'absolute transition-[transform,opacity] duration-300 ease-out-expo will-change-transform cursor-pointer focus:outline-none group',
-                  isCenter ? 'w-[168px] sm:w-[204px]' : 'w-[158px] sm:w-[192px] brightness-[0.78] [@media(hover:hover)]:hover:brightness-95'
+                  isCenter ? 'w-[196px] sm:w-[244px]' : 'w-[184px] sm:w-[230px] brightness-[0.78] [@media(hover:hover)]:hover:brightness-95'
                 )}
               >
                 {/* 焦點／精選卡包背後柔和光暈（往外擴散 -inset-6/-inset-8，讓卡包四週透出淡淡金光） */}
