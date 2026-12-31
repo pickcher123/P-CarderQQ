@@ -395,21 +395,14 @@ export function InteractiveHonorAtlas({
                     transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                     className="space-y-4 sm:space-y-5"
                   >
-                    {/* 第一列：徽章與階級標題（左）＋ 晉級進度條（右） */}
+                    {/* 第一列：階級標題（左，改以香檳金垂直光條為視覺錨點，不與下方天梯重複徽章）＋ 晉級進度條（右） */}
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
-                      {/* 左側：階級徽章 ＋ 名稱與狀態膠囊 */}
-                      <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
-                        <div
-                          className={cn(
-                            "w-14 h-14 sm:w-[74px] sm:h-[74px] rounded-2xl flex items-center justify-center border-2 bg-[#0a0f1c] shrink-0 relative",
-                            activeTier.borderColor
-                          )}
-                          style={{ boxShadow: `0 0 24px ${activeTier.glowColor}` }}
-                        >
-                          <div className="w-full h-full rounded-[14px] overflow-hidden">
-                            <ActiveIcon className="w-full h-full object-cover scale-[1.06]" />
-                          </div>
-                        </div>
+                      {/* 左側：香檳金光條 ＋ 名稱、英文副標與狀態膠囊 */}
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <span
+                          aria-hidden="true"
+                          className="w-[3.5px] h-11 sm:h-12 rounded-full bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-amber-700 shrink-0 shadow-[0_0_14px_rgba(253,230,138,0.4)]"
+                        />
 
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">

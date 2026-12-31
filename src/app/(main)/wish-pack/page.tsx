@@ -201,25 +201,13 @@ function WishPackSniperPageContent() {
   const [redeemableOnly, setRedeemableOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
-  const [currentPage, setCurrentPage] = useState(1);
-  // 依螢幕欄數固定每頁精準顯示「兩行卡片」（手機 2×2=4 張、筆電 3×2=6 張、桌機 4×2=8 張）
-  const [pageSize, setPageSize] = useState<number>(8);
-  const [wallDragX, setWallDragX] = useState(0);
+  // 漸進式捲動載入：初回只渲染 12 張（兼顧首屏速度與桌機立刻可捲動提示），捲到底部自動無縫補載下一批 12 張
+  const INITIAL_VISIBLE_COUNT = 12;
+  const LOAD_MORE_STEP = 12;
+  const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_COUNT);
   const cardWallRef = useRef<HTMLDivElement | null>(null);
-  const wallTouchRef = useRef<{ startX: number; startY: number; swiped: boolean } | null>(null);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const syncCols = () => {
-      const w = window.innerWidth;
-      if (w >= 1280) setPageSize(8); // xl: 4 cols × 2 rows
-      else if (w >= 640) setPageSize(6); // sm~lg: 3 cols × 2 rows
-      else setPageSize(4); // mobile: 2 cols × 2 rows
-    };
-    syncCols();
-    window.addEventListener('resize', syncCols);
-    return () => window.removeEventListener('resize', syncCols);
-  }, []);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
 
   // === 彈窗與互動狀態 ===
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
@@ -795,60 +783,44 @@ function WishPackSniperPageContent() {
     }
   }, [probDraft, selectedCards, sharedAvg, rtpConfig, activeDifficulty]);
 
-  // 切換篩選條件或模式時自動回到第 1 頁
+  // 切換篩選條件或模式時重設顯示張數，並將桌機滾輪捲回最頂部
   useEffect(() => {
-    setCurrentPage(1);
-  }, [sportFilter, otherSubFilter, playMode, tierFilter, redeemableOnly, searchQuery, sortOrder, pageSize]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredCards.length / pageSize));
-  const safePage = Math.min(currentPage, totalPages);
-
-  const paginatedCards = useMemo(() => {
-    const start = (safePage - 1) * pageSize;
-    return filteredCards.slice(start, start + pageSize);
-  }, [filteredCards, safePage, pageSize]);
-
-  const goToPage = useCallback(
-    (nextPage: number) => {
-      const clamped = Math.max(1, Math.min(totalPages, nextPage));
-      setCurrentPage(clamped);
-    },
-    [totalPages]
-  );
-
-  // 桌機鍵盤左右方向鍵快速翻頁（輸入框與彈窗開啟時自動停用，避免干擾）
-  useEffect(() => {
-    if (typeof window === 'undefined' || totalPages <= 1) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (openingModalOpen || detailCard || showGuideModal || showPresetsModal || poolPreviewTier || redeemConfirmCard) {
-        return;
-      }
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === 'ArrowRight' && safePage < totalPages) {
-        goToPage(safePage + 1);
-      } else if (e.key === 'ArrowLeft' && safePage > 1) {
-        goToPage(safePage - 1);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [totalPages, safePage, goToPage, openingModalOpen, detailCard, showGuideModal, showPresetsModal, poolPreviewTier, redeemConfirmCard]);
-
-  // 產生精簡分頁頁碼（最多顯示 5 個頁碼＋省略號）
-  const pageNumbers = useMemo(() => {
-    if (totalPages <= 5) {
-      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    setVisibleCount(INITIAL_VISIBLE_COUNT);
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
     }
-    const pages: Array<number | 'ellipsis'> = [1];
-    const start = Math.max(2, safePage - 1);
-    const end = Math.min(totalPages - 1, safePage + 1);
-    if (start > 2) pages.push('ellipsis');
-    for (let p = start; p <= end; p++) pages.push(p);
-    if (end < totalPages - 1) pages.push('ellipsis');
-    pages.push(totalPages);
-    return pages;
-  }, [totalPages, safePage]);
+  }, [sportFilter, otherSubFilter, playMode, tierFilter, redeemableOnly, searchQuery, sortOrder]);
+
+  const visibleCards = useMemo(() => {
+    return filteredCards.slice(0, visibleCount);
+  }, [filteredCards, visibleCount]);
+
+  const hasMoreCards = visibleCount < filteredCards.length;
+
+  // 捲動到底部時自動無縫補載下一批卡片（桌機監聽內層滾輪容器，手機監聽全頁視窗，避免雙重滾輪）
+  useEffect(() => {
+    if (!hasMoreCards || typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    const sentinel = loadMoreSentinelRef.current;
+    if (!sentinel) return;
+    const isDesktop = window.innerWidth >= 1024;
+    const rootEl = isDesktop ? scrollContainerRef.current : null;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleCount((prev) => Math.min(filteredCards.length, prev + LOAD_MORE_STEP));
+        }
+      },
+      {
+        root: rootEl,
+        rootMargin: isDesktop ? '220px 0px' : '340px 0px',
+        threshold: 0.01,
+      }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreCards, filteredCards.length, visibleCount]);
 
   // === 核心選卡動作（新手預設單卡直接切換零負擔；開啟多卡混搭或雙卡 PK 可自由選 1～10 張）===
   const handleSelectCard = useCallback(
@@ -1607,7 +1579,7 @@ function WishPackSniperPageContent() {
     ];
 
     return (
-      <div className="space-y-2.5">
+      <div className="flex-1 flex flex-col gap-2.5">
         {/* 多卡 / PK 模式才顯示容量列，單卡新手模式直接從目標卡大圖開始（零冗餘標題！） */}
         {(isDuel || multiPickMode || selectedCards.length > 1) && (
           <div className="space-y-1.5">
@@ -2374,7 +2346,7 @@ function WishPackSniperPageContent() {
         </div>
 
         {/* 4. 去框雙欄極簡功能列（左：多卡選項開關 ｜ 右：自訂金額／機率展開） */}
-        <div className="pt-2.5 border-t border-white/[0.08]">
+        <div className="mt-auto pt-2.5 border-t border-white/[0.08]">
           {!isDuel ? (
             <div className="grid grid-cols-2 divide-x divide-white/[0.08]">
               <button
@@ -2532,10 +2504,10 @@ function WishPackSniperPageContent() {
       )}
 
       <div className="mx-auto max-w-[1220px] px-3 sm:px-6 pt-5 sm:pt-8 lg:pt-10">
-        {/* === 主工作台：左（標題＋篩選＋4×2 卡牆）｜右（模式選擇＋操作台一體整合）=== */}
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_410px] gap-4 xl:gap-6 items-start">
+        {/* === 主工作台：左（標題＋篩選＋滾動卡牆）｜右（模式選擇＋操作台一體整合，左右底邊精準對齊）=== */}
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_410px] gap-4 xl:gap-6 items-start lg:items-stretch">
           {/* 左側：標題＋篩選＋乾淨卡牆 */}
-          <div ref={cardWallRef} className="min-w-0 space-y-3">
+          <div ref={cardWallRef} className="min-w-0 flex flex-col gap-3">
             {/* 左側標題列（手機版一併呈現模式切換與說明；桌機版模式切換整合至右側操作台頂部） */}
             <div className="flex flex-col gap-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -2657,8 +2629,8 @@ function WishPackSniperPageContent() {
               </div>
             </div>
 
-            {/* 左側一體化曜石展櫃：篩選列 ＋ 4×2 球卡 ＋ 分頁整合為同一區塊，底邊與右側操作台切齊 */}
-            <div className="relative rounded-2xl border border-white/[0.09] bg-[#0a0f1c] p-3 sm:p-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.88)] space-y-2.5">
+            {/* 左側一體化曜石展櫃：篩選列 ＋ 滾動球卡整合為同一區塊，底邊與右側操作台精準切齊 */}
+            <div className="relative flex-1 flex flex-col rounded-2xl border border-white/[0.09] bg-[#0a0f1c] p-3 sm:p-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.88)] space-y-2.5">
               <div className="pointer-events-none absolute inset-x-10 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/55 to-transparent" />
 
               {/* 極簡整合篩選列：球種 ＋ 價位粒 ＋ 搜尋 */}
@@ -2790,18 +2762,18 @@ function WishPackSniperPageContent() {
                 )}
               </div>
 
-              {/* 卡片網格（每頁嚴格 2 行：手機 2×2=4 張 / 桌機 4×2=8 張，內嵌於曜石展櫃，整體底邊切齊右側操作台） */}
+              {/* 卡片網格：電腦版固定與右側控制台等高並啟用內層香檳金滾輪；手機版順頁自然滑動，捲底自動無縫載入 */}
               {loading ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
-                  {Array.from({ length: pageSize }).map((_, i) => (
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 lg:h-[420px] xl:h-[440px] overflow-hidden">
+                  {Array.from({ length: 8 }).map((_, i) => (
                     <div
                       key={i}
-                      className="aspect-[4/5] lg:aspect-auto lg:h-[173px] rounded-xl border border-white/[0.06] bg-white/[0.03] animate-pulse"
+                      className="aspect-[4/5] lg:aspect-auto lg:h-[188px] rounded-xl border border-white/[0.06] bg-white/[0.03] animate-pulse"
                     />
                   ))}
                 </div>
               ) : filteredCards.length === 0 ? (
-                <div className="py-16 text-center space-y-2">
+                <div className="py-16 lg:h-[420px] xl:h-[440px] flex flex-col items-center justify-center text-center space-y-2">
                   <Sparkles className="mx-auto h-8 w-8 text-slate-600" />
                   <div className="text-sm font-bold text-slate-300">目前篩選條件下沒有符合的現貨卡片</div>
                   <button
@@ -2817,51 +2789,13 @@ function WishPackSniperPageContent() {
                   </button>
                 </div>
               ) : (
-                <>
+                <div className="relative flex-1 lg:min-h-[416px] xl:min-h-[432px]">
                 <div
-                  onTouchStart={(e) => {
-                    if (totalPages <= 1 || e.touches.length !== 1) return;
-                    const t = e.touches[0];
-                    wallTouchRef.current = { startX: t.clientX, startY: t.clientY, swiped: false };
-                  }}
-                  onTouchMove={(e) => {
-                    const st = wallTouchRef.current;
-                    if (!st || totalPages <= 1 || e.touches.length !== 1) return;
-                    const dx = e.touches[0].clientX - st.startX;
-                    const dy = e.touches[0].clientY - st.startY;
-                    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
-                      st.swiped = true;
-                      setWallDragX(Math.max(-40, Math.min(40, dx * 0.35)));
-                    }
-                  }}
-                  onTouchEnd={(e) => {
-                    const st = wallTouchRef.current;
-                    setWallDragX(0);
-                    if (!st || totalPages <= 1) return;
-                    const touch = e.changedTouches[0];
-                    if (touch) {
-                      const dx = touch.clientX - st.startX;
-                      const dy = touch.clientY - st.startY;
-                      if (Math.abs(dx) >= 38 && Math.abs(dx) > Math.abs(dy)) {
-                        st.swiped = true;
-                        if (dx < 0 && safePage < totalPages) {
-                          goToPage(safePage + 1);
-                        } else if (dx > 0 && safePage > 1) {
-                          goToPage(safePage - 1);
-                        }
-                      }
-                    }
-                  }}
-                  onTouchCancel={() => {
-                    setWallDragX(0);
-                    wallTouchRef.current = null;
-                  }}
-                  style={wallDragX !== 0 ? { transform: `translateX(${wallDragX}px)` } : undefined}
-                  className={`grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 touch-pan-y ${
-                    wallDragX === 0 ? 'transition-transform duration-200 ease-out' : 'transition-none'
-                  }`}
+                  ref={scrollContainerRef}
+                  className="lg:absolute lg:inset-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1.5 pb-2"
                 >
-                  {paginatedCards.map((card) => {
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
+                  {visibleCards.map((card) => {
                     const selectedIdx = selectedIds.indexOf(card.id);
                     const isSelected = selectedIdx >= 0;
                     const isReservedByOther = isReservationActive(card.reservedUntil) && !card.reservedByMe;
@@ -2873,10 +2807,6 @@ function WishPackSniperPageContent() {
                         role="button"
                         tabIndex={0}
                         onClick={() => {
-                          if (wallTouchRef.current?.swiped) {
-                            wallTouchRef.current = null;
-                            return;
-                          }
                           handleSelectCard(card, false);
                         }}
                         onKeyDown={(e) => {
@@ -2993,54 +2923,33 @@ function WishPackSniperPageContent() {
                   })}
                 </div>
 
-                {/* 內嵌置中分頁列 */}
-                {totalPages > 1 && (
-                  <div className="flex items-center justify-center gap-1.5 pt-2.5 border-t border-white/[0.07]">
+                {/* 自動補載哨兵＋底部狀態列 */}
+                <div ref={loadMoreSentinelRef} className="pt-3 pb-1 flex items-center justify-center">
+                  {hasMoreCards ? (
                     <button
                       type="button"
-                      disabled={safePage <= 1}
-                      onClick={() => goToPage(safePage - 1)}
-                      className="inline-flex h-8 items-center gap-1 rounded-full border border-white/[0.09] bg-white/[0.03] px-3 text-xs font-bold text-slate-200 [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.96] disabled:opacity-30 disabled:cursor-not-allowed transition-[transform,border-color,color] duration-150 ease-[var(--ease-out)] cursor-pointer"
+                      onClick={() =>
+                        setVisibleCount((prev) => Math.min(filteredCards.length, prev + LOAD_MORE_STEP))
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/[0.07] px-3.5 py-1.5 text-[11px] font-bold text-[#FDE68A] hover:bg-amber-400/[0.14] transition cursor-pointer tabular-nums"
                     >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">上一頁</span>
+                      <span>顯示更多卡片（還有 {filteredCards.length - visibleCount} 張）</span>
                     </button>
-
-                    <div className="flex items-center gap-1">
-                      {pageNumbers.map((item, idx) =>
-                        item === 'ellipsis' ? (
-                          <span key={`el-${idx}`} className="px-1 text-xs text-slate-500">
-                            …
-                          </span>
-                        ) : (
-                          <button
-                            key={item}
-                            type="button"
-                            onClick={() => goToPage(item)}
-                            className={`h-8 min-w-8 rounded-full px-2 text-xs font-black font-numbers active:scale-[0.94] transition-[transform,border-color,background-color,color] duration-150 ease-[var(--ease-out)] cursor-pointer ${
-                              item === safePage
-                                ? 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] shadow-sm'
-                                : 'border border-white/[0.08] bg-white/[0.03] text-slate-300 [@media(hover:hover)]:hover:border-amber-300/40 [@media(hover:hover)]:hover:text-[#FDE68A]'
-                            }`}
-                          >
-                            {item}
-                          </button>
-                        )
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={safePage >= totalPages}
-                      onClick={() => goToPage(safePage + 1)}
-                      className="inline-flex h-8 items-center gap-1 rounded-full border border-amber-300/40 bg-amber-400/10 px-3 text-xs font-black text-[#FDE68A] [@media(hover:hover)]:hover:bg-amber-400/20 active:scale-[0.96] disabled:opacity-30 disabled:cursor-not-allowed transition-[transform,background-color] duration-150 ease-[var(--ease-out)] cursor-pointer"
-                    >
-                      <span className="hidden sm:inline">下一頁</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  ) : filteredCards.length > 8 ? (
+                    <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                      已顯示全部 {filteredCards.length} 張現貨卡片
+                    </span>
+                  ) : null}
+                </div>
+                </div>
+                {/* 電腦版底部柔和漸層遮罩，自然暗示向下滾動還有更多球卡 */}
+                {filteredCards.length > 8 && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none hidden lg:block absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-[#0a0f1c] via-[#0a0f1c]/75 to-transparent"
+                  />
                 )}
-                </>
+                </div>
               )}
             </div>
           </div>
