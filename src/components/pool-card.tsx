@@ -1239,10 +1239,21 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 document.body
             )}
             
+            {desktopHorizontal && (
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-2 rounded-[26px] sm:rounded-[34px] blur-2xl opacity-75"
+                    style={{
+                        background:
+                            'radial-gradient(ellipse 92% 88% at 50% 50%, rgba(253,230,138,0.14) 0%, rgba(245,158,11,0.06) 55%, transparent 82%)',
+                    }}
+                />
+            )}
+
             <div className={cn(
                 "relative w-full flex flex-col justify-between transition-[transform,border-color,box-shadow] duration-300 group select-none overflow-hidden rounded-2xl sm:rounded-3xl",
                 desktopHorizontal
-                    ? "bg-[#0a0f1c]/70 backdrop-blur-xl border border-white/[0.1] shadow-[0_24px_64px_rgba(0,0,0,0.75)]"
+                    ? "bg-[#080c17]/90 backdrop-blur-2xl border border-amber-300/35 shadow-[inset_0_1px_0_rgba(253,230,138,0.24),0_28px_80px_rgba(0,0,0,0.9),0_0_28px_rgba(253,230,138,0.16),0_0_64px_rgba(245,158,11,0.08)]"
                     : "bg-[#0a0f1c] hover:-translate-y-1 border border-amber-300/35 hover:border-amber-300/70 shadow-[0_20px_52px_rgba(0,0,0,0.85),0_0_24px_rgba(253,230,138,0.12)] hover:shadow-[0_26px_60px_rgba(0,0,0,0.92),0_0_32px_rgba(253,230,138,0.22)]"
             )}>
                 {/* ================= 1. 頂部精品光線邊條與標題列 ================= */}
@@ -1343,10 +1354,73 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 {/* ================= 2. 卡包袋身主體 (BOOSTER PACK MAIN BODY) ================= */}
                 <div className={cn(
                     "relative w-full p-3 sm:p-5 flex flex-col justify-between transition-[border-color,box-shadow] duration-300 overflow-hidden",
-                    desktopHorizontal ? "bg-[#0a0f1c]/[0.96] lg:px-6 lg:py-4" : "bg-[#0a0f1c]",
+                    desktopHorizontal ? "bg-[#080c17] lg:px-6 lg:py-5" : "bg-[#0a0f1c]",
                     isLastChance && "shadow-[inset_0_0_28px_rgba(245,158,11,0.12)]"
                 )}>
-                    {/* 僅於列表卡片模式顯示卡包鋁箔拉絲與浮水印；詳情頁橫向大視窗改為純淨星空玻璃舞台 */}
+                    {/* 詳情頁橫向大視窗：博物館級暗黑曜石 × 香檳金奢華展示櫃背景系統（純 CSS 漸層＋極細金工框線，零卡頓） */}
+                    {desktopHorizontal && (
+                        <div className="absolute inset-0 pointer-events-none overflow-hidden z-0" aria-hidden="true">
+                            {/* 1. 曜石定向光影基底：左側卡片展台微幅提亮、邊緣沉入深黑曜石 */}
+                            <div
+                                className="absolute inset-0"
+                                style={{
+                                    background:
+                                        'radial-gradient(ellipse 85% 88% at 27% 46%, #162038 0%, #0d1426 44%, #070b15 100%)',
+                                }}
+                            />
+
+                            {/* 2. 精密斜向拉絲香檳金屬微紋理（搭配徑向遮罩，呈現高定腕錶盤般的細膩反光） */}
+                            <div
+                                className="absolute inset-0 opacity-90"
+                                style={{
+                                    backgroundImage:
+                                        'repeating-linear-gradient(135deg, rgba(253,230,138,0.032) 0px, rgba(253,230,138,0.032) 1px, transparent 1px, transparent 18px), repeating-linear-gradient(45deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 36px)',
+                                    maskImage: 'radial-gradient(ellipse 85% 80% at 50% 42%, black 20%, transparent 100%)',
+                                    WebkitMaskImage: 'radial-gradient(ellipse 85% 80% at 50% 42%, black 20%, transparent 100%)',
+                                }}
+                            />
+
+                            {/* 3. 展櫃頂部香檳金聚光錐（從上方柔打向左側大獎卡展台） */}
+                            <div
+                                className="absolute inset-0"
+                                style={{
+                                    background:
+                                        'radial-gradient(ellipse 52% 62% at 27% 12%, rgba(253,230,138,0.14) 0%, rgba(245,158,11,0.045) 45%, transparent 74%), radial-gradient(ellipse 38% 42% at 88% 8%, rgba(253,230,138,0.065) 0%, transparent 70%)',
+                                }}
+                            />
+
+                            {/* 4. 展台底部極克制的地平反光弧線（強化左側球卡浮空立體感） */}
+                            <div
+                                className="hidden lg:block absolute left-[27%] bottom-[13%] -translate-x-1/2 w-[300px] h-[44px] rounded-full"
+                                style={{
+                                    background:
+                                        'radial-gradient(ellipse at center, rgba(253,230,138,0.16) 0%, rgba(253,230,138,0.04) 52%, transparent 76%)',
+                                }}
+                            />
+                            <div className="hidden lg:block absolute left-[27%] bottom-[16%] -translate-x-1/2 w-[230px] h-[18px] rounded-[100%] border border-amber-300/[0.16] opacity-80" />
+
+                            {/* 5. 低調壓紋 P+CARDER 金庫暗紋浮水印 */}
+                            <div className="hidden lg:flex absolute left-[27%] top-[52%] -translate-x-1/2 -translate-y-1/2 flex-col items-center select-none opacity-[0.045]">
+                                <span className="font-brand text-5xl font-black tracking-[0.26em] text-[#FDE68A] whitespace-nowrap">
+                                    P+CARDER
+                                </span>
+                                <span className="font-mono text-[9px] font-bold tracking-[0.55em] text-amber-200 mt-1">
+                                    VAULT EDITION
+                                </span>
+                            </div>
+
+                            {/* 6. 四角精密 1px 香檳金工角標 */}
+                            <span className="absolute top-3.5 left-3.5 w-4 h-4 border-t border-l border-amber-300/35 rounded-tl-[4px]" />
+                            <span className="absolute top-3.5 right-3.5 w-4 h-4 border-t border-r border-amber-300/35 rounded-tr-[4px]" />
+                            <span className="absolute bottom-3.5 left-3.5 w-4 h-4 border-b border-l border-amber-300/35 rounded-bl-[4px]" />
+                            <span className="absolute bottom-3.5 right-3.5 w-4 h-4 border-b border-r border-amber-300/35 rounded-br-[4px]" />
+
+                            {/* 7. 內縮暗角景深框 */}
+                            <div className="absolute inset-0 shadow-[inset_0_0_96px_rgba(0,0,0,0.68)]" />
+                        </div>
+                    )}
+
+                    {/* 僅於列表卡片模式顯示卡包鋁箔拉絲與浮水印 */}
                     {!desktopHorizontal && (
                     <>
                     {/* 卡包左右兩側溫潤柔和高光 (Soft Metallic Cushion Highlights) */}
@@ -1755,6 +1829,15 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                     return (
                                                         <div className="w-full flex flex-col items-center justify-center gap-2 py-1">
                                                             <div className="relative w-[160px] sm:w-[180px] aspect-[3/4] flex items-center justify-center">
+                                                                {/* 卡片背後柔焦香檳光暈，讓評級盒浮於黑曜石展台之上 */}
+                                                                <div
+                                                                    aria-hidden="true"
+                                                                    className="pointer-events-none absolute -inset-6 rounded-full"
+                                                                    style={{
+                                                                        background:
+                                                                            'radial-gradient(ellipse at center, rgba(253,230,138,0.16) 0%, rgba(245,158,11,0.05) 45%, transparent 72%)',
+                                                                    }}
+                                                                />
                                                                 {single.isPoints ? (
                                                                     <RandomPlayerCard
                                                                         rarity={single.rarity}
@@ -2231,7 +2314,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                 </div>
 
                 <div className={cn(
-                    desktopHorizontal && "lg:col-span-6 lg:flex lg:flex-col lg:justify-center lg:pl-7 lg:border-l lg:border-white/[0.07] lg:py-2 lg:space-y-4"
+                    desktopHorizontal && "lg:col-span-6 lg:flex lg:flex-col lg:justify-center lg:px-6 lg:py-5 lg:rounded-2xl lg:bg-[#050811]/55 lg:backdrop-blur-md lg:border lg:border-white/[0.07] lg:shadow-[inset_0_1px_0_rgba(253,230,138,0.1),0_12px_36px_rgba(0,0,0,0.45)] lg:space-y-4"
                 )}>
                         {desktopHorizontal && (
                             <div className="hidden lg:flex items-center justify-between pb-2.5 border-b border-white/[0.07]">
