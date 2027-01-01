@@ -86,7 +86,7 @@ function HorizontalCardTrack({
           type="button"
           onClick={() => scrollByStep(-1)}
           aria-label="向左滑動"
-          className="hidden md:flex absolute left-2 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border border-white/[0.14] border-t-white/[0.22] bg-gradient-to-b from-[#172138] to-[#0a0f1c] text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.85)] [@media(hover:hover)]:hover:border-amber-300/70 active:scale-[0.93] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] cursor-pointer"
+          className="hidden md:flex absolute left-2 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border border-white/[0.14] border-t-white/[0.22] bg-gradient-to-b from-[#172138] to-[#0a0f1c] text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.85)] [@media(hover:hover)]:hover:border-amber-300/70 active:scale-[0.93] transition-[transform,border-color] duration-150 ease-out-expo cursor-pointer"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
@@ -105,7 +105,7 @@ function HorizontalCardTrack({
           type="button"
           onClick={() => scrollByStep(1)}
           aria-label="向右滑動"
-          className="hidden md:flex absolute right-2 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border border-white/[0.14] border-t-white/[0.22] bg-gradient-to-b from-[#172138] to-[#0a0f1c] text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.85)] [@media(hover:hover)]:hover:border-amber-300/70 active:scale-[0.93] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] cursor-pointer"
+          className="hidden md:flex absolute right-2 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full border border-white/[0.14] border-t-white/[0.22] bg-gradient-to-b from-[#172138] to-[#0a0f1c] text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.85)] [@media(hover:hover)]:hover:border-amber-300/70 active:scale-[0.93] transition-[transform,border-color] duration-150 ease-out-expo cursor-pointer"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
@@ -169,14 +169,14 @@ export function HomeBigWinsShowcase() {
           <div className="relative mt-1 inline-grid grid-cols-2 rounded-full bg-[#060912] p-1 border border-white/[0.09] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.05)]">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_14px_rgba(251,191,36,0.3)] transition-transform duration-200 ease-[var(--ease-out)]"
+              className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_14px_rgba(251,191,36,0.3)] transition-transform duration-200 ease-out-expo"
               style={{ transform: activeTab === 'godpack' ? 'translateX(100%)' : 'translateX(0%)' }}
             />
             <button
               type="button"
               onClick={() => setActiveTab('wish')}
               className={cn(
-                'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-4 sm:px-5 py-1.5 text-xs sm:text-sm font-black transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] cursor-pointer whitespace-nowrap',
+                'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-4 sm:px-5 py-1.5 text-xs sm:text-sm font-black transition-[color,transform] duration-150 ease-out-expo active:scale-[0.97] cursor-pointer whitespace-nowrap',
                 activeTab === 'wish'
                   ? 'text-[#1a1103]'
                   : 'text-slate-300 [@media(hover:hover)]:hover:text-white'
@@ -200,7 +200,7 @@ export function HomeBigWinsShowcase() {
               type="button"
               onClick={() => setActiveTab('godpack')}
               className={cn(
-                'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-4 sm:px-5 py-1.5 text-xs sm:text-sm font-black transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] cursor-pointer whitespace-nowrap',
+                'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-4 sm:px-5 py-1.5 text-xs sm:text-sm font-black transition-[color,transform] duration-150 ease-out-expo active:scale-[0.97] cursor-pointer whitespace-nowrap',
                 activeTab === 'godpack'
                   ? 'text-[#1a1103]'
                   : 'text-slate-300 [@media(hover:hover)]:hover:text-white'
@@ -252,7 +252,7 @@ export function HomeBigWinsShowcase() {
                     type="button"
                     onClick={() => setSelectedWish(item)}
                     className={cn(
-                      'group relative flex flex-col text-left w-[244px] sm:w-[260px] lg:w-[272px] shrink-0 snap-start rounded-2xl border bg-[#0a0f1c]/95 p-3 transition-[transform,border-color,box-shadow] duration-200 ease-[var(--ease-out)] active:scale-[0.98] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.65)]',
+                      'group relative flex flex-col text-left w-[244px] sm:w-[260px] lg:w-[272px] shrink-0 snap-start rounded-2xl border bg-[#0a0f1c]/95 p-3 transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.98] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.65)]',
                       isUltraHit
                         ? 'border-amber-300/45 [@media(hover:hover)]:hover:border-amber-300/80'
                         : 'border-white/[0.09] [@media(hover:hover)]:hover:border-amber-300/45'
@@ -283,7 +283,7 @@ export function HomeBigWinsShowcase() {
                             alt={item.prize}
                             fill
                             sizes="(max-width: 768px) 240px, 280px"
-                            className="object-contain drop-shadow-[0_14px_22px_rgba(0,0,0,0.82)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:scale-[1.035]"
+                            className="object-contain drop-shadow-[0_14px_22px_rgba(0,0,0,0.82)] transition-transform duration-200 ease-out-expo [@media(hover:hover)]:group-hover:scale-[1.035]"
                           />
                         ) : (
                           <Sparkles className="w-8 h-8 text-amber-300/30" />
@@ -413,7 +413,7 @@ export function HomeBigWinsShowcase() {
                     type="button"
                     onClick={() => setSelectedGodPack(item)}
                     className={cn(
-                      'group relative flex flex-col text-left w-[244px] sm:w-[260px] lg:w-[272px] shrink-0 snap-start rounded-2xl border bg-[#0a0f1c]/95 p-3 transition-[transform,border-color,box-shadow] duration-200 ease-[var(--ease-out)] active:scale-[0.98] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.65)]',
+                      'group relative flex flex-col text-left w-[244px] sm:w-[260px] lg:w-[272px] shrink-0 snap-start rounded-2xl border bg-[#0a0f1c]/95 p-3 transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.98] [@media(hover:hover)]:hover:-translate-y-0.5 cursor-pointer overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_14px_38px_rgba(0,0,0,0.65)]',
                       item.isSealed
                         ? 'border-amber-300/40 [@media(hover:hover)]:hover:border-amber-300/75'
                         : 'border-white/[0.09] [@media(hover:hover)]:hover:border-amber-300/55'
@@ -492,7 +492,7 @@ export function HomeBigWinsShowcase() {
                               alt={item.prize}
                               fill
                               sizes="(max-width: 768px) 230px, 260px"
-                              className="object-contain drop-shadow-[0_14px_22px_rgba(0,0,0,0.82)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:scale-[1.035]"
+                              className="object-contain drop-shadow-[0_14px_22px_rgba(0,0,0,0.82)] transition-transform duration-200 ease-out-expo [@media(hover:hover)]:group-hover:scale-[1.035]"
                             />
                           ) : (
                             <Trophy className="w-8 h-8 text-amber-300/30" />
@@ -550,7 +550,7 @@ export function HomeBigWinsShowcase() {
         <div className="mt-6 sm:mt-8 flex items-center justify-center">
           <Link
             href={activeTab === 'wish' ? '/wish-pack' : '/draw?mode=god-pack'}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#172139] to-[#0a0f1c] [@media(hover:hover)]:hover:border-amber-300/60 [@media(hover:hover)]:hover:from-amber-300/[0.14] px-6 text-xs sm:text-sm font-bold text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_18px_rgba(0,0,0,0.5)] active:scale-[0.96] transition-[transform,border-color,background-color] duration-150 ease-[var(--ease-out)]"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#172139] to-[#0a0f1c] [@media(hover:hover)]:hover:border-amber-300/60 [@media(hover:hover)]:hover:from-amber-300/[0.14] px-6 text-xs sm:text-sm font-bold text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_18px_rgba(0,0,0,0.5)] active:scale-[0.96] transition-[transform,border-color,background-color] duration-150 ease-out-expo"
           >
             <span>
               {activeTab === 'wish' ? '前往自選卡池・自訂機率拚爆擊' : '前往 GodPack 一番賞試手氣'}

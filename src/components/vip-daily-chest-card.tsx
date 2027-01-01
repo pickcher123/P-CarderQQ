@@ -257,7 +257,7 @@ function PrizePoolInspector({ tierId }: { tierId: VipChestTierId }) {
                 <div className="hidden sm:block w-16 h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
                   <div
                     className={cn(
-                      'h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]',
+                      'h-full rounded-full transition-[width] duration-300 ease-out-expo',
                       isGrand ? style.barColor : 'bg-white/30'
                     )}
                     style={{ width: `${Math.max(8, Math.min(100, r.weight * 2))}%` }}
@@ -377,7 +377,7 @@ export function VipDailyChestCard({
           <Link href="/login" onClick={onNavigate} className="shrink-0">
             <Button
               type="button"
-              className="w-full sm:w-auto h-9 px-4 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-xs active:scale-[0.97] transition-[transform,filter] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:brightness-105 cursor-pointer"
+              className="w-full sm:w-auto h-9 px-4 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-xs active:scale-[0.97] transition-[transform,filter] duration-150 ease-out-expo [@media(hover:hover)]:hover:brightness-105 cursor-pointer"
             >
               登入查看資格
             </Button>
@@ -395,7 +395,7 @@ export function VipDailyChestCard({
                 type="button"
                 onClick={() => setInspectedTier(tier.id)}
                 className={cn(
-                  'group relative overflow-hidden rounded-xl border p-3 text-left active:scale-[0.98] transition-[transform,border-color,background-color] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A]/70',
+                  'group relative overflow-hidden rounded-xl border p-3 text-left active:scale-[0.98] transition-[transform,border-color,background-color] duration-150 ease-out-expo cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A]/70',
                   isSelected
                     ? `${style.selectedBorder} ${style.selectedBg}`
                     : 'border-white/[0.08] bg-[#070b14]/75 [@media(hover:hover)]:hover:border-white/[0.18] [@media(hover:hover)]:hover:bg-white/[0.03]'
@@ -403,7 +403,7 @@ export function VipDailyChestCard({
               >
                 <div className={`absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r ${style.topLine} pointer-events-none`} />
                 <div className="flex items-center justify-between gap-2">
-                  <div className="transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:scale-105">
+                  <div className="transition-transform duration-200 ease-out-expo [@media(hover:hover)]:group-hover:scale-105">
                     <ChestTierEmblem tierId={tier.id} unlocked={isSelected} />
                   </div>
                   <span
@@ -533,7 +533,7 @@ export function VipDailyChestCard({
               type="button"
               disabled={opening}
               onClick={handleOpenChest}
-              className="w-full sm:w-auto h-9 px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-xs sm:text-sm shadow-[0_6px_18px_rgba(251,191,36,0.25)] [@media(hover:hover)]:hover:brightness-105 active:scale-[0.97] transition-[transform,filter] duration-150 ease-[var(--ease-out)] cursor-pointer gap-1.5"
+              className="w-full sm:w-auto h-9 px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-xs sm:text-sm shadow-[0_6px_18px_rgba(251,191,36,0.25)] [@media(hover:hover)]:hover:brightness-105 active:scale-[0.97] transition-[transform,filter] duration-150 ease-out-expo cursor-pointer gap-1.5"
             >
               {opening ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -546,7 +546,7 @@ export function VipDailyChestCard({
             <PurchasePointsDialog>
               <Button
                 type="button"
-                className="w-full sm:w-auto h-9 px-4 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-xs sm:text-sm [@media(hover:hover)]:hover:brightness-105 active:scale-[0.97] transition-[transform,filter] duration-150 ease-[var(--ease-out)] cursor-pointer gap-1.5"
+                className="w-full sm:w-auto h-9 px-4 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-xs sm:text-sm [@media(hover:hover)]:hover:brightness-105 active:scale-[0.97] transition-[transform,filter] duration-150 ease-out-expo cursor-pointer gap-1.5"
               >
                 <Gem className="w-4 h-4" />
                 <span>儲值解鎖寶箱</span>
@@ -579,7 +579,7 @@ export function VipDailyChestCard({
           </div>
           <div className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-amber-400 via-[#FDE68A] to-amber-300 transition-[width] duration-300 ease-[var(--ease-out)]"
+              className="h-full rounded-full bg-gradient-to-r from-amber-400 via-[#FDE68A] to-amber-300 transition-[width] duration-300 ease-out-expo"
               style={{ width: `${Math.max(deposit5Days > 0 ? 4 : 0, progressPct)}%` }}
             />
           </div>
@@ -611,7 +611,7 @@ export function VipDailyChestCard({
             <PurchasePointsDialog>
               <button
                 type="button"
-                className="shrink-0 rounded-lg bg-amber-400/15 [@media(hover:hover)]:hover:bg-amber-400/25 active:scale-[0.96] border border-amber-300/45 px-2.5 py-1 text-[10.5px] font-black text-[#FDE68A] cursor-pointer transition-[transform,background-color] duration-150 ease-[var(--ease-out)]"
+                className="shrink-0 rounded-lg bg-amber-400/15 [@media(hover:hover)]:hover:bg-amber-400/25 active:scale-[0.96] border border-amber-300/45 px-2.5 py-1 text-[10.5px] font-black text-[#FDE68A] cursor-pointer transition-[transform,background-color] duration-150 ease-out-expo"
               >
                 去使用
               </button>
@@ -650,7 +650,7 @@ export function VipDailyChestCard({
               type="button"
               onClick={() => setInspectedTier(tier.id)}
               className={cn(
-                'group relative overflow-hidden rounded-xl border p-3 text-left active:scale-[0.98] transition-[transform,border-color,background-color] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A]/70',
+                'group relative overflow-hidden rounded-xl border p-3 text-left active:scale-[0.98] transition-[transform,border-color,background-color] duration-150 ease-out-expo cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A]/70',
                 isInspected
                   ? `${style.selectedBorder} ${style.selectedBg}`
                   : isCurrentUnlocked
@@ -662,7 +662,7 @@ export function VipDailyChestCard({
               <div className={`absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r ${style.topLine} pointer-events-none`} />
 
               <div className="flex items-center justify-between gap-2">
-                <div className="transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:scale-105">
+                <div className="transition-transform duration-200 ease-out-expo [@media(hover:hover)]:group-hover:scale-105">
                   <ChestTierEmblem tierId={tier.id} unlocked={isCurrentUnlocked || isInspected} />
                 </div>
 

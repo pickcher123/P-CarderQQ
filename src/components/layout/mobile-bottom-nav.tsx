@@ -68,7 +68,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
       {/* 旗艦級純色曜石浮空膠囊導覽列（100% 不透明底座 × 香檳金環繞流光 × 滑動精密選中膠囊） */}
       <div
         className={cn(
-          "pointer-events-auto relative w-full rounded-[28px] transition-[max-width] duration-200 ease-[var(--ease-out)]",
+          "pointer-events-auto relative w-full rounded-[28px] transition-[max-width] duration-200 ease-out-expo",
           count <= 4 ? "max-w-[348px]" : "max-w-[404px]"
         )}
       >
@@ -111,7 +111,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
               <div aria-hidden="true" className="pointer-events-none absolute inset-0">
                 <div
                   className={cn(
-                    "relative h-full px-0.5 transition-[transform,opacity] duration-[240ms] ease-[var(--ease-out)]",
+                    "relative h-full px-0.5 transition-[transform,opacity] duration-200 ease-out-expo",
                     activeIdx >= 0 ? "opacity-100" : "opacity-0"
                   )}
                   style={{
@@ -143,7 +143,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
                     id={`mobile-nav-${link.id}`}
                     aria-current={isActive ? 'page' : undefined}
                     className={cn(
-                      "relative z-10 flex flex-col items-center justify-center rounded-[21px] py-1.5 px-1 transition-[transform,color] duration-150 ease-[var(--ease-out)] active:scale-[0.9] group select-none min-h-[50px] touch-manipulation",
+                      "relative z-10 flex flex-col items-center justify-center rounded-[21px] py-1.5 px-1 transition-[transform,color] duration-150 ease-out-expo active:scale-[0.9] group select-none min-h-[50px] touch-manipulation",
                       !isActive && "[@media(hover:hover)]:hover:text-slate-200"
                     )}
                   >
@@ -151,7 +151,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
                     <div className="relative z-10 flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6">
                       <Icon
                         className={cn(
-                          "w-[19px] h-[19px] sm:w-[20px] sm:h-[20px] transition-[transform,color,filter] duration-200 ease-[var(--ease-out)]",
+                          "w-[19px] h-[19px] sm:w-[20px] sm:h-[20px] transition-[transform,color,filter] duration-200 ease-out-expo",
                           isActive
                             ? "text-[#FDE68A] -translate-y-[1px] scale-[1.06] drop-shadow-[0_0_8px_rgba(253,230,138,0.48)]"
                             : "text-slate-400 [@media(hover:hover)]:group-hover:text-slate-200"

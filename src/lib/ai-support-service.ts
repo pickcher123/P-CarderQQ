@@ -2,6 +2,11 @@ import { GoogleGenAI } from '@google/genai';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
 import {
+  callRabiChatCompletion,
+  getGeminiApiKey,
+  getProviderPriority,
+} from '@/lib/rabi-ai';
+import {
   DEFAULT_SUPPORT_CONFIG,
   SupportFaqItem,
   SupportIntent,
@@ -15,6 +20,7 @@ export type SupportResolvedBy =
   | 'faq_direct'
   | 'order_lookup'
   | 'pools_live'
+  | 'rabi_ai'
   | 'gemini_ai'
   | 'rule_fallback'
   | 'human_handoff';
@@ -313,20 +319,18 @@ async function fetchActivePoolsSummary(): Promise<string> {
   }
 }
 
-async function callGeminiSupportModel(params: {
+async function callSupportAiModel(params: {
   message: string;
   history?: SupportChatTurn[];
   config: SupportKnowledgeConfig;
   channel: SupportChannel;
   nextShippingSummary: string;
   userContextText?: string;
-}): Promise<string | null> {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_GENAI_API_KEY;
-  if (!apiKey || apiKey.trim() === '' || apiKey === 'YOUR_API_KEY') {
+}): Promise<{ text: string; resolvedBy: 'rabi_ai' | 'gemini_ai' } | null> {
+  const providers = getProviderPriority();
+  if (providers.length === 0) {
     return null;
   }
-
-  const ai = new GoogleGenAI({ apiKey });
 
   const faqKnowledgeBlock = params.config.faqItems
     .filter((f) => f.enabled)
@@ -364,28 +368,61 @@ async function callGeminiSupportModel(params: {
     ? `以下是最近對話紀錄：\n${historyLines}\n\n玩家最新提問：${params.message}`
     : params.message;
 
-  for (const model of AI_MODELS) {
-    try {
-      const interaction = await Promise.race([
-        ai.interactions.create({
-          model,
-          input: userInput,
-          system_instruction: systemInstruction,
-          store: false,
-          generation_config: {
-            temperature: 0.3,
-            max_output_tokens: 420,
-          },
-        }),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error(`Gemini timeout (${model})`)), 9000)
-        ),
-      ]);
+  for (const provider of providers) {
+    if (provider === 'rabi') {
+      try {
+        const rabiMessages = [
+          ...(Array.isArray(params.history)
+            ? params.history.slice(-4).map((t) => ({
+                role: t.role === 'user' ? ('user' as const) : ('assistant' as const),
+                content: String(t.content || '').slice(0, 300),
+              }))
+            : []),
+          { role: 'user' as const, content: params.message },
+        ];
+        const res = await callRabiChatCompletion({
+          systemInstruction,
+          messages: rabiMessages,
+          temperature: 0.3,
+          maxTokens: 2048,
+          timeoutMs: 12000,
+        });
+        if (res.text) {
+          return { text: res.text, resolvedBy: 'rabi_ai' };
+        }
+      } catch (err: any) {
+        console.warn('[ai-support-service] Rabi AI failed, trying next provider:', err?.message || err);
+      }
+      continue;
+    }
 
-      const text = interaction?.output_text?.trim();
-      if (text) return text;
-    } catch (err: any) {
-      console.warn(`[ai-support-service] Model ${model} failed:`, err?.message || err);
+    const geminiKey = getGeminiApiKey();
+    if (!geminiKey) continue;
+    const ai = new GoogleGenAI({ apiKey: geminiKey });
+
+    for (const model of AI_MODELS) {
+      try {
+        const interaction = await Promise.race([
+          ai.interactions.create({
+            model,
+            input: userInput,
+            system_instruction: systemInstruction,
+            store: false,
+            generation_config: {
+              temperature: 0.3,
+              max_output_tokens: 420,
+            },
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error(`Gemini timeout (${model})`)), 9000)
+          ),
+        ]);
+
+        const text = interaction?.output_text?.trim();
+        if (text) return { text, resolvedBy: 'gemini_ai' };
+      } catch (err: any) {
+        console.warn(`[ai-support-service] Model ${model} failed:`, err?.message || err);
+      }
     }
   }
 
@@ -603,7 +640,7 @@ export async function resolveSupportReply(params: {
         userContextText = `會員等級：${ctx.userLevel || '新手收藏家'}；目前鑽石：${ctx.points ?? 0}；紅利 P+ 點：${ctx.bonusPoints ?? 0}；近期出貨單數：${ctx.orders.length}`;
       }
 
-      const aiText = await callGeminiSupportModel({
+      const aiResult = await callSupportAiModel({
         message: cleanMessage,
         history: params.history,
         config,
@@ -612,9 +649,9 @@ export async function resolveSupportReply(params: {
         userContextText,
       });
 
-      if (aiText) {
-        replyText = aiText;
-        resolvedBy = 'gemini_ai';
+      if (aiResult?.text) {
+        replyText = aiResult.text;
+        resolvedBy = aiResult.resolvedBy;
       }
     }
 

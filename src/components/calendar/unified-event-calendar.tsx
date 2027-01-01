@@ -705,7 +705,7 @@ export function UnifiedEventCalendar({
                                                                     alt={spotlightTaiwanExhibition.title}
                                                                     fill
                                                                     sizes="(max-width: 768px) 100vw, 42vw"
-                                                                    className="object-contain drop-shadow-[0_8px_20px_rgba(0,0,0,0.7)] transition-transform duration-300 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:scale-[1.03]"
+                                                                    className="object-contain drop-shadow-[0_8px_20px_rgba(0,0,0,0.7)] transition-transform duration-300 ease-out-expo [@media(hover:hover)]:group-hover:scale-[1.03]"
                                                                     priority
                                                                 />
                                                             </div>
@@ -814,7 +814,7 @@ export function UnifiedEventCalendar({
                                                                 e.stopPropagation();
                                                                 handleShareExhibition(spotlightTaiwanExhibition);
                                                             }}
-                                                            className="h-9 px-3.5 rounded-xl text-xs font-bold text-slate-200 bg-[#060a14] border border-white/[0.11] border-t-white/[0.18] shadow-[inset_0_2px_4px_rgba(0,0,0,0.75)] [@media(hover:hover)]:hover:border-amber-300/50 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.96] inline-flex items-center gap-1.5 transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer"
+                                                            className="h-9 px-3.5 rounded-xl text-xs font-bold text-slate-200 bg-[#060a14] border border-white/[0.11] border-t-white/[0.18] shadow-[inset_0_2px_4px_rgba(0,0,0,0.75)] [@media(hover:hover)]:hover:border-amber-300/50 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.96] inline-flex items-center gap-1.5 transition-[border-color,color,transform] duration-150 ease-out-expo cursor-pointer"
                                                             title="產生卡展分享圖卡"
                                                         >
                                                             <Share2 className="w-3.5 h-3.5 text-[#FDE68A]" />
@@ -827,7 +827,7 @@ export function UnifiedEventCalendar({
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
                                                                 onClick={(e) => e.stopPropagation()}
-                                                                className="h-9 px-3.5 rounded-xl text-xs font-bold text-slate-300 bg-[#060a14] border border-white/[0.1] border-t-white/[0.16] shadow-[inset_0_2px_4px_rgba(0,0,0,0.75)] [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-white active:scale-[0.96] inline-flex items-center gap-1.5 transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)]"
+                                                                className="h-9 px-3.5 rounded-xl text-xs font-bold text-slate-300 bg-[#060a14] border border-white/[0.1] border-t-white/[0.16] shadow-[inset_0_2px_4px_rgba(0,0,0,0.75)] [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-white active:scale-[0.96] inline-flex items-center gap-1.5 transition-[border-color,color,transform] duration-150 ease-out-expo"
                                                             >
                                                                 <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                                                                 <span>官網</span>
@@ -835,7 +835,7 @@ export function UnifiedEventCalendar({
                                                         )}
                                                     </div>
 
-                                                    <span className="h-9 px-4 rounded-xl bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#DDA027] text-[#1a1103] text-xs font-black shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_6px_18px_rgba(251,191,36,0.28)] [@media(hover:hover)]:group-hover:brightness-105 group-active:scale-[0.97] inline-flex items-center gap-1.5 transition-[transform,filter] duration-150 ease-[var(--ease-out)] ml-auto">
+                                                    <span className="h-9 px-4 rounded-xl bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#DDA027] text-[#1a1103] text-xs font-black shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_6px_18px_rgba(251,191,36,0.28)] [@media(hover:hover)]:group-hover:brightness-105 group-active:scale-[0.97] inline-flex items-center gap-1.5 transition-[transform,filter] duration-150 ease-out-expo ml-auto">
                                                         <span>查看展訊</span>
                                                         <ArrowRight className="w-3.5 h-3.5 stroke-[2.5] transition-transform duration-150 [@media(hover:hover)]:group-hover:translate-x-0.5" />
                                                     </span>
@@ -874,7 +874,7 @@ export function UnifiedEventCalendar({
                                             if (regId !== 'taiwan') setTaiwanSubArea('all');
                                         }}
                                         className={cn(
-                                            "flex items-center justify-center gap-1 sm:gap-1.5 h-8 px-2 sm:px-3.5 rounded-full text-xs transition-[background-color,color,transform,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.96] cursor-pointer shrink-0 whitespace-nowrap",
+                                            "flex items-center justify-center gap-1 sm:gap-1.5 h-8 px-2 sm:px-3.5 rounded-full text-xs transition-[background-color,color,transform,box-shadow] duration-150 ease-out-expo active:scale-[0.96] cursor-pointer shrink-0 whitespace-nowrap",
                                             isSelected
                                                 ? "bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#DDA027] text-[#1a1103] font-black shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_12px_rgba(251,191,36,0.28)]"
                                                 : "text-slate-300 font-semibold [@media(hover:hover)]:hover:text-white [@media(hover:hover)]:hover:bg-white/[0.05]"
@@ -908,7 +908,7 @@ export function UnifiedEventCalendar({
                                         type="button"
                                         onClick={() => setStatusFilter(tab.id)}
                                         className={cn(
-                                            "flex-1 md:flex-none flex items-center justify-center gap-1.5 h-8 px-3 rounded-full text-xs transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] cursor-pointer border shrink-0 whitespace-nowrap",
+                                            "flex-1 md:flex-none flex items-center justify-center gap-1.5 h-8 px-3 rounded-full text-xs transition-[background-color,border-color,color,transform] duration-150 ease-out-expo active:scale-[0.96] cursor-pointer border shrink-0 whitespace-nowrap",
                                             isActive
                                                 ? "bg-gradient-to-b from-amber-300/[0.2] via-amber-400/[0.09] to-[#0a0f1c] text-[#FDE68A] font-bold border-amber-300/45 shadow-[inset_0_1px_0_rgba(253,230,138,0.4)]"
                                                 : "bg-transparent text-slate-400 font-medium border-transparent [@media(hover:hover)]:hover:text-slate-200 [@media(hover:hover)]:hover:bg-white/[0.04]"

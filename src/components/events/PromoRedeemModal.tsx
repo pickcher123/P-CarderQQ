@@ -530,14 +530,14 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                     {/* 滑動式髮絲紋香檳金指示塊 */}
                                     <div
                                         aria-hidden="true"
-                                        className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_14px_rgba(251,191,36,0.32)] transition-transform duration-200 ease-[var(--ease-out)]"
+                                        className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_14px_rgba(251,191,36,0.32)] transition-transform duration-200 ease-out-expo"
                                         style={{ transform: dailySection === 'vip-chest' ? 'translateX(100%)' : 'translateX(0%)' }}
                                     />
                                     <button
                                         type="button"
                                         onClick={() => setDailySection('bingo')}
                                         className={cn(
-                                            'relative z-10 h-8 px-3.5 rounded-full text-xs font-black transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap focus-visible:outline-none',
+                                            'relative z-10 h-8 px-3.5 rounded-full text-xs font-black transition-[color,transform] duration-150 ease-out-expo active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap focus-visible:outline-none',
                                             dailySection === 'bingo'
                                                 ? 'text-[#120d02]'
                                                 : 'text-slate-300 [@media(hover:hover)]:hover:text-white'
@@ -550,7 +550,7 @@ export function PromoRedeemModal({ open, onOpenChange, onApplyReward, initialTab
                                         type="button"
                                         onClick={() => setDailySection('vip-chest')}
                                         className={cn(
-                                            'relative z-10 h-8 px-3.5 rounded-full text-xs font-black transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap focus-visible:outline-none',
+                                            'relative z-10 h-8 px-3.5 rounded-full text-xs font-black transition-[color,transform] duration-150 ease-out-expo active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap focus-visible:outline-none',
                                             dailySection === 'vip-chest'
                                                 ? 'text-[#120d02]'
                                                 : 'text-slate-300 [@media(hover:hover)]:hover:text-white'

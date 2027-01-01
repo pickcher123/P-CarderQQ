@@ -6,6 +6,7 @@ import { Settings } from 'lucide-react';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import { Button } from '@/components/ui/button';
 import { UnifiedEventCalendar } from '@/components/calendar/unified-event-calendar';
+import { ScrollToTopButton } from '@/components/ui/scroll-to-top-button';
 
 export default function ExhibitionsPage() {
   const { systemConfig } = useSystemConfig();
@@ -51,6 +52,7 @@ export default function ExhibitionsPage() {
       <div className="container mx-auto px-3 sm:px-6 max-w-6xl pt-1 sm:pt-3">
         <UnifiedEventCalendar headerSlot={headerContent} />
       </div>
+      <ScrollToTopButton />
     </div>
   );
 }

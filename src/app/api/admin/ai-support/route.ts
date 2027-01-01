@@ -14,6 +14,7 @@ import {
   loadSupportConfig,
   resolveSupportReply,
 } from '@/lib/ai-support-service';
+import { getRabiModelOrder, isGeminiAiConfigured, isRabiAiConfigured } from '@/lib/rabi-ai';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +38,9 @@ export async function GET(req: Request) {
       lineChannelSecret: Boolean(process.env.LINE_CHANNEL_SECRET?.trim()),
       lineChannelAccessToken: Boolean(process.env.LINE_CHANNEL_ACCESS_TOKEN?.trim()),
       lineOwnerId: Boolean(process.env.LINE_OWNER_ID?.trim()),
-      geminiApiKey: Boolean((process.env.GEMINI_API_KEY || process.env.GOOGLE_GENAI_API_KEY)?.trim()),
+      rabiApiKey: isRabiAiConfigured(),
+      rabiDefaultModel: getRabiModelOrder()[0],
+      geminiApiKey: isGeminiAiConfigured(),
     };
 
     let logs: Array<{

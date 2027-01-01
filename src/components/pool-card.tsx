@@ -1692,7 +1692,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             }}
                                             className="shrink-0 flex flex-col items-center gap-1 group/prev cursor-pointer px-0.5"
                                         >
-                                            <span className="w-8 h-8 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:group-hover/prev:border-amber-300/70 text-slate-200 [@media(hover:hover)]:group-hover/prev:text-[#FDE68A] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_6px_16px_rgba(0,0,0,0.6)] transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.92]">
+                                            <span className="w-8 h-8 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:group-hover/prev:border-amber-300/70 text-slate-200 [@media(hover:hover)]:group-hover/prev:text-[#FDE68A] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_6px_16px_rgba(0,0,0,0.6)] transition-[border-color,color,transform] duration-150 ease-out-expo active:scale-[0.92]">
                                                 <ChevronLeft className="w-4 h-4" />
                                             </span>
                                             <span className="text-[10.5px] font-black text-slate-400 [@media(hover:hover)]:group-hover/prev:text-[#FDE68A] transition-colors whitespace-nowrap">
@@ -1770,7 +1770,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                         className={cn(
                                             "group/showcase relative flex-1 px-1 py-1 sm:px-1.5 cursor-pointer [@media(hover:hover)]:hover:-translate-y-0.5 select-none touch-pan-y",
                                             previewCards.length === 3 ? "max-w-[430px]" : "max-w-[340px]",
-                                            showcaseDragX === 0 ? "transition-transform duration-200 ease-[var(--ease-out)]" : "transition-none"
+                                            showcaseDragX === 0 ? "transition-transform duration-200 ease-out-expo" : "transition-none"
                                         )}
                                     >
                                         {/* 🔒 保護鎖／預定倒數遮罩 */}
@@ -1855,7 +1855,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                         className={
                                                                             single.isHiddenSpPlaceholder
                                                                                 ? 'object-cover rounded-xl drop-shadow-[0_18px_34px_rgba(0,0,0,0.85)]'
-                                                                                : 'object-contain drop-shadow-[0_18px_34px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover/showcase:scale-[1.03]'
+                                                                                : 'object-contain drop-shadow-[0_18px_34px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-out-expo [@media(hover:hover)]:group-hover/showcase:scale-[1.03]'
                                                                         }
                                                                     />
                                                                 )}
@@ -1891,7 +1891,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                     className={
                                                                         c.isHiddenSpPlaceholder
                                                                             ? 'object-cover rounded-xl drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]'
-                                                                            : 'object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover/showcase:scale-[1.03]'
+                                                                            : 'object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-out-expo [@media(hover:hover)]:group-hover/showcase:scale-[1.03]'
                                                                     }
                                                                 />
                                                             )}
@@ -1927,7 +1927,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                     className={
                                                                         c.isHiddenSpPlaceholder
                                                                             ? 'object-cover rounded-xl drop-shadow-[0_14px_26px_rgba(0,0,0,0.85)]'
-                                                                            : 'object-contain drop-shadow-[0_14px_26px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover/showcase:scale-[1.03]'
+                                                                            : 'object-contain drop-shadow-[0_14px_26px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-out-expo [@media(hover:hover)]:group-hover/showcase:scale-[1.03]'
                                                                     }
                                                                 />
                                                             )}
@@ -1959,7 +1959,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                                                     className={
                                                                         c.isHiddenSpPlaceholder
                                                                             ? 'object-cover rounded-xl drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]'
-                                                                            : 'object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover/showcase:scale-[1.03]'
+                                                                            : 'object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)] transition-transform duration-200 ease-out-expo [@media(hover:hover)]:group-hover/showcase:scale-[1.03]'
                                                                     }
                                                                 />
                                                             )}
@@ -2008,7 +2008,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                             }}
                                             className="shrink-0 flex flex-col items-center gap-1 group/next cursor-pointer px-0.5"
                                         >
-                                            <span className="w-8 h-8 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:group-hover/next:border-amber-300/70 text-slate-200 [@media(hover:hover)]:group-hover/next:text-[#FDE68A] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_6px_16px_rgba(0,0,0,0.6)] transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.92]">
+                                            <span className="w-8 h-8 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:group-hover/next:border-amber-300/70 text-slate-200 [@media(hover:hover)]:group-hover/next:text-[#FDE68A] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_6px_16px_rgba(0,0,0,0.6)] transition-[border-color,color,transform] duration-150 ease-out-expo active:scale-[0.92]">
                                                 <ChevronRight className="w-4 h-4" />
                                             </span>
                                             <span className="text-[10.5px] font-black text-slate-400 [@media(hover:hover)]:group-hover/next:text-[#FDE68A] transition-colors whitespace-nowrap">
@@ -2876,7 +2876,7 @@ export const PoolCard = memo(function PoolCard({ pool, allCardsMap, userProfile,
                                     key={drawCount}
                                     disabled={!canDraw || isDrawing}
                                     className={cn(
-                                        "relative h-auto min-h-[54px] sm:min-h-[58px] lg:min-h-[68px] py-2 lg:py-2.5 rounded-xl transition-[transform,border-color,background-color,box-shadow,filter,opacity] duration-150 ease-[var(--ease-out)] active:scale-[0.96] active:translate-y-[1px] overflow-hidden border group cursor-pointer select-none",
+                                        "relative h-auto min-h-[54px] sm:min-h-[58px] lg:min-h-[68px] py-2 lg:py-2.5 rounded-xl transition-[transform,border-color,background-color,box-shadow,filter,opacity] duration-150 ease-out-expo active:scale-[0.96] active:translate-y-[1px] overflow-hidden border group cursor-pointer select-none",
                                         isSingleDrawOnly
                                             ? "px-4 sm:px-5 flex flex-row items-center justify-between gap-3"
                                             : "px-2 flex flex-col items-center justify-center",

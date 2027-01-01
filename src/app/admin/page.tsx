@@ -1067,6 +1067,7 @@ export default function AdminDashboardPage() {
                   { label: '自選卡池', flag: 'isWishPackEnabled', desc: '自選目標卡與雙卡 PK', defaultVal: true },
                   { label: '卡展行事曆', flag: 'isExhibitionsEnabled', desc: '線下卡展行程資訊', defaultVal: true },
                   { label: '中獎跑馬燈廣播', flag: 'isMarqueeEnabled', desc: '首頁中獎輪播通知', defaultVal: true },
+                  { label: '首頁最新消息跳窗', flag: 'isNewsPopupEnabled', desc: '進站自動彈出最新消息', defaultVal: true },
                   { label: '活動代碼提示', flag: 'showPromoHints', desc: '前台顯示優惠碼提示', defaultVal: false },
                 ].map((feat) => {
                   const isChecked = systemConfig?.featureFlags?.[feat.flag as keyof NonNullable<SystemConfig['featureFlags']>] ?? feat.defaultVal;

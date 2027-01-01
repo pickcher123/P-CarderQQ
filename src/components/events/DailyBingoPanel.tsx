@@ -390,7 +390,7 @@ export function DailyBingoPanel() {
             </span>
             <div className="hidden sm:block w-16 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 transition-[width] duration-300 ease-[var(--ease-out)]"
+                className="h-full rounded-full bg-gradient-to-r from-[#FDE68A] to-amber-400 transition-[width] duration-300 ease-out-expo"
                 style={{ width: `${Math.max(4, fillPercent)}%` }}
               />
             </div>
@@ -400,7 +400,7 @@ export function DailyBingoPanel() {
               disabled={refreshing}
               title="重新整理盤面"
               aria-label="重新整理盤面"
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.09] bg-gradient-to-b from-[#161f36] to-[#0b101e] text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_2px_4px_rgba(0,0,0,0.45)] [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.92] active:translate-y-[0.5px] transition-[transform,color,border-color] duration-150 ease-[var(--ease-out)] cursor-pointer"
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.09] bg-gradient-to-b from-[#161f36] to-[#0b101e] text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_2px_4px_rgba(0,0,0,0.45)] [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.92] active:translate-y-[0.5px] transition-[transform,color,border-color] duration-150 ease-out-expo cursor-pointer"
             >
               <RefreshCw className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')} />
             </button>
@@ -411,14 +411,14 @@ export function DailyBingoPanel() {
         <div className="relative inline-grid grid-cols-2 items-center rounded-full bg-[#060912] p-0.5 border border-white/[0.09] shadow-[inset_0_2px_5px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.05)]">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-gradient-to-b from-white/[0.15] via-white/[0.08] to-white/[0.04] border border-amber-300/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_6px_rgba(0,0,0,0.55)] transition-transform duration-200 ease-[var(--ease-out)]"
+            className="pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-gradient-to-b from-white/[0.15] via-white/[0.08] to-white/[0.04] border border-amber-300/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_6px_rgba(0,0,0,0.55)] transition-transform duration-200 ease-out-expo"
             style={{ transform: viewTab === 'history' ? 'translateX(100%)' : 'translateX(0%)' }}
           />
           <button
             type="button"
             onClick={() => setViewTab('board')}
             className={cn(
-              'relative z-10 inline-flex h-7 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-bold transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] cursor-pointer whitespace-nowrap',
+              'relative z-10 inline-flex h-7 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-bold transition-[color,transform] duration-150 ease-out-expo active:scale-[0.97] cursor-pointer whitespace-nowrap',
               viewTab === 'board'
                 ? 'text-[#FDE68A]'
                 : 'text-slate-400 [@media(hover:hover)]:hover:text-white'
@@ -434,7 +434,7 @@ export function DailyBingoPanel() {
               setSelectedHistoryIdx(0);
             }}
             className={cn(
-              'relative z-10 inline-flex h-7 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-bold transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] cursor-pointer whitespace-nowrap',
+              'relative z-10 inline-flex h-7 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-bold transition-[color,transform] duration-150 ease-out-expo active:scale-[0.97] cursor-pointer whitespace-nowrap',
               viewTab === 'history'
                 ? 'text-[#FDE68A]'
                 : 'text-slate-400 [@media(hover:hover)]:hover:text-white'
@@ -471,7 +471,7 @@ export function DailyBingoPanel() {
                       type="button"
                       onClick={() => setSelectedHistoryIdx(idx)}
                       className={cn(
-                        'rounded-xl border px-2.5 py-2 text-left active:scale-[0.97] transition-[transform,border-color,background-color] duration-150 ease-[var(--ease-out)] cursor-pointer',
+                        'rounded-xl border px-2.5 py-2 text-left active:scale-[0.97] transition-[transform,border-color,background-color] duration-150 ease-out-expo cursor-pointer',
                         isActive
                           ? 'border-amber-300/60 bg-gradient-to-b from-amber-400/[0.14] to-[#0a0f1c]'
                           : 'border-white/[0.08] bg-[#070b14]/80 [@media(hover:hover)]:hover:border-amber-300/35'
@@ -721,7 +721,7 @@ export function DailyBingoPanel() {
             if (myRangeIdx >= 0) setActiveRangeIdx(myRangeIdx);
             setInspectedNumber(data.myNumber);
           }}
-          className="group w-full text-left relative rounded-xl border border-amber-300/40 bg-gradient-to-r from-amber-400/[0.12] via-[#0e1629] to-[#0a0f1c] px-3.5 py-2.5 flex items-center justify-between gap-2 overflow-hidden active:scale-[0.99] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-amber-300/65 cursor-pointer"
+          className="group w-full text-left relative rounded-xl border border-amber-300/40 bg-gradient-to-r from-amber-400/[0.12] via-[#0e1629] to-[#0a0f1c] px-3.5 py-2.5 flex items-center justify-between gap-2 overflow-hidden active:scale-[0.99] transition-[transform,border-color] duration-150 ease-out-expo [@media(hover:hover)]:hover:border-amber-300/65 cursor-pointer"
           title="點擊快速定位我的號碼"
         >
           <div className="flex items-center gap-2.5 min-w-0">
@@ -749,7 +749,7 @@ export function DailyBingoPanel() {
           </span>
           <Link
             href="/login"
-            className="rounded-lg border border-[#FFFBEB]/50 bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] px-3.5 py-1.5 text-[11px] font-black text-[#1a1103] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_12px_rgba(251,191,36,0.28)] active:scale-[0.96] active:translate-y-[0.5px] transition-[transform,filter] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:brightness-105 shrink-0"
+            className="rounded-lg border border-[#FFFBEB]/50 bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] px-3.5 py-1.5 text-[11px] font-black text-[#1a1103] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_12px_rgba(251,191,36,0.28)] active:scale-[0.96] active:translate-y-[0.5px] transition-[transform,filter] duration-150 ease-out-expo [@media(hover:hover)]:hover:brightness-105 shrink-0"
           >
             前往登入
           </Link>
@@ -810,7 +810,7 @@ export function DailyBingoPanel() {
                   setInspectedNumber(w.number);
                 }}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-bold font-numbers cursor-pointer active:scale-[0.96] transition-[transform,border-color,background-color] duration-150 ease-[var(--ease-out)]',
+                  'inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-bold font-numbers cursor-pointer active:scale-[0.96] transition-[transform,border-color,background-color] duration-150 ease-out-expo',
                   w.isMe
                     ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
                     : w.displayName
@@ -859,7 +859,7 @@ export function DailyBingoPanel() {
               type="button"
               disabled={submitting}
               onClick={handleConfirmPick}
-              className="h-8 inline-flex items-center gap-1 rounded-lg border border-[#FFFBEB]/55 bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] px-3.5 text-xs font-black text-[#1a1103] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_14px_rgba(251,191,36,0.3)] [@media(hover:hover)]:hover:brightness-105 active:scale-[0.96] active:translate-y-[0.5px] disabled:opacity-50 transition-[transform,filter] duration-150 ease-[var(--ease-out)] cursor-pointer"
+              className="h-8 inline-flex items-center gap-1 rounded-lg border border-[#FFFBEB]/55 bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] px-3.5 text-xs font-black text-[#1a1103] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_14px_rgba(251,191,36,0.3)] [@media(hover:hover)]:hover:brightness-105 active:scale-[0.96] active:translate-y-[0.5px] disabled:opacity-50 transition-[transform,filter] duration-150 ease-out-expo cursor-pointer"
             >
               {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
               <span>確認選號</span>
@@ -918,7 +918,7 @@ export function DailyBingoPanel() {
                 type="button"
                 onClick={() => setActiveRangeIdx(idx)}
                 className={cn(
-                  'relative h-7 rounded-lg px-3.5 text-[11px] font-black font-numbers active:scale-[0.96] transition-[transform,background-color,color,box-shadow,border-color] duration-150 ease-[var(--ease-out)] cursor-pointer border',
+                  'relative h-7 rounded-lg px-3.5 text-[11px] font-black font-numbers active:scale-[0.96] transition-[transform,background-color,color,box-shadow,border-color] duration-150 ease-out-expo cursor-pointer border',
                   isActive
                     ? 'border-amber-300/55 bg-gradient-to-b from-amber-300/[0.22] via-amber-400/[0.11] to-[#121829] text-[#FDE68A] shadow-[inset_0_1px_0_rgba(253,230,138,0.45),0_2px_8px_rgba(0,0,0,0.55)]'
                     : 'border-transparent text-slate-400 [@media(hover:hover)]:hover:text-white [@media(hover:hover)]:hover:bg-white/[0.05]'
@@ -941,7 +941,7 @@ export function DailyBingoPanel() {
             <button
               type="button"
               onClick={handleRandomPick}
-              className="h-9 inline-flex items-center gap-1.5 rounded-xl border border-amber-300/50 bg-gradient-to-b from-amber-300/[0.2] via-amber-400/[0.1] to-[#111728] shadow-[inset_0_1px_0_rgba(253,230,138,0.45),inset_0_-1px_0_rgba(0,0,0,0.5),0_3px_10px_rgba(0,0,0,0.5)] [@media(hover:hover)]:hover:border-amber-300/75 [@media(hover:hover)]:hover:from-amber-300/[0.28] active:scale-[0.96] active:translate-y-[0.5px] px-3.5 text-[11.5px] font-black text-[#FDE68A] transition-[transform,background-color,border-color,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer"
+              className="h-9 inline-flex items-center gap-1.5 rounded-xl border border-amber-300/50 bg-gradient-to-b from-amber-300/[0.2] via-amber-400/[0.1] to-[#111728] shadow-[inset_0_1px_0_rgba(253,230,138,0.45),inset_0_-1px_0_rgba(0,0,0,0.5),0_3px_10px_rgba(0,0,0,0.5)] [@media(hover:hover)]:hover:border-amber-300/75 [@media(hover:hover)]:hover:from-amber-300/[0.28] active:scale-[0.96] active:translate-y-[0.5px] px-3.5 text-[11.5px] font-black text-[#FDE68A] transition-[transform,background-color,border-color,box-shadow] duration-150 ease-out-expo cursor-pointer"
               title="隨機幫我挑一個空號"
             >
               <Dices className="w-3.5 h-3.5" />
@@ -970,7 +970,7 @@ export function DailyBingoPanel() {
                 type="button"
                 onClick={() => handleCellClick(num)}
                 className={cn(
-                  'relative h-9 rounded-[10px] border text-xs font-numbers font-black transition-[transform,border-color,background-color,box-shadow,color] duration-150 ease-[var(--ease-out)] active:scale-[0.94] active:translate-y-[1px] cursor-pointer flex items-center justify-center select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A]/70',
+                  'relative h-9 rounded-[10px] border text-xs font-numbers font-black transition-[transform,border-color,background-color,box-shadow,color] duration-150 ease-out-expo active:scale-[0.94] active:translate-y-[1px] cursor-pointer flex items-center justify-center select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A]/70',
                   winInfo
                     ? 'border-[#FDE68A] bg-gradient-to-b from-amber-300/35 via-amber-500/18 to-[#171207] text-[#FFFBEB] shadow-[inset_0_1px_0_rgba(255,251,235,0.6),0_0_16px_rgba(251,191,36,0.38)]'
                     : isMine

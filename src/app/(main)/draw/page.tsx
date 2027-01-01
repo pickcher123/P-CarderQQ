@@ -381,7 +381,7 @@ function DrawPageContent() {
                         onClick={() => setShowGuideModal(true)}
                         aria-label="玩法說明"
                         title="玩法說明"
-                        className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center justify-center gap-1.5 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#151e34] to-[#0a0f1c] h-8 w-8 sm:h-8 sm:w-auto sm:px-3.5 text-xs font-bold text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_18px_rgba(0,0,0,0.5)] [@media(hover:hover)]:hover:border-amber-300/60 active:scale-[0.96] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] cursor-pointer"
+                        className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center justify-center gap-1.5 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#151e34] to-[#0a0f1c] h-8 w-8 sm:h-8 sm:w-auto sm:px-3.5 text-xs font-bold text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_18px_rgba(0,0,0,0.5)] [@media(hover:hover)]:hover:border-amber-300/60 active:scale-[0.96] transition-[transform,border-color] duration-150 ease-out-expo cursor-pointer"
                     >
                         <HelpCircle className="h-3.5 w-3.5" />
                         <span className="hidden sm:inline">玩法說明</span>
@@ -481,7 +481,7 @@ function DrawPageContent() {
                                             if (tab.id === 'snipe') setSortOption('remaining-asc');
                                         }}
                                         className={cn(
-                                            "h-8 rounded-full text-xs font-bold whitespace-nowrap transition-[background-color,color,transform,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.96] cursor-pointer shrink-0 inline-flex items-center justify-center gap-1.5 font-numbers",
+                                            "h-8 rounded-full text-xs font-bold whitespace-nowrap transition-[background-color,color,transform,box-shadow] duration-150 ease-out-expo active:scale-[0.96] cursor-pointer shrink-0 inline-flex items-center justify-center gap-1.5 font-numbers",
                                             isCompactFav ? "w-8 px-0" : "px-3.5",
                                             isActive
                                                 ? "bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] text-[#1a1103] font-black shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_12px_rgba(251,191,36,0.28)]"
@@ -542,7 +542,7 @@ function DrawPageContent() {
                                                 aria-label={cat.name}
                                                 onClick={() => setSelectedCategoryTab(isActive ? 'all' : cat.id)}
                                                 className={cn(
-                                                    "inline-flex items-center justify-center sm:gap-1.5 w-8 h-8 sm:w-auto sm:px-3 rounded-full text-xs whitespace-nowrap shrink-0 transition-[background-color,color,transform,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.96] cursor-pointer font-numbers",
+                                                    "inline-flex items-center justify-center sm:gap-1.5 w-8 h-8 sm:w-auto sm:px-3 rounded-full text-xs whitespace-nowrap shrink-0 transition-[background-color,color,transform,box-shadow] duration-150 ease-out-expo active:scale-[0.96] cursor-pointer font-numbers",
                                                     isActive
                                                         ? "bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] text-[#1a1103] font-black shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_12px_rgba(251,191,36,0.28)]"
                                                         : "bg-transparent text-slate-300 font-bold [@media(hover:hover)]:hover:bg-white/[0.06] [@media(hover:hover)]:hover:text-white"
@@ -570,7 +570,7 @@ function DrawPageContent() {
                                         aria-label="VIP 專屬"
                                         onClick={() => setSelectedCategoryTab(selectedCategoryTab === 'vip' ? 'all' : 'vip')}
                                         className={cn(
-                                            "inline-flex items-center justify-center sm:gap-1.5 w-8 h-8 sm:w-auto sm:px-3 rounded-full text-xs whitespace-nowrap shrink-0 transition-[background-color,color,transform,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.96] cursor-pointer font-numbers",
+                                            "inline-flex items-center justify-center sm:gap-1.5 w-8 h-8 sm:w-auto sm:px-3 rounded-full text-xs whitespace-nowrap shrink-0 transition-[background-color,color,transform,box-shadow] duration-150 ease-out-expo active:scale-[0.96] cursor-pointer font-numbers",
                                             selectedCategoryTab === 'vip'
                                                 ? "bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#E0A326] text-[#1a1103] font-black shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1.5px_0_rgba(146,64,14,0.38),0_4px_12px_rgba(251,191,36,0.28)]"
                                                 : "bg-transparent text-amber-200/85 font-bold [@media(hover:hover)]:hover:bg-amber-400/[0.1] [@media(hover:hover)]:hover:text-[#FDE68A]"
@@ -609,7 +609,7 @@ function DrawPageContent() {
                                         <button
                                             type="button"
                                             onClick={handleCloseFocusedPool}
-                                            className="inline-flex h-8 items-center gap-1.5 px-3.5 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#151e34] to-[#0a0f1c] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_4px_12px_rgba(0,0,0,0.45)] [@media(hover:hover)]:hover:border-amber-300/50 text-xs font-bold text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] cursor-pointer"
+                                            className="inline-flex h-8 items-center gap-1.5 px-3.5 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#151e34] to-[#0a0f1c] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_4px_12px_rgba(0,0,0,0.45)] [@media(hover:hover)]:hover:border-amber-300/50 text-xs font-bold text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] transition-[border-color,color,transform] duration-150 ease-out-expo active:scale-[0.96] cursor-pointer"
                                         >
                                             <ArrowLeft className="w-3.5 h-3.5 text-[#FDE68A]" />
                                             <span>返回卡池選擇</span>
@@ -634,7 +634,7 @@ function DrawPageContent() {
                                                 onClick={() => setShowGuideModal(true)}
                                                 aria-label="玩法說明"
                                                 title="玩法說明"
-                                                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#151e34] to-[#0a0f1c] h-8 w-8 sm:w-auto sm:px-3.5 text-xs font-bold text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_4px_12px_rgba(0,0,0,0.45)] [@media(hover:hover)]:hover:border-amber-300/60 active:scale-[0.96] transition-[transform,border-color] duration-150 ease-[var(--ease-out)] cursor-pointer whitespace-nowrap shrink-0"
+                                                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#151e34] to-[#0a0f1c] h-8 w-8 sm:w-auto sm:px-3.5 text-xs font-bold text-[#FDE68A] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_4px_12px_rgba(0,0,0,0.45)] [@media(hover:hover)]:hover:border-amber-300/60 active:scale-[0.96] transition-[transform,border-color] duration-150 ease-out-expo cursor-pointer whitespace-nowrap shrink-0"
                                             >
                                                 <HelpCircle className="h-3.5 w-3.5" />
                                                 <span className="hidden sm:inline">玩法說明</span>

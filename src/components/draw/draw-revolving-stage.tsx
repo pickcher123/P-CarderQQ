@@ -325,7 +325,7 @@ export function DrawRevolvingStage({
               type="button"
               onClick={handlePrev}
               aria-label="上一個卡池"
-              className="absolute left-3 sm:left-4 z-40 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:hover:border-amber-300/70 text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.92] flex items-center justify-center transition-[border-color,color,transform,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.75)]"
+              className="absolute left-3 sm:left-4 z-40 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:hover:border-amber-300/70 text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.92] flex items-center justify-center transition-[border-color,color,transform,box-shadow] duration-150 ease-out-expo cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.75)]"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -333,7 +333,7 @@ export function DrawRevolvingStage({
               type="button"
               onClick={handleNext}
               aria-label="下一個卡池"
-              className="absolute right-3 sm:right-4 z-40 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:hover:border-amber-300/70 text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.92] flex items-center justify-center transition-[border-color,color,transform,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.75)]"
+              className="absolute right-3 sm:right-4 z-40 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-gradient-to-b from-[#172138] to-[#0a0f1c] border border-white/[0.12] border-t-white/[0.22] [@media(hover:hover)]:hover:border-amber-300/70 text-slate-200 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.92] flex items-center justify-center transition-[border-color,color,transform,box-shadow] duration-150 ease-out-expo cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_10px_28px_rgba(0,0,0,0.75)]"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -660,7 +660,7 @@ export function DrawRevolvingStage({
                           <div className="w-full h-1.5 rounded-full bg-white/[0.1] overflow-hidden">
                             <div
                               className={cn(
-                                'h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]',
+                                'h-full rounded-full transition-[width] duration-300 ease-out-expo',
                                 poolLowStock
                                   ? 'bg-gradient-to-r from-amber-400 to-rose-500'
                                   : 'bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-500'
@@ -705,7 +705,7 @@ export function DrawRevolvingStage({
                 onClick={() => setActiveIndex(i)}
                 aria-label={`切換至第 ${i + 1} 個卡池`}
                 className={cn(
-                  'h-1.5 rounded-full transition-[width,background-color] duration-200 ease-[var(--ease-out)] cursor-pointer',
+                  'h-1.5 rounded-full transition-[width,background-color] duration-200 ease-out-expo cursor-pointer',
                   i === safeIndex ? 'w-6 bg-[#FDE68A]' : 'w-1.5 bg-white/20 [@media(hover:hover)]:hover:bg-white/45'
                 )}
               />

@@ -163,7 +163,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setIsPackChoiceOpen(true)}
-                className="group relative overflow-hidden h-12 sm:h-[52px] px-8 sm:px-9 rounded-full font-black text-sm sm:text-base tracking-wide bg-gradient-to-b from-[#FFF7D6] via-[#FDE68A] to-[#DDA027] text-[#1a1103] border border-[#FFFBEB]/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),inset_0_-2px_0_rgba(146,64,14,0.42),0_12px_30px_rgba(245,158,11,0.34),0_2px_8px_rgba(0,0,0,0.5)] [@media(hover:hover)]:hover:brightness-105 [@media(hover:hover)]:hover:-translate-y-0.5 active:scale-[0.96] active:translate-y-[1px] transition-[transform,filter,box-shadow] duration-150 ease-[var(--ease-out)] flex items-center justify-center gap-2 cursor-pointer"
+                className="group relative overflow-hidden h-12 sm:h-[52px] px-8 sm:px-9 rounded-full font-black text-sm sm:text-base tracking-wide bg-gradient-to-b from-[#FFF7D6] via-[#FDE68A] to-[#DDA027] text-[#1a1103] border border-[#FFFBEB]/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),inset_0_-2px_0_rgba(146,64,14,0.42),0_12px_30px_rgba(245,158,11,0.34),0_2px_8px_rgba(0,0,0,0.5)] [@media(hover:hover)]:hover:brightness-105 [@media(hover:hover)]:hover:-translate-y-0.5 active:scale-[0.96] active:translate-y-[1px] transition-[transform,filter,box-shadow] duration-150 ease-out-expo flex items-center justify-center gap-2 cursor-pointer"
               >
                 {/* 表面斜向流光掃過 */}
                 <span
@@ -172,7 +172,7 @@ export default function Home() {
                 />
                 <Sparkles className="relative z-10 w-4 h-4 fill-[#1a1103] stroke-[#1a1103] shrink-0" />
                 <span className="relative z-10 drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">Get Your Pack</span>
-                <ArrowRight className="relative z-10 w-4 h-4 shrink-0 transition-transform duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:translate-x-0.5" />
+                <ArrowRight className="relative z-10 w-4 h-4 shrink-0 transition-transform duration-150 ease-out-expo [@media(hover:hover)]:group-hover:translate-x-0.5" />
               </button>
             </div>
           </div>
@@ -201,7 +201,7 @@ export default function Home() {
                 <Button
                     variant="ghost"
                     asChild
-                    className="h-9 px-4 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#172139] to-[#0a0f1c] [@media(hover:hover)]:hover:border-amber-300/60 [@media(hover:hover)]:hover:from-amber-300/[0.14] font-bold text-[#FDE68A] hover:text-[#FDE68A] text-xs sm:text-sm shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_18px_rgba(0,0,0,0.45)] transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96]"
+                    className="h-9 px-4 rounded-full border border-white/[0.12] border-t-white/[0.2] bg-gradient-to-b from-[#172139] to-[#0a0f1c] [@media(hover:hover)]:hover:border-amber-300/60 [@media(hover:hover)]:hover:from-amber-300/[0.14] font-bold text-[#FDE68A] hover:text-[#FDE68A] text-xs sm:text-sm shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_18px_rgba(0,0,0,0.45)] transition-[border-color,background-color,transform] duration-150 ease-out-expo active:scale-[0.96]"
                 >
                     <Link href="/news" className="flex items-center gap-1 whitespace-nowrap">
                         <span>查看全部消息</span>
@@ -262,7 +262,7 @@ export default function Home() {
                                       aria-label={cleanTitle}
                                     >
                                         <div className={cn(
-                                          "overflow-hidden bg-[#0a0f1c]/95 border border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/55 transition-[transform,border-color,box-shadow] duration-200 ease-[var(--ease-out)] active:scale-[0.985] rounded-2xl shadow-[0_14px_34px_rgba(0,0,0,0.58)]",
+                                          "overflow-hidden bg-[#0a0f1c]/95 border border-white/[0.1] [@media(hover:hover)]:hover:border-amber-300/55 transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.985] rounded-2xl shadow-[0_14px_34px_rgba(0,0,0,0.58)]",
                                           !hasCoverImage && "border-t-2 border-t-amber-300/55 flex flex-col justify-between"
                                         )}>
                                             

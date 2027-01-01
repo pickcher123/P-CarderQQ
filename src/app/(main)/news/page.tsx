@@ -27,6 +27,7 @@ import { Input } from '@/components/ui/input';
 import { OFFICIAL_NEWS_LIST } from '@/lib/default-news';
 import { OpeningKobeDmBanner } from '@/components/news/OpeningKobeDmBanner';
 import { useToast } from '@/hooks/use-toast';
+import { ScrollToTopButton } from '@/components/ui/scroll-to-top-button';
 
 interface NewsItem {
     id: string;
@@ -521,6 +522,7 @@ function NewsPageContent() {
           </div>
         </DialogContent>
       </Dialog>
+      <ScrollToTopButton />
     </div>
   );
 }

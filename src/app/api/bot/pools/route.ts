@@ -143,7 +143,7 @@ async function handleFetchPools(req: NextRequest) {
 
     const filteredPools = rawPools.filter((pool: any) => {
       if (showAll) return true;
-      if (pool.isActive === false || pool.status === 'draft') return false;
+      if (pool.isActive === false || pool.status === 'draft' || pool.status === 'ended') return false;
       const remPacks = Number(pool.remainingPacks ?? 0);
       if (remPacks <= 0) return false;
       const startSec = toEpochSeconds(pool.startsAt);
@@ -194,14 +194,14 @@ async function handleFetchPools(req: NextRequest) {
 
     const report = filteredPools.map((pool: any) => {
         const tierCounts = {
-          A: 0,   // 金包
-          SP: 0,  // 黑金包
-          B: 0,   // 銀包
-          C: 0,   // 銅包
-          D: 0,   // 星光包
+          A: 0,   // A賞
+          SP: 0,  // SP賞
+          B: 0,   // B賞
+          C: 0,   // C賞
+          D: 0,   // D賞
         };
 
-        // 僅統計各色卡包剩餘包數，嚴格不公開任何個別卡片名稱或 cardId（防作弊／防盲開劇透）
+        // 僅統計各賞別剩餘包數，嚴格不公開任何個別卡片名稱或 cardId（防作弊／防盲開劇透）
         if (Array.isArray(pool.cards)) {
           pool.cards.forEach((c: any) => {
             if (!c?.cardId) return;
@@ -259,12 +259,19 @@ async function handleFetchPools(req: NextRequest) {
             remainingPacks: remaining,
             remainingRatio: ratio,
           },
+          tierCounts: {
+            A: tierCounts.A,
+            SP: tierCounts.SP,
+            B: tierCounts.B,
+            C: tierCounts.C,
+            D: tierCounts.D,
+          },
           packCounts: {
-            gold: tierCounts.A,
-            blackGold: tierCounts.SP,
-            silver: tierCounts.B,
-            bronze: tierCounts.C,
-            starlight: tierCounts.D,
+            A: tierCounts.A,
+            SP: tierCounts.SP,
+            B: tierCounts.B,
+            C: tierCounts.C,
+            D: tierCounts.D,
           },
           probabilities: {
             topTierRemainingCount: topTierRemaining,
@@ -274,7 +281,7 @@ async function handleFetchPools(req: NextRequest) {
         };
       });
 
-    // 產生適合推播或機器人直接讀取的繁體中文摘要（僅報各色卡包剩餘包數，不公開個別獎項）
+    // 產生適合推播或機器人直接讀取的繁體中文摘要（僅報各賞別剩餘包數，不公開個別獎項）
     let formattedText = `🎰 【P+Carder 最新在席卡池情報】\n統計時間：${new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}\n目前開放卡池數量：${report.length} 個\n─────────────────\n`;
 
     if (report.length === 0) {
@@ -285,11 +292,11 @@ async function handleFetchPools(req: NextRequest) {
         formattedText += `   💰 單抽：${p.pricePerDraw} 鑽\n`;
         formattedText += `   📦 剩餘：${p.stats.remainingPacks} / ${p.stats.totalPacks} 包 (剩餘率 ${p.stats.remainingRatio})\n`;
         formattedText += `   🎁 各賞別剩餘：\n`;
-        formattedText += `      - A賞：${p.packCounts.gold} 包\n`;
-        formattedText += `      - SP賞：${p.packCounts.blackGold} 包\n`;
-        formattedText += `      - B賞：${p.packCounts.silver} 包\n`;
-        formattedText += `      - C賞：${p.packCounts.bronze} 包\n`;
-        formattedText += `      - D賞：${p.packCounts.starlight} 包\n`;
+        formattedText += `      - A賞：${p.tierCounts.A} 包\n`;
+        formattedText += `      - SP賞：${p.tierCounts.SP} 包\n`;
+        formattedText += `      - B賞：${p.tierCounts.B} 包\n`;
+        formattedText += `      - C賞：${p.tierCounts.C} 包\n`;
+        formattedText += `      - D賞：${p.tierCounts.D} 包\n`;
         formattedText += `─────────────────\n`;
       });
     }

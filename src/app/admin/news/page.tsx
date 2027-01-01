@@ -247,6 +247,41 @@ export default function NewsAdminPage() {
   return (
     <div className="space-y-8 text-slate-900">
        <NewsHeroBannerEditor />
+       <Card className="border-slate-200 shadow-sm rounded-2xl bg-white">
+            <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                        <Radio className="w-4 h-4 text-amber-500" />
+                        <p className="font-black text-base text-slate-900">首頁「最新消息跳窗」開關</p>
+                        <Badge
+                            variant="outline"
+                            className={cn(
+                                'text-[10px] font-black',
+                                systemConfig?.featureFlags?.isNewsPopupEnabled !== false
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                    : 'border-slate-200 bg-slate-100 text-slate-500'
+                            )}
+                        >
+                            {systemConfig?.featureFlags?.isNewsPopupEnabled !== false ? '已開啟' : '已關閉'}
+                        </Badge>
+                    </div>
+                    <p className="text-xs text-slate-500 font-medium">
+                        控制玩家進入首頁時是否自動彈出最新消息跳窗；關閉後僅保留首頁消息輪播與「最新消息」頁面，不再主動彈窗。
+                    </p>
+                </div>
+                <Switch
+                    checked={systemConfig?.featureFlags?.isNewsPopupEnabled !== false}
+                    onCheckedChange={(checked) => {
+                        const nextFlags = {
+                            ...(systemConfig?.featureFlags || {}),
+                            isNewsPopupEnabled: checked,
+                        };
+                        updateSystemConfig({ featureFlags: nextFlags }, true);
+                    }}
+                    className="data-[state=checked]:bg-amber-500 shrink-0"
+                />
+            </CardContent>
+       </Card>
        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
                 <h1 className="text-3xl font-black tracking-tight">消息發布管理</h1>

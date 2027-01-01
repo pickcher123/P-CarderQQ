@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { SafeImage } from '@/components/safe-image';
 import { OFFICIAL_NEWS_LIST } from '@/lib/default-news';
 import { sanitizeHtml } from '@/lib/sanitize-html';
+import { useSystemConfig } from '@/components/providers/system-config-provider';
 import Link from 'next/link';
 
 interface NewsItem {
@@ -31,6 +32,8 @@ interface NewsItem {
 export function NewsPopup({ prefetchedNews }: { prefetchedNews?: NewsItem[] | null } = {}) {
     const firestore = useFirestore();
     const { user } = useUser();
+    const { systemConfig, isLoading: isConfigLoading } = useSystemConfig();
+    const isNewsPopupEnabled = systemConfig?.featureFlags?.isNewsPopupEnabled !== false;
     const [isOpen, setIsOpen] = useState(false);
     const [latestNews, setLatestNews] = useState<NewsItem | null>(null);
     const [doNotShowAgain, setDoNotShowAgain] = useState(false);
@@ -65,6 +68,12 @@ export function NewsPopup({ prefetchedNews }: { prefetchedNews?: NewsItem[] | nu
     }, [effectiveNews]);
 
     useEffect(() => {
+        if (isConfigLoading || !isNewsPopupEnabled) {
+            if (!isConfigLoading && !isNewsPopupEnabled) {
+                setIsOpen(false);
+            }
+            return;
+        }
         if (!targetNews || !firestore) return;
 
         const checkPreference = async () => {
@@ -101,7 +110,7 @@ export function NewsPopup({ prefetchedNews }: { prefetchedNews?: NewsItem[] | nu
         };
 
         checkPreference();
-    }, [targetNews, firestore, user]);
+    }, [targetNews, firestore, user, isConfigLoading, isNewsPopupEnabled]);
 
     const handleClose = async () => {
         if (latestNews) {

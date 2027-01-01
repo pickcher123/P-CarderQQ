@@ -165,7 +165,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
             <div aria-hidden="true" className="pointer-events-none absolute inset-1">
               <div
                 className={cn(
-                  "relative h-full rounded-full bg-gradient-to-b from-amber-300/[0.2] via-amber-400/[0.09] to-[#0a0f1c] border border-amber-300/50 shadow-[inset_0_1px_0_rgba(253,230,138,0.45),0_4px_14px_rgba(251,191,36,0.14)] transition-[transform,opacity] duration-[220ms] ease-[var(--ease-out)]",
+                  "relative h-full rounded-full bg-gradient-to-b from-amber-300/[0.2] via-amber-400/[0.09] to-[#0a0f1c] border border-amber-300/50 shadow-[inset_0_1px_0_rgba(253,230,138,0.45),0_4px_14px_rgba(251,191,36,0.14)] transition-[transform,opacity] duration-200 ease-out-expo",
                   activeNavIndex >= 0 ? "opacity-100" : "opacity-0"
                 )}
                 style={{
@@ -194,7 +194,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                   }}
                   aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    "relative z-10 flex items-center justify-center gap-1.5 transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] whitespace-nowrap py-1.5 px-3.5 xl:px-4 rounded-full",
+                    "relative z-10 flex items-center justify-center gap-1.5 transition-[color,transform] duration-150 ease-out-expo active:scale-[0.96] whitespace-nowrap py-1.5 px-3.5 xl:px-4 rounded-full",
                     isActive
                       ? "text-[#FDE68A] font-semibold"
                       : "text-slate-300/85 [@media(hover:hover)]:hover:text-white"
@@ -228,7 +228,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                 }}
                 aria-current={isProfileActive ? 'page' : undefined}
                 className={cn(
-                  "hidden lg:flex items-center justify-center gap-1.5 h-9 px-3 rounded-full border transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] shrink-0 whitespace-nowrap",
+                  "hidden lg:flex items-center justify-center gap-1.5 h-9 px-3 rounded-full border transition-[background-color,border-color,color,transform] duration-150 ease-out-expo active:scale-[0.96] shrink-0 whitespace-nowrap",
                   isProfileActive
                     ? "bg-gradient-to-b from-amber-300/[0.18] to-amber-400/[0.06] border-amber-300/45 text-[#FDE68A] font-semibold shadow-[inset_0_1px_0_rgba(253,230,138,0.35)]"
                     : "border-transparent text-slate-300 [@media(hover:hover)]:hover:bg-white/[0.06] [@media(hover:hover)]:hover:border-white/[0.08] [@media(hover:hover)]:hover:text-[#FDE68A]"
@@ -246,7 +246,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                 id="header-free-ticket-btn"
                 onClick={() => setIsPromoModalOpen(true)}
                 className={cn(
-                  "relative flex items-center justify-center gap-1.5 h-9 w-9 sm:w-auto sm:px-3 rounded-full transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.95] group cursor-pointer shrink-0",
+                  "relative flex items-center justify-center gap-1.5 h-9 w-9 sm:w-auto sm:px-3 rounded-full transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-out-expo active:scale-[0.95] group cursor-pointer shrink-0",
                   showWheelReminder
                     ? "bg-gradient-to-b from-amber-300/[0.18] to-amber-400/[0.06] [@media(hover:hover)]:hover:from-amber-300/[0.24] border border-amber-300/50 text-[#FDE68A] shadow-[inset_0_1px_0_rgba(253,230,138,0.4),0_4px_12px_rgba(251,191,36,0.12)]"
                     : "bg-[#060a14] sm:bg-transparent border border-white/[0.11] border-t-white/[0.18] sm:border-transparent shadow-[inset_0_2px_4px_rgba(0,0,0,0.75)] sm:shadow-none [@media(hover:hover)]:hover:bg-white/[0.06] [@media(hover:hover)]:hover:border-white/[0.08] text-slate-300 [@media(hover:hover)]:hover:text-white"
@@ -255,7 +255,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                 aria-label="每日抽獎"
               >
                 <div className="relative flex items-center justify-center">
-                  <CheckInTicketIcon className="h-4 w-4 text-amber-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-rotate-6 transition-transform duration-150 ease-[var(--ease-out)]" />
+                  <CheckInTicketIcon className="h-4 w-4 text-amber-300 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-rotate-6 transition-transform duration-150 ease-out-expo" />
                   {showWheelReminder && (
                     <span className="absolute -top-1 -right-1 flex h-2 w-2">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-75" />
@@ -276,7 +276,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
             {/* 點數區塊（精密曜石金庫膠囊 ＋ 18K 拉絲香檳金加值圓鈕） */}
             {user && (
               <div className="flex items-center min-w-0">
-                <div className="flex items-center h-9 bg-[#060a14] rounded-full border border-white/[0.11] border-t-white/[0.18] [@media(hover:hover)]:hover:border-amber-300/45 shadow-[inset_0_2px_5px_rgba(0,0,0,0.8),0_4px_14px_rgba(0,0,0,0.5)] p-1 pl-2 sm:pl-2.5 gap-1 group/capsule transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)]">
+                <div className="flex items-center h-9 bg-[#060a14] rounded-full border border-white/[0.11] border-t-white/[0.18] [@media(hover:hover)]:hover:border-amber-300/45 shadow-[inset_0_2px_5px_rgba(0,0,0,0.8),0_4px_14px_rgba(0,0,0,0.5)] p-1 pl-2 sm:pl-2.5 gap-1 group/capsule transition-[border-color,box-shadow] duration-150 ease-out-expo">
                   <Popover>
                     <PopoverTrigger asChild>
                       <button
@@ -380,7 +380,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                       aria-label="立即儲值"
                       onClick={() => setIsPurchaseModalOpen(true)}
                       className={cn(
-                        "flex items-center justify-center gap-1 rounded-full bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#DDA027] text-[#1a1103] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_8px_rgba(251,191,36,0.3)] [@media(hover:hover)]:hover:brightness-105 active:scale-[0.92] transition-[transform,filter] duration-150 ease-[var(--ease-out)] group outline-none cursor-pointer",
+                        "flex items-center justify-center gap-1 rounded-full bg-gradient-to-b from-[#FFF6D1] via-[#FDE68A] to-[#DDA027] text-[#1a1103] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_8px_rgba(251,191,36,0.3)] [@media(hover:hover)]:hover:brightness-105 active:scale-[0.92] transition-[transform,filter] duration-150 ease-out-expo group outline-none cursor-pointer",
                         Number(userProfile?.points ?? 0) === 0 && !(userProfile as any)?.claimedFirstDepositBonus
                           ? "h-7 px-2.5"
                           : "h-7 w-7"
@@ -410,7 +410,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
                     <button
                       id="header-avatar-trigger"
                       aria-label="開啟會員選單"
-                      className="relative flex items-center justify-center [@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-[0.95] transition-transform duration-150 ease-[var(--ease-out)] outline-none group ml-0.5 cursor-pointer"
+                      className="relative flex items-center justify-center [@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-[0.95] transition-transform duration-150 ease-out-expo outline-none group ml-0.5 cursor-pointer"
                     >
                       <div className="relative flex items-center justify-center transition-[filter] duration-150 [@media(hover:hover)]:group-hover:brightness-110">
                         {/* 頭像／等級徽章主體 */}

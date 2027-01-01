@@ -1,18 +1,19 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminRequest } from '@/lib/server-auth';
+import {
+  callRabiChatCompletion,
+  getGeminiApiKey,
+  getProviderPriority,
+} from '@/lib/rabi-ai';
 
 export const dynamic = 'force-dynamic';
 
 const GEMINI_TEXT_MODEL = 'gemini-3.5-flash-lite';
 
-function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw Object.assign(new Error('伺服器未配置 GEMINI_API_KEY，無法使用 AI 解析，請改用「快速表格解析」或檢查金鑰設定。'), {
-      statusCode: 500,
-    });
-  }
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -68,7 +69,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: '單次貼上的表格內容過長，請分批匯入。' }, { status: 400 });
     }
 
-    const ai = getAiClient();
+    const providers = getProviderPriority();
+    if (providers.length === 0) {
+      return NextResponse.json(
+        { success: false, error: '伺服器未配置 RABI_API_KEY 或 GEMINI_API_KEY，無法使用 AI 解析，請改用「快速表格解析」或檢查金鑰設定。' },
+        { status: 500 }
+      );
+    }
+
+    const ai = getGeminiClient();
 
     const prompt = `你是專業的球卡後台資料結構化助理。請將使用者貼上的「預查卡表（可能為 Excel 複製的 Tab 分隔、CSV、Markdown 表格或文字清單）」精準轉換為標準 JSON 格式。
 
@@ -90,50 +99,87 @@ export async function POST(req: NextRequest) {
 ${rawText}
 """`;
 
-    const response = await ai.models.generateContent({
-      model: GEMINI_TEXT_MODEL,
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            groups: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  label: { type: Type.STRING },
-                  groupNumber: { type: Type.NUMBER },
-                  category: { type: Type.STRING },
-                  statusTag: { type: Type.STRING },
-                  cards: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        inventoryCode: { type: Type.STRING },
-                        position: { type: Type.STRING },
-                        positionIndex: { type: Type.NUMBER },
-                        name: { type: Type.STRING },
-                        clValueUsd: { type: Type.NUMBER, nullable: true },
-                        twdPrice: { type: Type.NUMBER, nullable: true },
-                        note: { type: Type.STRING },
+    let responseText: string | undefined;
+    let lastAiError: unknown;
+
+    for (const provider of providers) {
+      if (provider === 'rabi') {
+        try {
+          const rabiRes = await callRabiChatCompletion({
+            systemInstruction:
+              '你是專業的球卡後台資料結構化助理。請僅輸出合法的純 JSON 物件，格式為 {"groups":[{"label":"...","groupNumber":1,"category":"...","statusTag":"","cards":[{"inventoryCode":"...","position":"...","positionIndex":1,"name":"...","clValueUsd":null,"twdPrice":null,"note":""}]}]}。',
+            messages: [{ role: 'user', content: prompt }],
+            temperature: 0.1,
+            maxTokens: 6144,
+            timeoutMs: 30000,
+            jsonMode: true,
+          });
+          responseText = rabiRes.text;
+          break;
+        } catch (err) {
+          lastAiError = err;
+          console.warn('[parse-preset-cards] Rabi AI failed, trying next provider:', err);
+        }
+        continue;
+      }
+
+      if (!ai) continue;
+      try {
+        const response = await ai.models.generateContent({
+          model: GEMINI_TEXT_MODEL,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                groups: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      label: { type: Type.STRING },
+                      groupNumber: { type: Type.NUMBER },
+                      category: { type: Type.STRING },
+                      statusTag: { type: Type.STRING },
+                      cards: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            inventoryCode: { type: Type.STRING },
+                            position: { type: Type.STRING },
+                            positionIndex: { type: Type.NUMBER },
+                            name: { type: Type.STRING },
+                            clValueUsd: { type: Type.NUMBER, nullable: true },
+                            twdPrice: { type: Type.NUMBER, nullable: true },
+                            note: { type: Type.STRING },
+                          },
+                          required: ['inventoryCode', 'position', 'positionIndex', 'name'],
+                        },
                       },
-                      required: ['inventoryCode', 'position', 'positionIndex', 'name'],
                     },
+                    required: ['label', 'cards'],
                   },
                 },
-                required: ['label', 'cards'],
               },
+              required: ['groups'],
             },
           },
-          required: ['groups'],
-        },
-      },
-    });
+        });
+        responseText = response.text;
+        break;
+      } catch (err) {
+        lastAiError = err;
+        console.warn('[parse-preset-cards] Gemini failed, trying next provider:', err);
+      }
+    }
 
-    const parsed = safeParseJson<{ groups?: any[] }>(response.text, { groups: [] });
+    if (!responseText) {
+      throw lastAiError || new Error('AI 解析表格失敗');
+    }
+
+    const parsed = safeParseJson<{ groups?: any[] }>(responseText, { groups: [] });
     const rawGroups = Array.isArray(parsed.groups) ? parsed.groups : [];
 
     const VALID_CATEGORIES = new Set(['籃球', '棒球', '足球', '美足', 'Marvel', 'Disney', '女孩卡', '女優', 'TCG', '其他']);

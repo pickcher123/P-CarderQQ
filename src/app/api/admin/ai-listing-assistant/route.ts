@@ -4,6 +4,11 @@ import { verifyAdminRequest } from '@/lib/server-auth';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { normalizeInventoryCode } from '@/lib/inventory-code-guard';
 import {
+  callRabiChatCompletion,
+  getGeminiApiKey,
+  getProviderPriority,
+} from '@/lib/rabi-ai';
+import {
   type AiListingBatchSummary,
   type AiListingCardInput,
   type AiListingCardSuggestion,
@@ -35,14 +40,9 @@ interface LivePoolLite {
   isHybridBlindSpMode?: boolean;
 }
 
-function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_GENAI_API_KEY;
-  if (!apiKey) {
-    throw Object.assign(
-      new Error('伺服器未配置 GEMINI_API_KEY，請至 Settings > Secrets 確認金鑰設定。'),
-      { statusCode: 500 }
-    );
-  }
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -81,7 +81,7 @@ function safeParseJson<T>(rawText: string | null | undefined, fallback: T): T {
 }
 
 async function runStructuredInteraction<T>(
-  ai: GoogleGenAI,
+  ai: GoogleGenAI | null,
   params: {
     systemInstruction: string;
     input: string;
@@ -91,45 +91,76 @@ async function runStructuredInteraction<T>(
   },
   fallback: T
 ): Promise<{ data: T; model: string }> {
+  const providers = getProviderPriority();
+  if (providers.length === 0) {
+    throw Object.assign(
+      new Error('伺服器尚未配置 RABI_API_KEY 或 GEMINI_API_KEY，請確認環境變數設定。'),
+      { statusCode: 500 }
+    );
+  }
+
   let lastErr: unknown;
   const timeoutMs = params.timeoutMs ?? 24000;
 
-  for (const model of LISTING_AI_MODELS) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const interaction = await Promise.race([
-        ai.interactions.create({
-          model,
-          input: params.input,
-          system_instruction: params.systemInstruction,
-          store: false,
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: params.schema,
-          },
-          generation_config: {
-            temperature: params.temperature ?? 0.2,
-          },
-        }),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(Object.assign(new Error(`AI 上架建檔模型 (${model}) 回應逾時`), { statusCode: 504 })),
-            timeoutMs
-          );
-        }),
-      ]);
-
-      const text = interaction?.output_text;
-      if (text && text.trim()) {
-        return { data: safeParseJson<T>(text, fallback), model };
+  for (const provider of providers) {
+    if (provider === 'rabi') {
+      try {
+        const schemaHint = `\n\n【回傳 JSON Schema 結構】\n${JSON.stringify(params.schema)}`;
+        const rabiResult = await callRabiChatCompletion({
+          systemInstruction: params.systemInstruction + schemaHint,
+          messages: [{ role: 'user', content: params.input }],
+          temperature: params.temperature ?? 0.2,
+          maxTokens: 6144,
+          timeoutMs,
+          jsonMode: true,
+        });
+        return { data: safeParseJson<T>(rabiResult.text, fallback), model: rabiResult.model };
+      } catch (err: any) {
+        lastErr = err;
+        console.warn('[ai-listing-assistant] Rabi AI failed, trying next provider:', err?.message || err);
       }
-      throw new Error(`Model ${model} returned empty output_text`);
-    } catch (err: any) {
-      lastErr = err;
-      console.warn(`[ai-listing-assistant] Model ${model} failed, trying fallback:`, err?.message || err);
-    } finally {
-      if (timer) clearTimeout(timer);
+      continue;
+    }
+
+    if (!ai) continue;
+
+    for (const model of LISTING_AI_MODELS) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const interaction = await Promise.race([
+          ai.interactions.create({
+            model,
+            input: params.input,
+            system_instruction: params.systemInstruction,
+            store: false,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: params.schema,
+            },
+            generation_config: {
+              temperature: params.temperature ?? 0.2,
+            },
+          }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(Object.assign(new Error(`AI 上架建檔模型 (${model}) 回應逾時`), { statusCode: 504 })),
+              timeoutMs
+            );
+          }),
+        ]);
+
+        const text = interaction?.output_text;
+        if (text && text.trim()) {
+          return { data: safeParseJson<T>(text, fallback), model };
+        }
+        throw new Error(`Model ${model} returned empty output_text`);
+      } catch (err: any) {
+        lastErr = err;
+        console.warn(`[ai-listing-assistant] Model ${model} failed, trying fallback:`, err?.message || err);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     }
   }
 
@@ -243,7 +274,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: '單次最多分析 40 張卡片，請分批處理。' }, { status: 400 });
     }
 
-    const ai = getAiClient();
+    if (getProviderPriority().length === 0) {
+      return NextResponse.json(
+        { success: false, error: '伺服器未配置 RABI_API_KEY 或 GEMINI_API_KEY，請至環境變數確認金鑰設定。' },
+        { status: 500 }
+      );
+    }
+
+    const ai = getGeminiClient();
     const { availablePools, existingInventoryCodes, existingCertNumbers } = await loadLiveInventoryContext();
 
     // 合併前端可能傳來的已知庫存碼（防止快取尚未寫入）

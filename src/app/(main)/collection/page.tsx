@@ -1558,9 +1558,9 @@ export default function CollectionPage() {
                               <span>轉點</span>
                             </Button>
                           </AlertDialogTrigger>
-                        <AlertDialogContent className="w-[94vw] max-w-md bg-slate-950 border border-amber-500/35 rounded-2xl p-5 sm:p-6 text-white space-y-4">
+                        <AlertDialogContent className="w-[94vw] max-w-md bg-[#0a0f1c] border border-white/[0.1] border-t-2 border-t-amber-300/65 shadow-[0_24px_64px_rgba(0,0,0,0.88)] rounded-2xl p-5 sm:p-6 text-white space-y-4">
                           <AlertDialogHeader className="space-y-1 text-left">
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-black uppercase w-fit">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-[#FDE68A] text-[10px] font-black uppercase w-fit">
                               <RefreshCw className="w-3 h-3 animate-spin-slow" />
                               <span>普特卡批量轉點</span>
                             </div>
@@ -1572,7 +1572,7 @@ export default function CollectionPage() {
                             </AlertDialogDescription>
                           </AlertDialogHeader>
 
-                          <div className="space-y-3.5 p-4 rounded-xl bg-slate-900/90 border border-white/10">
+                          <div className="space-y-3.5 p-4 rounded-xl bg-white/[0.03] border border-white/[0.08]">
                             {randomBuybackBreakdown.length > 1 && (
                               <div className="space-y-1.5">
                                 <span className="text-[11px] font-bold text-slate-400 block">選擇買回面額：</span>
@@ -1586,8 +1586,8 @@ export default function CollectionPage() {
                                     className={cn(
                                       'px-2.5 py-1 rounded-lg text-[11px] font-bold font-code border transition-all cursor-pointer tabular-nums',
                                       randomSellTier === 'all'
-                                        ? 'bg-amber-500/25 border-amber-400 text-amber-300'
-                                        : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                                        ? 'bg-amber-400/[0.14] border-amber-300/60 text-[#FDE68A]'
+                                        : 'bg-white/[0.04] border-white/[0.08] text-slate-400 hover:text-white'
                                     )}
                                   >
                                     全部 ({randomPlayerCards.length} 張)
@@ -1603,8 +1603,8 @@ export default function CollectionPage() {
                                       className={cn(
                                         'px-2.5 py-1 rounded-lg text-[11px] font-bold font-code border transition-all cursor-pointer tabular-nums',
                                         randomSellTier === tier.diamonds
-                                          ? 'bg-amber-500/25 border-amber-400 text-amber-300'
-                                          : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                                          ? 'bg-amber-400/[0.14] border-amber-300/60 text-[#FDE68A]'
+                                          : 'bg-white/[0.04] border-white/[0.08] text-slate-400 hover:text-white'
                                       )}
                                     >
                                       {tier.diamonds} 鑽 ({tier.count} 張)
@@ -1615,7 +1615,7 @@ export default function CollectionPage() {
                             )}
                             <div className="flex items-center justify-between text-xs font-bold text-slate-300">
                               <span>欲轉點數量：</span>
-                              <span className="text-amber-400 font-code font-black text-base tabular-nums">{Math.min(randomSellQty, activeRandomSellCards.length)} / {activeRandomSellCards.length} 張</span>
+                              <span className="text-[#FDE68A] font-code font-black text-base tabular-nums">{Math.min(randomSellQty, activeRandomSellCards.length)} / {activeRandomSellCards.length} 張</span>
                             </div>
 
                             {/* Stepper Input */}
@@ -1624,7 +1624,7 @@ export default function CollectionPage() {
                                 variant="outline" 
                                 size="sm"
                                 onClick={() => setRandomSellQty(q => Math.max(1, q - 1))}
-                                className="h-9 w-9 rounded-lg bg-slate-800 border-white/10 text-white font-bold cursor-pointer"
+                                className="h-9 w-9 rounded-xl bg-black/40 border-white/[0.1] hover:border-amber-300/45 text-white font-bold cursor-pointer"
                               >
                                 -1
                               </Button>
@@ -1637,13 +1637,13 @@ export default function CollectionPage() {
                                   const val = parseInt(e.target.value) || 1;
                                   setRandomSellQty(Math.min(Math.max(1, val), activeRandomSellCards.length));
                                 }}
-                                className="h-9 text-center font-code font-black text-sm bg-slate-950 border-white/20 text-white rounded-lg"
+                                className="h-9 text-center font-code font-black text-sm bg-black/40 border-white/[0.12] focus:border-amber-300/50 text-white rounded-xl tabular-nums"
                               />
                               <Button 
                                 variant="outline" 
                                 size="sm"
                                 onClick={() => setRandomSellQty(q => Math.min(activeRandomSellCards.length, q + 1))}
-                                className="h-9 w-9 rounded-lg bg-slate-800 border-white/10 text-white font-bold cursor-pointer"
+                                className="h-9 w-9 rounded-xl bg-black/40 border-white/[0.1] hover:border-amber-300/45 text-white font-bold cursor-pointer"
                               >
                                 +1
                               </Button>
@@ -1662,10 +1662,10 @@ export default function CollectionPage() {
                                   type="button"
                                   onClick={() => setRandomSellQty(Math.min(item.qty, activeRandomSellCards.length))}
                                   className={cn(
-                                    "py-1.5 rounded-lg text-xs font-bold font-code transition-all border cursor-pointer",
+                                    "py-1.5 rounded-lg text-xs font-bold font-code transition-all border cursor-pointer tabular-nums",
                                     randomSellQty === Math.min(item.qty, activeRandomSellCards.length)
-                                      ? "bg-amber-500/25 border-amber-400 text-amber-300 font-black shadow-sm"
-                                      : "bg-white/5 border-white/10 text-slate-400 hover:text-white"
+                                      ? "bg-amber-400/[0.14] border-amber-300/60 text-[#FDE68A] font-black shadow-sm"
+                                      : "bg-white/[0.04] border-white/[0.08] text-slate-400 hover:text-white"
                                   )}
                                 >
                                   {item.label}
@@ -1674,22 +1674,22 @@ export default function CollectionPage() {
                             </div>
 
                             {/* Reward Preview */}
-                            <div className="pt-2 border-t border-white/10 text-center">
-                              <div className="p-2.5 rounded-lg bg-cyan-950/40 border border-cyan-500/30">
+                            <div className="pt-2 border-t border-white/[0.08] text-center">
+                              <div className="p-2.5 rounded-xl bg-black/40 border border-white/[0.08]">
                                 <span className="text-[10px] text-slate-400 block font-bold">預計獲得鑽石</span>
-                                <span className="text-cyan-400 font-code font-black text-sm sm:text-base tabular-nums">+{randomSellPreviewDiamonds.toLocaleString()} 💎</span>
+                                <span className="text-cyan-300 font-code font-black text-sm sm:text-base tabular-nums">+{randomSellPreviewDiamonds.toLocaleString()} 💎</span>
                               </div>
                             </div>
                           </div>
 
                           <AlertDialogFooter className="flex flex-row items-center justify-end gap-2 w-full">
-                            <AlertDialogCancel className="flex-1 h-10 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 border-white/10 font-bold text-xs cursor-pointer">
+                            <AlertDialogCancel className="flex-1 h-10 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] text-slate-300 border-white/[0.1] font-bold text-xs cursor-pointer mt-0">
                               取消
                             </AlertDialogCancel>
                             <AlertDialogAction
                               onClick={() => handleQuickSellRandomCount(randomSellQty)}
                               disabled={isProcessing || randomSellQty <= 0}
-                              className="flex-1 h-10 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/20 cursor-pointer"
+                              className="flex-1 h-10 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 hover:brightness-105 text-[#120d02] font-black text-xs shadow-lg cursor-pointer"
                             >
                               {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : `確認轉點 ${randomSellQty} 張`}
                             </AlertDialogAction>

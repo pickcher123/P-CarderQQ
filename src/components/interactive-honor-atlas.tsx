@@ -474,7 +474,7 @@ export function InteractiveHonorAtlas({
 
                         <div className="w-full h-2 rounded-full bg-[#060a14] border border-white/[0.08] shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)] overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-amber-500 via-[#FDE68A] to-amber-300 shadow-[0_0_10px_rgba(253,230,138,0.45)] transition-[width] duration-500 ease-[var(--ease-out)]"
+                            className="h-full rounded-full bg-gradient-to-r from-amber-500 via-[#FDE68A] to-amber-300 shadow-[0_0_10px_rgba(253,230,138,0.45)] transition-[width] duration-500 ease-out-expo"
                             style={{ width: `${progressPct}%` }}
                           />
                         </div>
@@ -550,7 +550,7 @@ export function InteractiveHonorAtlas({
                 <div className="absolute top-[34px] sm:top-[41px] -translate-y-1/2 left-8 right-8 sm:left-9 sm:right-9 h-1.5 bg-[#060a14] border border-white/[0.06] rounded-full overflow-hidden shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)]">
                   {/* 動態點亮軌跡 */}
                   <div
-                    className="h-full bg-gradient-to-r from-amber-500 via-[#FDE68A] to-amber-300 shadow-[0_0_12px_rgba(253,230,138,0.45)] transition-[width] duration-700 ease-[var(--ease-out)]"
+                    className="h-full bg-gradient-to-r from-amber-500 via-[#FDE68A] to-amber-300 shadow-[0_0_12px_rgba(253,230,138,0.45)] transition-[width] duration-700 ease-out-expo"
                     style={{
                       width: `${(userLevelIndex / (effectiveTiers.length - 1)) * 100}%`
                     }}
@@ -577,7 +577,7 @@ export function InteractiveHonorAtlas({
                       }}
                       aria-pressed={isSelected}
                       className={cn(
-                        "relative flex flex-col items-center group cursor-pointer transition-transform duration-200 ease-[var(--ease-out)] p-1.5 rounded-2xl active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 shrink-0",
+                        "relative flex flex-col items-center group cursor-pointer transition-transform duration-200 ease-out-expo p-1.5 rounded-2xl active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 shrink-0",
                         isSelected ? "scale-[1.04]" : "[@media(hover:hover)]:hover:-translate-y-0.5"
                       )}
                     >
@@ -598,7 +598,7 @@ export function InteractiveHonorAtlas({
                       {/* 能量水晶節點本體 */}
                       <div
                         className={cn(
-                          "w-14 h-14 sm:w-[70px] sm:h-[70px] rounded-2xl flex items-center justify-center transition-[transform,border-color,box-shadow,opacity,filter] duration-200 ease-[var(--ease-out)] relative border-2 bg-[#0a0f1c]",
+                          "w-14 h-14 sm:w-[70px] sm:h-[70px] rounded-2xl flex items-center justify-center transition-[transform,border-color,box-shadow,opacity,filter] duration-200 ease-out-expo relative border-2 bg-[#0a0f1c]",
                           isSelected
                             ? cn("ring-2 ring-amber-300/65 ring-offset-2 ring-offset-[#0a0f1c] shadow-2xl", tier.borderColor)
                             : isUnlocked

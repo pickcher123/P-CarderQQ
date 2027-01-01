@@ -159,6 +159,46 @@ function getEffectiveSinglePriceRange(
   return { minPrice, maxPrice: Math.max(minPrice, maxPrice) };
 }
 
+function WishCardThumb({
+  src,
+  alt,
+  onError,
+}: {
+  src: string;
+  alt: string;
+  onError: (e: React.SyntheticEvent<HTMLImageElement>) => void;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
+  }, [src]);
+
+  return (
+    <img
+      ref={imgRef}
+      src={src}
+      alt={alt}
+      loading="eager"
+      decoding="async"
+      onLoad={() => setLoaded(true)}
+      onError={(e) => {
+        setLoaded(true);
+        onError(e);
+      }}
+      className={`max-h-full max-w-full h-full w-full object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.82)] transition-[opacity,transform] duration-200 ease-out-expo [@media(hover:hover)]:group-hover:scale-[1.035] ${
+        loaded ? 'opacity-100' : 'opacity-0'
+      }`}
+      referrerPolicy="no-referrer"
+    />
+  );
+}
+
 function WishPackSniperPageContent() {
   const auth = useAuth();
   const { user } = useUser();
@@ -1413,7 +1453,7 @@ function WishPackSniperPageContent() {
               <button
                 type="button"
                 onClick={() => handleQuickScenario('starter', isMobileSheet)}
-                className="group w-full px-3.5 py-3 text-left bg-gradient-to-r from-amber-400/[0.1] via-amber-400/[0.03] to-transparent [@media(hover:hover)]:hover:from-amber-400/[0.16] active:scale-[0.99] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FDE68A]/70"
+                className="group w-full px-3.5 py-3 text-left bg-gradient-to-r from-amber-400/[0.1] via-amber-400/[0.03] to-transparent [@media(hover:hover)]:hover:from-amber-400/[0.16] active:scale-[0.99] transition-[background-color,transform] duration-150 ease-out-expo cursor-pointer flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FDE68A]/70"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-300/35 bg-amber-400/15 text-[#FDE68A]">
@@ -1428,13 +1468,13 @@ function WishPackSniperPageContent() {
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-[#FDE68A]/80 [@media(hover:hover)]:group-hover:translate-x-0.5 transition-transform duration-150 ease-[var(--ease-out)]" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-[#FDE68A]/80 [@media(hover:hover)]:group-hover:translate-x-0.5 transition-transform duration-150 ease-out-expo" />
               </button>
 
               <button
                 type="button"
                 onClick={() => handleQuickScenario('random', isMobileSheet)}
-                className="group w-full px-3.5 py-3 text-left [@media(hover:hover)]:hover:bg-white/[0.04] active:scale-[0.99] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FDE68A]/70"
+                className="group w-full px-3.5 py-3 text-left [@media(hover:hover)]:hover:bg-white/[0.04] active:scale-[0.99] transition-[background-color,transform] duration-150 ease-out-expo cursor-pointer flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FDE68A]/70"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.04] text-slate-300 [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-colors duration-150">
@@ -1449,13 +1489,13 @@ function WishPackSniperPageContent() {
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-slate-500 [@media(hover:hover)]:group-hover:text-[#FDE68A] [@media(hover:hover)]:group-hover:translate-x-0.5 transition-[color,transform] duration-150 ease-[var(--ease-out)]" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-500 [@media(hover:hover)]:group-hover:text-[#FDE68A] [@media(hover:hover)]:group-hover:translate-x-0.5 transition-[color,transform] duration-150 ease-out-expo" />
               </button>
 
               <button
                 type="button"
                 onClick={() => handleQuickScenario('duel5050', isMobileSheet)}
-                className="group w-full px-3.5 py-3 text-left [@media(hover:hover)]:hover:bg-white/[0.04] active:scale-[0.99] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FDE68A]/70"
+                className="group w-full px-3.5 py-3 text-left [@media(hover:hover)]:hover:bg-white/[0.04] active:scale-[0.99] transition-[background-color,transform] duration-150 ease-out-expo cursor-pointer flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FDE68A]/70"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.04] text-amber-200/90">
@@ -1470,7 +1510,7 @@ function WishPackSniperPageContent() {
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-slate-500 [@media(hover:hover)]:group-hover:text-[#FDE68A] [@media(hover:hover)]:group-hover:translate-x-0.5 transition-[color,transform] duration-150 ease-[var(--ease-out)]" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-500 [@media(hover:hover)]:group-hover:text-[#FDE68A] [@media(hover:hover)]:group-hover:translate-x-0.5 transition-[color,transform] duration-150 ease-out-expo" />
               </button>
             </div>
           </div>
@@ -1598,7 +1638,7 @@ function WishPackSniperPageContent() {
                   type="button"
                   onClick={() => handleQuickScenario(isDuel ? 'duel5050' : 'random', isMobileSheet)}
                   title="隨機換一組卡片"
-                  className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[10.5px] text-slate-300 [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.96] transition-[transform,border-color,color] duration-150 ease-[var(--ease-out)] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[10.5px] text-slate-300 [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.96] transition-[transform,border-color,color] duration-150 ease-out-expo cursor-pointer"
                 >
                   <Dices className="h-3 w-3" />
                   <span>換一組</span>
@@ -1610,7 +1650,7 @@ function WishPackSniperPageContent() {
                     setMultiPickMode(false);
                     if (isMobileSheet) setMobileSheetOpen(false);
                   }}
-                  className="rounded-md px-1.5 py-0.5 text-slate-400 [@media(hover:hover)]:hover:bg-rose-500/15 [@media(hover:hover)]:hover:text-rose-300 active:scale-[0.96] transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] cursor-pointer"
+                  className="rounded-md px-1.5 py-0.5 text-slate-400 [@media(hover:hover)]:hover:bg-rose-500/15 [@media(hover:hover)]:hover:text-rose-300 active:scale-[0.96] transition-[transform,background-color,color] duration-150 ease-out-expo cursor-pointer"
                 >
                   清空
                 </button>
@@ -2019,7 +2059,7 @@ function WishPackSniperPageContent() {
                       key={tier.id}
                       type="button"
                       onClick={() => setSinglePrice(tier.price)}
-                      className={`relative rounded-xl border px-2 py-2 text-center active:scale-[0.97] transition-[transform,border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer ${
+                      className={`relative rounded-xl border px-2 py-2 text-center active:scale-[0.97] transition-[transform,border-color,background-color,box-shadow] duration-150 ease-out-expo cursor-pointer ${
                         isActive
                           ? 'border-amber-300/70 bg-gradient-to-b from-amber-300/[0.14] to-amber-500/[0.03] shadow-[inset_0_1px_0_rgba(255,251,235,0.22)]'
                           : 'border-white/[0.07] bg-white/[0.025] [@media(hover:hover)]:hover:border-white/[0.18] [@media(hover:hover)]:hover:bg-white/[0.045]'
@@ -2311,7 +2351,7 @@ function WishPackSniperPageContent() {
           <button
             type="button"
             onClick={handleOpenDrawModal}
-            className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-4 py-3 text-[15px] font-black text-[#120d02] shadow-[0_12px_30px_rgba(251,191,36,0.22)] [@media(hover:hover)]:hover:brightness-105 active:scale-[0.97] transition-[transform,filter,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer flex items-center justify-center gap-2 font-numbers focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0f1c]"
+            className="w-full rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-4 py-3 text-[15px] font-black text-[#120d02] shadow-[0_12px_30px_rgba(251,191,36,0.22)] [@media(hover:hover)]:hover:brightness-105 active:scale-[0.97] transition-[transform,filter,box-shadow] duration-150 ease-out-expo cursor-pointer flex items-center justify-center gap-2 font-numbers focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0f1c]"
           >
             {isDuel ? <Swords className="h-4 w-4 shrink-0" /> : <Sparkles className="h-4 w-4 shrink-0" />}
             <span className="truncate inline-flex items-center gap-1.5">
@@ -2592,7 +2632,7 @@ function WishPackSniperPageContent() {
                   <div className="relative flex-1 max-w-[260px] grid grid-cols-2 rounded-xl border border-white/[0.1] bg-[#0a0f1c] p-0.5">
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-[10px] bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 transition-transform duration-200 ease-[var(--ease-out)]"
+                      className="pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-[10px] bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 transition-transform duration-200 ease-out-expo"
                       style={{ transform: playMode === 'duel' ? 'translateX(100%)' : 'translateX(0%)' }}
                     />
                     <button
@@ -2631,6 +2671,7 @@ function WishPackSniperPageContent() {
 
             {/* 左側一體化曜石展櫃：篩選列 ＋ 滾動球卡整合為同一區塊，底邊與右側操作台精準切齊 */}
             <div className="relative flex-1 flex flex-col rounded-2xl border border-white/[0.09] bg-[#0a0f1c] p-3 sm:p-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.88)] space-y-2.5">
+              <span className="pointer-events-none absolute left-1.5 top-1.5 z-20 hidden lg:inline-flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#FDE68A] text-[11px] font-black leading-none text-[#120d02] tabular-nums shadow-[0_0_10px_rgba(253,230,138,0.35)]" aria-hidden="true">1</span>
               <div className="pointer-events-none absolute inset-x-10 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/55 to-transparent" />
 
               {/* 極簡整合篩選列：球種 ＋ 價位粒 ＋ 搜尋 */}
@@ -2642,7 +2683,7 @@ function WishPackSniperPageContent() {
                         key={sp.id}
                         type="button"
                         onClick={() => setSportFilter(sp.id)}
-                        className={`shrink-0 h-8 rounded-[10px] px-3 text-xs font-bold active:scale-[0.97] transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] cursor-pointer ${
+                        className={`shrink-0 h-8 rounded-[10px] px-3 text-xs font-bold active:scale-[0.97] transition-[transform,background-color,color] duration-150 ease-out-expo cursor-pointer ${
                           sportFilter === sp.id
                             ? 'bg-amber-400/[0.16] text-[#FDE68A] shadow-[inset_0_0_0_1px_rgba(253,230,138,0.45)]'
                             : 'text-slate-400 [@media(hover:hover)]:hover:bg-white/[0.04] [@media(hover:hover)]:hover:text-white'
@@ -2815,7 +2856,7 @@ function WishPackSniperPageContent() {
                             handleSelectCard(card, false);
                           }
                         }}
-                        className={`group relative flex h-full flex-col overflow-hidden rounded-xl border p-1.5 transition-[transform,border-color,background-color,box-shadow] duration-200 ease-[var(--ease-out)] cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A]/75 ${
+                        className={`group relative flex h-full flex-col overflow-hidden rounded-xl border p-1.5 transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out-expo cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A]/75 ${
                           isReservedByOther
                             ? 'border-white/[0.04] bg-white/[0.015] opacity-55 cursor-not-allowed'
                             : isSelected
@@ -2827,14 +2868,10 @@ function WishPackSniperPageContent() {
                         <div className="relative mb-1 aspect-[4/4.6] lg:aspect-auto lg:h-[135px] w-full shrink-0 overflow-hidden bg-[radial-gradient(ellipse_at_50%_42%,rgba(253,230,138,0.055)_0%,transparent_72%)]">
                           <div className="absolute inset-1 flex items-center justify-center">
                             {card.imageUrl ? (
-                              <img
+                              <WishCardThumb
                                 src={card.imageUrl}
                                 alt={card.title}
-                                loading="eager"
-                                decoding="async"
                                 onError={handleCardImgError}
-                                className="max-h-full max-w-full h-full w-full object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.82)] transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:scale-[1.035]"
-                                referrerPolicy="no-referrer"
                               />
                             ) : (
                               <Sparkles className="h-7 w-7 text-slate-600" />
@@ -2882,7 +2919,7 @@ function WishPackSniperPageContent() {
                             }}
                             aria-label="放大查看卡片詳情與鎖卡"
                             title="看大圖 / 鎖卡"
-                            className="absolute right-0.5 bottom-0.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-white/15 bg-[#0a0f1c]/90 text-slate-300 opacity-75 sm:opacity-0 sm:[@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:hover:border-amber-300/65 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.92] transition-[opacity,transform,border-color,color] duration-150 ease-[var(--ease-out)] cursor-pointer"
+                            className="absolute right-0.5 bottom-0.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-white/15 bg-[#0a0f1c]/90 text-slate-300 opacity-75 sm:opacity-0 sm:[@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:hover:border-amber-300/65 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.92] transition-[opacity,transform,border-color,color] duration-150 ease-out-expo cursor-pointer"
                           >
                             <ZoomIn className="h-3 w-3" />
                           </button>
@@ -2957,6 +2994,7 @@ function WishPackSniperPageContent() {
           {/* 右側（電腦版常駐）：模式選擇＋玩法說明＋抽卡操作台一體整合（上齊標題、下齊第2排卡片） */}
           <div className="hidden lg:flex min-w-0">
             <div className="relative w-full overflow-y-auto lg:max-h-[calc(100dvh-5.5rem)] lg:sticky lg:top-20 rounded-2xl border border-white/[0.09] bg-[#0a0f1c] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.88)] flex flex-col">
+              <span className="pointer-events-none absolute left-1.5 top-1.5 z-20 inline-flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#FDE68A] text-[11px] font-black leading-none text-[#120d02] tabular-nums shadow-[0_0_10px_rgba(253,230,138,0.35)]" aria-hidden="true">2</span>
               <div className="pointer-events-none absolute inset-x-10 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/70 to-transparent" />
 
               {/* 頂部整合式模式切換與說明列 */}
@@ -2964,7 +3002,7 @@ function WishPackSniperPageContent() {
                 <div className="relative flex-1 grid grid-cols-2 rounded-xl border border-white/[0.09] bg-black/50 p-1">
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-lg bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 shadow-[0_2px_10px_rgba(251,191,36,0.28)] transition-transform duration-200 ease-[var(--ease-out)]"
+                    className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-lg bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 shadow-[0_2px_10px_rgba(251,191,36,0.28)] transition-transform duration-200 ease-out-expo"
                     style={{ transform: playMode === 'duel' ? 'translateX(100%)' : 'translateX(0%)' }}
                   />
                   <button
@@ -3013,7 +3051,7 @@ function WishPackSniperPageContent() {
           <button
             type="button"
             onClick={() => setMobileSheetOpen(true)}
-            className="w-full flex items-center justify-between gap-3 rounded-2xl border border-amber-300/55 bg-[#0a0f1c] p-2.5 pl-3 shadow-[0_16px_44px_rgba(0,0,0,0.94)] active:scale-[0.98] transition-transform duration-150 ease-[var(--ease-out)] cursor-pointer"
+            className="w-full flex items-center justify-between gap-3 rounded-2xl border border-amber-300/55 bg-[#0a0f1c] p-2.5 pl-3 shadow-[0_16px_44px_rgba(0,0,0,0.94)] active:scale-[0.98] transition-transform duration-150 ease-out-expo cursor-pointer"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               {/* 疊放迷你實卡縮圖 */}

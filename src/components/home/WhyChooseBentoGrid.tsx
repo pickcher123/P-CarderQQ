@@ -92,7 +92,7 @@ export function WhyChooseBentoGrid(_props: WhyChooseBentoGridProps) {
             className="group block w-full h-full outline-none focus-visible:ring-2 focus-visible:ring-amber-300/70 rounded-2xl"
           >
             <div
-              className={`relative h-full rounded-2xl border overflow-hidden flex flex-col justify-between transition-[transform,border-color,box-shadow] duration-200 ease-[var(--ease-out)] active:scale-[0.98] [@media(hover:hover)]:hover:-translate-y-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_18px_42px_rgba(0,0,0,0.65)] ${item.surfaceCls}`}
+              className={`relative h-full rounded-2xl border overflow-hidden flex flex-col justify-between transition-[transform,border-color,box-shadow] duration-200 ease-out-expo active:scale-[0.98] [@media(hover:hover)]:hover:-translate-y-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_18px_42px_rgba(0,0,0,0.65)] ${item.surfaceCls}`}
             >
               {/* 頂部細緻分級光線 */}
               <div
@@ -121,7 +121,7 @@ export function WhyChooseBentoGrid(_props: WhyChooseBentoGridProps) {
                       </div>
                     </div>
                     <div
-                      className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:scale-105 ${item.iconBgCls}`}
+                      className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 ease-out-expo [@media(hover:hover)]:group-hover:scale-105 ${item.iconBgCls}`}
                     >
                       {item.id === 'fair' ? (
                         <ShieldCheck className="w-5 h-5" />
@@ -149,7 +149,7 @@ export function WhyChooseBentoGrid(_props: WhyChooseBentoGridProps) {
                   <span className="text-xs sm:text-[13px] font-bold text-[#FDE68A]/90 [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-colors">
                     {item.actionLabel}
                   </span>
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.1] bg-gradient-to-b from-[#161f36] to-[#0a0f1c] text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] [@media(hover:hover)]:group-hover:border-amber-300/55 [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-[border-color,color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:translate-x-0.5">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.1] bg-gradient-to-b from-[#161f36] to-[#0a0f1c] text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] [@media(hover:hover)]:group-hover:border-amber-300/55 [@media(hover:hover)]:group-hover:text-[#FDE68A] transition-[border-color,color,transform] duration-150 ease-out-expo [@media(hover:hover)]:group-hover:translate-x-0.5">
                     <ArrowRight className="w-3.5 h-3.5" />
                   </span>
                 </div>

@@ -1,6 +1,12 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminRequest } from '@/lib/server-auth';
+import {
+  type RabiContentPart,
+  callRabiChatCompletion,
+  getGeminiApiKey,
+  getProviderPriority,
+} from '@/lib/rabi-ai';
 
 const VISION_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash'] as const;
 const GEMINI_VISION_MODEL = VISION_MODELS[0];
@@ -17,13 +23,9 @@ interface NormalizedBox {
   suggestedRotation?: 0 | 90 | 180 | 270;
 }
 
-function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_GENAI_API_KEY;
-  if (!apiKey) {
-    throw Object.assign(new Error('伺服器未配置 GEMINI_API_KEY，請至 Settings > Secrets 確認金鑰設定'), {
-      statusCode: 500,
-    });
-  }
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -369,7 +371,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: '未提供圖片資料' }, { status: 400 });
     }
 
-    const ai = getAiClient();
+    const providers = getProviderPriority();
+    if (providers.length === 0) {
+      return NextResponse.json(
+        { error: '伺服器未配置 RABI_API_KEY 或 GEMINI_API_KEY，請至環境變數確認金鑰設定' },
+        { status: 500 }
+      );
+    }
+
+    const ai = getGeminiClient();
 
     // 提取乾淨的 base64 與 mimeType
     let base64Data = image || '';
@@ -410,62 +420,113 @@ STRICT DETECTION RULES:
 6. Double-check that every card in the image is accounted for without missing any card or creating duplicate overlapping boxes.
 7. Order cards row-by-row from top to bottom, and left to right within each row.`;
 
-      const { response, model: usedModel } = await generateWithModelFallback(
-        ai,
-        (model) => ({
-          model,
-          contents: {
-            parts: [
-              {
-                inlineData: {
-                  data: base64Data,
-                  mimeType,
+      let detectText: string | undefined;
+      let usedModel = '';
+      let usedSource: 'rabi' | 'gemini' = 'gemini';
+      let lastDetectErr: unknown;
+
+      for (const provider of providers) {
+        if (provider === 'rabi') {
+          try {
+            const rabiRes = await callRabiChatCompletion({
+              systemInstruction:
+                'Output ONLY valid JSON with shape {"boxes":[{"box_2d":[ymin,xmin,ymax,xmax],"label":"PSA Slab|BGS Slab|Magnetic Case|Card"}]}. Coordinates must be integers in 0..1000.',
+              messages: [
+                {
+                  role: 'user',
+                  content: [
+                    { type: 'image_url', image_url: { url: `data:${mimeType};base64,${base64Data}` } },
+                    { type: 'text', text: detectPrompt },
+                  ],
                 },
+              ],
+              temperature: 0.1,
+              maxTokens: 2048,
+              timeoutMs: 22000,
+              jsonMode: true,
+            });
+            detectText = rabiRes.text;
+            usedModel = rabiRes.model;
+            usedSource = 'rabi';
+            break;
+          } catch (err) {
+            lastDetectErr = err;
+            console.warn('[scan-cards] Rabi detect failed, trying next provider:', err);
+          }
+          continue;
+        }
+
+        if (!ai) continue;
+        try {
+          const { response, model } = await generateWithModelFallback(
+            ai,
+            (m) => ({
+              model: m,
+              contents: {
+                parts: [
+                  {
+                    inlineData: {
+                      data: base64Data,
+                      mimeType,
+                    },
+                  },
+                  { text: detectPrompt },
+                ],
               },
-              { text: detectPrompt },
-            ],
-          },
-          config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                boxes: {
-                  type: Type.ARRAY,
-                  description: 'Detected individual trading cards or graded slabs.',
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      box_2d: {
-                        type: Type.ARRAY,
-                        description:
-                          'Tight bounding box [ymin, xmin, ymax, xmax] normalized to 0..1000 integers.',
-                        items: { type: Type.INTEGER },
-                      },
-                      label: {
-                        type: Type.STRING,
-                        description: 'Short type label, e.g. PSA Slab, BGS Slab, Magnetic Case, Card.',
+              config: {
+                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                responseMimeType: 'application/json',
+                responseSchema: {
+                  type: Type.OBJECT,
+                  properties: {
+                    boxes: {
+                      type: Type.ARRAY,
+                      description: 'Detected individual trading cards or graded slabs.',
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          box_2d: {
+                            type: Type.ARRAY,
+                            description:
+                              'Tight bounding box [ymin, xmin, ymax, xmax] normalized to 0..1000 integers.',
+                            items: { type: Type.INTEGER },
+                          },
+                          label: {
+                            type: Type.STRING,
+                            description: 'Short type label, e.g. PSA Slab, BGS Slab, Magnetic Case, Card.',
+                          },
+                        },
+                        required: ['box_2d'],
                       },
                     },
-                    required: ['box_2d'],
                   },
+                  required: ['boxes'],
                 },
               },
-              required: ['boxes'],
-            },
-          },
-        }),
-        16000
-      );
+            }),
+            16000
+          );
+          detectText = response.text;
+          usedModel = model;
+          usedSource = 'gemini';
+          break;
+        } catch (err) {
+          lastDetectErr = err;
+          console.warn('[scan-cards] Gemini detect failed, trying next provider:', err);
+        }
+      }
 
-      const parsed = safeParseJson<{ boxes?: any[] }>(response.text, { boxes: [] });
+      if (!detectText) {
+        throw lastDetectErr || new Error('AI 邊界偵測失敗');
+      }
+
+      const parsed = safeParseJson<{ boxes?: any[] }>(detectText, { boxes: [] });
       const rawBoxes = Array.isArray(parsed.boxes) ? parsed.boxes : [];
       const filteredBoxes = postProcessDetectedBoxes(rawBoxes);
 
       return NextResponse.json({
         boxes: filteredBoxes,
-        source: 'gemini',
+        source: usedSource,
         model: usedModel,
       });
     }
@@ -520,45 +581,65 @@ ${JSON.stringify(chunk, null, 2)}
         let responseText: string | undefined;
         let usedPriceModel: string = GEMINI_VISION_MODEL;
 
-        try {
-          const { response: searchResp, model } = await generateWithModelFallback(
-            ai,
-            (m) => ({
-              model: m,
-              contents: pricePrompt,
-              config: {
-                tools: [{ googleSearch: {} }],
-                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-              },
-            }),
-            22000
-          );
-          usedPriceModel = model;
-          const candidateText = searchResp.text;
-          const testParsed = safeParseJson<{ estimates?: any[] }>(candidateText, { estimates: [] });
-          if (Array.isArray(testParsed.estimates) && testParsed.estimates.length > 0) {
-            responseText = candidateText;
-            chunkLiveSearch = true;
-          } else {
-            throw new Error('Live search returned empty estimates, falling back to structured schema');
+        if (ai) {
+          try {
+            const { response: searchResp, model } = await generateWithModelFallback(
+              ai,
+              (m) => ({
+                model: m,
+                contents: pricePrompt,
+                config: {
+                  tools: [{ googleSearch: {} }],
+                  thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                },
+              }),
+              22000
+            );
+            usedPriceModel = model;
+            const candidateText = searchResp.text;
+            const testParsed = safeParseJson<{ estimates?: any[] }>(candidateText, { estimates: [] });
+            if (Array.isArray(testParsed.estimates) && testParsed.estimates.length > 0) {
+              responseText = candidateText;
+              chunkLiveSearch = true;
+            } else {
+              throw new Error('Live search returned empty estimates, falling back to structured schema');
+            }
+          } catch (searchErr) {
+            console.warn('[scan-cards] Google Search price grounding fallback:', searchErr);
+            try {
+              const { response: fallbackResp, model } = await generateWithModelFallback(
+                ai,
+                (m) => ({
+                  model: m,
+                  contents: pricePrompt,
+                  config: {
+                    thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                    responseMimeType: 'application/json',
+                    responseSchema: priceResponseSchema,
+                  },
+                }),
+                18000
+              );
+              usedPriceModel = model;
+              responseText = fallbackResp.text;
+            } catch (geminiErr) {
+              console.warn('[scan-cards] Gemini structured price estimate failed, trying Rabi fallback:', geminiErr);
+            }
           }
-        } catch (searchErr) {
-          console.warn('[scan-cards] Google Search price grounding fallback:', searchErr);
-          const { response: fallbackResp, model } = await generateWithModelFallback(
-            ai,
-            (m) => ({
-              model: m,
-              contents: pricePrompt,
-              config: {
-                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-                responseMimeType: 'application/json',
-                responseSchema: priceResponseSchema,
-              },
-            }),
-            18000
-          );
-          usedPriceModel = model;
-          responseText = fallbackResp.text;
+        }
+
+        if (!responseText) {
+          const rabiPriceRes = await callRabiChatCompletion({
+            systemInstruction:
+              '你是資深球員卡估價師。請嚴格輸出純 JSON 物件：{"estimates":[{"id":"...","suggestedPrice":4500,"priceRange":"NT$ ... (US$ ...)","rationale":"..."}]}。',
+            messages: [{ role: 'user', content: pricePrompt }],
+            temperature: 0.2,
+            maxTokens: 4096,
+            timeoutMs: 24000,
+            jsonMode: true,
+          });
+          usedPriceModel = rabiPriceRes.model;
+          responseText = rabiPriceRes.text;
         }
 
         const parsedPrice = safeParseJson<{ estimates?: any[] }>(responseText, { estimates: [] });
@@ -639,51 +720,99 @@ ${hasBackImage ? '【本次提供正反面雙圖：第 1 張為卡片正面、�
     }
     recognizeParts.push({ text: recognizePrompt });
 
-    const { response } = await generateWithModelFallback(
-      ai,
-      (model) => ({
-        model,
-        contents: {
-          parts: recognizeParts,
-        },
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              name: { type: Type.STRING, description: '球員或卡片完整名稱' },
-              category: {
-                type: Type.STRING,
-                description: '籃球 | 棒球 | 足球 | 美足 | Marvel | Disney | 女孩卡 | 女優 | TCG | 其他',
-              },
-              year: { type: Type.INTEGER, description: '發行年份' },
-              series: { type: Type.STRING, description: '卡片系列品牌' },
-              cardNumber: { type: Type.STRING, description: '卡號' },
-              grade: { type: Type.STRING, description: '評級機構與分數，如 PSA 10 或 RAW' },
-              slabLabelText: {
-                type: Type.STRING,
-                description: 'PSA/BGS 評級標籤上完整的文字 (包含年份系列球員品名等級與證號)',
-              },
-              certNumber: { type: Type.STRING, description: '鑑定證號 (Serial Number / Cert#)' },
-              subgrades: { type: Type.STRING, description: 'BGS/CGC 小分或簽名分' },
-              formattedTitle: { type: Type.STRING, description: '建議的標準卡牌拍賣品名' },
-              features: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: '特徵標籤，如 RC, AUTO, PATCH, 1/1',
-              },
-              suggestedPrice: { type: Type.INTEGER, description: '建議售價（點數）' },
-              description: { type: Type.STRING, description: '簡述' },
-            },
-            required: ['name', 'category', 'grade', 'features', 'suggestedPrice'],
-          },
-        },
-      }),
-      22000
-    );
+    let recognizeText: string | undefined;
+    let lastRecErr: unknown;
 
-    const parsed = safeParseJson(response.text, {});
+    for (const provider of providers) {
+      if (provider === 'rabi') {
+        try {
+          const rabiContent: RabiContentPart[] = [
+            { type: 'image_url', image_url: { url: `data:${mimeType};base64,${base64Data}` } },
+          ];
+          if (hasBackImage) {
+            rabiContent.push({
+              type: 'image_url',
+              image_url: { url: `data:${backMimeType};base64,${backBase64Data}` },
+            });
+          }
+          rabiContent.push({ text: recognizePrompt, type: 'text' });
+
+          const rabiRes = await callRabiChatCompletion({
+            systemInstruction:
+              '你是頂級球卡與收藏卡 OCR 辨識專家。請僅回傳純 JSON 物件，欄位包含 name, category, year, series, cardNumber, grade, slabLabelText, certNumber, subgrades, formattedTitle, features (字串陣列), suggestedPrice (整數), description。',
+            messages: [{ role: 'user', content: rabiContent }],
+            temperature: 0.15,
+            maxTokens: 3072,
+            timeoutMs: 26000,
+            jsonMode: true,
+          });
+          recognizeText = rabiRes.text;
+          break;
+        } catch (err) {
+          lastRecErr = err;
+          console.warn('[scan-cards] Rabi recognize failed, trying next provider:', err);
+        }
+        continue;
+      }
+
+      if (!ai) continue;
+      try {
+        const { response } = await generateWithModelFallback(
+          ai,
+          (model) => ({
+            model,
+            contents: {
+              parts: recognizeParts,
+            },
+            config: {
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  name: { type: Type.STRING, description: '球員或卡片完整名稱' },
+                  category: {
+                    type: Type.STRING,
+                    description: '籃球 | 棒球 | 足球 | 美足 | Marvel | Disney | 女孩卡 | 女優 | TCG | 其他',
+                  },
+                  year: { type: Type.INTEGER, description: '發行年份' },
+                  series: { type: Type.STRING, description: '卡片系列品牌' },
+                  cardNumber: { type: Type.STRING, description: '卡號' },
+                  grade: { type: Type.STRING, description: '評級機構與分數，如 PSA 10 或 RAW' },
+                  slabLabelText: {
+                    type: Type.STRING,
+                    description: 'PSA/BGS 評級標籤上完整的文字 (包含年份系列球員品名等級與證號)',
+                  },
+                  certNumber: { type: Type.STRING, description: '鑑定證號 (Serial Number / Cert#)' },
+                  subgrades: { type: Type.STRING, description: 'BGS/CGC 小分或簽名分' },
+                  formattedTitle: { type: Type.STRING, description: '建議的標準卡牌拍賣品名' },
+                  features: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                    description: '特徵標籤，如 RC, AUTO, PATCH, 1/1',
+                  },
+                  suggestedPrice: { type: Type.INTEGER, description: '建議售價（點數）' },
+                  description: { type: Type.STRING, description: '簡述' },
+                },
+                required: ['name', 'category', 'grade', 'features', 'suggestedPrice'],
+              },
+            },
+          }),
+          22000
+        );
+        recognizeText = response.text;
+        break;
+      } catch (err) {
+        lastRecErr = err;
+        console.warn('[scan-cards] Gemini recognize failed, trying next provider:', err);
+      }
+    }
+
+    if (!recognizeText) {
+      throw lastRecErr || new Error('AI 卡片辨識失敗');
+    }
+
+    const parsed = safeParseJson(recognizeText, {});
     return NextResponse.json(parsed);
   } catch (error: any) {
     console.error('Scan cards error:', error);

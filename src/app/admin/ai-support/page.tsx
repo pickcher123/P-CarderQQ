@@ -61,6 +61,8 @@ interface EnvStatus {
   lineChannelSecret: boolean;
   lineChannelAccessToken: boolean;
   lineOwnerId: boolean;
+  rabiApiKey?: boolean;
+  rabiDefaultModel?: string;
   geminiApiKey: boolean;
 }
 
@@ -100,6 +102,7 @@ const RESOLVED_BY_LABELS: Record<string, string> = {
   faq_direct: 'FAQ 秒答',
   order_lookup: '即時查單',
   pools_live: '即時卡池',
+  rabi_ai: 'Rabi AI',
   gemini_ai: 'Gemini AI',
   rule_fallback: '規則匹配',
   human_handoff: '轉交真人',
@@ -136,6 +139,7 @@ export default function AdminAiSupportPage() {
     lineChannelSecret: false,
     lineChannelAccessToken: false,
     lineOwnerId: false,
+    rabiApiKey: false,
     geminiApiKey: false,
   });
   const [stats, setStats] = useState<DashboardStats>({
@@ -523,16 +527,28 @@ export default function AdminAiSupportPage() {
               <Badge
                 variant="outline"
                 className={
+                  envStatus.rabiApiKey
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                }
+              >
+                Rabi AI {envStatus.rabiApiKey ? '啟用' : '未設定'}
+              </Badge>
+              <Badge
+                variant="outline"
+                className={
                   envStatus.geminiApiKey
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : 'bg-slate-100 text-slate-600 border-slate-200'
                 }
               >
-                Gemini {envStatus.geminiApiKey ? '啟用' : '純規則模式'}
+                Gemini {envStatus.geminiApiKey ? '啟用' : '備援待設'}
               </Badge>
             </div>
             <p className="mt-1.5 text-[11px] text-slate-500">
-              無 Gemini 金鑰仍支援 100% 規則秒答
+              {envStatus.rabiApiKey
+                ? `Rabi (${envStatus.rabiDefaultModel || 'UNAI-DeepSeek-V4.1-Flash'}) 已就緒，無金鑰仍支援規則秒答`
+                : '無 AI 金鑰仍支援 100% 規則秒答'}
             </p>
           </CardContent>
         </Card>
@@ -599,7 +615,8 @@ export default function AdminAiSupportPage() {
                 {[
                   { label: 'LINE_CHANNEL_SECRET', ok: envStatus.lineChannelSecret, required: true },
                   { label: 'LINE_CHANNEL_ACCESS_TOKEN', ok: envStatus.lineChannelAccessToken, required: true },
-                  { label: 'GEMINI_API_KEY (語意增強)', ok: envStatus.geminiApiKey, required: false },
+                  { label: 'RABI_API_KEY (UnieAI 語意引擎)', ok: Boolean(envStatus.rabiApiKey), required: false },
+                  { label: 'GEMINI_API_KEY (Gemini 備援引擎)', ok: envStatus.geminiApiKey, required: false },
                   { label: 'LINE_OWNER_ID (轉人工推播)', ok: envStatus.lineOwnerId, required: false },
                 ].map((env) => (
                   <div
