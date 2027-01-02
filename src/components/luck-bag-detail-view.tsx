@@ -1,8 +1,10 @@
 'use client';
 
-import { useState,useMemo } from 'react';
+import { useState,useMemo,useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { useCollection,useFirestore,useUser,useMemoFirebase } from '@/firebase';
 import { collection } from 'firebase/firestore';
+import { useIsAdmin } from '@/hooks/use-is-admin';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -16,10 +18,11 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import {
-  Gem,Loader2,Trophy,X,Dices,Users,HelpCircle,
-  Sparkles,ShieldCheck,Flame,CheckCircle2,Award,Zap,RotateCcw
+  Loader2,Trophy,X,Dices,Users,HelpCircle,
+  Sparkles,ShieldCheck,Flame,CheckCircle2,Award,Zap,RotateCcw,Share2,ZoomIn,Copy,Check,Tv
 } from 'lucide-react';
-import { PPlusIcon } from '@/components/icons';
+import { PPlusIcon, DiamondIcon } from '@/components/icons';
+import { calculateLuckBagEconomics } from '@/lib/lucky-bags';
 import { CardItem } from '@/components/card-item';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -29,6 +32,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import type { LuckBagWithCount,CardData } from '@/app/(main)/lucky-bags/page';
+
+const LuckBagLiveWheelPanel = dynamic(
+  () => import('@/components/lucky-bags/LuckBagLiveWheelModal').then((m) => m.LuckBagLiveWheelPanel),
+  { ssr: false }
+);
 
 interface LuckBagPurchase {
   id: string;
@@ -128,6 +136,8 @@ const PrizeDisplayCard = ({
 
 export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
     const { user } = useUser();
+    const { isAdmin, isSuperAdmin } = useIsAdmin();
+    const isAdminUser = isAdmin || isSuperAdmin;
     const firestore = useFirestore();
     const { toast } = useToast();
     
@@ -135,6 +145,9 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isConfirming, setIsConfirming] = useState(false);
     const [previewCard, setPreviewCard] = useState<CardData | null>(null);
+    const [isLiveWheelOpen, setIsLiveWheelOpen] = useState(() =>
+        Boolean(Array.isArray(luckBag.liveDrawDraft) && luckBag.liveDrawDraft.length > 0)
+    );
     
     // 隨機選號狀態
     const [isRandomPickOpen, setIsRandomPickOpen] = useState(false);
@@ -142,6 +155,7 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
     
     // 參與名單狀態
     const [isListOpen, setIsListOpen] = useState(false);
+    const [copiedHash, setCopiedHash] = useState(false);
 
     const purchasesQuery = useMemoFirebase(() => 
         (firestore && luckBag.id) ? collection(firestore, 'luckBags', luckBag.id, 'luckBagPurchases') : null, 
@@ -160,13 +174,40 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
     }, [purchases, user]);
 
     const isCompleted = luckBag.status === '已開獎';
+    const isRefunded = luckBag.status === '已流團退款';
     const currency = luckBag.currency || 'p-point';
     const totalParticipants = luckBag.totalParticipants || 1;
     const remainingSpotsCount = Math.max(0, totalParticipants - participantCount);
     const progress = Math.min(100, Math.round((participantCount / totalParticipants) * 100));
 
+    const expiresAtMs = useMemo(() => {
+        const exp = (luckBag as any).expiresAt;
+        if (!exp) return null;
+        if (typeof exp?.toMillis === 'function') return exp.toMillis();
+        if (typeof exp?.seconds === 'number') return exp.seconds * 1000;
+        if (typeof exp === 'number') return exp;
+        const parsed = Date.parse(String(exp));
+        return Number.isFinite(parsed) ? parsed : null;
+    }, [luckBag]);
+
+    const [nowMs, setNowMs] = useState(() => Date.now());
+    useEffect(() => {
+        if (!expiresAtMs || isCompleted || isRefunded || expiresAtMs <= Date.now()) return;
+        const timer = window.setInterval(() => setNowMs(Date.now()), 15000);
+        return () => window.clearInterval(timer);
+    }, [expiresAtMs, isCompleted, isRefunded]);
+
+    const isExpired = Boolean(
+        !isCompleted &&
+        !isRefunded &&
+        expiresAtMs &&
+        expiresAtMs <= nowMs &&
+        participantCount < totalParticipants
+    );
+    const isPurchaseBlocked = isCompleted || isRefunded || isExpired || participantCount >= totalParticipants;
+
     const handleSpotClick = (spot: number) => {
-        if (isCompleted || takenSpots.all.has(spot)) return;
+        if (isPurchaseBlocked || takenSpots.all.has(spot)) return;
         setSelectedSpots(prev => {
             const next = new Set(prev);
             if (next.has(spot)) next.delete(spot);
@@ -180,6 +221,10 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
     };
 
     const handleQuickPickBatch = (count: number) => {
+        if (isPurchaseBlocked) {
+            toast({ variant: 'destructive', title: isRefunded ? '本團已流團退款' : '目前無法選位' });
+            return;
+        }
         const available: number[] = [];
         for (let i = 1; i <= totalParticipants; i++) {
             if (!takenSpots.all.has(i) && !selectedSpots.has(i)) {
@@ -205,6 +250,10 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
     };
 
     const handleRandomPick = () => {
+        if (isPurchaseBlocked) {
+            toast({ variant: 'destructive', title: isRefunded ? '本團已流團退款' : '目前無法選位' });
+            return;
+        }
         const available: number[] = [];
         for (let i = 1; i <= totalParticipants; i++) {
             if (!takenSpots.all.has(i) && !selectedSpots.has(i)) {
@@ -260,61 +309,199 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
         }
     };
 
-    return (
-        <div className="relative w-full rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-b from-[#181308]/98 via-[#0f0c07]/98 to-[#080604]/98 border border-amber-400/40 shadow-[0_20px_60px_rgba(0,0,0,0.9),0_0_35px_rgba(245,158,11,0.15)] backdrop-blur-2xl">
-            {/* Top Atmospheric Glow Bar (流光金頂) */}
-            <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-transparent via-amber-300 to-transparent shadow-[0_0_20px_#f59e0b] z-20" />
+    const handleCopyInvite = async () => {
+        const remaining = Math.max(0, totalParticipants - participantCount);
+        const url = typeof window !== 'undefined' ? window.location.href : '';
+        const text = `🔥【P+Carder 滿團福袋催團中！】\n📦 ${luckBag.name}\n💎 單格只要 ${(luckBag.price || 0).toLocaleString()} ${currency === 'diamond' ? '鑽' : 'P+'}\n⏳ 進度：${participantCount} / ${totalParticipants} 格（只差 ${remaining} 格馬上開獎！）\n👉 立即搶位：${url}`;
+        try {
+            await navigator.clipboard.writeText(text);
+            toast({ title: '已複製催團文案', description: '可直接貼到 LINE／Discord 群組揪團！' });
+        } catch {
+            toast({ variant: 'destructive', title: '複製失敗' });
+        }
+    };
 
+    const economics = useMemo(() => {
+        const vals: number[] = [];
+        if (luckBag.prizeCards?.first?.sellPrice) vals.push(Number(luckBag.prizeCards.first.sellPrice));
+        if (luckBag.prizeCards?.second?.sellPrice) vals.push(Number(luckBag.prizeCards.second.sellPrice));
+        if (luckBag.prizeCards?.third?.sellPrice) vals.push(Number(luckBag.prizeCards.third.sellPrice));
+        luckBag.otherPrizesList?.forEach((c) => vals.push(Number(c.sellPrice || 0)));
+        luckBag.otherPointsList?.forEach((p) => vals.push(Number(p.points || 0)));
+        return calculateLuckBagEconomics(totalParticipants, luckBag.price || 0, vals);
+    }, [luckBag, totalParticipants]);
+
+    return (
+        <div className="relative w-full rounded-2xl sm:rounded-3xl overflow-hidden bg-[#0a0f1c] border border-white/[0.1] border-t-2 border-t-amber-300/65 shadow-[0_24px_64px_rgba(0,0,0,0.85)] backdrop-blur-2xl">
+            {/* Top Atmospheric Glow Bar */}
+            <div className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/80 to-transparent z-20" />
+
+            {isAdminUser && !isCompleted && participantCount >= totalParticipants && isLiveWheelOpen ? (
+                <div className="p-4 sm:p-6 lg:p-8 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <span className="w-[3px] h-7 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700 shrink-0" />
+                            <div className="min-w-0">
+                                <h1 className="text-lg sm:text-2xl font-black text-white truncate">
+                                    {luckBag.name}
+                                </h1>
+                                <p className="text-xs text-slate-400">
+                                    滿團直播淘汰大轉盤 · 共 {totalParticipants} 格（每轉結果即時鎖定）
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="inline-flex items-center rounded-xl border border-white/[0.08] bg-black/50 p-1 text-xs">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsLiveWheelOpen(true)}
+                                    className="px-3.5 py-1.5 rounded-lg font-black bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] cursor-pointer"
+                                >
+                                    🎡 直播大轉盤
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsLiveWheelOpen(false)}
+                                    className="px-3.5 py-1.5 rounded-lg font-bold text-slate-300 hover:text-white cursor-pointer"
+                                >
+                                    📋 返回卡表與格位
+                                </button>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setIsListOpen(true)}
+                                className="h-9 px-3.5 rounded-xl border-white/[0.12] bg-white/[0.04] text-xs font-bold text-slate-200 cursor-pointer"
+                            >
+                                <Users className="w-3.5 h-3.5 mr-1.5 text-[#FDE68A]" /> 參賽名單 ({participantCount})
+                            </Button>
+                        </div>
+                    </div>
+
+                    <LuckBagLiveWheelPanel
+                        luckBag={luckBag}
+                        participants={(purchases || []).map((p) => ({
+                            spotNumber: p.spotNumber,
+                            userId: p.userId,
+                            username: p.username || '玩家',
+                        }))}
+                        onFinalized={() => {
+                            if (forceRefetch) forceRefetch();
+                            if (typeof window !== 'undefined') window.location.reload();
+                        }}
+                    />
+                </div>
+            ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[680px]">
-                {/* 左側：獎項卡牌展台 (Prizes Showcase - 喜慶金箔質感) */}
-                <div className="lg:col-span-5 p-4 sm:p-6 lg:p-7 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-amber-500/25 bg-[#141009]/95 backdrop-blur-xl">
+                {/* 左側：獎項卡牌展台 (Dark Obsidian × Champagne Gold) */}
+                <div className="lg:col-span-5 p-4 sm:p-6 lg:p-7 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-white/[0.08] bg-white/[0.02] backdrop-blur-xl">
                     <div className="space-y-5">
                         {/* Header Title & Status */}
                         <div className="space-y-3">
                             <div className="flex flex-wrap items-center gap-2">
                                 {isCompleted ? (
-                                    <Badge className="bg-amber-900/30 text-amber-200 border border-amber-600/40 px-2.5 py-1 rounded-full text-xs font-black flex items-center gap-1.5 shadow-sm">
-                                        <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                                    <Badge className="bg-amber-400/15 text-[#FDE68A] border border-amber-300/35 px-2.5 py-1 rounded-full text-xs font-black flex items-center gap-1.5">
+                                        <Trophy className="w-3.5 h-3.5 text-[#FDE68A]" />
                                         活動已順利開獎
                                     </Badge>
                                 ) : participantCount >= totalParticipants ? (
-                                    <Badge className="bg-yellow-500/20 text-yellow-300 border border-yellow-400/50 px-2.5 py-1 rounded-full text-xs font-black flex items-center gap-1.5 shadow-[0_0_15px_rgba(234,179,8,0.25)]">
-                                        <Sparkles className="w-3.5 h-3.5 text-yellow-400 animate-spin" />
-                                        已額滿 · 待系統公開派獎
+                                    <Badge className="bg-amber-400/20 text-[#FDE68A] border border-amber-300/45 px-2.5 py-1 rounded-full text-xs font-black flex items-center gap-1.5">
+                                        <Sparkles className="w-3.5 h-3.5 text-[#FDE68A] animate-spin" />
+                                        {luckBag.autoDrawOnFull === false ? '已額滿 · 待站長直播開獎' : '已額滿 · 待系統公開派獎'}
                                     </Badge>
                                 ) : (
-                                    <Badge className="bg-amber-500/20 text-amber-300 border border-amber-400/50 px-2.5 py-1 rounded-full text-xs font-black flex items-center gap-1.5 shadow-[0_0_15px_rgba(245,158,11,0.25)]">
-                                        <Flame className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-                                        金喜募集中
+                                    <Badge className="bg-amber-400/15 text-[#FDE68A] border border-amber-300/40 px-2.5 py-1 rounded-full text-xs font-black flex items-center gap-1.5">
+                                        <Flame className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+                                        募集中 · 差 {Math.max(0, totalParticipants - participantCount)} 格滿團
                                     </Badge>
                                 )}
 
-                                <div className="text-[11px] font-bold text-amber-200/80 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/25">
+                                <div className="text-[11px] font-bold text-slate-300 bg-white/[0.04] px-2.5 py-1 rounded-full border border-white/[0.08] tabular-nums">
                                     總席位：{totalParticipants} 格
                                 </div>
+
+                                {!isCompleted && (
+                                    <div className={cn(
+                                        "inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full border",
+                                        luckBag.autoDrawOnFull === false
+                                            ? "border-amber-300/35 bg-amber-400/10 text-[#FDE68A]"
+                                            : "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
+                                    )}>
+                                        {luckBag.autoDrawOnFull === false ? (
+                                            <>
+                                                <Tv className="w-3 h-3" />
+                                                <span>滿團直播開獎</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Zap className="w-3 h-3" />
+                                                <span>滿團自動開獎</span>
+                                            </>
+                                        )}
+                                    </div>
+                                )}
+
+                                {!isCompleted && participantCount < totalParticipants && (
+                                    <button
+                                        type="button"
+                                        onClick={handleCopyInvite}
+                                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FDE68A] bg-amber-400/10 hover:bg-amber-400/20 border border-amber-300/35 px-2.5 py-1 rounded-full transition cursor-pointer"
+                                    >
+                                        <Share2 className="w-3 h-3" />
+                                        <span>複製催團文案</span>
+                                    </button>
+                                )}
                             </div>
 
-                            <h1 className="font-headline text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-100 to-amber-400 drop-shadow-[0_2px_12px_rgba(245,158,11,0.3)] leading-tight">
+                            <h1 className="font-headline text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-white leading-tight">
                                 {luckBag.name}
                             </h1>
 
-                            {/* Price Plate */}
-                            <div className="inline-flex items-center gap-3 p-2.5 sm:p-3 rounded-2xl bg-[#0e0b06] border border-amber-400/40 shadow-inner">
-                                <span className="text-xs font-bold text-amber-300/70 uppercase tracking-wider pl-1">
-                                    每格單價
-                                </span>
-                                <div className="flex items-center gap-1.5 text-amber-300 font-code font-black text-2xl sm:text-3xl leading-none">
-                                    {currency === 'diamond' ? (
-                                        <Gem className="w-6 h-6 text-yellow-300 drop-shadow-[0_0_8px_rgba(250,204,21,0.6)]" />
-                                    ) : (
-                                        <PPlusIcon className="w-6 h-6 drop-shadow-[0_0_8px_rgba(245,158,11,0.6)]" />
-                                    )}
-                                    <span>{(luckBag.price || 0).toLocaleString()}</span>
-                                    <span className="text-xs text-amber-300/70 font-bold ml-1">
-                                        {currency === 'diamond' ? '鑽石' : 'P+ 點'}
+                            {/* Price & EV Plate */}
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <div className="inline-flex items-center gap-3 p-2.5 sm:p-3 rounded-xl bg-black/40 border border-white/[0.1]">
+                                    <span className="text-xs font-bold text-slate-400 pl-1">
+                                        每格單價
                                     </span>
+                                    <div className="flex items-center gap-1.5 text-[#FDE68A] font-numbers font-black text-2xl sm:text-3xl leading-none tabular-nums">
+                                        {currency === 'diamond' ? (
+                                            <DiamondIcon className="w-5 h-5 text-cyan-300" />
+                                        ) : (
+                                            <PPlusIcon className="w-5 h-5" />
+                                        )}
+                                        <span>{(luckBag.price || 0).toLocaleString()}</span>
+                                        <span className="text-xs text-slate-400 font-bold ml-0.5">
+                                            {currency === 'diamond' ? '鑽石' : 'P+ 點'}
+                                        </span>
+                                    </div>
                                 </div>
+
+                                {economics.totalPrizeValue > 0 && (
+                                    <div className="inline-flex flex-col justify-center px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.08] text-[11px] tabular-nums">
+                                        <span className="text-slate-400 font-medium">單格期望值 / 返獎</span>
+                                        <span className="font-black text-emerald-400">
+                                            {economics.evPerSlot} 鑽（{economics.rtpPct}%）
+                                        </span>
+                                    </div>
+                                )}
                             </div>
+
+                            {(Number(luckBag.maxSpotsPerUser || 0) > 0 || Number(luckBag.closerBonusP || 0) > 0) && (
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+                                    {Number(luckBag.maxSpotsPerUser || 0) > 0 && (
+                                        <span className="rounded-lg bg-white/[0.03] border border-white/[0.08] px-2.5 py-1">
+                                            單人限購 {luckBag.maxSpotsPerUser} 格
+                                        </span>
+                                    )}
+                                    {Number(luckBag.closerBonusP || 0) > 0 && (
+                                        <span className="rounded-lg bg-amber-400/10 border border-amber-300/30 text-[#FDE68A] px-2.5 py-1 font-bold">
+                                            關門推手加贈 +{luckBag.closerBonusP} P+
+                                        </span>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         {/* Top Prizes Showcase Gallery */}
@@ -353,62 +540,139 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                                 />
                             </div>
 
+                            {/* 4獎以後實卡快捷賞析列（有額外實體卡時直接露出，點擊即可放大與翻背卡） */}
+                            {luckBag.otherPrizesList?.length > 0 && (
+                                <div className="space-y-1.5 pt-1">
+                                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
+                                        <span>四獎以後精選實卡（點擊放大）</span>
+                                        <span className="font-numbers text-[#FDE68A]">
+                                            {luckBag.otherPrizesList.length} 張
+                                        </span>
+                                    </div>
+                                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5 max-h-[172px] overflow-y-auto custom-scrollbar pr-0.5">
+                                        {luckBag.otherPrizesList.map((prize, idx) => (
+                                            <button
+                                                key={prize.prizeId}
+                                                type="button"
+                                                onClick={() => setPreviewCard(prize)}
+                                                title={`${idx + 4} 獎：${prize.name}`}
+                                                className="group/mini relative rounded-xl border border-white/[0.08] bg-white/[0.03] hover:border-amber-300/55 hover:bg-amber-400/[0.06] p-1.5 flex flex-col items-center gap-1 transition cursor-pointer text-left"
+                                            >
+                                                <div className="w-full flex items-center justify-between gap-1">
+                                                    <span className="rounded bg-white/[0.08] px-1 py-0.5 text-[9px] font-black text-[#FDE68A] font-numbers leading-none">
+                                                        {idx + 4}獎
+                                                    </span>
+                                                    <ZoomIn className="w-2.5 h-2.5 text-slate-400 group-hover/mini:text-[#FDE68A]" />
+                                                </div>
+                                                <div className="relative w-full aspect-[3/4] rounded-lg overflow-hidden bg-black/40 flex items-center justify-center">
+                                                    <img
+                                                        src={prize.imageUrl}
+                                                        alt={prize.name}
+                                                        className="w-full h-full object-contain group-hover/mini:scale-105 transition-transform duration-200"
+                                                    />
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
                             {/* Other Prizes / Points Section */}
                             {(luckBag.otherPrizesList?.length > 0 || luckBag.otherPointsList?.length > 0) && (
                                 <Dialog>
                                     <DialogTrigger asChild>
-                                        <button className="w-full p-2.5 sm:p-3 bg-[#100d07] hover:bg-[#181308] rounded-xl border border-amber-500/30 hover:border-amber-400/60 flex items-center justify-between gap-2 cursor-pointer transition-all group shadow-sm">
+                                        <button className="w-full p-2.5 sm:p-3 bg-white/[0.03] hover:bg-white/[0.05] rounded-xl border border-white/[0.1] hover:border-amber-300/50 flex items-center justify-between gap-2 cursor-pointer transition-all group">
                                             <div className="flex items-center gap-2">
-                                                <Trophy className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
-                                                <span className="text-xs font-bold text-amber-200 group-hover:text-yellow-200">
-                                                    查看完整獎項名冊（含普獎/點數回饋）
+                                                <Trophy className="w-4 h-4 text-[#FDE68A] group-hover:scale-110 transition-transform" />
+                                                <span className="text-xs font-bold text-slate-200 group-hover:text-[#FDE68A]">
+                                                    查看完整獎項名冊（點擊實卡可放大）
                                                 </span>
                                             </div>
-                                            <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30">
-                                                共 {(luckBag.otherPrizesList?.length || 0) + (luckBag.otherPointsList?.length || 0) + 3} 個獎項
+                                            <span className="text-[10px] font-bold text-[#FDE68A] bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-300/30 font-numbers">
+                                                共 {(luckBag.otherPrizesList?.length || 0) + (luckBag.otherPointsList?.length || 0) + (luckBag.prizeCards.first ? 1 : 0) + (luckBag.prizeCards.second ? 1 : 0) + (luckBag.prizeCards.third ? 1 : 0)} 格
                                             </span>
                                         </button>
                                     </DialogTrigger>
-                                    <DialogContent className="max-w-md bg-[#161108] border border-amber-500/40 text-amber-100 rounded-3xl backdrop-blur-2xl shadow-2xl p-6">
+                                    <DialogContent className="max-w-md bg-[#0a0f1c] border border-white/[0.1] border-t-2 border-t-amber-300/65 text-slate-100 rounded-2xl backdrop-blur-2xl shadow-[0_24px_64px_rgba(0,0,0,0.88)] p-6">
                                         <DialogHeader>
-                                            <DialogTitle className="text-xl font-black text-amber-300 flex items-center gap-2">
-                                                <Trophy className="w-5 h-5 text-amber-400" />
-                                                完整獎項內容名冊
+                                            <DialogTitle className="text-lg font-black text-white flex items-center gap-2">
+                                                <span className="w-[3px] h-5 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
+                                                <span>完整獎項內容名冊</span>
                                             </DialogTitle>
-                                            <DialogDescription className="text-amber-200/60 text-xs font-bold">
-                                                本活動所有號碼皆對應公平抽獎獎項。
+                                            <DialogDescription className="text-slate-400 text-xs">
+                                                點選任一張實卡獎項即可放大檢視正反面與細節。
                                             </DialogDescription>
                                         </DialogHeader>
-                                        <ScrollArea className="max-h-[55vh] pr-2 mt-3">
+                                        <ScrollArea className="max-h-[58vh] pr-2 mt-2">
                                             <div className="space-y-2">
-                                                {luckBag.prizeCards.first && (
-                                                    <div className="p-3 bg-amber-500/15 rounded-xl border border-amber-400/50 flex items-center justify-between">
-                                                        <span className="font-black text-xs text-amber-300 flex items-center gap-1">👑 頭獎</span>
-                                                        <span className="font-bold text-xs text-white truncate max-w-[200px]">{luckBag.prizeCards.first.name}</span>
-                                                    </div>
-                                                )}
-                                                {luckBag.prizeCards.second && (
-                                                    <div className="p-3 bg-amber-200/10 rounded-xl border border-amber-300/30 flex items-center justify-between">
-                                                        <span className="font-black text-xs text-yellow-200 flex items-center gap-1">🥈 貳獎</span>
-                                                        <span className="font-bold text-xs text-white truncate max-w-[200px]">{luckBag.prizeCards.second.name}</span>
-                                                    </div>
-                                                )}
-                                                {luckBag.prizeCards.third && (
-                                                    <div className="p-3 bg-amber-700/15 rounded-xl border border-amber-600/35 flex items-center justify-between">
-                                                        <span className="font-black text-xs text-amber-200 flex items-center gap-1">🥉 參獎</span>
-                                                        <span className="font-bold text-xs text-white truncate max-w-[200px]">{luckBag.prizeCards.third.name}</span>
-                                                    </div>
-                                                )}
+                                                {[
+                                                    { label: '👑 頭獎', card: luckBag.prizeCards.first, highlight: 'border-amber-300/50 bg-amber-400/[0.08] text-[#FDE68A]' },
+                                                    { label: '🥈 貳獎', card: luckBag.prizeCards.second, highlight: 'border-amber-200/30 bg-white/[0.04] text-amber-100' },
+                                                    { label: '🥉 參獎', card: luckBag.prizeCards.third, highlight: 'border-amber-500/30 bg-white/[0.03] text-amber-200' },
+                                                ]
+                                                    .filter((entry) => Boolean(entry.card))
+                                                    .map((entry) => (
+                                                        <button
+                                                            key={entry.label}
+                                                            type="button"
+                                                            onClick={() => entry.card && setPreviewCard(entry.card)}
+                                                            className={cn(
+                                                                'w-full p-2.5 rounded-xl border flex items-center justify-between gap-2.5 transition cursor-pointer hover:border-amber-300/70 text-left',
+                                                                entry.highlight
+                                                            )}
+                                                        >
+                                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                                <img
+                                                                    src={entry.card!.imageUrl}
+                                                                    alt={entry.card!.name}
+                                                                    className="w-9 h-12 object-contain rounded bg-black/40 shrink-0"
+                                                                />
+                                                                <div className="min-w-0">
+                                                                    <span className="font-black text-[11px] block">{entry.label}</span>
+                                                                    <span className="font-bold text-xs text-white truncate block max-w-[210px]">
+                                                                        {entry.card!.name}
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                            <ZoomIn className="w-4 h-4 text-[#FDE68A] shrink-0" />
+                                                        </button>
+                                                    ))}
+
                                                 {luckBag.otherPrizesList?.map((prize, idx) => (
-                                                    <div key={prize.prizeId} className="p-2.5 bg-[#120f0a] rounded-xl border border-amber-500/20 flex items-center justify-between">
-                                                        <span className="font-bold text-xs text-amber-400/80">{idx + 4} 獎</span>
-                                                        <span className="font-bold text-xs text-amber-100 truncate max-w-[200px]">{prize.name}</span>
-                                                    </div>
+                                                    <button
+                                                        key={prize.prizeId}
+                                                        type="button"
+                                                        onClick={() => setPreviewCard(prize)}
+                                                        className="w-full p-2.5 bg-white/[0.03] hover:bg-amber-400/[0.06] rounded-xl border border-white/[0.08] hover:border-amber-300/45 flex items-center justify-between gap-2.5 transition cursor-pointer text-left"
+                                                    >
+                                                        <div className="flex items-center gap-2.5 min-w-0">
+                                                            <img
+                                                                src={prize.imageUrl}
+                                                                alt={prize.name}
+                                                                className="w-9 h-12 object-contain rounded bg-black/40 shrink-0"
+                                                            />
+                                                            <div className="min-w-0">
+                                                                <span className="font-black text-[11px] text-[#FDE68A] block font-numbers">
+                                                                    {idx + 4} 獎
+                                                                </span>
+                                                                <span className="font-bold text-xs text-slate-100 truncate block max-w-[210px]">
+                                                                    {prize.name}
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 shrink-0">
+                                                            <ZoomIn className="w-3.5 h-3.5 text-[#FDE68A]" />
+                                                            看卡
+                                                        </span>
+                                                    </button>
                                                 ))}
-                                                {luckBag.otherPointsList?.map((pointPrize, idx) => (
-                                                    <div key={pointPrize.prizeId} className="p-2.5 bg-[#120f0a] rounded-xl border border-amber-500/20 flex items-center justify-between">
-                                                        <span className="font-bold text-xs text-amber-400/80">點數回饋獎</span>
-                                                        <span className="font-bold text-xs text-yellow-300">{pointPrize.points} P+ 點數</span>
+
+                                                {luckBag.otherPointsList?.map((pointPrize) => (
+                                                    <div key={pointPrize.prizeId} className="p-2.5 bg-white/[0.02] rounded-xl border border-white/[0.06] flex items-center justify-between">
+                                                        <span className="font-bold text-xs text-slate-400">保底點數獎</span>
+                                                        <span className="font-bold text-xs text-cyan-300 font-numbers">
+                                                            {pointPrize.points.toLocaleString()} {currency === 'p-point' ? 'P+ 點' : '鑽石'}
+                                                        </span>
                                                     </div>
                                                 ))}
                                             </div>
@@ -433,8 +697,8 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                     </div>
                 </div>
 
-                {/* 右側：序號選位與下單互動區 (Interactive Grid & Order Console - 燙金喜慶風格) */}
-                <div className="lg:col-span-7 p-4 sm:p-6 lg:p-7 flex flex-col justify-between bg-[#0b0905]/95 backdrop-blur-2xl">
+                {/* 右側：序號選位與下單互動區 */}
+                <div className="lg:col-span-7 p-4 sm:p-6 lg:p-7 flex flex-col justify-between bg-[#0a0f1c]/95 backdrop-blur-2xl">
                     {!isCompleted ? (
                         <>
                             <div className="space-y-4">
@@ -446,7 +710,7 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                                                 募集進度
                                             </p>
                                             <div className="flex items-baseline gap-2 mt-0.5">
-                                                <span className="text-2xl sm:text-3xl font-black font-code text-yellow-100">
+                                                <span className="text-2xl sm:text-3xl font-black font-numbers text-yellow-100">
                                                     {participantCount}
                                                 </span>
                                                 <span className="text-amber-200/50 text-sm font-bold">
@@ -472,7 +736,8 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                                             <Button 
                                                 variant="outline" 
                                                 size="sm" 
-                                                className="bg-gradient-to-r from-yellow-400 via-amber-400 to-yellow-500 hover:from-yellow-300 hover:to-amber-300 text-stone-950 font-black h-9 text-xs px-3 rounded-xl transition-all shadow-[0_0_12px_rgba(245,158,11,0.35)] border border-yellow-200 cursor-pointer"
+                                                disabled={isPurchaseBlocked}
+                                                className="bg-gradient-to-r from-yellow-400 via-amber-400 to-yellow-500 hover:from-yellow-300 hover:to-amber-300 text-stone-950 font-black h-9 text-xs px-3 rounded-xl transition-all shadow-[0_0_12px_rgba(245,158,11,0.35)] border border-yellow-200 cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
                                                 onClick={() => setIsRandomPickOpen(true)}
                                             >
                                                 <Dices className="w-3.5 h-3.5 mr-1 text-stone-950" /> 隨機選號
@@ -506,14 +771,14 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                                             <button
                                                 key={n}
                                                 type="button"
-                                                disabled={remainingSpotsCount < n}
+                                                disabled={isPurchaseBlocked || remainingSpotsCount < n}
                                                 onClick={() => handleQuickPickBatch(n)}
                                                 className="px-2.5 py-1 rounded-lg bg-[#181308] hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-400 text-[11px] font-bold text-amber-200 hover:text-yellow-200 transition-all disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                                             >
                                                 +{n} 格
                                             </button>
                                         ))}
-                                        {remainingSpotsCount > 0 && (
+                                        {remainingSpotsCount > 0 && !isPurchaseBlocked && (
                                             <button
                                                 type="button"
                                                 onClick={() => handleQuickPickBatch(remainingSpotsCount)}
@@ -558,7 +823,7 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                                                 <button 
                                                     key={spot} 
                                                     type="button"
-                                                    disabled={taken}
+                                                    disabled={taken || isPurchaseBlocked}
                                                     onClick={() => handleSpotClick(spot)} 
                                                     className={cn(
                                                         "relative aspect-square rounded-xl flex flex-col items-center justify-center font-black transition-all duration-200 border cursor-pointer select-none", 
@@ -568,7 +833,7 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                                                         "bg-[#181308] border-amber-500/25 text-amber-100 hover:border-amber-400 hover:text-yellow-200 hover:bg-amber-500/20 active:scale-95"
                                                     )}
                                                 >
-                                                    <span className="font-code text-xs sm:text-sm">{spot}</span>
+                                                    <span className="font-numbers text-xs sm:text-sm">{spot}</span>
                                                     {isMine && (
                                                         <span className="text-[8px] font-black text-amber-400 leading-none mt-0.5">我的</span>
                                                     )}
@@ -584,23 +849,63 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
 
                             {/* 結帳與操作面板 */}
                             <div className="mt-6 pt-5 border-t border-amber-500/20 space-y-4">
-                                {luckBag.revealLottery ? (
-                                    <div className="py-4 text-center space-y-1 bg-amber-500/10 rounded-2xl border border-amber-500/30">
-                                        <p className="text-base sm:text-lg font-black text-amber-400 uppercase tracking-widest animate-pulse">
-                                            ✨ 直播開獎作業中
+                                {isRefunded ? (
+                                    <div className="p-4 sm:p-5 text-center space-y-2 bg-rose-500/[0.06] rounded-2xl border border-rose-400/30">
+                                        <p className="text-base sm:text-lg font-black text-rose-300 tracking-wide">
+                                            💸 本團已流團並全額退鑽
                                         </p>
-                                        <p className="text-xs font-bold text-amber-200/80">
-                                            管理員正在進行即時抽獎派發，稍候將同步更新獲獎名單。
+                                        <p className="text-xs font-bold text-slate-300">
+                                            因未於截止前湊滿格數，系統已將所有認購鑽石全額退還至各藏友帳戶。
+                                        </p>
+                                    </div>
+                                ) : isExpired ? (
+                                    <div className="p-4 sm:p-5 text-center space-y-2 bg-amber-500/[0.06] rounded-2xl border border-amber-400/35">
+                                        <p className="text-base sm:text-lg font-black text-amber-300 tracking-wide">
+                                            ⏰ 本團募集時間已截止（待流團全額退鑽）
+                                        </p>
+                                        <p className="text-xs font-bold text-slate-300">
+                                            目前暫停新增認購，後續將由系統或管理員統一執行流團退鑽作業。
                                         </p>
                                     </div>
                                 ) : participantCount >= totalParticipants ? (
-                                    <div className="py-4 text-center space-y-1 bg-yellow-500/10 rounded-2xl border border-yellow-500/30">
-                                        <p className="text-base sm:text-lg font-black text-yellow-400 uppercase tracking-widest">
-                                            🎉 已全數額滿 · 等待派獎
-                                        </p>
-                                        <p className="text-xs font-bold text-amber-200/80">
-                                            所有席位已售罄，系統將擇期安排公開抽獎並派發入庫。
-                                        </p>
+                                    <div className="p-4 sm:p-5 text-center space-y-3 bg-white/[0.03] rounded-2xl border border-amber-300/35">
+                                        <div className="space-y-1">
+                                            <p className="text-base sm:text-lg font-black text-[#FDE68A] tracking-wide">
+                                                {luckBag.revealLottery
+                                                    ? `✨ 直播開獎進行中（已揭曉 ${Array.isArray(luckBag.liveDrawDraft) ? luckBag.liveDrawDraft.length : 0} 項）`
+                                                    : `🎉 本團已全數額滿（${totalParticipants} / ${totalParticipants} 格）`}
+                                            </p>
+                                            <p className="text-xs font-bold text-slate-300">
+                                                {luckBag.autoDrawOnFull === false
+                                                    ? '雙方可先於「名單」核對格號，管理員可切換至「直播大轉盤」依序抽出並鎖定結果。'
+                                                    : '所有席位已售罄，系統即將或正在安排公開派獎入庫。'}
+                                            </p>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                onClick={() => setIsListOpen(true)}
+                                                className="h-10 px-4 rounded-xl border-white/[0.14] bg-white/[0.04] text-slate-200 hover:border-amber-300/45 hover:text-[#FDE68A] font-bold text-xs cursor-pointer"
+                                            >
+                                                <Users className="w-4 h-4 mr-1.5 text-[#FDE68A]" />
+                                                核對完整名單與號碼 ({participantCount} 人)
+                                            </Button>
+
+                                            {isAdminUser && (
+                                                <Button
+                                                    type="button"
+                                                    onClick={() => setIsLiveWheelOpen(true)}
+                                                    className="h-10 px-5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 text-[#120d02] font-black text-xs shadow-[0_4px_20px_rgba(251,191,36,0.3)] hover:brightness-105 cursor-pointer"
+                                                >
+                                                    <Tv className="w-4 h-4 mr-1.5" />
+                                                    {Array.isArray(luckBag.liveDrawDraft) && luckBag.liveDrawDraft.length > 0
+                                                        ? `繼續直播大轉盤（已開 ${luckBag.liveDrawDraft.length} 項）`
+                                                        : '開啟直播大轉盤開獎（管理員限定）'}
+                                                </Button>
+                                            )}
+                                        </div>
                                     </div>
                                 ) : (
                                     <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -615,10 +920,10 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                                                     </span>
                                                 )}
                                             </div>
-                                            <div className="flex items-center justify-center sm:justify-start gap-2 text-2xl sm:text-3xl font-black font-code text-amber-300 mt-1">
+                                            <div className="flex items-center justify-center sm:justify-start gap-2 text-2xl sm:text-3xl font-black font-numbers text-amber-300 mt-1">
                                                 {(selectedSpots.size * (luckBag.price || 0)).toLocaleString()}
                                                 {currency === 'diamond' ? (
-                                                    <Gem className="w-6 h-6 text-yellow-300" />
+                                                    <DiamondIcon className="w-6 h-6 text-cyan-300" />
                                                 ) : (
                                                     <PPlusIcon className="w-6 h-6" />
                                                 )}
@@ -668,25 +973,185 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                                     <span className="text-[11px] font-black uppercase text-amber-400/90 tracking-[0.25em]">
                                         👑 頭獎得主號碼
                                     </span>
-                                    <p className="text-5xl sm:text-6xl font-black font-code text-amber-400 drop-shadow-[0_0_15px_rgba(245,158,11,0.5)]">
+                                    <p className="text-5xl sm:text-6xl font-black font-numbers text-amber-400 drop-shadow-[0_0_15px_rgba(245,158,11,0.5)]">
                                         # {luckBag.winners.first}
                                     </p>
                                     <p className="text-xs font-bold text-cyan-300 pt-1">
-                                        得獎玩家：{purchases?.find(p => p.spotNumber === luckBag.winners?.first)?.username || '查驗中...'}
+                                        得獎玩家：{purchases?.find(p => p.spotNumber === luckBag.winners?.first)?.username || (luckBag as any).winnerDetails?.first?.username || '查驗中...'}
                                     </p>
                                 </div>
                             )}
-                            <Button 
-                                variant="outline" 
-                                className="rounded-xl border-white/20 bg-slate-900 text-slate-200 hover:bg-slate-800 font-bold px-6 h-11" 
-                                onClick={() => setIsListOpen(true)}
-                            >
-                                查看完整獲獎公示名冊
-                            </Button>
+                            <div className="flex flex-wrap items-center justify-center gap-2.5">
+                                <Button 
+                                    variant="outline" 
+                                    className="rounded-xl border-white/20 bg-slate-900 text-slate-200 hover:bg-slate-800 font-bold px-6 h-11 cursor-pointer" 
+                                    onClick={() => setIsListOpen(true)}
+                                >
+                                    查看格位參賽名單
+                                </Button>
+                            </div>
+
+                            {/* 完整公開中獎名單一覽（自動開獎／直播大轉盤皆即時呈現） */}
+                            {(() => {
+                                const summaryRows =
+                                    Array.isArray(luckBag.liveDrawResults) && luckBag.liveDrawResults.length > 0
+                                        ? luckBag.liveDrawResults
+                                        : (() => {
+                                              const rows: Array<{
+                                                  prizeKey: string;
+                                                  tierLabel: string;
+                                                  prizeTitle: string;
+                                                  spotNumber: number;
+                                                  username: string;
+                                              }> = [];
+                                              const findName = (spot?: number) =>
+                                                  spot
+                                                      ? purchases?.find((p) => p.spotNumber === spot)?.username ||
+                                                        '幸運藏家'
+                                                      : '';
+                                              if (luckBag.winners?.first && luckBag.prizeCards?.first) {
+                                                  rows.push({
+                                                      prizeKey: 'first',
+                                                      tierLabel: '頭獎',
+                                                      prizeTitle: luckBag.prizeCards.first.name,
+                                                      spotNumber: luckBag.winners.first,
+                                                      username:
+                                                          (luckBag as any).winnerDetails?.first?.username ||
+                                                          findName(luckBag.winners.first),
+                                                  });
+                                              }
+                                              if (luckBag.winners?.second && luckBag.prizeCards?.second) {
+                                                  rows.push({
+                                                      prizeKey: 'second',
+                                                      tierLabel: '貳獎',
+                                                      prizeTitle: luckBag.prizeCards.second.name,
+                                                      spotNumber: luckBag.winners.second,
+                                                      username:
+                                                          (luckBag as any).winnerDetails?.second?.username ||
+                                                          findName(luckBag.winners.second),
+                                                  });
+                                              }
+                                              if (luckBag.winners?.third && luckBag.prizeCards?.third) {
+                                                  rows.push({
+                                                      prizeKey: 'third',
+                                                      tierLabel: '參獎',
+                                                      prizeTitle: luckBag.prizeCards.third.name,
+                                                      spotNumber: luckBag.winners.third,
+                                                      username:
+                                                          (luckBag as any).winnerDetails?.third?.username ||
+                                                          findName(luckBag.winners.third),
+                                                  });
+                                              }
+                                              let fallbackTier = 4;
+                                              luckBag.otherPrizesList?.forEach((c) => {
+                                                  const spot = luckBag.winners?.[c.prizeId];
+                                                  if (spot) {
+                                                      rows.push({
+                                                          prizeKey: c.prizeId,
+                                                          tierLabel: `${fallbackTier} 獎`,
+                                                          prizeTitle: c.name,
+                                                          spotNumber: spot,
+                                                          username:
+                                                              (luckBag as any).winnerDetails?.[c.prizeId]?.username ||
+                                                              findName(spot),
+                                                      });
+                                                  }
+                                                  fallbackTier++;
+                                              });
+                                              luckBag.otherPointsList?.forEach((p) => {
+                                                  const spot = luckBag.winners?.[p.prizeId];
+                                                  if (spot) {
+                                                      rows.push({
+                                                          prizeKey: p.prizeId,
+                                                          tierLabel: `${fallbackTier} 獎`,
+                                                          prizeTitle: `${Number(p.points || 0).toLocaleString()} 鑽石保底`,
+                                                          spotNumber: spot,
+                                                          username:
+                                                              (luckBag as any).winnerDetails?.[p.prizeId]?.username ||
+                                                              findName(spot),
+                                                      });
+                                                  }
+                                                  fallbackTier++;
+                                              });
+                                              return rows;
+                                          })();
+
+                                if (summaryRows.length === 0) return null;
+                                return (
+                                    <div className="w-full max-w-xl rounded-2xl border border-white/[0.1] bg-white/[0.03] p-4 text-left space-y-2.5">
+                                        <div className="flex items-center justify-between text-xs font-black text-[#FDE68A]">
+                                            <span className="inline-flex items-center gap-1.5">
+                                                <Trophy className="w-4 h-4" />
+                                                <span>本團完整公開中獎名單（{summaryRows.length} 項）</span>
+                                            </span>
+                                            <span className="text-[10px] font-semibold text-slate-400">
+                                                {luckBag.drawMethod === 'live-wheel' ? '📺 直播大轉盤開出' : '⚡ 公平隨機開出'}
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[260px] overflow-y-auto custom-scrollbar pr-0.5">
+                                            {summaryRows.map((row, idx) => (
+                                                <div
+                                                    key={`${row.prizeKey}-${idx}`}
+                                                    className={cn(
+                                                        'rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-xs',
+                                                        idx === 0
+                                                            ? 'border-amber-300/50 bg-amber-400/[0.09]'
+                                                            : 'border-white/[0.07] bg-black/40'
+                                                    )}
+                                                >
+                                                    <div className="min-w-0">
+                                                        <span className="text-[10px] font-black text-[#FDE68A] block">
+                                                            {row.tierLabel}
+                                                        </span>
+                                                        <span className="text-[11px] font-bold text-slate-200 truncate block">
+                                                            {row.prizeTitle}
+                                                        </span>
+                                                    </div>
+                                                    <span className="shrink-0 rounded-md bg-white/[0.06] border border-white/[0.09] px-2 py-0.5 text-[11px] font-black font-numbers text-[#FDE68A]">
+                                                        #{row.spotNumber} {row.username}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                );
+                            })()}
+
+                            {luckBag.drawSeedHash && (
+                                <div className="w-full max-w-md rounded-2xl border border-white/[0.1] bg-white/[0.03] px-4 py-3 text-left space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
+                                            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                                            <span>SHA-256 密碼學開獎雜湊驗證</span>
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                try {
+                                                    await navigator.clipboard.writeText(luckBag.drawSeedHash || '');
+                                                    setCopiedHash(true);
+                                                    toast({ title: '已複製開獎雜湊' });
+                                                    window.setTimeout(() => setCopiedHash(false), 1800);
+                                                } catch {
+                                                    // ignore
+                                                }
+                                            }}
+                                            className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-black/40 px-2 py-1 text-[10.5px] font-bold text-slate-300 hover:border-amber-300/45 hover:text-[#FDE68A] transition cursor-pointer"
+                                        >
+                                            {copiedHash ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                                            <span>{copiedHash ? '已複製' : '複製雜湊'}</span>
+                                        </button>
+                                    </div>
+                                    <p className="font-mono text-[11px] text-slate-400 break-all select-all">
+                                        {luckBag.drawSeedHash}
+                                    </p>
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>
             </div>
+            )}
             
             {/* 卡片大圖預覽 Modal (典藏級卡磚預覽) */}
             <Dialog open={!!previewCard} onOpenChange={(open) => !open && setPreviewCard(null)}>
@@ -753,7 +1218,7 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                             max={remainingSpotsCount || 1} 
                             value={randomPickCount} 
                             onChange={(e) => setRandomPickCount(Number(e.target.value))} 
-                            className="h-14 bg-[#1e170c] border-amber-500/30 rounded-2xl font-code text-3xl font-black text-center text-amber-300 focus-visible:ring-amber-500"
+                            className="h-14 bg-[#1e170c] border-amber-500/30 rounded-2xl font-numbers text-3xl font-black text-center text-amber-300 focus-visible:ring-amber-500"
                         />
                     </div>
                     <DialogFooter className="sm:flex-col gap-2">
@@ -809,7 +1274,7 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                                         )}
                                     >
                                         <div className="flex justify-between items-start mb-1">
-                                            <span className={cn("font-code font-black text-base", winner ? "text-yellow-300" : isMySpot ? "text-amber-300" : "text-amber-200/70")}>
+                                            <span className={cn("font-numbers font-black text-base", winner ? "text-yellow-300" : isMySpot ? "text-amber-300" : "text-amber-200/70")}>
                                                 #{spotNum}
                                             </span>
                                             {winner && (
@@ -854,10 +1319,10 @@ export function LuckBagDetailView({ luckBag }: { luckBag: LuckBagWithCount }) {
                         <AlertDialogDescription asChild>
                             <div className="text-amber-100/90 font-bold space-y-4 pt-2">
                                 <p className="text-sm leading-relaxed">
-                                    確定要支付 <span className="text-amber-300 font-code font-black text-xl">{(selectedSpots.size * (luckBag.price || 0)).toLocaleString()}</span> {currency === 'diamond' ? '鑽石 💎' : 'P+ 點數'} 鎖定所選的 <span className="text-white font-black">{selectedSpots.size}</span> 個序號嗎？
+                                    確定要支付 <span className="text-amber-300 font-numbers font-black text-xl">{(selectedSpots.size * (luckBag.price || 0)).toLocaleString()}</span> {currency === 'diamond' ? '鑽石 💎' : 'P+ 點數'} 鎖定所選的 <span className="text-white font-black">{selectedSpots.size}</span> 個序號嗎？
                                 </p>
                                 
-                                <div className="p-2.5 bg-[#1a140b] rounded-xl border border-amber-500/30 text-xs font-code text-amber-200 flex flex-wrap gap-1.5">
+                                <div className="p-2.5 bg-[#1a140b] rounded-xl border border-amber-500/30 text-xs font-numbers text-amber-200 flex flex-wrap gap-1.5">
                                     <span className="font-sans font-bold text-amber-300/70">已選序號：</span>
                                     {Array.from(selectedSpots).sort((a,b) => a-b).map(num => (
                                         <span key={num} className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-black">

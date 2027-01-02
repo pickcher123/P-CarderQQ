@@ -157,9 +157,9 @@ export function RevolvingDoorLuckyBagCarousel({
 
   return (
     <div className={cn("relative select-none w-full max-w-5xl mx-auto pt-0 pb-1 sm:py-3 -mt-3 sm:mt-0", className)}>
-      {/* 3D 旋轉門紅包袋舞台視角區 */}
+      {/* 3D 旋轉門福袋舞台視角區 */}
       <div
-        className="relative w-full h-[510px] sm:h-[560px] md:h-[590px] flex items-center justify-center overflow-hidden perspective-[1200px] focus:outline-none touch-pan-y"
+        className="relative w-full h-[435px] sm:h-[468px] md:h-[485px] flex items-center justify-center overflow-hidden perspective-[1200px] focus:outline-none touch-pan-y"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         onTouchStart={onTouchStart}
@@ -168,22 +168,25 @@ export function RevolvingDoorLuckyBagCarousel({
         onKeyDown={handleKeyDown}
         tabIndex={0}
       >
-        {/* 3D 旋轉舞台底座：金色吉祥光環轉盤 (Golden Turntable Floor) */}
-        <div className="absolute bottom-4 sm:bottom-6 w-[320px] sm:w-[540px] md:w-[700px] h-[80px] sm:h-[115px] pointer-events-none flex items-center justify-center">
-          {/* 外圈高亮燙金同心光圈 */}
-          <div className="absolute inset-0 rounded-[100%] border border-amber-400/60 shadow-[0_0_40px_rgba(245,158,11,0.5)] transform rotate-x-[75deg]" />
-
-          {/* 軌道金色星點 */}
-          <div className="absolute inset-0 rounded-[100%] border border-yellow-300/40 transform rotate-x-[75deg] flex items-center justify-between px-4">
-            <span className="w-2 h-2 rounded-full bg-yellow-300 shadow-[0_0_10px_#fde047]" />
-            <span className="w-2 h-2 rounded-full bg-yellow-300 shadow-[0_0_10px_#fde047]" />
+        {/* 舞台極簡地坪光影：柔和香檳金背光 × 細緻地平光線（無生硬橢圓虛線環） */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-1 flex flex-col items-center justify-end"
+        >
+          {/* 卡片底部柔和地坪環境光暈 */}
+          <div
+            className="w-[340px] sm:w-[560px] h-16 sm:h-20"
+            style={{
+              background:
+                'radial-gradient(ellipse at 50% 72%, rgba(253, 230, 138, 0.14) 0%, rgba(245, 158, 11, 0.04) 48%, transparent 75%)',
+            }}
+          />
+          {/* 中心貼地接觸陰影 */}
+          <div className=" -mt-6 w-[220px] sm:w-[270px] h-3 rounded-full bg-black/75 blur-md" />
+          {/* 建築感細緻地平金線 */}
+          <div className="relative mt-2 w-[82%] max-w-[680px] h-px bg-gradient-to-r from-transparent via-amber-300/30 to-transparent">
+            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-[1.5px] bg-gradient-to-r from-transparent via-[#FDE68A]/75 to-transparent" />
           </div>
-
-          {/* 內圈吉祥紅金虛線光環 */}
-          <div className="absolute w-[82%] h-[82%] rounded-[100%] border border-amber-500/35 border-dashed transform rotate-x-[75deg]" />
-
-          {/* 地面中心環境漫反射暈光 (朱砂紅與金色交織) */}
-          <div className="absolute w-[60%] h-[60%] rounded-[100%] bg-gradient-to-r from-rose-600/30 via-amber-500/35 to-rose-600/30 blur-2xl transform rotate-x-[75deg]" />
         </div>
 
         {/* 左側旋轉切換箭頭 (僅多於 1 個時顯示) */}
@@ -273,7 +276,7 @@ export function RevolvingDoorLuckyBagCarousel({
             return (
               <motion.div
                 key={bag.id}
-                className="absolute w-[245px] h-[445px] sm:w-[285px] sm:h-[490px] md:w-[305px] md:h-[515px] origin-center cursor-pointer select-none"
+                className="absolute w-[240px] h-[395px] sm:w-[272px] sm:h-[425px] md:w-[288px] md:h-[442px] origin-center cursor-pointer select-none"
                 style={{
                   zIndex,
                   willChange: 'transform, opacity',

@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { User, LogIn, LogOut, Loader2, Package, Library, Plus, ChevronDown, Crown, Info, Wallet, Award, Calendar, HelpCircle, Sparkles } from 'lucide-react';
+import { User, LogIn, LogOut, Loader2, Package, Library, Plus, ChevronDown, Crown, Info, Wallet, Award, Calendar, HelpCircle, Sparkles, Gift } from 'lucide-react';
 import { Logo, PPlusIcon, DiamondIcon, AdminConsoleIcon, CheckInTicketIcon } from '@/components/icons';
 import { useUser, useAuth, useFirestore } from '@/firebase';
 import { signOut } from 'firebase/auth';
@@ -41,6 +41,7 @@ import { isSuperAdminEmail, useIsAdmin } from '@/hooks/use-is-admin';
 const navLinks = [
   { href: '/wish-pack', label: '自選卡池', icon: Sparkles, color: "text-[#FDE68A]", flag: 'isWishPackEnabled' },
   { href: '/draw?mode=god-pack', label: '一番賞池', icon: Package, color: "text-[#FDE68A]", flag: 'isDrawEnabled' },
+  { href: '/lucky-bags', label: '滿團福袋', icon: Gift, color: "text-[#FDE68A]", flag: 'isLuckyBagEnabled' },
   { href: '/exhibitions', label: '卡展日曆', icon: Calendar, color: "text-slate-100", flag: 'isExhibitionsEnabled' },
   { href: '/collection', label: '我的卡庫', icon: Library, color: "text-[#FDE68A]" },
 ];
@@ -148,17 +149,17 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
       {/* 底部銳利香檳金光線 */}
       <div className="absolute bottom-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-amber-300/45 to-transparent pointer-events-none" />
 
-      <div className="container flex xl:grid xl:grid-cols-[1fr_auto_1fr] h-14 sm:h-16 items-center justify-between px-3 sm:px-6 md:px-8 gap-2 sm:gap-3 min-w-0">
-        {/* 左區：品牌 Logo（lg 螢幕緊鄰主導覽；xl+ 螢幕獨立錨定左側，讓主導覽精準置中） */}
-        <div className="flex items-center min-w-0 shrink gap-3 xl:justify-self-start">
+      <div className="container flex h-14 sm:h-16 items-center justify-between px-3 sm:px-6 md:px-8 gap-2 sm:gap-4 min-w-0">
+        {/* 左區：品牌 Logo 緊鄰主導覽 */}
+        <div className="flex items-center min-w-0 shrink-0 gap-3 lg:gap-5">
           <Logo className="shrink-0" />
         </div>
 
-        {/* 中區：精密曜石凹槽主導覽列（滑動香檳金高光底座） */}
+        {/* 中左區：精密曜石凹槽主導覽列（緊靠 Logo 向左對齊，與右側會員／鑽石區保留舒適留白） */}
         {visibleNavLinks.length > 0 && (
           <nav
             aria-label="主導覽"
-            className="hidden lg:grid relative items-center rounded-full bg-[#060a14] border border-white/[0.09] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.05)] p-1 text-xs xl:text-[13px] font-medium xl:justify-self-center"
+            className="hidden lg:grid relative items-center rounded-full bg-[#060a14] border border-white/[0.09] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.05)] p-1 text-xs xl:text-[13px] font-medium shrink-0"
             style={{ gridTemplateColumns: `repeat(${visibleNavLinks.length}, minmax(0, 1fr))` }}
           >
             {/* 滑動選中態底座 */}
@@ -214,7 +215,7 @@ export function Header({ systemConfig }: { systemConfig: SystemConfig | null }) 
         )}
 
         {/* 右區：會員快捷 ＋ 每日抽獎 ＋ 精密鑽石金庫膠囊 ＋ VIP 頭像 */}
-        <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 ml-auto xl:ml-0 xl:justify-self-end">
+        <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 ml-auto">
             {/* 電腦版會員中心 */}
             {user && (
               <Link

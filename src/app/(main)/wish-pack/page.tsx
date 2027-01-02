@@ -563,8 +563,8 @@ function WishPackSniperPageContent() {
   }, [selectedCards, sportFilter]);
 
   const sharedAvg = useMemo(() => {
-    const sportMatched = sharedPools.filter((s) => !s.sport || s.sport === activeSport);
-    return computeSharedPoolAverages(sportMatched.length > 0 ? sportMatched : sharedPools);
+    const sportMatched = sharedPools.filter((s) => s.sport === activeSport);
+    return computeSharedPoolAverages(sportMatched);
   }, [sharedPools, activeSport]);
 
   // === 必中對決：自動平衡各張卡百分比 ===
@@ -1405,14 +1405,14 @@ function WishPackSniperPageContent() {
     }
   };
 
-  // === 保底公池預覽清單 ===
+  // === 保底公池預覽清單（所有賞別皆嚴格依目前運動主分類過濾，包含 D 賞）===
   const poolPreviewItems = useMemo(() => {
     if (!poolPreviewTier) return [];
     return sharedPools
       .filter((s) => {
         if (s.rewardTier !== poolPreviewTier) return false;
         if (s.stock !== -1 && s.stock < 1) return false;
-        if (poolPreviewTier !== 'D' && s.sport && s.sport !== activeSport) return false;
+        if (s.sport !== activeSport) return false;
         return true;
       })
       .sort((a, b) => b.value - a.value);

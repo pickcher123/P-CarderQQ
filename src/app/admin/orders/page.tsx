@@ -47,6 +47,7 @@ const sectionTabs: {value: TransactionSection | 'all', label: string}[] = [
     { value: 'all', label: '全部遊戲' },
     { value: 'wish-pack', label: '許願卡包' },
     { value: 'draw', label: 'GodPack 抽卡' },
+    { value: 'lucky-bag', label: '滿團福袋' },
 ];
 
 const years = Array.from({ length: 5 }, (_, i) => getYear(new Date()) - i);
@@ -343,7 +344,7 @@ export default function OrdersAdminPage() {
       </div>
       
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as any)}>
-        <TabsList className="bg-slate-200/50 p-1 rounded-2xl h-14 w-full md:w-fit grid grid-cols-3 md:flex border border-slate-200 shadow-inner">
+        <TabsList className="bg-slate-200/50 p-1 rounded-2xl h-14 w-full md:w-fit grid grid-cols-4 md:flex border border-slate-200 shadow-inner">
           {sectionTabs.map(tab => (
             <TabsTrigger key={tab.value} value={tab.value} className="rounded-xl px-6 font-black text-xs data-[state=active]:bg-white data-[state=active]:shadow-md transition-all">
                 {tab.label}
@@ -403,7 +404,7 @@ export default function OrdersAdminPage() {
                             <Badge variant="outline" className="capitalize text-[10px] border-slate-200 text-slate-500 font-black tracking-tighter bg-white px-2.5 h-6">
                                 {tx.section === 'wish-pack' ? '許願卡包' :
                                  tx.section === 'draw' ? 'GodPack' : 
-                                 tx.section === 'lucky-bag' ? '福袋' : 
+                                 tx.section === 'lucky-bag' ? '滿團福袋' : 
                                  tx.section === 'betting' ? '拼卡' : 
                                  tx.section === 'group-break' ? '團拆' : 
                                  tx.section === 'shipping' ? '出貨物流' : tx.section || '-'}

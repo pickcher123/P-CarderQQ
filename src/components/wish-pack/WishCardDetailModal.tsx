@@ -171,31 +171,13 @@ export function WishCardDetailModal({
             )}
           </button>
 
-          {/* 進階輔助功能（鎖定保護 / P+ 直接兌換）收斂於彈窗內，不干擾主選卡牆 */}
-          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/[0.08]">
-            <button
-              type="button"
-              disabled={isReservedByOther || isReservedByMe || lockingId === card.id}
-              onClick={() => onLockCard(card)}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-bold text-slate-200 hover:border-amber-300/40 hover:text-[#FDE68A] disabled:opacity-50 transition cursor-pointer"
-            >
-              <ShieldCheck className="h-3.5 w-3.5 text-amber-300 shrink-0" />
-              <span className="truncate">
-                {isReservedByMe
-                  ? '已為您鎖定中'
-                  : lockingId === card.id
-                  ? '鎖定中...'
-                  : (userLockQuota?.freeRemainingToday ?? 0) > 0
-                  ? `免費鎖卡 5 分鐘`
-                  : '100 鑽鎖卡 5 分鐘'}
-              </span>
-            </button>
-
+          {/* 進階輔助功能（P+ 直接兌換）收斂於彈窗內，不干擾主選卡牆 */}
+          <div className="pt-1 border-t border-white/[0.08]">
             <button
               type="button"
               disabled={!canRedeemNow || redeemingId === card.id}
               onClick={() => onRedeemCard(card)}
-              className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer disabled:opacity-45 ${
+              className={`w-full flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer disabled:opacity-45 ${
                 canRedeemNow
                   ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
                   : 'border-white/10 bg-white/[0.03] text-slate-400'

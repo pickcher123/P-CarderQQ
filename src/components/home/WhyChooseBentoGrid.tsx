@@ -28,7 +28,7 @@ interface PillarCardItem {
 const PILLAR_ITEMS: PillarCardItem[] = [
   {
     id: 'fair',
-    metric: '100%',
+    metric: '公平公開',
     metricUnit: 'SHA-256 × Base 主網',
     title: '公開可驗的公平機制',
     subtitle: '每筆開獎皆採 SHA-256 密碼學驗證，並定期將 Merkle Root 寫入 Base 主網公鏈存證，隨時可於 Basescan 獨立查驗。',
@@ -43,7 +43,7 @@ const PILLAR_ITEMS: PillarCardItem[] = [
   },
   {
     id: 'modes',
-    metric: '自選',
+    metric: '行銷回饋',
     metricUnit: '自選卡池 × GodPack 一番賞',
     title: '把預算回饋給真正愛卡的人',
     subtitle: '大獎自己挑、機率與單抽預算自己配；省下傳統行銷抽成，把高價值實卡與回饋直接留在卡池裡。',
@@ -58,7 +58,7 @@ const PILLAR_ITEMS: PillarCardItem[] = [
   },
   {
     id: 'bonus',
-    metric: '1:1',
+    metric: '紅利保底',
     metricUnit: 'P+ 紅利保底・絕不歸零',
     title: '每抽累積等值紅利直接換卡',
     subtitle: '自選卡池（以小搏大回饋 10%）與 VIP 消費同步累積 1:1 等值 P+ 紅利，可直接兌換卡庫實體球星卡或抽雙幣池。',

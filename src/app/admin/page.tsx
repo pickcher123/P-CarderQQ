@@ -1065,6 +1065,7 @@ export default function AdminDashboardPage() {
                 {[
                   { label: '一番賞抽卡池', flag: 'isDrawEnabled', desc: '控制全站一番賞開抽', defaultVal: true },
                   { label: '自選卡池', flag: 'isWishPackEnabled', desc: '自選目標卡與雙卡 PK', defaultVal: true },
+                  { label: '滿團福袋', flag: 'isLuckyBagEnabled', desc: '10～20 格湊團開獎', defaultVal: true },
                   { label: '卡展行事曆', flag: 'isExhibitionsEnabled', desc: '線下卡展行程資訊', defaultVal: true },
                   { label: '中獎跑馬燈廣播', flag: 'isMarqueeEnabled', desc: '首頁中獎輪播通知', defaultVal: true },
                   { label: '首頁最新消息跳窗', flag: 'isNewsPopupEnabled', desc: '進站自動彈出最新消息', defaultVal: true },

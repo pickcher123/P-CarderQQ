@@ -101,6 +101,7 @@ const sidebarNavItems: NavSection[] = [
       { href: '/admin/cards', label: '卡片總管', icon: CreditCard, permission: 'cards', desc: '卡牌資產庫與庫存管理' },
       { href: '/admin/card-pools', label: '一番賞卡池', icon: Package, permission: 'card-pools', desc: 'GodPack 一番賞卡池與配率設定' },
       { href: '/admin/wish-pack', label: '自選卡池', icon: Sparkles, permission: 'card-pools', desc: 'A 賞卡庫、共用池與機率參數' },
+      { href: '/admin/lucky-bags', label: '滿團福袋', icon: Gift, permission: 'card-pools', desc: '10～20 格透明湊團與期望值設定' },
     ],
   },
   {

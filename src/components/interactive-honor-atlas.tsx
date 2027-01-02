@@ -8,14 +8,14 @@ import {
   Zap,
   Gift,Percent,
   Sparkle,
-  Truck
+  Truck,
+  ChevronRight
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { DiamondIcon } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { useSystemConfig } from '@/components/providers/system-config-provider';
 import type { LevelBenefit } from '@/types/system';
-import { getDailyFreeLockQuota,WISH_LOCK_COST_DIAMONDS } from '@/lib/wish-pack-math';
 import {
   RankNoviceEmblem,
   RankAdeptEmblem,
@@ -110,7 +110,7 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     motto: '歷經百戰淬鍊，掌握實體卡市脈動的資深行家。',
     perks: [
       { icon: Percent, title: '1.5% 紅利點數回饋', desc: '全站消費紅利加速累積，兌換心儀 A／B 賞卡片更快速' },
-      { icon: Lock, title: '自選卡池免費鎖卡 1 次／日', desc: '每日享 1 次免費鎖定心儀卡片 5 分鐘，期間他人無法抽走' },
+      { icon: Gift, title: '每日 VIP 寶箱專屬獎勵', desc: '近 5 日累積儲值達標即可每日免費開箱領取鑽石與加碼券' },
       { icon: Gift, title: '實體出貨優先加固封箱', desc: '抽中稀有卡片享有防折角加固包裝與優先出貨通道' },
     ]
   },
@@ -131,7 +131,7 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     motto: '卡牌如神兵利器，於瞬息萬變中洞悉全場勝機。',
     perks: [
       { icon: Percent, title: '2% 紅利點數回饋', desc: '每消費 100 鑽直接賺回 2 點 P+ 紅利，加速兌換高價卡片' },
-      { icon: Lock, title: '自選卡池免費鎖卡 2 次／日', desc: '每日享 2 次免費鎖定心儀卡片 5 分鐘（省下 200 鑽／日）' },
+      { icon: Gift, title: '每日 VIP 寶箱專屬獎勵', desc: '近 5 日累積儲值達標即可每日免費開箱領取鑽石與加碼券' },
       { icon: Sparkle, title: '大師專屬徽章與優先出貨', desc: '解鎖金鑽大師榮耀徽記，享實體出貨加固保護與優先處理' },
     ]
   },
@@ -152,7 +152,7 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     motto: '登上殿堂王座，每一個名字都是展場傳頌的傳奇。',
     perks: [
       { icon: Percent, title: '4% 飆速紅利返點', desc: '高倍率消費回饋，大幅加速 P+ 紅利兌換稀有大獎' },
-      { icon: Lock, title: '自選卡池免費鎖卡 3 次／日', desc: '每日享 3 次免費鎖定目標大獎 5 分鐘，衝刺不被人攔胡' },
+      { icon: Gift, title: '每日 VIP 寶箱專屬獎勵', desc: '近 5 日累積儲值達標即可每日免費開箱領取鑽石與加碼券' },
       { icon: Shield, title: '一對一專屬 VIP 客服', desc: '享有專屬客服優先通道，快速處理出貨、收件與客製需求' },
     ]
   },
@@ -173,7 +173,7 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     motto: '星河倒映其身，手中卡藏皆是當世僅見的絕世珍品。',
     perks: [
       { icon: Percent, title: '5% 傳奇極速回饋', desc: '尊享高階消費紅利返點，P+ 點數累積兌換毫無上限' },
-      { icon: Lock, title: '自選卡池免費鎖卡 4 次／日', desc: '每日享 4 次免費鎖定保護 5 分鐘，從容鎖定頂級高價卡' },
+      { icon: Gift, title: '每日 VIP 寶箱專屬獎勵', desc: '近 5 日累積儲值達標即可每日免費開箱領取鑽石與加碼券' },
       { icon: Gift, title: '實體卡片加固硬殼保價', desc: '出貨享專人防折角加固硬殼保護與高規格物流防護' },
     ]
   },
@@ -194,7 +194,7 @@ export const TIER_DETAILS: TierDetailInfo[] = [
     motto: '眾神之巔，手握乾坤。卡界的規律與傳奇，由你譜寫。',
     perks: [
       { icon: Crown, title: '10% 頂級天花板返還', desc: '全站最高階消費回饋，每次開抽皆返還最高比例 P+ 紅利' },
-      { icon: Lock, title: '自選卡池免費鎖卡 5 次／日', desc: '每日享 5 次免費鎖定保護 5 分鐘（全站最高每日保護額度）' },
+      { icon: Gift, title: '每日 VIP 寶箱專屬獎勵', desc: '近 5 日累積儲值達標即可每日免費開箱領取鑽石與加碼券' },
       { icon: Gift, title: '專屬管家與年度尊榮禮遇', desc: '享一對一專人服務、限定活動優先通知與年度限量紀念禮' },
     ]
   }
@@ -207,6 +207,7 @@ interface InteractiveHonorAtlasProps {
   diamondBalance?: number;
   username?: string;
   levelBenefits?: LevelBenefit[];
+  onOpenVipChest?: () => void;
 }
 
 export function InteractiveHonorAtlas({
@@ -216,6 +217,7 @@ export function InteractiveHonorAtlas({
   diamondBalance = 0,
   username = '收藏家',
   levelBenefits,
+  onOpenVipChest,
 }: InteractiveHonorAtlasProps) {
   const { systemConfig } = useSystemConfig();
   const configuredBenefits = levelBenefits ?? systemConfig?.levelBenefits;
@@ -234,7 +236,6 @@ export function InteractiveHonorAtlas({
           : base.rate;
       const freeShipping =
         typeof override?.freeShipping === 'boolean' ? override.freeShipping : false;
-      const freeLockQuota = getDailyFreeLockQuota(base.level);
 
       const badgeText = rate > 0 ? `${rate}% 紅利回饋` : '初始階級';
 
@@ -274,7 +275,6 @@ export function InteractiveHonorAtlas({
         threshold,
         rate,
         freeShipping,
-        freeLockQuota,
         badgeText,
         perks: updatedPerks,
       };
@@ -514,22 +514,20 @@ export function InteractiveHonorAtlas({
                         </span>
                       </div>
 
-                      <div className="flex flex-col items-center sm:items-start text-center sm:text-left gap-1 px-1.5 sm:px-0 sm:pl-5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={onOpenVipChest}
+                        className="group flex flex-col items-center sm:items-start text-center sm:text-left gap-1 px-1.5 sm:px-0 sm:pl-5 min-w-0 cursor-pointer rounded-lg [@media(hover:hover)]:hover:bg-amber-400/[0.06] py-0.5 -my-0.5 transition-colors"
+                      >
                         <span className="text-[10.5px] sm:text-[11px] text-slate-400 inline-flex items-center gap-1 whitespace-nowrap">
-                          <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FDE68A]/80 shrink-0" />
-                          <span>免費鎖卡</span>
+                          <Gift className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FDE68A]/85 shrink-0" />
+                          <span>VIP 寶箱</span>
                         </span>
-                        <span className={cn("text-sm sm:text-base font-black font-numbers leading-tight whitespace-nowrap", (activeTier.freeLockQuota ?? 0) > 0 ? "text-[#FDE68A]" : "text-slate-300")}>
-                          {(activeTier.freeLockQuota ?? 0) > 0 ? (
-                            <>
-                              每日 {activeTier.freeLockQuota} 次
-                              <span className="hidden sm:inline text-xs font-semibold text-amber-200/80">（5 分鐘）</span>
-                            </>
-                          ) : (
-                            `${WISH_LOCK_COST_DIAMONDS} 鑽／次`
-                          )}
+                        <span className="inline-flex items-center gap-1 text-sm sm:text-base font-black text-[#FDE68A] leading-tight whitespace-nowrap group-hover:underline">
+                          <span>點此去開箱</span>
+                          <ChevronRight className="w-3.5 h-3.5 text-amber-300 transition-transform group-hover:translate-x-0.5" />
                         </span>
-                      </div>
+                      </button>
                     </div>
                   </motion.div>
                 );

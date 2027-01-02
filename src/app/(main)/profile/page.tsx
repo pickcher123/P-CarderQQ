@@ -71,7 +71,7 @@ export default function UnifiedMemberCenterPage() {
     const router = useRouter();
     const { toast } = useToast();
     const [isMounted, setIsMounted] = useState(false);
-    const [isRedeemModalOpen, setIsRedeemModalOpen] = useState(false);
+    const [redeemModalTab, setRedeemModalTab] = useState<'redeem' | 'vip' | null>(null);
     const [activeTab, setActiveTab] = useState<string>('vip');
     
     useEffect(() => {
@@ -298,7 +298,7 @@ export default function UnifiedMemberCenterPage() {
                                     type="button"
                                     size="sm"
                                     variant="ghost"
-                                    onClick={() => setIsRedeemModalOpen(true)}
+                                    onClick={() => setRedeemModalTab('redeem')}
                                     className="w-full md:w-auto h-8 sm:h-9 px-2.5 sm:px-3.5 text-[11px] sm:text-xs font-bold text-[#FDE68A] hover:text-amber-200 bg-amber-400/[0.08] hover:bg-amber-400/[0.15] border border-amber-300/35 hover:border-amber-300/60 rounded-xl transition-colors cursor-pointer whitespace-nowrap justify-center"
                                     title="兌換活動代碼"
                                 >
@@ -381,7 +381,7 @@ export default function UnifiedMemberCenterPage() {
                             type="button"
                             size="sm"
                             variant="glass"
-                            onClick={() => setIsRedeemModalOpen(true)}
+                            onClick={() => setRedeemModalTab('redeem')}
                             className="h-9 px-2.5 text-xs font-bold text-[#FDE68A] border-amber-300/30 bg-amber-400/[0.07] justify-center"
                             title="兌換活動代碼"
                         >
@@ -442,6 +442,7 @@ export default function UnifiedMemberCenterPage() {
                             diamondBalance={userProfile.points ?? userProfile.diamondBalance ?? 0}
                             username={userProfile.username || '收藏家'}
                             levelBenefits={systemConfig?.levelBenefits}
+                            onOpenVipChest={() => setRedeemModalTab('vip')}
                         />
                     </TabsContent>
 
@@ -586,11 +587,11 @@ export default function UnifiedMemberCenterPage() {
                 </div>
             </div>
 
-            {isRedeemModalOpen && (
+            {redeemModalTab && (
                 <PromoRedeemModal
-                    open={isRedeemModalOpen}
-                    onOpenChange={setIsRedeemModalOpen}
-                    initialTab="redeem"
+                    open={Boolean(redeemModalTab)}
+                    onOpenChange={(open) => !open && setRedeemModalTab(null)}
+                    initialTab={redeemModalTab}
                 />
             )}
         </div>

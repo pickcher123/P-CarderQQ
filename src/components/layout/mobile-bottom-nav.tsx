@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NavDrawIcon, NavCollectionIcon } from "@/components/icons";
-import { Calendar, User, Sparkles } from "lucide-react";
+import { Calendar, User, Sparkles, Gift } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SystemConfig } from '@/types/system';
 import { useFeatureFlags } from '@/hooks/use-feature-flags';
@@ -24,6 +24,7 @@ interface MobileNavItem {
 const MOBILE_NAV_ITEMS: MobileNavItem[] = [
   { id: 'wish-pack', href: '/wish-pack', label: '自選池', icon: Sparkles, flag: 'isWishPackEnabled' },
   { id: 'draw', href: '/draw?mode=god-pack', label: '一番賞', icon: NavDrawIcon, flag: 'isDrawEnabled' },
+  { id: 'lucky-bags', href: '/lucky-bags', label: '福袋', icon: Gift, flag: 'isLuckyBagEnabled' },
   { id: 'calendar', href: '/exhibitions', label: '卡展', icon: Calendar, flag: 'isExhibitionsEnabled' },
   { id: 'collection', href: '/collection', label: '卡庫', icon: NavCollectionIcon },
   { id: 'profile', href: '/profile', label: '會員', icon: User },
@@ -69,7 +70,7 @@ export function MobileBottomNav({ systemConfig }: MobileBottomNavProps) {
       <div
         className={cn(
           "pointer-events-auto relative w-full rounded-[28px] transition-[max-width] duration-200 ease-out-expo",
-          count <= 4 ? "max-w-[348px]" : "max-w-[404px]"
+          count <= 4 ? "max-w-[348px]" : count === 5 ? "max-w-[404px]" : "max-w-[440px]"
         )}
       >
         {/* 外部極克制的香檳金柔和微光 */}

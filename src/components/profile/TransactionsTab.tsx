@@ -79,13 +79,25 @@ export function TransactionsTab({
   transactions: ProfileTransaction[] | null;
   isLoading: boolean;
 }) {
-  const [categoryFilter, setCategoryFilter] = useState<'all' | 'draw' | 'betting' | 'recycle' | 'reward' | 'other'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'draw' | 'lucky-bag' | 'betting' | 'recycle' | 'reward' | 'other'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(30);
 
-  const getTxCategory = (tx: ProfileTransaction): 'draw' | 'betting' | 'recycle' | 'reward' | 'other' => {
+  const resolveTxDateSeconds = (tx: any): number => {
+    const raw = tx?.transactionDate || tx?.createdAt;
+    if (!raw) return 0;
+    if (typeof raw?.seconds === 'number') return raw.seconds;
+    if (typeof raw?._seconds === 'number') return raw._seconds;
+    if (typeof raw?.toDate === 'function') return Math.floor(raw.toDate().getTime() / 1000);
+    return 0;
+  };
+
+  const resolveTxDetails = (tx: any): string => tx?.details || tx?.description || '';
+
+  const getTxCategory = (tx: ProfileTransaction): 'draw' | 'lucky-bag' | 'betting' | 'recycle' | 'reward' | 'other' => {
     const sec = String(tx.section || '');
-    const typ = String(tx.transactionType || '');
+    const typ = String(tx.transactionType || (tx as any).type || '');
+    if (sec === 'lucky-bag' || typ.startsWith('lucky_bag')) return 'lucky-bag';
     if (sec === 'draw' || typ === 'Draw') return 'draw';
     if (sec === 'betting' || sec === 'betting-direct') return 'betting';
     if (typ === 'QuickSell') return 'recycle';
@@ -100,12 +112,12 @@ export function TransactionsTab({
       .filter((tx) => {
         if (categoryFilter !== 'all' && getTxCategory(tx) !== categoryFilter) return false;
         if (q) {
-          const text = `${translateDetails(tx.details)} ${tx.section || ''} ${tx.transactionType || ''}`.toLowerCase();
+          const text = `${translateDetails(resolveTxDetails(tx))} ${tx.section || ''} ${tx.transactionType || ''}`.toLowerCase();
           if (!text.includes(q)) return false;
         }
         return true;
       })
-      .sort((a, b) => (b.transactionDate?.seconds || 0) - (a.transactionDate?.seconds || 0));
+      .sort((a, b) => resolveTxDateSeconds(b) - resolveTxDateSeconds(a));
   }, [transactions, categoryFilter, searchQuery]);
 
   const visibleTx = useMemo(() => filteredSorted.slice(0, visibleLimit), [filteredSorted, visibleLimit]);
@@ -150,6 +162,7 @@ export function TransactionsTab({
           {[
             { id: 'all', label: '全部' },
             { id: 'draw', label: '抽卡' },
+            { id: 'lucky-bag', label: '滿團福袋' },
             { id: 'recycle', label: '轉點' },
             { id: 'reward', label: '儲值 / 獎勵' },
             { id: 'other', label: '其他' },
@@ -192,23 +205,25 @@ export function TransactionsTab({
           visibleTx.map((tx) => {
             const cat = getTxCategory(tx);
             const dotCls =
-              cat === 'draw'
+              cat === 'draw' || cat === 'lucky-bag'
                 ? 'bg-[#FDE68A]'
                 : cat === 'recycle' || cat === 'reward'
                 ? 'bg-emerald-400'
                 : 'bg-slate-500';
+            const displayDetails = translateDetails(resolveTxDetails(tx));
+            const dateSec = resolveTxDateSeconds(tx);
             const isGameTx =
               Boolean((tx as any).provablyFair) ||
               tx.section === 'betting' ||
               tx.section === 'draw' ||
               tx.section === 'lucky-bag' ||
               (String(tx.section) === 'wish-pack' && String(tx.transactionType) !== 'Reward') ||
-              (tx.details &&
-                (tx.details.includes('拼卡') ||
-                  tx.details.includes('抽卡') ||
-                  tx.details.includes('連抽') ||
-                  tx.details.includes('福袋') ||
-                  tx.details.includes('許願自組卡包')));
+              (displayDetails &&
+                (displayDetails.includes('拼卡') ||
+                  displayDetails.includes('抽卡') ||
+                  displayDetails.includes('連抽') ||
+                  displayDetails.includes('福袋') ||
+                  displayDetails.includes('許願自組卡包')));
             const amt = Number(tx.amount || 0);
 
             return (
@@ -219,11 +234,11 @@ export function TransactionsTab({
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
                   <span className={cn('w-2 h-2 rounded-full mt-1.5 shrink-0', dotCls)} />
                   <div className="min-w-0 space-y-0.5">
-                    <p className="text-xs sm:text-[13px] font-semibold text-slate-100 truncate" title={translateDetails(tx.details)}>
-                      {translateDetails(tx.details)}
+                    <p className="text-xs sm:text-[13px] font-semibold text-slate-100 truncate" title={displayDetails}>
+                      {displayDetails}
                     </p>
                     <p className="text-[11px] font-mono text-slate-500 tabular-nums">
-                      {tx.transactionDate?.seconds ? format(new Date(tx.transactionDate.seconds * 1000), 'yyyy-MM-dd HH:mm') : '-'}
+                      {dateSec ? format(new Date(dateSec * 1000), 'yyyy-MM-dd HH:mm') : '-'}
                     </p>
                   </div>
                 </div>

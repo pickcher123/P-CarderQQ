@@ -102,16 +102,22 @@ export function WishPackDemoModal({
       };
     }
 
-    // 2. 選卡抽大獎未中目標 → 依真實副獎 B / C / 保底 D 機率抽取公池實卡
+    // 2. 選卡抽大獎未中目標 → 依真實副獎 B / C / 保底 D 機率抽取同分類公池實卡（嚴格禁止跨運動抽中他類 D 賞）
     const pickShared = (tier: 'B' | 'C' | 'D') => {
       const sport = selectedCards[0]?.sport;
+      const subCat = selectedCards[0]?.subCategory;
       const tierPool = sharedPools.filter(
         (s) => s.rewardTier === tier && (s.stock === -1 || s.stock > 0)
       );
-      const sportPool = sport ? tierPool.filter((s) => !s.sport || s.sport === sport) : tierPool;
-      const candidates = sportPool.length > 0 ? sportPool : tierPool;
-      if (candidates.length === 0) return null;
-      return candidates[Math.floor(Math.random() * candidates.length)];
+      const sportPool = sport ? tierPool.filter((s) => s.sport === sport) : tierPool;
+      if (sportPool.length === 0) return null;
+      if (sport === 'other' && subCat) {
+        const subPool = sportPool.filter((s) => s.subCategory === subCat);
+        if (subPool.length > 0) {
+          return subPool[Math.floor(Math.random() * subPool.length)];
+        }
+      }
+      return sportPool[Math.floor(Math.random() * sportPool.length)];
     };
 
     acc += Math.max(0, probB);

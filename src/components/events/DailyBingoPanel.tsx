@@ -19,11 +19,16 @@ import {
   Grid3X3,
   Star,
   X,
+  Share2,
+  Download,
+  Copy,
 } from 'lucide-react';
 import { useUser } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { DiamondIcon } from '@/components/icons';
 import { cn } from '@/lib/utils';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { generateBingoShareImage } from '@/lib/bingo-share-image';
 import {
   formatDrawTimeLabel,
   isValidBingoPhone,
@@ -86,7 +91,12 @@ export function DailyBingoPanel() {
   const [submitting, setSubmitting] = useState(false);
   const [viewTab, setViewTab] = useState<'board' | 'history'>('board');
   const [selectedHistoryIdx, setSelectedHistoryIdx] = useState(0);
-  const [onlyMatchedHistory, setOnlyMatchedHistory] = useState(false);
+  const [generatingShare, setGeneratingShare] = useState(false);
+  const [sharePreview, setSharePreview] = useState<{
+    dataUrl: string;
+    blob: Blob;
+    dateStr: string;
+  } | null>(null);
 
   // 姓名與電話補填欄位（未填寫過基本資料的會員可於此一步完成）
   const [realNameInput, setRealNameInput] = useState('');
@@ -356,11 +366,80 @@ export function DailyBingoPanel() {
   );
   const recentDraws = data.recentDraws || [];
   const activeHistoryDraw = recentDraws[selectedHistoryIdx] || recentDraws[0] || null;
-  const displayedHistoryWinners = activeHistoryDraw
-    ? onlyMatchedHistory
-      ? activeHistoryDraw.winners.filter((w) => Boolean(w.displayName))
-      : activeHistoryDraw.winners
+  const matchedHistoryWinners = activeHistoryDraw
+    ? activeHistoryDraw.winners.filter((w) => Boolean(w.displayName))
     : [];
+
+  const handleOpenShareImage = async (draw: RecentBingoDraw) => {
+    if (generatingShare) return;
+    setGeneratingShare(true);
+    try {
+      const { dataUrl, blob } = await generateBingoShareImage(draw);
+      setSharePreview({ dataUrl, blob, dateStr: draw.dateStr });
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: '圖片產生失敗',
+        description: err?.message || '請稍後再試',
+      });
+    } finally {
+      setGeneratingShare(false);
+    }
+  };
+
+  const handleDownloadShareImage = () => {
+    if (!sharePreview) return;
+    const link = document.createElement('a');
+    link.href = sharePreview.dataUrl;
+    link.download = `P-Carder-Bingo-${sharePreview.dateStr}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast({ title: '已下載開獎結果圖片' });
+  };
+
+  const handleShareOrCopyImage = async () => {
+    if (!sharePreview) return;
+    const file = new File([sharePreview.blob], `P-Carder-Bingo-${sharePreview.dateStr}.png`, {
+      type: 'image/png',
+    });
+
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      typeof navigator.canShare === 'function' &&
+      navigator.canShare({ files: [file] })
+    ) {
+      try {
+        await navigator.share({
+          title: `P+Carder ${sharePreview.dateStr} 每日 Bingo 開獎結果`,
+          files: [file],
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.clipboard &&
+      typeof ClipboardItem !== 'undefined'
+    ) {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': sharePreview.blob })]);
+        toast({
+          title: '已複製開獎圖片',
+          description: '可直接至 LINE、Discord 或群組貼上分享！',
+        });
+        return;
+      } catch {
+        // fallback to download
+      }
+    }
+
+    handleDownloadShareImage();
+  };
   const fillPercent = Math.min(100, Math.round((data.pickedCount / Math.max(1, totalNumbers)) * 100));
   const remainingSlots = Math.max(0, totalNumbers - data.pickedCount);
   const myRangeIdx = data.myNumber ? Math.floor((data.myNumber - 1) / 50) : -1;
@@ -497,7 +576,7 @@ export function DailyBingoPanel() {
 
               {activeHistoryDraw && (
                 <div className="rounded-xl border border-white/[0.09] bg-[#070b14]/85 p-3 space-y-3">
-                  {/* 期別摘要 + 篩選切換 */}
+                  {/* 期別摘要 + 一鍵生成分享圖 */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/[0.07]">
                     <div className="space-y-0.5">
                       <div className="text-xs font-black text-[#FDE68A] flex items-center gap-1.5 font-numbers">
@@ -510,79 +589,69 @@ export function DailyBingoPanel() {
                       </div>
                     </div>
 
-                    <div className="inline-flex items-center rounded-lg bg-black/55 p-0.5 border border-white/[0.08] text-[10.5px]">
-                      <button
-                        type="button"
-                        onClick={() => setOnlyMatchedHistory(false)}
-                        className={cn(
-                          'px-2.5 py-1 rounded-md font-bold active:scale-[0.97] transition-[transform,background-color,color] duration-150 cursor-pointer font-numbers',
-                          !onlyMatchedHistory ? 'bg-amber-400/20 text-[#FDE68A]' : 'text-slate-400 [@media(hover:hover)]:hover:text-white'
-                        )}
-                      >
-                        全部獎號 ({activeHistoryDraw.winners.length})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setOnlyMatchedHistory(true)}
-                        className={cn(
-                          'px-2.5 py-1 rounded-md font-bold active:scale-[0.97] transition-[transform,background-color,color] duration-150 cursor-pointer font-numbers',
-                          onlyMatchedHistory ? 'bg-emerald-500/20 text-emerald-300' : 'text-slate-400 [@media(hover:hover)]:hover:text-white'
-                        )}
-                      >
-                        中獎名單 ({activeHistoryDraw.matchedWinnersCount})
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenShareImage(activeHistoryDraw)}
+                      disabled={generatingShare}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 px-3 py-1.5 text-[11px] font-black text-[#120d02] shadow-[0_4px_16px_rgba(251,191,36,0.22)] [@media(hover:hover)]:hover:brightness-105 active:scale-[0.97] transition-[transform,filter] duration-150 cursor-pointer disabled:opacity-60"
+                    >
+                      {generatingShare ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Share2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>分享開獎圖</span>
+                    </button>
                   </div>
 
-                  {/* 中獎號碼與中獎玩家列表 */}
-                  {displayedHistoryWinners.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-slate-400">
-                      本期所有開出獎號皆為空號流局，可切換「全部獎號」檢視開出號碼。
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[300px] overflow-y-auto custom-scrollbar pr-0.5">
-                      {displayedHistoryWinners.map((w, wIdx) => {
-                        const isMatched = Boolean(w.displayName);
-                        return (
-                          <div
-                            key={`${activeHistoryDraw.dateStr}-${w.number}-${wIdx}`}
-                            className={cn(
-                              'rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 text-xs font-numbers',
-                              w.isMe
-                                ? 'border-emerald-400/55 bg-emerald-500/12'
-                                : isMatched
-                                ? 'border-amber-300/35 bg-amber-400/[0.06]'
-                                : 'border-white/[0.06] bg-white/[0.02]'
-                            )}
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span
-                                className={cn(
-                                  'inline-flex h-6 min-w-[36px] items-center justify-center rounded-md font-numbers text-[11px] font-black shrink-0',
-                                  w.isMe
-                                    ? 'bg-emerald-400 text-[#052e16]'
-                                    : isMatched
-                                    ? 'bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02]'
-                                    : 'bg-white/[0.06] text-slate-300'
-                                )}
-                              >
-                                #{w.number}
-                              </span>
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span className={cn('text-[11px] font-bold', isMatched ? 'text-white' : 'text-slate-300')}>
+                  {/* 整合視圖：中獎名單 ＋ 全部開出獎號 */}
+                  <div className="space-y-3 max-h-[340px] overflow-y-auto custom-scrollbar pr-0.5">
+                    {/* 中獎名單 */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-bold">
+                        <span className="text-[#FDE68A] font-numbers">
+                          🏆 中獎名單 ({matchedHistoryWinners.length})
+                        </span>
+                      </div>
+                      {matchedHistoryWinners.length === 0 ? (
+                        <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] py-3 text-center text-[11px] text-slate-400">
+                          本期所有開出獎號皆為空號流局
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {matchedHistoryWinners.map((w, wIdx) => (
+                            <div
+                              key={`hit-${activeHistoryDraw.dateStr}-${w.number}-${wIdx}`}
+                              className={cn(
+                                'rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 text-xs font-numbers',
+                                w.isMe
+                                  ? 'border-emerald-400/55 bg-emerald-500/12'
+                                  : 'border-amber-300/35 bg-amber-400/[0.06]'
+                              )}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={cn(
+                                    'inline-flex h-6 min-w-[36px] items-center justify-center rounded-md font-numbers text-[11px] font-black shrink-0',
+                                    w.isMe
+                                      ? 'bg-emerald-400 text-[#052e16]'
+                                      : 'bg-gradient-to-r from-[#FDE68A] to-amber-400 text-[#120d02]'
+                                  )}
+                                >
+                                  #{w.number}
+                                </span>
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="text-[11px] font-bold text-white truncate">
                                     {w.tierName}
                                   </span>
-                                  <span className="inline-flex items-center gap-0.5 text-[11px] font-black text-cyan-300">
+                                  <span className="inline-flex items-center gap-0.5 text-[11px] font-black text-cyan-300 shrink-0">
                                     {w.diamonds}
                                     <DiamondIcon className="w-2.5 h-2.5" />
                                   </span>
                                 </div>
                               </div>
-                            </div>
 
-                            <div className="text-right min-w-0 shrink-0">
-                              {isMatched ? (
+                              <div className="text-right min-w-0 shrink-0">
                                 <div className="flex flex-col items-end leading-tight">
                                   <span className={cn('inline-flex items-center gap-1 text-[11px] font-bold truncate max-w-[120px]', w.isMe ? 'text-emerald-300' : 'text-[#FDE68A]')}>
                                     {w.isMe && (
@@ -598,15 +667,64 @@ export function DailyBingoPanel() {
                                     </span>
                                   )}
                                 </div>
-                              ) : (
-                                <span className="text-[10.5px] text-slate-500">空號流局</span>
-                              )}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  )}
+
+                    {/* 全部開出獎號 */}
+                    <div className="space-y-1.5 pt-2 border-t border-white/[0.06]">
+                      <div className="flex items-center justify-between text-[11px] font-bold">
+                        <span className="text-slate-300 font-numbers">
+                          🎯 全部開出獎號 ({activeHistoryDraw.winners.length})
+                        </span>
+                        <span className="text-[10px] font-medium text-slate-500">
+                          金色為有人中獎
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                        {activeHistoryDraw.winners.map((w, wIdx) => {
+                          const isMatched = Boolean(w.displayName);
+                          return (
+                            <div
+                              key={`all-${activeHistoryDraw.dateStr}-${w.number}-${wIdx}`}
+                              className={cn(
+                                'rounded-lg border px-2 py-1.5 flex items-center justify-between gap-1.5 text-[11px] font-numbers',
+                                w.isMe
+                                  ? 'border-emerald-400/50 bg-emerald-500/10'
+                                  : isMatched
+                                  ? 'border-amber-300/35 bg-amber-400/[0.05]'
+                                  : 'border-white/[0.06] bg-white/[0.02]'
+                              )}
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  className={cn(
+                                    'inline-flex h-5 min-w-[30px] items-center justify-center rounded font-numbers text-[10px] font-black shrink-0',
+                                    w.isMe
+                                      ? 'bg-emerald-400 text-[#052e16]'
+                                      : isMatched
+                                      ? 'bg-[#FDE68A] text-[#120d02]'
+                                      : 'bg-white/[0.06] text-slate-300'
+                                  )}
+                                >
+                                  #{w.number}
+                                </span>
+                                <span className={cn('truncate font-semibold', isMatched ? 'text-white' : 'text-slate-400')}>
+                                  {w.tierName}
+                                </span>
+                              </div>
+                              <span className={cn('text-[10px] shrink-0 font-bold', isMatched ? 'text-emerald-300' : 'text-slate-500')}>
+                                {isMatched ? '★ 中獎' : '空號'}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
 
                   {activeHistoryDraw.drawSeedHash && (
                     <div className="pt-1.5 border-t border-white/[0.06] flex items-center justify-between text-[10px] text-slate-500">
@@ -1043,6 +1161,52 @@ export function DailyBingoPanel() {
       </div>
       </>
       )}
+
+      {/* 分享開獎圖預覽跳窗 */}
+      <Dialog open={Boolean(sharePreview)} onOpenChange={(open) => !open && setSharePreview(null)}>
+        <DialogContent className="sm:max-w-lg bg-[#0a0f1c] border border-white/[0.1] border-t-2 border-t-amber-300/65 text-slate-100 rounded-2xl p-5 shadow-[0_24px_64px_rgba(0,0,0,0.88)]">
+          <DialogHeader className="space-y-1">
+            <DialogTitle className="flex items-center gap-2 text-base font-black text-white">
+              <span className="w-[3px] h-5 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-700" />
+              <span>{sharePreview?.dateStr} 開獎結果分享圖</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-400">
+              已整合中獎名單與全部獎號，可直接複製圖片貼至 LINE／群組或下載儲存。
+            </DialogDescription>
+          </DialogHeader>
+
+          {sharePreview && (
+            <div className="space-y-3.5">
+              <div className="rounded-xl border border-white/[0.08] bg-black/50 p-2 max-h-[60vh] overflow-y-auto custom-scrollbar">
+                <img
+                  src={sharePreview.dataUrl}
+                  alt={`${sharePreview.dateStr} 每日 Bingo 開獎結果`}
+                  className="w-full h-auto rounded-lg"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleShareOrCopyImage}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FDE68A] via-amber-300 to-amber-400 py-2.5 px-4 text-xs font-black text-[#120d02] shadow-[0_4px_16px_rgba(251,191,36,0.22)] [@media(hover:hover)]:hover:brightness-105 active:scale-[0.98] transition-[transform,filter] duration-150 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>複製／分享到群組</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadShareImage}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.04] py-2.5 px-4 text-xs font-bold text-slate-200 [@media(hover:hover)]:hover:border-amber-300/45 [@media(hover:hover)]:hover:text-[#FDE68A] active:scale-[0.98] transition-[transform,border-color,color] duration-150 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>下載圖片 (PNG)</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

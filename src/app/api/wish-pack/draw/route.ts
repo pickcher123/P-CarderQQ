@@ -219,12 +219,20 @@ export async function POST(req: Request) {
       const isOccupiedByDrawPool =
         !isPointsItem &&
         (activeDrawPoolCardIds.has(doc.id) || (sid ? activeDrawPoolCardIds.has(sid) : false));
+      const resolvedSport = (live && live.exists ? live.sport : mapAllCardSport(d.sport, 'other')) as WishSharedPoolItem['sport'];
+      const resolvedSubCat =
+        resolvedSport === 'other'
+          ? live && live.exists
+            ? live.subCategory
+            : undefined
+          : undefined;
       return {
         id: doc.id,
         sourceCardId: sid || undefined,
         priceTier: d.priceTier || 'mid',
         rewardTier: d.rewardTier || 'D',
-        sport: (live && live.exists ? live.sport : mapAllCardSport(d.sport, 'other')) as WishSharedPoolItem['sport'],
+        sport: resolvedSport,
+        ...(resolvedSubCat ? { subCategory: resolvedSubCat } : {}),
         title: live && live.exists ? live.title : String(d.title || '共用池獎項'),
         imageUrl: live && live.exists ? (live.imageUrl || String(d.imageUrl || '')) : String(d.imageUrl || ''),
         backImageUrl: (live && live.exists ? (live.backImageUrl || d.backImageUrl) : d.backImageUrl) || (sid ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=back` : undefined),
@@ -352,6 +360,7 @@ export async function POST(req: Request) {
           rewardTier: cardTier,
           title: liveTitle,
           sport: (live && live.exists ? live.sport : mapAllCardSport(d.sport, 'other')) as WishCatalogCard['sport'],
+          ...(live?.subCategory ? { subCategory: live.subCategory } : {}),
           imageUrl: live && live.exists ? (live.imageUrl || String(d.imageUrl || '')) : String(d.imageUrl || ''),
           backImageUrl: (live && live.exists ? (live.backImageUrl || d.backImageUrl) : d.backImageUrl) || (sid ? `/api/wish-pack/card-image?col=allCards&id=${encodeURIComponent(sid)}&side=back` : undefined),
           value: displayValue,
@@ -552,12 +561,23 @@ export async function POST(req: Request) {
                   : 'D';
           }
 
-          // 即時過濾同批連抽尚未被抽乾的共用池卡片（無限庫存 -1 或剩餘 > 0）
+          // 即時過濾同批連抽尚未被抽乾的共用池卡片（無限庫存 -1 或剩餘 > 0）；「其他」池若目標卡全屬同子分類，優先從同子分類抽選
           const rawPool = tier === 'B' ? bPool : tier === 'C' ? cPool : dPool;
-          const pool = rawPool.filter((item) => {
+          const basePool = rawPool.filter((item) => {
             const rem = sharedStockMap.get(item.id) ?? item.stock;
             return rem === -1 || rem > 0;
           });
+          const targetSubCat =
+            lockedSport === 'other' &&
+            selectedCards.length > 0 &&
+            selectedCards[0].subCategory &&
+            selectedCards.every((c) => c.subCategory === selectedCards[0].subCategory)
+              ? selectedCards[0].subCategory
+              : undefined;
+          const subMatchedPool = targetSubCat
+            ? basePool.filter((item) => item.subCategory === targetSubCat)
+            : [];
+          const pool = subMatchedPool.length > 0 ? subMatchedPool : basePool;
           let picked: WishSharedPoolItem | null = null;
           if (tier === 'D') {
             // D 賞動態權重：單抽價越低，隨機球員普/特卡機率越高；抽中實體小卡時再依價值反比抽取（599 最低）
